@@ -18,6 +18,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc",
+    "rules": "node scripts/rules.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:nodejs": "vitest run --project nodejs",

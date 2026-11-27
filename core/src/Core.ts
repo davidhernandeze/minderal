@@ -25,6 +25,7 @@ import { updateClusterDocument } from './cluster/clusterStorage.js'
 import { handleCouchRequest, writtenChanges, type CouchRequest, type CouchResponse, type WrittenChange } from './database/couchApi.js'
 import { clusterStore, type NoticeEvent } from './dataset/ClusterStore.js'
 import { Dataset } from './dataset/Dataset.js'
+import { library, type Library } from './library/Library.js'
 import type { DocumentStore } from './dataset/DocumentStore.js'
 import { localStore } from './dataset/LocalStore.js'
 import { PullScheduler } from './dataset/PullScheduler.js'
@@ -72,6 +73,8 @@ export abstract class Core {
   readonly nodeId: string
   /** The dataset's documents: raw access, provisional until the neuron model lands. */
   readonly dataset: Dataset
+  /** The core definitions of this library version, in stored form (DS-5.3). The same for every core. */
+  readonly library: Library = library
   /** Whether this core holds a copy of the dataset. An orchestrator may hold none and serve its members' data. */
   readonly holdsData: boolean
   protected readonly database: DatabaseHandle

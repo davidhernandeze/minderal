@@ -11,6 +11,7 @@ Each document owns one subject and cites the others by rule id.
 | `grid-cases.json` | the cases every core's grid calculator gives (`dataset.md` DS-23.51) | none | binding |
 | `capabilities.md` | what a node can do beyond holding a copy, such as storing files | `CP-` | scope only |
 | `workshop.md` | progress through `../datasets_a_human_perspective.md`, point by point | none | working ledger |
+| `implementation.md` | the phases that turn these specifications into `../core` and the web renderer in `../app` | none | working ledger |
 
 Source of intent: `../datasets_a_human_perspective.md`, written by a human and left unchanged.
 

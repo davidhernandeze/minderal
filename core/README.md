@@ -18,19 +18,22 @@ A document database manager. A database follows strict, self-describing standard
 define both its data and its functionality, and the library enforces them in every
 environment it runs in.
 
-Vocabulary that survived the journey and stays:
+The rules a dataset follows are specified in `../docs/dataset.md`, and the engine that shows
+one in `../docs/core-ui.md`. That spec owns the vocabulary, and its Terms table defines it. In
+short:
 
-- **neuron** — the indivisible unit of data, stored as JSON, created from a template.
-- **template** — a neuron blueprint; instructs how neurons of that template behave.
-  A template is itself a neuron (`{ _id: "template", implements: "neuron" }`), so the
-  system is defined under its own rules.
-- **definition** — an extensible structure; types are template, rule and function.
-  Built-in definitions ship with the library and can only be added by developers;
-  extended definitions live in the database.
-- **relation** — where data actually lives, declared on templates and held on neurons
-  under `has: {}`, keyed by the related document id.
-- **widget** — a group of related neurons sharing information and functionality.
-- **catalog** — definitions grouped by type.
+- A **neuron** is the unit a dataset is made of: one id, one JSON document. Every neuron is a
+  **definition** (`core:…` in the library, `def:<uuid>` in the dataset) or a **data neuron**
+  (`data:<uuid>`), and its id says which.
+- Every neuron `@extends` one definition. Every chain ends at `core:neuron`.
+- A definition declares **fields** in `@fields`. A field whose type is a **primitive** holds a
+  value at the neuron's root. Any other field is a **relation**, and holds one `data:` id.
+- Keys starting with `@` belong to the core, keys starting with `_` to the storage, and every
+  other key to authors.
+- Behaviour comes only from core definitions, which are code in this library. Datasets hold
+  data and never code.
+
+How the spec becomes code, phase by phase, is the ledger `../docs/implementation.md`.
 
 ## Foundations, decided
 
@@ -49,13 +52,9 @@ Vocabulary that survived the journey and stays:
 
 ## Open, to be designed before code
 
-- The shape of the two abstraction layers, and whether PouchDB stays as the normalizing
-  layer under database access or is replaced by a thinner internal contract.
-- Change feeds, replication and conflict resolution across engines.
-- Fresh initialization: what the library writes when it boots into an empty environment.
+- Conflict resolution across copies, "first published wins" (`dataset.md` DS-3.4–3.6), waits for
+  the rules of `../docs/cluster.md`.
 - Identity, authentication and the free/paid broker topology.
-- The grid layout calculator (spec in `legacy/plan_for_refactor.md`) — shared logic here,
-  thin renderers per platform.
 
 ## Hard-won rules carried over
 
@@ -67,8 +66,8 @@ From `legacy/core/AGENTS.md`, kept because each one cost real debugging:
   against a real CouchDB.
 - A CouchDB session is dated from the newest cookie, not from login — a client replaying
   the login cookie expires at `couch_httpd_auth.timeout` however busy it is.
-- Document ids carry their type as a prefix (`neuron:<uuid>`), so id ranges act as an
-  index and foreign documents in the same database stay out of the factories.
+- Document ids carry their role as a prefix (`def:<uuid>`, `data:<uuid>`; `dataset.md`
+  DS-8.2), so id ranges act as an index.
 
 ## Usage
 
@@ -140,10 +139,16 @@ accepts `{ home }` to use another one. The registry never stores credentials: pa
 `MINDERAL_COUCHDB_PASSWORD` on Node.js. For a joined dataset it also keeps the endpoint
 joined through, to find the cluster again.
 
+**The library.** `core.library` (also exported as `library`) holds the core definitions of this
+version in stored form (`dataset.md` DS-5.3): `ids()`, `storedForm(id)`, `chain(id)`. The format
+checks of §5 (`checkStoredNeuron`), the id forms of §11 (`idForm`, `generateId`, `singletonId`,
+`listEntryId`, `logListId`) and names (`isMemberName`, `isCoreName`, `parseDefName`) are exported
+for core UIs and tools. Refusals carry a code of DS-19.34, where it happened, the rule and its values.
+
 **Documents.** `core.dataset` — the dataset's documents — gives raw access — `get(id, { conflicts })`, `put`, `remove`,
 `list`, `watch(listener)` — so sync can be exercised and seen end to end, from the local copy
 or, in client mode, from the cluster. It is provisional and
-gives way to the neuron and template model. Ids starting with `_` are the system's and refused
+gives way to the neuron API in phase 4 of `../docs/implementation.md`. Ids starting with `_` are the system's and refused
 with `TypeError`; writing over a stale revision throws `DocumentConflictError`.
 
 ## The cluster
@@ -504,6 +509,15 @@ core/
                                   (own copy) or ClusterStore (client mode, through database@1)
       PullScheduler.ts            one-shot pulls, one at a time per source
     database/couchApi.ts          CouchDB replication API over a PouchDB database, any runtime
+    neurons/                      the format beneath every neuron (dataset.md §4, §5, §11, §12)
+      format.ts                   JSON and key rules, stored neurons
+      ids.ts, uuid.ts             id forms, UUIDv7 generation, UUIDv5 derivation
+      names.ts                    member names, core names, definition names
+      refusals.ts                 refusal codes (DS-19.34)
+    util/                         byte helpers; SHA-1 for name-based UUIDs
+    library/                      the core definitions (dataset.md §10)
+      Library.ts                  the registry: stored forms and chains
+      definitions/                core definitions by group, in stored form
     platform/
       Platform.ts                 what each runtime provides: engines, capabilities, node description
       loadPlatform.ts             loads only the current runtime's platform
@@ -543,9 +557,12 @@ core/
   tests/
     e2e/                          public API, every runtime, src and dist
     unit/                         internals, every runtime
+    spec/                         cases of docs/dataset.md and docs/core-ui.md, citing rule ids;
+                                  *.nodejs.test.ts run in Node.js only
     setup/                        local HTTP server, temp homes, CouchDB check, cluster harness
     support/                      fresh homes, core cleanup, harness client, replication suite
   compose.yaml, couchdb/          CouchDB container for integration tests
+  scripts/rules.mjs               rule coverage: `npm run rules`, `npm run rules -- --phase 1`
   vitest.config.ts                one project per runtime
 ```
 

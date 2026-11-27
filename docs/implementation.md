@@ -1,0 +1,517 @@
+# Implementation ledger
+
+How `dataset.md` and `core-ui.md` become code in `../core`, and how the web renderer in `../app`
+grows with it. This document is a working ledger, like `workshop.md`. It holds no rules: it cites
+them.
+
+The plan has phases. Each phase is one step or more, numbered after the cluster steps (Step 6 was the
+last), and each step is committed when the user says so.
+
+## Principles
+
+- **The spec is the reference.** Code and tests cite rule ids (DS-0.2). The Examples of each section
+  become test cases, written as data tables where they can be, as `grid-cases.json` is. When code and
+  a rule disagree, the code is wrong. When a rule cannot be implemented as written, the question
+  goes to the workshop, and a workaround is never chosen silently.
+- **The core works it out, the renderer draws it.** The core gives elements as plain JSON
+  (UI-4.1), with no functions or classes in them, so the same output could later cross a channel to
+  another runtime or a worker. The web renderer maps UI definitions to Vue components and decides
+  nothing else. It starts crude on purpose: it is the first consumer of the core's output, to be
+  refined and optimized later.
+- **Pure modules, one copy view.** Format checks, parsing, paths, UI conversion and the grid
+  calculator take no storage. They read through a *copy view* (a neuron by id, definitions, and later
+  index lookups), so the same code runs in unit tests, on cores holding a copy, and in client mode.
+- **Both runtimes, always.** Every suite runs in Node.js and in Chromium, as the cluster suites do.
+  Behaviour across nodes is tested end to end with the cluster harness.
+- **Rule coverage is the gate.** A script lists the rule ids of `dataset.md` and `core-ui.md` that the
+  tests cite. A phase is done when every rule in its scope is cited by a passing test, or is listed
+  below as deferred, with the reason.
+- **The showcase dataset grows.** The dev cluster seeds a dataset built from the spec's examples
+  (person, employee, staff desk, countdown, titled list, courses…). Each phase adds the examples it
+  can show, so `npm run cluster:reset` always shows everything that works so far.
+
+Every phase ends with the same checks: typecheck, the full suite in both runtimes, `test:couchdb`,
+`test:dist`, the app build, and a look at the app in the browser.
+
+## Decisions
+
+Decisions 1 to 4 are agreed. Decision 5 is a recommendation.
+
+1. **`core.dataset` becomes the neuron API** in phase 4: `read`, `parse`, `create`, `update`,
+   `delete`, `restore`, `purge`, `watch`. Raw document access leaves the public API, since a raw
+   write would skip DS-3.8. It stays internal for cluster tests.
+2. **Client mode.** A core without a copy runs the same rules over its cluster store (`ClusterStore`
+   already speaks the same `DocumentStore` API). Services that need the whole copy, such as reverse
+   lookups, list pages, indexes and queries, are answered by a node holding the copy, through a new
+   capability that arrives with the phase that needs it (phase 6 onwards).
+3. **System records** (DS-4.3) live in local databases beside the copy, never replicated, and of two
+   kinds:
+   - **Derived** records can be rebuilt from the copy: the index (§20), children by parent and position
+     (DS-22.15), relations by target (DS-15.8), and the rows of composed definitions (DS-25.20). They
+     live in `<copy>.index`, which can be thrown away at any time.
+   - **Kept** records cannot be rebuilt: superseded writes (DS-3.5) and interrupted runs (DS-24.28).
+     They live in `<copy>.records`, which arrives with the phase that first needs it.
+
+   Each sits on the copy's own engine: leveldb, IndexedDB, or a second CouchDB database. A record's
+   `_id` is its sort key, so a lookup is one `allDocs` range:
+
+   - `i/<definition>/<path>/<value>/<neuron>`: one entry for each definition in the neuron's chain,
+     with the value in an order-preserving encoding;
+   - `c/<parent>/<position>/<child>`;
+   - `r/<target>/<field>/<holder>`;
+   - `n/<neuron>`: the revision it was emitted from, and the keys it emitted, so the next write
+     replaces them without a scan;
+   - `meta`: the copy's seq indexed up to, the library version and the format version.
+
+   An indexer follows the copy's changes feed, emits in batches, and advances `meta` after each one.
+   Emitting one neuron again gives the same result, so a crash between the two databases only means
+   the indexer resumes from `meta`. A lookup first waits for `meta` to reach the copy's current seq,
+   which is how DS-20.31 holds. Composed rows have their own seq, and say they are behind instead of
+   waiting (DS-25.24).
+
+   **Seeding.** Under DS-20.30, the same neurons and the same library version give the same entries.
+   So a holder that needs a full build, such as a phone that joins a large dataset, MAY copy
+   `<copy>.index` from another holder on the same library and format version, instead of computing
+   it. Its indexer then passes over its own feed once. It keeps a neuron's entries when its revision
+   equals that of the `n/` record, and emits the neuron again when it does not. An entry that does not
+   match its copy never survives, so the source needs no trust. The phone ends up with the index it
+   would have built.
+
+   `<copy>.index` is rebuilt when it is missing, or when the library or format version changes. When a
+   definition's `@indexed_by`, `@to` or chain changes, the neurons it covers are emitted again. Client
+   cores hold no system records (decision 2). Forgetting a dataset removes all three databases.
+4. **Writes of several neurons.** Each copy has one write queue. Everything is parsed and checked
+   before anything is stored, and then stored with one `bulkDocs`. That leaves one gap: a storage
+   failure in the middle of the batch. A write journal (a system record) closes it if tests show the
+   gap.
+5. **The recommended template** (DS-1.13) is code in the core library (`library/template.ts`) until
+   the spec gives it a place.
+
+## Phases
+
+### Phase 1 · Neuron format and the library skeleton
+
+The vocabulary in code: what a stored neuron may look like, its id, its names, and the core
+definitions in code form with their stored form.
+
+- **Spec:** §4, §5, DS-8.1–8.8, §10, §11, DS-12.1–12.3, DS-20.6, DS-20.9; T1 from now on.
+- **Core:**
+  - format checks: JSON form, forbidden keys, integer bounds, size, who owns which key;
+  - id forms;
+  - UUIDv7 generation;
+  - UUIDv5 derivation, using Web Crypto SHA-1 in both runtimes;
+  - member and core names;
+  - `core:def-name` parsing;
+  - a library registry of code-form definitions (`core:neuron`, `core:def`, `core:inline`,
+    `core:primitive` and the primitive shells), with their stored form (DS-5.3);
+  - `core.library`;
+  - the rule coverage script;
+  - the T1 static scan (DS-13.3, UI-3.1);
+  - `core/README.md`'s vocabulary rewritten to that of `dataset.md`.
+- **Renderer:** the app gains tabs: *Cluster* (today's app) and *Inspect*. Inspect sorts the copy's
+  documents by role (definition, data neuron, unknown id form) and shows the library in stored form.
+- **Milestones:**
+  - In both runtimes, the app neuron's id derives as `data:497ea57d-5866-5e37-934a-bd1f48a830c4`
+    (§11 example).
+  - The id table of §11, the name table of §12 and the `@name` table of §20 pass.
+  - The stored forms of `core:neuron` and `core:def` equal the §20 examples.
+  - Inspect shows today's `neuron:` seed documents as an unknown id form (DS-8.4).
+  - The coverage script reports the phase's rules.
+- **Deferred:**
+  - DS-4.1 and DS-4.4 go to phase 3, with the shape;
+  - DS-4.3 goes to phase 6, with the first system records;
+  - DS-4.5 waits for `capabilities.md`;
+  - DS-4.6 goes to phase 7, with UI state;
+  - DS-8.7 and DS-10.3 go to phase 3;
+  - DS-8.3, DS-10.1, DS-11.6 and DS-11.7 go to phase 4, since they are refusals of writes;
+  - DS-10.7 is how the library grows, not something a test checks.
+
+### Phase 2 · Primitives and their pipelines
+
+Every core primitive parses and judges a value exactly as the spec says.
+
+- **Spec:**
+  - DS-14.3–14.7, DS-17.1–17.5, DS-17.9;
+  - DS-19.22–19.29, DS-19.34;
+  - §21 (its `@to` keys wait for phase 5);
+  - the code conversions of core primitives (DS-21.8, DS-21.15, DS-21.17) and `core:null`
+    (DS-19.26), with steps 2 and 4 of DS-19.5 for primitives.
+- **Core:**
+  - the pipeline: `pipe` with `next`, `accept` and `reject`, called exactly once (DS-19.25);
+  - parameter resolution (DS-19.23);
+  - form and size checks (DS-19.28);
+  - every primitive of DS-21.1;
+  - refusals carrying a code, where it happened, and the values that explain it.
+- **Renderer:** Inspect gains a *playground*: pick a core primitive, set its parameters, type an input,
+  and see the result or the refusals.
+- **Milestones:**
+  - Every row of the §21 examples passes.
+  - DS-19.29 holds for every core primitive over a generated corpus, including Unicode edge cases.
+  - The callback misuse cases of §19 pass.
+  - A test pins Unicode 16.0 (DS-21.2) in both runtimes.
+
+### Phase 3 · Definitions, defaults and neuron states
+
+A core reads any neuron of its copy and says whether it is valid, invalid (and why) or unresolved
+(and what is missing).
+
+- **Spec:**
+  - DS-3.7, DS-3.9–3.16;
+  - DS-8.7–8.23, judged on read;
+  - §9, DS-10.3;
+  - DS-14.8–14.15, DS-15.1–15.7;
+  - DS-20.1–20.11, DS-21.4, DS-21.25;
+  - DS-2.2–2.3, judged on read;
+  - T3 on reading.
+- **Core:**
+  - The resolver gives the shape, the `@to` entries, the functions, the conversions, the indexed
+    paths and the reserved keys. Its cache is keyed by the revisions of each chain and cleared by the
+    core's own changes feed (DS-9.3).
+  - The judge.
+  - A first neuron instance: id, revision, state, values with their defaults, broken rules, missing
+    definitions.
+- **Renderer:** Inspect shows each neuron's state, its values with defaults marked, and the rules it
+  breaks. An unresolved neuron gets the generic element with the DS-3.16 message.
+- **Milestones:**
+  - The examples of §8, §9, §10, §14 (declarations, overrides, defaults) and §15 pass.
+  - DS-10.3: every core definition resolved from its stored form equals the one shipped.
+  - Cluster e2e in both runtimes: a neuron that arrives before its definition is unresolved, and
+    turns valid when the definition arrives.
+  - A stricter definition written on one node makes its implementations invalid on another.
+
+### Phase 4 · Writing
+
+Neurons are created, updated, deleted, restored and purged only through the core, which refuses every
+write that breaks a rule.
+
+- **Spec:**
+  - DS-1.10–1.14, §2;
+  - DS-3.8, DS-3.12–3.14;
+  - DS-8.4, DS-8.11, DS-8.17, DS-8.19–8.21;
+  - DS-11.3–11.7, DS-12.8;
+  - DS-14.10, DS-14.14, DS-15.5;
+  - DS-18.16, DS-18.18;
+  - DS-19.1–19.4 (own form);
+  - DS-20.2–20.3, DS-20.17–20.23;
+  - T3 on writing.
+- **Core:**
+  - the neuron API of decision 1;
+  - one write queue for each copy;
+  - `createDataset` writes the app neuron from the recommended template, and joining never does;
+  - singletons are read from their defaults and created by their first write, at the derived id.
+- **Renderer:**
+  - Inspect can create a neuron (pick a definition, give values as JSON), edit one as JSON, and
+    delete, restore and purge, and it lists deleted neurons.
+  - Every refusal is shown with its code and values.
+  - The dev cluster seeds the first showcase neurons through the neuron API.
+- **Milestones:**
+  - The §2 table passes.
+  - Each refusal code is tested for each rule that gives it.
+  - The app neuron exists after `createDataset`, and no core creates one on joining.
+  - Cluster e2e: two copies offline write the same singleton for the first time and meet as one
+    neuron.
+  - A client-mode core creates and updates through a holder.
+
+### Phase 5 · Representations, paths and relations
+
+Every neuron and value has a text. Member paths and templates evaluate within their budgets, and
+relations are followed, may dangle, and can be looked up backwards.
+
+- **Spec:**
+  - DS-12.6–12.10, DS-15.8;
+  - §16, where DS-16.13 parses into primitives only until phase 11;
+  - DS-13.4–13.9;
+  - DS-17.19, DS-21.26;
+  - T2 on templates, T4, T5 on paths.
+- **Core:**
+  - Path and template parsers that walk their grammar (DS-13.4).
+  - The evaluator, with a budget of 1,000 steps and cycle detection.
+  - `@to` lookup, where the nearest entry wins.
+  - Converting to primitive keys, and labels.
+  - Dangling relations, and the reverse lookup, first by scan.
+  - The instance gains its text, `to(key)` and its dangling relations.
+- **Renderer:** neurons are listed by their text, relations are links, and a path console evaluates
+  a path from the selected neuron.
+- **Milestones:**
+  - The §16 table (`David Hdz, born 1990, mother: Ana López`) and the §21 path table pass.
+  - T4 passes.
+  - T5: a representation that reaches itself, two that reach each other, and a chain of 100,000
+    relations each give an error within budget while the core keeps serving.
+
+### Phase 6 · Parents, positions and lists
+
+Lists hold items by entries and by children, in order, read in pages.
+
+- **Spec:** DS-20.12–20.16, §22 except logs (which come with phase 12), DS-14.26–14.27, indexes into
+  lists in DS-16.17, DS-11.5.
+- **Core:**
+  - positions (DS-20.16) and the order of children;
+  - list entries at derived ids;
+  - add, remove and move as internal write operations, which phase 12 wraps as functions;
+  - deletion cascades (DS-22.8–22.12);
+  - the first system records: children by parent and position, and relations by target, kept from
+    the changes feed, so a page never reads the whole list (DS-22.15).
+- **Renderer:** Inspect shows lists a page at a time, with what is left out and why.
+- **Milestones:**
+  - The §20 position table and the §22 tables pass.
+  - Cluster e2e: two copies apart add the same person and leave one entry.
+  - `person_list[-1].first_name` evaluates.
+  - One page of a 100,000-item list is read without reading the rest, checked by counting reads.
+
+### Phase 7 · Elements, and the renderer opens the app
+
+The app neuron opens in the browser and shows its frame, menu and home, drawn from elements that the
+core works out.
+
+- **Spec:**
+  - §23.1–23.33, with `@open` as the only event until phase 12;
+  - DS-3.16, DS-13.9;
+  - `core-ui.md` §1, §3 and §4 (UI-4.7 waits for phase 12, UI-4.9 for phase 14);
+  - T2 and T5 on rendering.
+- **Core:**
+  - `core.ui.element(thing, key, size)` gives `{ ui, attributes, children, thing, left_out, error }`.
+  - Layers, asking and contexts.
+  - The entries of DS-23.27.
+  - Forms.
+  - Lists and trees, whose items are evaluated one by one, on demand, each with its own budget
+    (DS-23.30).
+  - The app frame.
+  - Each evaluation records the neurons it read, and an element is given again when one of them
+    changes (UI-4.4).
+- **Renderer:** `app/src/renderer/` holds one component for each supported UI definition:
+  - UI definitions it does not support fall back to the nearest one in their chain (UI-1.3), and
+    then to the generic element;
+  - every dataset value is drawn as text (UI-3.1);
+  - URLs follow the scheme allowlist (UI-3.2);
+  - opening a neuron and going back follow UI-4.6, with UI state kept for each dataset (DS-4.6);
+  - an *App* tab joins the other two.
+- **Milestones:**
+  - The staff desk's rows are composed from three definitions.
+  - The "what is shown" tables of §23 are asserted on the element JSON in Node.js, and drawn in
+    Chromium.
+  - T2 in the browser: injection payloads in every string position show as literal text, and the
+    sentinel never runs.
+  - A write on Media box re-renders the browser within the notice window.
+  - A person shown with their spouse gives an error the second time.
+
+### Phase 8 · Grids, screens and sizes
+
+Layouts written in the dataset are placed by the core's calculator, and drawn with CSS grid at any
+size.
+
+- **Spec:** DS-23.34–23.51, `grid-cases.json`, `core-ui.md` §5 and §6.
+- **Core:**
+  - the calculator, a pure function;
+  - screen layers, merged by width in rem;
+  - grid elements carry the calculator's output.
+- **Renderer:**
+  - CSS grid as UI-6.5 says, with the overlay for fixed children, and scrolling;
+  - a `ResizeObserver` asks for a grid again when its size changes;
+  - a base size setting (UI-5.2);
+  - the window size can be given in the URL (UI-5.6).
+- **Milestones:**
+  - Every case of `grid-cases.json` passes in both runtimes.
+  - UI-6.6: a browser test draws each case with children of set lengths, and compares the boxes in
+    rem within one device pixel.
+  - The app layout and countdown examples change layout at the tablet width, and give the watch
+    layout when the base size is set large.
+
+### Phase 9 · Themes
+
+Light, dark and custom themes, each device choosing its own.
+
+- **Spec:** §7, `core-ui.md` §2, UI-3.3–3.4, DS-21.13–21.14, T6.
+- **Core:**
+  - `core:theme`, `core:theme-light` and `core:theme-dark`;
+  - the choice of DS-7.5;
+  - the value of each variable;
+  - the contrast rule of UI-2.5, with the WCAG 2.2 ratio.
+- **Renderer:**
+  - the active theme becomes CSS custom properties;
+  - a picker offers light, dark, custom themes or none, kept as UI state;
+  - `@color`, `@background` and severities are drawn.
+- **Milestones:**
+  - The §7 examples pass.
+  - T6 passes.
+  - The contrast cases pass.
+  - When the app's dark theme is deleted, the core's dark theme is used.
+
+### Phase 10 · Instances, editing and saving
+
+Forms edit neurons through instances. Saving writes everything or nothing, and an instance that falls
+behind adapts.
+
+- **Spec:** DS-18.7–18.18, DS-19.10, DS-19.19–19.20, DS-23.19, UI-4.4–4.5.
+- **Core:**
+  - theoretical content;
+  - edits, parsed as they are set;
+  - the save plan (DS-18.14);
+  - saving, the deepest neuron first, all or none;
+  - adapting, reporting what gave way.
+- **Renderer:**
+  - text inputs and checkboxes edit their field;
+  - unsaved edits are marked, and can be saved or discarded;
+  - a save can be previewed;
+  - an instance that is behind shows it and offers to adapt.
+- **Milestones:**
+  - A refused edit leaves the content as it was.
+  - Saving a relation that holds a draft creates the neuron and links it.
+  - Cluster e2e: two devices edit one neuron, one saves, and the other adapts and reports what gave
+    way.
+
+### Phase 11 · Conversions, drafts and changing types
+
+Definitions read foreign inputs through `@from`, and stored values keep working when a field's type
+changes.
+
+- **Spec:**
+  - DS-12.5;
+  - DS-16.13, for keys that are not primitives;
+  - DS-17.6–17.30;
+  - the rest of §19 (DS-19.5–19.21, DS-19.30–19.33);
+  - DS-14.17–14.25, DS-22.13.
+- **Core:**
+  - the conversion kinds;
+  - re-entry, where each key runs once, at most 8 deep, within a budget of 100,000;
+  - neuron parsers, run in two passes;
+  - outdated values and `@was`;
+  - the listing of DS-14.22 before a definition is updated.
+- **Renderer:**
+  - the playground parses any input into any definition, and shows the keys it went through;
+  - Inspect marks outdated and theoretical values, and previews DS-14.22 before a definition is
+    edited.
+- **Milestones:**
+  - The tables of §17 and §19 pass (a person from a string, from CRM JSON, from a business card; a
+    link from an email).
+  - The position, job and boss examples of §14 pass.
+  - The Luis and Ana tables of §18 pass, the offline device included, as cluster e2e.
+
+### Phase 12 · Functions and events
+
+Buttons run functions. A run writes as a whole, and reports.
+
+- **Spec:** §24 except asynchronous functions, DS-23.24, logs (DS-22.17–22.19), UI-4.7, T5 for
+  functions.
+- **Core:**
+  - declarations and custom functions;
+  - steps, `@of`, `@optional` and `@result`;
+  - the core functions of DS-24.12 (`@find` comes with phase 13);
+  - the run budget, writing all or none, and the report.
+- **Renderer:**
+  - clicks run events, and their report is shown;
+  - any function of a neuron can be run (DS-24.14).
+- **Milestones:**
+  - The §24 examples (`mark`, `mark_all`, `orphan_last`) and the limits table pass.
+  - In the browser, the staff desk's Mark button marks the employee, creates the notification and
+    logs it.
+  - A run that fails writes nothing.
+
+### Phase 13 · Indexes and queries
+
+Neurons are found by the values they index, and tables page through large sets without reading all
+of them.
+
+- **Spec:** DS-20.24–20.32, §25, DS-23.21, and DS-15.8 and DS-22.16 answered from the index.
+- **Core:**
+  - the search form;
+  - the index as a system record, kept from the changes feed and emitted again when a definition is
+    written;
+  - list queries;
+  - table queries answered from the index, or `needs_index`;
+  - `@find`, `core:live-list` and `core:to-total`;
+  - composed definitions, whose rows are emitted in the background, with the query saying it may be
+    behind meanwhile.
+- **Renderer:** `core:ui-table`, with headers and pages, and the "behind" and "may have missed" marks
+  (DS-25.14).
+- **Milestones:**
+  - The index and search form tables of §20 pass.
+  - The §25 examples and case table pass.
+  - Ordering 300,000 neurons by a path that is not indexed gives `needs_index`. This one runs in
+    Node.js only.
+  - The courses-by-student table is drawn in the browser.
+  - Two copies with the same neurons give the same entries.
+  - A holder seeds its index from another holder's. It keeps the entries whose revision matches,
+    emits again those that do not, and ends up with an index equal to one built from scratch. A
+    tampered entry in the source does not survive.
+
+### Phase 14 · Definers
+
+- **Spec:** §26, UI-4.9.
+- **Core:**
+  - definer values evaluated where they stand;
+  - keeping or copying a definer, with `@fields` and `@from` always copied;
+  - `core:define-two-by-two-grid`.
+- **Renderer:** when an author sets a definer value, the renderer offers to copy or keep it, and shows
+  the output.
+- **Milestones:** the §26 examples and table pass.
+
+### Phase 15 · Safety and conformance sweep
+
+- **Spec:** DS-13.10, T1 to T6, on every path a dataset value takes.
+- **Work:**
+  - fill the gaps the earlier phases left in T2, T3 and T5;
+  - every rule in scope is cited by a test;
+  - review the deferred list below.
+- **Milestone:** the coverage script reports nothing missing outside the deferred list.
+
+## Deferred, outside these phases
+
+- **Publishing and superseded writes** (DS-3.4–3.6, DS-18.12, DS-22.12, DS-24.20) wait for the rules of
+  `cluster.md`. Until then, copies settle conflicts the CouchDB way. DS-3.3 holds, but DS-3.5 and
+  DS-3.6 do not.
+- **Asynchronous functions and permissions** (DS-24.24–24.29) wait for `capabilities.md`.
+- **Formatted text** (UI-3.5–3.6, T7) waits until it is specified.
+- Schedules, identity, dataset references, and runtimes other than the browser.
+
+## Risks
+
+- **Unicode 16.0.** Node.js 22.16 reports Unicode 16.0. The categories used by DS-20.6, DS-20.28 and
+  DS-21.7 must match in Chromium too: phase 2 pins them with a test in both runtimes.
+- **Scale tests in the browser.** Lists of 100,000 items and sets of 300,000 neurons are slow in
+  IndexedDB, so the browser runs smaller versions and Node.js runs the full ones.
+- **The spec is still moving.** The redaction refactor is in review. The ledger records which spec
+  commit each phase was built against, and a later change to a rule already implemented becomes a
+  task in this ledger.
+- **Phases 11 and 13 are the largest.** Each may take two steps.
+
+## Questions for the workshop
+
+Open questions, each with what the code does until it is answered.
+
+1. **The two list parameters of `core:string`** (DS-21.6) need `@max_items` (DS-14.4), and the spec
+   gives none:
+   - `@options` is a list of strings;
+   - `@remove_any_other_special_characters` is a list of one-character strings, and DS-21.23 says
+     items are parsed by their type's chain alone, so the one-character limit needs a primitive of its
+     own, such as `core:character`.
+
+   *Until answered:* both are inline lists of `core:string` with `@max_items` 1,000, and phase 2
+   checks the one-character limit in the parser.
+2. **Is `core:time` one of "these texts" of DS-21.12**, which set `@multiline` and `@max` 100,000? It
+   is listed after the bullets.
+
+   *Until answered:* no. It keeps the defaults of `core:string`.
+3. **The `@name` of core definitions.** The spec gives `Neuron` and `Definition` only.
+
+   *Until answered:* the library names the others (`Text`, `Email`, `Small integer`, …), since a
+   name is the text of a definition (DS-16.11) and the label of a representation (DS-16.21).
+
+## Ledger
+
+| phase | status | steps | spec commit |
+| --- | --- | --- | --- |
+| 1 Neuron format and library skeleton | done | 7 | dee115c |
+| 2 Primitives and pipelines | in progress | 8 | dee115c |
+| 3 Definitions, defaults, states | | | |
+| 4 Writing | | | |
+| 5 Representations, paths, relations | | | |
+| 6 Parents, positions, lists | | | |
+| 7 Elements and the first renderer | | | |
+| 8 Grids, screens, sizes | | | |
+| 9 Themes | | | |
+| 10 Instances, editing, saving | | | |
+| 11 Conversions, drafts, changing types | | | |
+| 12 Functions and events | | | |
+| 13 Indexes and queries | | | |
+| 14 Definers | | | |
+| 15 Safety and conformance | | | |

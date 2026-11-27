@@ -1,14 +1,29 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import ActionsPanel from './components/ActionsPanel.vue'
 import ClusterDiagram from './components/ClusterDiagram.vue'
 import DocumentsPanel from './components/DocumentsPanel.vue'
 import { useCore } from './composables/useCore'
+import InspectView from './inspect/InspectView.vue'
 
 const { core, phase, error, devCluster, nodes, quality, isOnline, onlineSince, seqOf, join, leave } = useCore()
 const endpoint = ref('')
 const name = ref('')
 const keepCopy = ref(true)
+
+/** Which view is open: UI state (dataset.md DS-4.6), kept in the address so a reload keeps it. */
+type View = 'cluster' | 'inspect'
+const readView = (): View => (location.hash === '#inspect' ? 'inspect' : 'cluster')
+const view = ref<View>(readView())
+const onHash = (): void => {
+  view.value = readView()
+}
+window.addEventListener('hashchange', onHash)
+onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
+function open(next: View): void {
+  location.hash = next === 'cluster' ? '' : next
+  view.value = next
+}
 
 watch(devCluster, (cluster) => {
   if (cluster !== undefined && endpoint.value === '') endpoint.value = cluster.endpoint
@@ -17,7 +32,11 @@ watch(devCluster, (cluster) => {
 
 <template>
   <header class="top">
-    <h1>Minderal <span>cluster</span></h1>
+    <h1>Minderal <span>dev</span></h1>
+    <nav v-if="core" class="views" aria-label="Views">
+      <button class="tab" :class="{ on: view === 'cluster' }" @click="open('cluster')">Cluster</button>
+      <button class="tab" :class="{ on: view === 'inspect' }" @click="open('inspect')">Inspect</button>
+    </nav>
     <template v-if="core">
       <span class="dataset mono" :title="core.datasetId">
         dataset {{ core.datasetId.slice(0, 8) }} · {{ core.holdsData ? 'local copy' : 'client mode' }}
@@ -61,6 +80,8 @@ watch(devCluster, (cluster) => {
     </form>
   </main>
 
+  <InspectView v-else-if="view === 'inspect'" :core="core" />
+
   <main v-else class="layout">
     <ClusterDiagram
       :nodes="nodes"
@@ -94,6 +115,19 @@ h1 {
 h1 span {
   color: var(--muted);
   font-weight: normal;
+}
+.views {
+  display: flex;
+  gap: 4px;
+}
+.tab {
+  background: none;
+  color: var(--muted);
+  padding: 4px 10px;
+}
+.tab.on {
+  background: var(--chip);
+  color: var(--text);
 }
 .dataset {
   margin-left: auto;

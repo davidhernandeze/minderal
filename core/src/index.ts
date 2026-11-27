@@ -18,6 +18,22 @@ export {
   type StorageOptions,
 } from './dataset/lifecycle.js'
 export type { DocumentChange, NewDocument, StoredDocument } from './dataset/Dataset.js'
+export { library, type Library } from './library/Library.js'
+export { checkStoredNeuron, keyOwner, MAX_NEURON_BYTES, type Json, type JsonObject, type KeyOwner, type StoredNeuron } from './neurons/format.js'
+export {
+  generateId,
+  idForm,
+  isMalformed,
+  listEntryId,
+  logListId,
+  roleOf,
+  singletonId,
+  type GeneratedId,
+  type IdForm,
+  type Role,
+} from './neurons/ids.js'
+export { isCoreName, isMemberName, parseDefName, type Parsed } from './neurons/names.js'
+export type { PathStep, Refusal, RefusalCode } from './neurons/refusals.js'
 export {
   CapabilityUnavailableError,
   ClusterError,
