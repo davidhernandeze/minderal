@@ -80,6 +80,11 @@ Decisions 1 to 4 are agreed. Decision 5 is a recommendation.
    `<copy>.index` is rebuilt when it is missing, or when the library or format version changes. When a
    definition's `@indexed_by`, `@to` or chain changes, the neurons it covers are emitted again. Client
    cores hold no system records (decision 2). Forgetting a dataset removes all three databases.
+
+   Since phase 6, the `c/`, `r/` and `n/` records depend on the neuron alone. `r/` holds every id at
+   the top of a neuron's content, and the lookup reads each holder to tell a relation from an inline
+   value, so a change to a definition emits nothing again. On CouchDB, whose database names take no
+   `.`, the index is `<copy>-index`.
 4. **Writes of several neurons.** Each copy has one write queue. Everything is parsed and checked
    before anything is stored, and then stored with one `bulkDocs`. That leaves one gap: a storage
    failure in the middle of the batch. A write journal (a system record) closes it if tests show the
@@ -283,6 +288,14 @@ Lists hold items by entries and by children, in order, read in pages.
   - Cluster e2e: two copies apart add the same person and leave one entry.
   - `person_list[-1].first_name` evaluates.
   - One page of a 100,000-item list is read without reading the rest, checked by counting reads.
+- **Deferred:**
+  - DS-22.13, a required list made in the saving, goes to phase 10 with drafts;
+  - DS-22.17–22.19, logs, go to phase 12. Purging a neuron already purges its log list and log
+    entries;
+  - a list's `core:count` reads each child to tell items from what is left out. Counting from the
+    records alone, without reading an item, goes to phase 13 with the index of items;
+  - a client core reads children, lists and holders from every document of the copy it reads through.
+    A capability that answers them from a holder's records goes to phase 13.
 
 ### Phase 7 · Elements, and the renderer opens the app
 
@@ -593,7 +606,7 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 3 Definitions, defaults, states | done | 9 | 1235518 |
 | 4 Writing | done | 10 | e6fc8a1 |
 | 5 Representations, paths, relations | done | 11 | 2fe87b5 |
-| 6 Parents, positions, lists | | | |
+| 6 Parents, positions, lists | done | 12 | 8a3e547 |
 | 7 Elements and the first renderer | | | |
 | 8 Grids, screens, sizes | | | |
 | 9 Themes | | | |

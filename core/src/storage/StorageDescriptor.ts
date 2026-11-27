@@ -28,6 +28,21 @@ export function locateDataset(
   }
 }
 
+/**
+ * Where a copy keeps its derived system records (decision 3 of docs/implementation.md): a database
+ * beside it, on the same engine. CouchDB names take no `.`, so there it ends in `-index`.
+ */
+export function locateIndex(copy: DatabaseLocation): DatabaseLocation {
+  switch (copy.engine) {
+    case 'leveldb':
+      return { engine: 'leveldb', path: `${copy.path}.index` }
+    case 'indexeddb':
+      return { engine: 'indexeddb', name: `${copy.name}.index` }
+    case 'couchdb':
+      return { ...copy, url: `${copy.url}-index` }
+  }
+}
+
 export function locateRegistry(home: string, engine: LocalEngine): DatabaseLocation {
   return engine === 'leveldb' ? { engine, path: `${home}/registry` } : { engine, name: `${home}/registry` }
 }

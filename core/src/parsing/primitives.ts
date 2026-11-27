@@ -231,7 +231,7 @@ export class Primitives {
       const piped = this.runPipeline(value as Json, configured, context)
       if (piped.kind === 'refused') return refused(...piped.refusals)
       if (piped.kind === 'null' || canonicalJson(piped.value) !== canonicalJson(value as Json)) {
-        return refused(refusal('not_valid', 'DS-14.11', [], { type: configured.type, reason: 'changed_by_pipeline' }))
+        return refused(refusal('not_valid', 'DS-14.11', [], { type: configured.type, reason: 'changed_by_pipeline', becomes: piped.kind === 'null' ? null : piped.value }))
       }
       return ok(value as Json)
     } catch (error) {

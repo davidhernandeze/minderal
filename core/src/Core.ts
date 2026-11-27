@@ -29,6 +29,8 @@ import { library, type Library } from './library/Library.js'
 import { PENDING_TEMPLATE_ID } from './library/template.js'
 import type { DocumentStore } from './dataset/DocumentStore.js'
 import { localStore } from './dataset/LocalStore.js'
+import { scanLookups, type Lookups, type ReadStats } from './dataset/Lookups.js'
+import { SystemIndex } from './dataset/SystemIndex.js'
 import { PullScheduler } from './dataset/PullScheduler.js'
 import { CapabilityUnavailableError, ClusterError, CoreClosedError, DocumentConflictError, NetworkError } from './errors.js'
 import type { Platform } from './platform/Platform.js'
@@ -41,6 +43,8 @@ export interface CoreContext {
   readonly datasetId: string
   readonly nodeId: string
   readonly database: DatabaseHandle
+  /** The database of the copy's system records (DS-4.3), for a core holding a copy. */
+  readonly index?: DatabaseHandle | undefined
   readonly cluster: ClusterDocument
   /** Endpoints this node joined through, used to reach the cluster before the cluster document names one. */
   readonly bootstrap: readonly string[]
@@ -79,6 +83,7 @@ export abstract class Core {
   /** Whether this core holds a copy of the dataset. An orchestrator may hold none and serve its members' data. */
   readonly holdsData: boolean
   protected readonly database: DatabaseHandle
+  private readonly index: DatabaseHandle | undefined
   protected readonly presenceTiming: PresenceTiming
   protected readonly platform: Platform
   private readonly clusterState: Cluster
@@ -107,6 +112,7 @@ export abstract class Core {
     this.datasetId = context.datasetId
     this.nodeId = context.nodeId
     this.database = context.database
+    this.index = context.index
     this.clusterState = new Cluster(context.cluster, context.nodeId)
     this.bootstrap = context.bootstrap
     this.requestedName = context.name
@@ -120,8 +126,9 @@ export abstract class Core {
     this.catchUpOnPresence = false
     this.notices = new NoticeBatcher(async (changes) => this.sendNotice(changes))
     this.noticeListeners = new Set()
+    const stats: ReadStats = { documents: 0, records: 0 }
     const store: DocumentStore = this.holdsData
-      ? localStore(this.database.database, this.datasetId, (changes) => this.noteWrites(changes))
+      ? localStore(this.database.database, this.datasetId, (changes) => this.noteWrites(changes), stats)
       : clusterStore(
           async (request, signal, node) => this.askForData(request, signal, node),
           (listener) => {
@@ -130,9 +137,13 @@ export abstract class Core {
           },
           this.datasetId,
         )
+    const lookups: Lookups =
+      this.index === undefined ? scanLookups(() => store) : new SystemIndex(this.database.database, this.index.database, this.datasetId, stats)
     this.dataset = new Dataset(
       () => store,
       () => this.ensureOpen(),
+      () => lookups,
+      stats,
     )
   }
 
@@ -235,6 +246,7 @@ export abstract class Core {
       await Promise.allSettled([...this.background])
       await this.beforeClose()
     } finally {
+      await this.index?.release()
       await this.database.release()
     }
   }

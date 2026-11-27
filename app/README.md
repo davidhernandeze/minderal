@@ -25,8 +25,9 @@ yourself with `npm run cluster`). It runs real cores from `../core/src`:
 | Desk | Node.js member that only syncs | — |
 
 - **Seed data.** The first run creates the dataset, which comes with its app neuron, and seeds it
-  through the neuron API (`scripts/seed.ts`): the definitions Person, Employee and Task, three
-  people, four tasks, and twelve self-evolved neurons. Ids differ between resets; the content does not. Later runs reopen the same dataset from `.dev-cluster/`,
+  through the neuron API (`scripts/seed.ts`): the definitions Description, Person, Employee, Task
+  and Team (a list with a name), three people, four tasks, the lists Family and Today, and twelve
+  self-evolved neurons. Ids differ between resets; the content does not. Later runs reopen the same dataset from `.dev-cluster/`,
   so what you do in the app survives restarts.
 - **Reset.** `npm run cluster:reset` wipes `.dev-cluster/` and seeds again. Then press
   **Forget this dataset** in the app, since the browser still holds the old one. Clusters seeded

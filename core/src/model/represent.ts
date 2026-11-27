@@ -1,10 +1,12 @@
 import type { StoredDocument } from '../dataset/Documents.js'
+import type { Lookups } from '../dataset/Lookups.js'
 import type { Json, JsonObject, StoredNeuron } from '../neurons/format.js'
 import { idForm } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import type { RepresentationCode } from '../parsing/code.js'
 import { canonicalJson } from '../util/canonicalJson.js'
 import { Judge, type Judgment } from './judge.js'
+import { Lists } from './lists.js'
 import { parseInputPath, parseMemberPath, parseTemplate } from './paths.js'
 import { chainOf, type Field } from './resolve.js'
 import { Snapshot } from './Snapshot.js'
@@ -62,25 +64,38 @@ const TEXT = { '@extends': 'core:string', '@multiline': true, '@max': MAX_RESULT
 export class Reading {
   readonly snapshot: Snapshot
   readonly judge: Judge
+  /** The lists of the copy, read through its system records; undefined where a reading has none. */
+  readonly lists: Lists | undefined
   private readonly read: ReadStored
   private readonly neurons: Map<string, Promise<NeuronThing | undefined>>
 
-  private constructor(read: ReadStored, snapshot: Snapshot) {
+  private constructor(read: ReadStored, snapshot: Snapshot, lookups: Lookups | undefined) {
     this.read = read
     this.snapshot = snapshot
     this.judge = new Judge(snapshot)
     this.neurons = new Map()
+    this.lists = lookups === undefined ? undefined : new Lists(this, lookups)
   }
 
-  static async start(read: ReadStored, documents: readonly StoredDocument[] = []): Promise<Reading> {
+  static async start(read: ReadStored, documents: readonly StoredDocument[] = [], lookups?: Lookups): Promise<Reading> {
     const snapshot = await Snapshot.gather(async (id) => (await read(id)) as unknown as Json | undefined, documents as unknown as Json[])
-    const reading = new Reading(read, snapshot)
+    const reading = new Reading(read, snapshot, lookups)
     for (const document of documents) reading.neurons.set(document._id, Promise.resolve(reading.thingOf(document)))
     return reading
   }
 
   /** A neuron of the copy, read through its definitions; undefined when it is not stored or deleted (DS-20.18). */
   async neuron(id: string): Promise<NeuronThing | undefined> {
+    const thing = await this.load(id)
+    return thing === undefined || isDeleted(thing.stored) ? undefined : thing
+  }
+
+  /** A stored neuron, deleted or not; undefined when it is not stored. */
+  async stored(id: string): Promise<StoredNeuron | undefined> {
+    return (await this.load(id))?.stored
+  }
+
+  private async load(id: string): Promise<NeuronThing | undefined> {
     let known = this.neurons.get(id)
     if (known === undefined) {
       known = (async () => {
@@ -91,8 +106,7 @@ export class Reading {
       })()
       this.neurons.set(id, known)
     }
-    const thing = await known
-    return thing === undefined || isDeleted(thing.stored) ? undefined : thing
+    return known
   }
 
   /** A stored neuron, deleted or not, as a thing. */
@@ -193,7 +207,7 @@ export class Reading {
       }
       for (const index of segment.indexes) {
         this.step(budget)
-        const indexed = this.index(current, index, path)
+        const indexed = await this.index(current, index, path)
         if (!indexed.ok || indexed.value === null) return indexed
         current = indexed.value
       }
@@ -201,11 +215,15 @@ export class Reading {
     return ok(current)
   }
 
-  /** An index takes one item out of an inline list, or one key's value out of an inline dictionary (DS-16.17). */
-  private index(current: Thing, index: number | string, path: string): Evaluated {
+  /**
+   * An index takes one item out of a list neuron, and moves to it (DS-22.14), or out of an inline list, or
+   * one key's value out of an inline dictionary (DS-16.17).
+   */
+  private async index(current: Thing, index: number | string, path: string): Promise<Evaluated> {
     if (current.kind === 'neuron') {
-      // the items of a list neuron come with lists (DS-22.14, phase 6)
-      return failed(refusal('not_valid', 'DS-16.17', [], { path, reason: 'items of a list are read from phase 6 on' }))
+      if (typeof index !== 'number' || !Lists.isList(current) || this.lists === undefined) return failed(refusal('not_valid', 'DS-16.17', [], { path, index, reason: 'nothing to index' }))
+      const item = await this.lists.itemAt(current, index)
+      return ok(item === null ? null : ((await this.neuron(item.id)) ?? null))
     }
     const configured = this.judge.primitives.configure(current.declaration)
     const args = configured.ok ? configured.value.args : new Map<string, Json>()
@@ -238,7 +256,11 @@ export class Reading {
       // in a primitive's @to, @ is the value as the definition below the one holding the entry reads it,
       // so an entry that gives the text of its own input does not reach itself
       const input: Thing = thing.kind === 'value' ? this.below(thing, entry.owner) : thing
-      if (entry.kind === 'code') {
+      if (entry.kind === 'code' && entry.owner === 'core:list' && key === 'core:count' && thing.kind === 'neuron') {
+        // a list counts its items from the records, reading no more than it must (DS-22.15)
+        if (this.lists === undefined) return failed(refusal('not_valid', 'DS-22.15', [], { key, reason: 'no records to count from' }))
+        raw = { json: await this.lists.count(thing) }
+      } else if (entry.kind === 'code') {
         raw = { json: entry.code.give({ kind: thing.kind, value: thing.kind === 'neuron' ? (thing.stored as unknown as Json) : thing.value, definition: (id) => this.snapshot.storedForm(id) }) }
       } else if (typeof entry.value === 'string') {
         const reached = input.kind === 'neuron' ? await this.memberPath(input, entry.value, budget) : await this.inputPath(input, entry.value, budget)

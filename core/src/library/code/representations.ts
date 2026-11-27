@@ -3,8 +3,9 @@ import type { RepresentationCode, RepresentationInput } from '../../parsing/code
 import { canonicalJson } from '../../util/canonicalJson.js'
 
 /**
- * The keys of `@to` that core definitions give in code (DS-16.3, DS-16.11, DS-16.12, DS-21.26). The
- * count of a `core:list` comes with lists (phase 6), and UI keys with phase 7.
+ * The keys of `@to` that core definitions give in code (DS-16.3, DS-16.11, DS-16.12, DS-21.26). UI keys
+ * come with phase 7. The count of a `core:list` is read from the system records, so a reading gives it
+ * (DS-22.15); what this code gives stands for it in stored form.
  */
 
 const entry = (key: string, give: (input: RepresentationInput) => Json): RepresentationCode => ({ key, reads: [], give })
@@ -78,4 +79,5 @@ export const representationCode: ReadonlyMap<string, readonly RepresentationCode
     ],
   ],
   ['core:inline-list', [entry('core:count', (input) => (input.value as readonly Json[]).length)]],
+  ['core:list', [entry('core:count', () => null)]],
 ])

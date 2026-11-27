@@ -1,12 +1,15 @@
-import type { Json } from '../neurons/format.js'
-import { singletonId } from '../neurons/ids.js'
+import { NeuronRefusedError } from '../errors.js'
+import type { Json, JsonObject } from '../neurons/format.js'
+import { listEntryId, singletonId } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { instanceOf, readNeurons, type NeuronInstance } from '../model/instance.js'
 import type { ReadValue } from '../model/judge.js'
-import { Reading, type Evaluated } from '../model/represent.js'
-import { Writer, type CreateOptions, type Draft } from '../model/write.js'
+import { Lists, type LeftOut, type ListItem, type Page, type PageRequest, type Place } from '../model/lists.js'
+import { Reading, type Evaluated, type NeuronThing } from '../model/represent.js'
+import { Writer, type CreateOptions, type Draft, type UpdateOptions } from '../model/write.js'
 import type { DocumentStore } from './DocumentStore.js'
 import { Documents, type DocumentChange, type StoredDocument } from './Documents.js'
+import type { Lookups, ReadStats } from './Lookups.js'
 
 /** What a path or a representation gives: a neuron, with its text; a value, with its type; or nothing. */
 export type Evaluation =
@@ -18,6 +21,21 @@ export type Evaluation =
 
 /** Where `@minderal/core/testing` finds a core's raw documents. */
 export const rawDocuments: unique symbol = Symbol('rawDocuments')
+/** Where `@minderal/core/testing` finds how many documents and records a core has read. */
+export const readStats: unique symbol = Symbol('readStats')
+
+/** One child of a parent, at its place (DS-20.15). */
+export interface Child {
+  readonly id: string
+  readonly position: string | null
+}
+
+/** How a neuron is added to a list (DS-22.4): at a place, through an entry of a definition that extends `core:list-entry`, with its fields. */
+export interface AddOptions {
+  readonly place?: Place
+  readonly as?: string
+  readonly values?: JsonObject
+}
 
 /**
  * The dataset's neurons (dataset.md §3, §18, §20): read through their definitions, and written only
@@ -26,15 +44,19 @@ export const rawDocuments: unique symbol = Symbol('rawDocuments')
  */
 export class Dataset {
   readonly [rawDocuments]: Documents
+  readonly [readStats]: ReadStats
   private readonly store: () => DocumentStore
   private readonly guard: () => void
+  private readonly lookups: () => Lookups
   private readonly writer: Writer
 
-  constructor(store: () => DocumentStore, guard: () => void) {
+  constructor(store: () => DocumentStore, guard: () => void, lookups: () => Lookups, stats: ReadStats = { documents: 0, records: 0 }) {
     this.store = store
     this.guard = guard
+    this.lookups = lookups
     this[rawDocuments] = new Documents(store, guard)
-    this.writer = new Writer(store)
+    this[readStats] = stats
+    this.writer = new Writer(store, lookups)
   }
 
   /**
@@ -46,7 +68,7 @@ export class Dataset {
     const store = this.store()
     const document = await store.get(id, false)
     if (document === undefined) return undefined
-    const [instance] = await readNeurons(async (wanted) => store.get(wanted, false), [document])
+    const [instance] = await readNeurons(async (wanted) => store.get(wanted, false), [document], this.lookups())
     return instance
   }
 
@@ -54,7 +76,7 @@ export class Dataset {
   async readAll(): Promise<NeuronInstance[]> {
     this.guard()
     const store = this.store()
-    return readNeurons(async (wanted) => store.get(wanted, false), await store.list())
+    return readNeurons(async (wanted) => store.get(wanted, false), await store.list(), this.lookups())
   }
 
   /** The deleted neurons of the copy, each saying it is deleted (DS-20.19). */
@@ -114,13 +136,15 @@ export class Dataset {
    */
   async referrers(id: string): Promise<{ readonly id: string; readonly fields: readonly string[] }[]> {
     this.guard()
-    const store = this.store()
-    const documents = await store.list()
-    const reading = await Reading.start(async (wanted) => store.get(wanted, false), documents)
+    const reading = await this.reading()
     const found: { id: string; fields: string[] }[] = []
-    for (const document of documents) {
-      if ((document['@deleted_at'] ?? null) !== null) continue
-      const judged = reading.thingOf(document).judged
+    // the records name each neuron holding the id; each is read to tell whether it holds it in a relation
+    const holders = [...new Set((await this.lookups().holders(id)).filter((holder) => !holder.deleted).map((holder) => holder.holder))].sort()
+    for (const holder of holders) {
+      const thing = await reading.neuron(holder)
+      if (thing === undefined) continue
+      const document = thing.stored as unknown as StoredDocument
+      const judged = thing.judged
       const fields = [...judged.fields.values()]
         .filter((field) => (field.kind === 'relation' || field.kind === 'unknown') && judged.values.get(field.name)?.value === id)
         .map((field) => field.name)
@@ -129,9 +153,85 @@ export class Dataset {
     return found
   }
 
+  /** The children of a parent, a page at a time, in order (DS-20.12, DS-20.15, DS-22.15). Deleted ones are left out. */
+  async children(parent: string, request: PageRequest = {}): Promise<Page<Child>> {
+    this.guard()
+    const lists = (await this.reading()).lists as Lists
+    const page = await lists.children(parent, request)
+    return { ...page, items: page.items.map((row) => ({ id: row.child, position: row.position })) }
+  }
+
+  /**
+   * The items of a list, a page at a time, in order (DS-22.14, DS-22.15): up to `limit` (1,000 at most),
+   * from either end, or after or before an entry or child. What is not an item takes no place.
+   */
+  async items(list: string, request: PageRequest = {}): Promise<Page<ListItem>> {
+    this.guard()
+    const reading = await this.reading()
+    return (reading.lists as Lists).items(await this.list(reading, list, 'read the items of'), request)
+  }
+
+  /**
+   * What a list's children leave out, and why (DS-22.3). With `itemsExtend`, what they would leave out
+   * if the list's `@items_extend` were that definition, to see before changing it (DS-22.7).
+   */
+  async leftOut(list: string, options: { readonly itemsExtend?: string } = {}): Promise<LeftOut[]> {
+    this.guard()
+    const reading = await this.reading()
+    const thing = await this.list(reading, list, 'read what is left out of')
+    return (reading.lists as Lists).leftOut(thing, options.itemsExtend ?? Lists.itemsExtend(thing))
+  }
+
+  /** The lists a neuron is an item of (DS-22.16). */
+  async listsOf(id: string): Promise<string[]> {
+    this.guard()
+    return ((await this.reading()).lists as Lists).listsOf(id)
+  }
+
+  /**
+   * Adds a neuron to a list through its entry (DS-22.4), at a place, the last by default. The entry's id
+   * is derived, so copies that add the same neuron apart write the same entry (DS-11.5). A neuron whose
+   * entry is deleted gets it back (DS-22.6).
+   */
+  async add(list: string, item: string, options: AddOptions = {}): Promise<NeuronInstance> {
+    this.guard()
+    const values = { ...(options.values ?? {}), '@parent': list, '@item': item }
+    return this.writer.create(options.as ?? 'core:list-entry', values, options.place === undefined ? {} : { place: options.place })
+  }
+
+  /** Takes a neuron out of a list (DS-22.10): deletes its entry or, for a child, clears its `@parent`. */
+  async remove(list: string, item: string): Promise<void> {
+    this.guard()
+    const store = this.store()
+    const entry = await store.get(listEntryId(list, item), false)
+    if (entry !== undefined && (entry['@deleted_at'] ?? null) === null) {
+      await this.writer.delete(entry._id, entry._rev)
+      return
+    }
+    const child = await store.get(item, false)
+    if (child !== undefined && child['@parent'] === list) {
+      await this.writer.update(child._id, child._rev, { '@parent': null })
+      return
+    }
+    throw new NeuronRefusedError(`remove ${item} from ${list}`, [refusal('nothing_there', 'DS-22.10', [], { list, item })])
+  }
+
+  /** Moves a neuron to another place among the children of its parent; only it is written (DS-20.14). */
+  async move(id: string, rev: string, place: Place): Promise<NeuronInstance> {
+    this.guard()
+    return this.writer.move(id, rev, place)
+  }
+
+  private async list(reading: Reading, id: string, action: string): Promise<NeuronThing> {
+    const thing = await reading.neuron(id)
+    if (thing === undefined) throw new NeuronRefusedError(`${action} ${id}`, [refusal('nothing_there', 'DS-22.15', [], { id })])
+    if (!Lists.isList(thing)) throw new NeuronRefusedError(`${action} ${id}`, [refusal('not_valid', 'DS-14.27', [], { id, reason: 'not_a_list' })])
+    return thing
+  }
+
   private async reading(): Promise<Reading> {
     const store = this.store()
-    return Reading.start(async (id) => store.get(id, false))
+    return Reading.start(async (id) => store.get(id, false), [], this.lookups())
   }
 
   private async reported(reading: Reading, evaluated: Evaluated): Promise<Evaluation> {
@@ -159,10 +259,13 @@ export class Dataset {
     return this.writer.create(definition, values, options)
   }
 
-  /** Updates the fields `values` sets, from the revision the write started from (DS-18.16, DS-18.18). */
-  async update(id: string, rev: string, values: unknown): Promise<NeuronInstance> {
+  /**
+   * Updates the fields `values` sets, from the revision the write started from (DS-18.16, DS-18.18). A
+   * neuron given another `@parent` goes to the place asked for, or the last one (DS-20.14).
+   */
+  async update(id: string, rev: string, values: unknown, options: UpdateOptions = {}): Promise<NeuronInstance> {
     this.guard()
-    return this.writer.update(id, rev, values)
+    return this.writer.update(id, rev, values, options)
   }
 
   /** Deletes a neuron (DS-20.17). Undefined when it broke the format, which purges it (DS-20.23). */

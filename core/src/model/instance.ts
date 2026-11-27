@@ -1,4 +1,5 @@
 import type { StoredDocument } from '../dataset/Documents.js'
+import type { Lookups } from '../dataset/Lookups.js'
 import { roleOf, type Role } from '../neurons/ids.js'
 import type { Refusal } from '../neurons/refusals.js'
 import type { ReadValue, State } from './judge.js'
@@ -40,8 +41,8 @@ export interface NeuronInstance {
 export type ReadDocument = (id: string) => Promise<StoredDocument | undefined>
 
 /** Reads neurons of the copy through their definitions, as one reading of it (DS-9.3). */
-export async function readNeurons(read: ReadDocument, documents: readonly StoredDocument[]): Promise<NeuronInstance[]> {
-  const reading = await Reading.start(read, documents)
+export async function readNeurons(read: ReadDocument, documents: readonly StoredDocument[], lookups?: Lookups): Promise<NeuronInstance[]> {
+  const reading = await Reading.start(read, documents, lookups)
   return Promise.all(documents.map(async (document) => instanceOf(reading, reading.thingOf(document))))
 }
 

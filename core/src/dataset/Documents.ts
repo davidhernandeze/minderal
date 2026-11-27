@@ -52,6 +52,13 @@ export class Documents {
     return this.store().put(document)
   }
 
+  /** Writes many documents in one request, unchecked: for seeding large copies in tests. */
+  async bulk(documents: readonly NewDocument[]): Promise<{ id: string; rev: string }[]> {
+    this.guard()
+    for (const document of documents) checkId(document._id)
+    return this.store().bulk(documents)
+  }
+
   async remove(id: string, rev: string): Promise<void> {
     this.guard()
     checkId(id)

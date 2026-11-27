@@ -258,7 +258,7 @@ describe('DS-14.8–14.15 declarations and stored values', () => {
     expect(library.parse(long, declaration)).toMatchObject({ ok: false, refusals: [{ code: 'too_long' }] })
     expect(library.check(long, declaration).ok).toBe(false)
     expect(library.parse(long, { ...declaration, '@slice': 40 })).toEqual({ ok: true, value: long.slice(0, 40) })
-    expect(library.check(' padded ', { '@extends': 'core:string', '@trim': true })).toMatchObject({ ok: false, refusals: [{ code: 'not_valid', rule: 'DS-14.11' }] })
+    expect(library.check(' padded ', { '@extends': 'core:string', '@trim': true })).toMatchObject({ ok: false, refusals: [{ code: 'not_valid', rule: 'DS-14.11', values: { reason: 'changed_by_pipeline', becomes: 'padded' } }] })
     expect(library.check(12, 'core:string')).toMatchObject({ ok: false, refusals: [{ code: 'wrong_form' }] })
   })
 

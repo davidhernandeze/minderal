@@ -9,6 +9,11 @@ export const states: readonly { readonly state: State; readonly label: string; r
 /** One line for a refusal: its code, rule, where, and the values that explain it (DS-19.34). */
 export function describeRefusal(refusal: Refusal): string {
   const where = refusal.at.length === 0 ? '' : ` at ${refusal.at.join('.')}`
+  if (refusal.values['reason'] === 'changed_by_pipeline') {
+    const becomes = refusal.values['becomes']
+    const into = becomes === null ? 'null' : JSON.stringify(becomes)
+    return `not valid as stored${where}: the ${String(refusal.values['type'])} pipeline turns it into ${into}, and a stored value must come out unchanged (${refusal.rule})`
+  }
   const { refusals: _inner, ...values } = refusal.values as Record<string, unknown>
   const explained = Object.keys(values).length === 0 ? '' : ` ${JSON.stringify(values)}`
   return `${refusal.code} (${refusal.rule})${where}${explained}`

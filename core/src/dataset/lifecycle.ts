@@ -8,9 +8,9 @@ import { ClusterError, DatasetNotFoundError, NetworkError, StorageError } from '
 import { loadPlatform } from '../platform/loadPlatform.js'
 import type { Platform } from '../platform/Platform.js'
 import { detectRuntime } from '../Runtime.js'
-import type { Credentials } from '../storage/DatabaseLocation.js'
+import type { Credentials, DatabaseLocation } from '../storage/DatabaseLocation.js'
 import type { DatabaseHandle } from '../storage/DatabasePool.js'
-import { locateDataset, type StorageDescriptor } from '../storage/StorageDescriptor.js'
+import { locateDataset, locateIndex, type StorageDescriptor } from '../storage/StorageDescriptor.js'
 import { CORE_VERSION } from '../version.js'
 import { PENDING_TEMPLATE_ID, recommendedTemplate } from '../library/template.js'
 import { Registry, type RegistryEntry } from './Registry.js'
@@ -52,7 +52,8 @@ export async function createDataset(options: CreateDatasetOptions = {}): Promise
   const datasetId = crypto.randomUUID()
   const storage = describeStorage(options.storage, platform)
   const founder = newNode(crypto.randomUUID(), platform.role, await announce(platform, options.name, setupOf(storage)), new Date())
-  const handle = await platform.databases.acquire(locateDataset(home, datasetId, storage, credentialsFor(options, platform)))
+  const location = locateDataset(home, datasetId, storage, credentialsFor(options, platform))
+  const handle = await platform.databases.acquire(location)
   try {
     const document = await writeClusterDocument(handle.database, datasetId, newClusterDocument(datasetId, founder))
     // the app neuron is created with the dataset, and at no other time (DS-1.12); a creator without a copy
@@ -61,7 +62,7 @@ export async function createDataset(options: CreateDatasetOptions = {}): Promise
     if (storage.engine === 'none') await handle.database.put({ _id: PENDING_TEMPLATE_ID, documents: template })
     else await handle.database.bulkDocs(template.map((neuron) => ({ ...neuron })))
     await register(platform, home, { datasetId, nodeId: founder.id, storage, bootstrap: [] })
-    return await start(platform, handle, {
+    return await start(platform, handle, location, {
       datasetId,
       nodeId: founder.id,
       cluster: document,
@@ -81,10 +82,11 @@ export async function openDataset(datasetId: string, options: DatasetOptions = {
   const home = options.home ?? platform.defaultHome()
   const entry = await lookUp(platform, home, datasetId)
   if (entry === undefined) throw new DatasetNotFoundError(datasetId)
-  const handle = await platform.databases.acquire(locateDataset(home, datasetId, entry.storage, credentialsFor(options, platform)))
+  const location = locateDataset(home, datasetId, entry.storage, credentialsFor(options, platform))
+  const handle = await platform.databases.acquire(location)
   try {
     const cluster = await readClusterDocument(handle.database, datasetId)
-    return await start(platform, handle, {
+    return await start(platform, handle, location, {
       datasetId,
       nodeId: entry.nodeId,
       cluster,
@@ -122,7 +124,8 @@ export async function joinDataset(endpoint: string, options: JoinDatasetOptions 
   const admission = await callCluster(base, 'join', { node: await announce(platform, options.name, setupOf(storage)) })
   const nodeId = stringField(admission.value, 'nodeId', base, 'join')
   const admittedCluster = admitted(admission.value, datasetId, base)
-  const handle = await platform.databases.acquire(locateDataset(home, datasetId, storage, undefined))
+  const location = locateDataset(home, datasetId, storage, undefined)
+  const handle = await platform.databases.acquire(location)
   try {
     // the orchestrator's revision, history included, so this copy converges with every other
     await handle.database.bulkDocs([admittedCluster as unknown as PouchDB.Core.PutDocument<object>], { new_edits: false })
@@ -137,7 +140,7 @@ export async function joinDataset(endpoint: string, options: JoinDatasetOptions 
     }
     const cluster = await readClusterDocument(handle.database, datasetId)
     await register(platform, home, { datasetId, nodeId, storage, bootstrap: [base] })
-    return await start(platform, handle, {
+    return await start(platform, handle, location, {
       datasetId,
       nodeId,
       cluster,
@@ -155,6 +158,7 @@ export async function joinDataset(endpoint: string, options: JoinDatasetOptions 
 async function start(
   platform: Platform,
   handle: DatabaseHandle,
+  location: DatabaseLocation,
   context: {
     datasetId: string
     nodeId: string
@@ -165,7 +169,15 @@ async function start(
     presence: PresenceTiming
   },
 ): Promise<Core> {
-  const core = platform.createCore({ platform, database: handle, ...context })
+  // a core holding a copy keeps its system records beside it (DS-4.3)
+  const index = context.holdsData ? await platform.databases.acquire(locateIndex(location)) : undefined
+  let core: Core
+  try {
+    core = platform.createCore({ platform, database: handle, index, ...context })
+  } catch (error) {
+    await index?.release()
+    throw error
+  }
   try {
     await core[startCore]()
   } catch (error) {

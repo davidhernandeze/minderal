@@ -3,6 +3,7 @@ import type { Core, NeuronInstance, State } from '@minderal/core'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { describe } from '../composables/useCore'
 import { describeMissing, describeRefusal, states, titleOf } from './classify'
+import ChildrenPanel from './ChildrenPanel.vue'
 import CreateForm from './CreateForm.vue'
 import NeuronActions from './NeuronActions.vue'
 import PathConsole from './PathConsole.vue'
@@ -128,6 +129,7 @@ async function written(id: string | undefined): Promise<void> {
         <p v-if="current.dangling.length > 0" class="small warn">Dangling: {{ current.dangling.join(', ') }} (DS-12.9)</p>
         <NeuronActions :core="core" :instance="current" @written="written" />
         <PathConsole v-if="current.state !== 'unresolved'" :core="core" :id="current.id" @open="(id) => (selected = id)" />
+        <ChildrenPanel v-if="current.state !== 'unresolved'" :core="core" :instance="current" :instances="instances" :name-of="nameOf" @open="(id) => (selected = id)" />
 
         <table v-if="values.length > 0" class="values">
           <tr v-for="[name, read] in values" :key="name" :class="{ core: name.startsWith('@') }">

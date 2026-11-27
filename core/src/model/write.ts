@@ -1,12 +1,15 @@
 import type { DocumentStore } from '../dataset/DocumentStore.js'
+import type { Lookups } from '../dataset/Lookups.js'
 import type { NewDocument, StoredDocument } from '../dataset/Documents.js'
 import { DocumentConflictError, NeuronRefusedError } from '../errors.js'
 import { checkJson, checkStoredNeuron, type Json, type JsonObject, type StoredNeuron } from '../neurons/format.js'
-import { generateId, idForm, singletonId } from '../neurons/ids.js'
+import { generateId, idForm, listEntryId, logListId, singletonId } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { canonicalJson } from '../util/canonicalJson.js'
 import { readNeurons, type NeuronInstance } from './instance.js'
 import { Judge } from './judge.js'
+import { fits, Lists, type Place } from './lists.js'
+import { Reading } from './represent.js'
 import { applyLayer, chainOf, type Field } from './resolve.js'
 import { Snapshot } from './Snapshot.js'
 
@@ -26,6 +29,13 @@ const refuse = (action: string, ...refusals: Refusal[]): never => {
 /** What a neuron is created as: a data neuron by default, or a custom definition (DS-8.2). */
 export interface CreateOptions {
   readonly as?: 'data' | 'definition'
+  /** Where it goes among the children of its `@parent`: the last place when not given (DS-20.14). */
+  readonly place?: Place
+}
+
+/** Options of an update: the place a neuron goes among the children of its `@parent` (DS-20.14). */
+export interface UpdateOptions {
+  readonly place?: Place
 }
 
 /** A draft: the content of a neuron, with no id or revision (DS-19.1). */
@@ -38,11 +48,13 @@ export type Draft = JsonObject
  */
 export class Writer {
   private readonly store: () => DocumentStore
+  private readonly lookups: () => Lookups
   private readonly clock: () => number
   private queue: Promise<void>
 
-  constructor(store: () => DocumentStore, clock: () => number = Date.now) {
+  constructor(store: () => DocumentStore, lookups: () => Lookups, clock: () => number = Date.now) {
     this.store = store
+    this.lookups = lookups
     this.clock = clock
     this.queue = Promise.resolve()
   }
@@ -82,7 +94,23 @@ export class Writer {
       const now = this.clock()
       let id: string
       let createdAt = new Date(now).toISOString()
-      if (!asDefinition && judge.snapshot.storedForm(definition)?.['@unique'] === true) {
+      const chain = chainOf(judge.snapshot, definition)
+      const entry = !asDefinition && chain.ok && chain.chain.includes('core:list-entry')
+      if (entry && typeof parsed['@parent'] === 'string' && typeof parsed['@item'] === 'string') {
+        // a list entry's id is derived, so a list has one entry for each neuron (DS-11.5, DS-22.4)
+        id = listEntryId(parsed['@parent'], parsed['@item'])
+        const existing = (await this.store().get(id, false)) as unknown as Document | undefined
+        if (existing !== undefined && !isDeleted(existing)) refuse(action, refusal('not_allowed', 'DS-22.5', [], { rule: 'DS-22.5', reason: 'already_in' }))
+        if (existing !== undefined) {
+          // adding a neuron whose entry is deleted restores the entry, at the place asked for, in one write (DS-22.6)
+          const { '@deleted_at': _deleted, ...kept } = existing
+          const restored: Document = { ...kept, ...parsed, '@extends': definition }
+          await this.place(action, restored, undefined, options.place)
+          await this.verify(action, restored)
+          await this.store().put(restored as NewDocument)
+          return this.readOne(id)
+        }
+      } else if (!asDefinition && judge.snapshot.storedForm(definition)?.['@unique'] === true) {
         // a singleton neuron: its id is derived, so copies that create it apart meet as one neuron (DS-2.7, DS-11.4)
         id = singletonId(definition)
         const existing = await this.store().get(id, false)
@@ -94,6 +122,7 @@ export class Writer {
         createdAt = generated.createdAt
       }
       const document: Document = { _id: id, '@extends': definition, '@created_at': createdAt, ...parsed }
+      await this.place(action, document, undefined, options.place)
       await this.verify(action, document)
       try {
         await this.store().put(document as NewDocument)
@@ -109,7 +138,7 @@ export class Writer {
    * Updates a neuron from the revision it started from (DS-18.18). Only the fields it sets change
    * (DS-18.16); the neuron must be valid after it (DS-3.12), and an unresolved one is never updated (DS-3.14).
    */
-  async update(id: string, rev: string, values: unknown): Promise<NeuronInstance> {
+  async update(id: string, rev: string, values: unknown, options: UpdateOptions = {}): Promise<NeuronInstance> {
     return this.serial(async () => {
       const action = `update ${id}`
       if (!isObject(values)) refuse(action, refusal('wrong_form', 'DS-19.4', [], { type: 'object' }))
@@ -131,8 +160,33 @@ export class Writer {
       if (!Object.hasOwn(merged, '@created_at')) merged['@created_at'] = new Date(this.clock()).toISOString()
       if (!asDefinition) this.reparseOwnFields(action, judge, stored, merged, shape, rest)
       if (asDefinition) await this.checkDefinitionChange(action, stored, merged)
+      // a list entry keeps the list and the neuron its id was derived from (DS-22.4)
+      const entryChain = chainOf(judge.snapshot, extended as string)
+      if (entryChain.ok && entryChain.chain.includes('core:list-entry') && (stored['@parent'] !== merged['@parent'] || stored['@item'] !== merged['@item'])) {
+        refuse(action, refusal('not_allowed', 'DS-22.4', [], { rule: 'DS-22.4' }))
+      }
+      await this.place(action, merged, stored, options.place)
       await this.verify(action, merged)
       await this.store().put({ ...merged, _rev: rev } as NewDocument)
+      return this.readOne(id)
+    })
+  }
+
+  /**
+   * Moves a neuron to another place among the children of its parent (DS-20.14). The core sets its
+   * position; moving writes that neuron only.
+   */
+  async move(id: string, rev: string, place: Place): Promise<NeuronInstance> {
+    return this.serial(async () => {
+      const action = `move ${id}`
+      const stored = await this.current(action, id, rev)
+      if (isDeleted(stored)) refuse(action, refusal('not_allowed', 'DS-20.19', [], { rule: 'DS-20.19' }))
+      if (typeof stored['@parent'] !== 'string') refuse(action, refusal('not_allowed', 'DS-20.14', ['@parent'], { rule: 'DS-20.14', reason: 'no_parent' }))
+      await this.notUnresolved(action, stored)
+      const moved: Document = { ...stored }
+      await this.place(action, moved, undefined, place)
+      await this.verify(action, moved)
+      await this.store().put(moved as NewDocument)
       return this.readOne(id)
     })
   }
@@ -155,7 +209,17 @@ export class Writer {
         refuse(action, refusal('not_allowed', 'DS-2.4', [], { rule: 'DS-2.4' }))
       }
       if (idForm(id) === 'def' && (await this.implementations(id)).length > 0) refuse(action, refusal('not_allowed', 'DS-8.19', [], { rule: 'DS-8.19' }))
-      await this.store().put({ ...stored, '@deleted_at': new Date(this.clock()).toISOString() } as NewDocument)
+      const deletedAt = new Date(this.clock()).toISOString()
+      const writes: Document[] = [{ ...stored, '@deleted_at': deletedAt }]
+      if (idForm(id) === 'data') {
+        // the list entries that name it go with it, with the same time, besides unresolved ones (DS-22.8, DS-3.14)
+        for (const entry of await this.entriesNaming(id, false)) {
+          const judged = (await this.judgeOver([entry])).judge(entry as StoredNeuron)
+          if (judged.state !== 'unresolved') writes.push({ ...entry, '@deleted_at': deletedAt })
+        }
+      }
+      // all of them or none (DS-22.12)
+      await this.store().bulk(writes as NewDocument[])
       return this.readOne(id)
     })
   }
@@ -175,7 +239,22 @@ export class Writer {
         refuse(action, refusal('not_allowed', 'DS-2.2', [], { rule: 'DS-2.2' }))
       }
       if (judged.broken.some((one) => one.rule === 'DS-2.3')) refuse(action, refusal('not_allowed', 'DS-2.3', [], { rule: 'DS-2.3' }))
-      await this.store().put({ ...restored, _rev: rev } as NewDocument)
+      if (judged.chain.includes('core:list-entry') && typeof restored['@item'] === 'string') {
+        // an entry whose item is missing or deleted is not restored (DS-22.9)
+        const item = await this.store().get(restored['@item'], false)
+        if (item === undefined || isDeleted(item)) refuse(action, refusal('missing_target', 'DS-22.9', ['@item'], { id: restored['@item'] }))
+      }
+      const writes: Document[] = [{ ...restored, _rev: rev } as Document]
+      if (idForm(id) === 'data') {
+        // the entries deleted with it come back with it (DS-22.9)
+        for (const entry of await this.entriesNaming(id, true)) {
+          if (entry['@deleted_at'] !== stored['@deleted_at']) continue
+          const { '@deleted_at': _entryDeleted, ...back } = entry
+          const read = (await this.judgeOver([back])).judge(back as StoredNeuron)
+          if (read.state !== 'unresolved') writes.push(back as Document)
+        }
+      }
+      await this.store().bulk(writes as NewDocument[])
       return this.readOne(id)
     })
   }
@@ -186,7 +265,25 @@ export class Writer {
       const action = `purge ${id}`
       const stored = await this.current(action, id, rev)
       if (!isDeleted(stored)) refuse(action, refusal('not_allowed', 'DS-20.21', [], { rule: 'DS-20.21' }))
-      await this.store().remove(id, rev)
+      // with it go the entries that name it as their item or their list, deleted or not, and its log list
+      // with its log entries (DS-22.11), all of them or none (DS-22.12)
+      const gone = new Map<string, string>([[id, rev]])
+      for (const entry of await this.entriesNaming(id, undefined)) gone.set(entry._id, entry._rev as string)
+      for (const holder of await this.lookups().holders(id, '@parent')) {
+        const child = await this.store().get(holder.holder, false)
+        if (child === undefined) continue
+        const chain = chainOf((await this.judgeOver([child as unknown as Json])).snapshot, typeof child['@extends'] === 'string' ? child['@extends'] : 'core:neuron')
+        if (chain.ok && chain.chain.includes('core:list-entry')) gone.set(child._id, child._rev)
+      }
+      const logs = await this.store().get(logListId(id), false)
+      if (logs !== undefined) {
+        gone.set(logs._id, logs._rev)
+        for (const holder of await this.lookups().holders(logs._id, '@parent')) {
+          const log = await this.store().get(holder.holder, false)
+          if (log !== undefined) gone.set(log._id, log._rev)
+        }
+      }
+      await this.store().bulk([...gone].map(([_id, _rev]) => ({ _id, _rev, _deleted: true }) as unknown as NewDocument))
     })
   }
 
@@ -263,6 +360,94 @@ export class Writer {
 
   private missingRefusals(missing: readonly { id: string }[], rule: string): Refusal[] {
     return missing.map((one) => refusal('missing_definition', rule, [], { id: one.id }))
+  }
+
+  /**
+   * The list entries of the copy that name a neuron as their `@item` (DS-22.8, DS-22.9, DS-22.11):
+   * deleted ones, ones that are not, or with `undefined` both.
+   */
+  private async entriesNaming(id: string, deleted: boolean | undefined): Promise<Document[]> {
+    const found: Document[] = []
+    for (const holder of await this.lookups().holders(id, '@item')) {
+      if (deleted !== undefined && holder.deleted !== deleted) continue
+      const entry = (await this.store().get(holder.holder, false)) as unknown as Document | undefined
+      if (entry === undefined || entry['@item'] !== id) continue
+      const chain = chainOf((await this.judgeOver([entry])).snapshot, typeof entry['@extends'] === 'string' ? entry['@extends'] : 'core:neuron')
+      if (chain.ok && chain.chain.includes('core:list-entry')) found.push(entry)
+    }
+    return found
+  }
+
+  private async reading(overlay: ReadonlyMap<string, Document> = new Map()): Promise<Reading> {
+    const store = this.store()
+    // the neurons being written are read as they will be, with the definitions they name gathered
+    return Reading.start(async (id) => (overlay.get(id) as StoredDocument | undefined) ?? store.get(id, false), [...overlay.values()] as unknown as StoredDocument[], this.lookups())
+  }
+
+  /**
+   * Sets the position of a neuron a write leaves (DS-20.14): at the place asked for, or the last one
+   * when it gets another parent; `null` when it has no parent. It refuses a parent that leads back to
+   * the neuron (DS-20.13), and an addition to a list that DS-22.5 refuses.
+   */
+  private async place(action: string, document: Document, before: Document | undefined, place: Place | undefined): Promise<void> {
+    const parent = document['@parent']
+    if (typeof parent !== 'string') {
+      if (place !== undefined) refuse(action, refusal('not_allowed', 'DS-20.14', ['@parent'], { rule: 'DS-20.14', reason: 'no_parent' }))
+      if (document['@position'] !== undefined && document['@position'] !== null) document['@position'] = null
+      return
+    }
+    const moved = before === undefined || before['@parent'] !== parent
+    if (!moved && place === undefined) return
+    const reading = await this.reading(new Map([[document._id, document]]))
+    const lists = reading.lists as Lists
+    if (moved) {
+      await this.noParentLoop(action, document._id, parent)
+      await this.addable(action, reading, document, parent)
+    }
+    const position = await lists.positionFor(parent, place ?? 'last', document._id)
+    if (position === undefined) refuse(action, refusal('too_long', 'DS-20.16', ['@position'], { limit: 256 }))
+    if (typeof position === 'object') refuse(action, refusal('not_valid', 'DS-20.14', [], { reason: 'not_a_child', id: position.notAChild }))
+    document['@position'] = position as string
+  }
+
+  /** DS-20.13: following `@parent` from the new parent never leads back to the neuron. */
+  private async noParentLoop(action: string, id: string, parent: string): Promise<void> {
+    const passed = new Set<string>()
+    let current: string | undefined = parent
+    while (current !== undefined && !passed.has(current)) {
+      if (current === id) refuse(action, refusal('not_allowed', 'DS-20.13', ['@parent'], { rule: 'DS-20.13' }))
+      passed.add(current)
+      const next: Json | undefined = (await this.store().get(current, false))?.['@parent'] as Json | undefined
+      current = typeof next === 'string' ? next : undefined
+    }
+  }
+
+  /**
+   * DS-22.5: what a write adds to a list, as a child or through an entry, fits it. An entry's parent is a
+   * valid list; the neuron implements the list's `@items_extend`, is not in it already, and the list has
+   * room. A parent that is not a list takes any child (DS-20.12).
+   */
+  private async addable(action: string, reading: Reading, document: Document, parent: string): Promise<void> {
+    const list = await reading.neuron(parent)
+    const child = reading.thingOf(document as unknown as StoredDocument)
+    const entry = child.judged.chain.includes('core:list-entry')
+    if (list === undefined || !Lists.isList(list)) {
+      if (entry) refuse(action, refusal('not_allowed', 'DS-22.5', ['@parent'], { rule: 'DS-22.5', reason: 'not_a_list' }))
+      return
+    }
+    if (list.judged.state !== 'valid') refuse(action, refusal('not_allowed', 'DS-22.5', ['@parent'], { rule: 'DS-22.5', reason: 'list_not_valid' }))
+    const itemId = entry ? document['@item'] : document._id
+    if (typeof itemId !== 'string') return
+    const item = itemId === document._id ? child : await reading.neuron(itemId)
+    if (item === undefined) return
+    const lists = reading.lists as Lists
+    if (idForm(item.id) !== 'data' || !fits(item, Lists.itemsExtend(list))) {
+      refuse(action, refusal('not_allowed', 'DS-22.5', entry ? ['@item'] : ['@parent'], { rule: 'DS-22.5', reason: 'does_not_fit', items_extend: Lists.itemsExtend(list) }))
+    }
+    const already = entry ? (await reading.stored(itemId))?.['@parent'] === parent : (await reading.neuron(listEntryId(parent, itemId))) !== undefined
+    if (already) refuse(action, refusal('not_allowed', 'DS-22.5', [], { rule: 'DS-22.5', reason: 'already_in' }))
+    const max = list.judged.values.get('@max_items')?.value
+    if (typeof max === 'number' && (await lists.count(list, max)) >= max) refuse(action, refusal('too_long', 'DS-22.5', [], { limit: max }))
   }
 
   /** The neurons of the copy, not deleted, that extend a definition directly. */

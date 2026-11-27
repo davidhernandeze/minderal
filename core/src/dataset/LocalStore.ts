@@ -1,14 +1,22 @@
 import type { WrittenChange } from '../database/couchApi.js'
 import { DocumentConflictError, StorageError } from '../errors.js'
 import type { DocumentStore } from './DocumentStore.js'
+import type { ReadStats } from './Lookups.js'
 import type { StoredDocument } from './Documents.js'
 
 /** Documents in the core's own copy of the dataset. */
-export function localStore(database: PouchDB.Database, datasetId: string, onWrite: (changes: WrittenChange[]) => void = () => undefined): DocumentStore {
+export function localStore(
+  database: PouchDB.Database,
+  datasetId: string,
+  onWrite: (changes: WrittenChange[]) => void = () => undefined,
+  stats: ReadStats = { documents: 0, records: 0 },
+): DocumentStore {
   return {
     async get(id, conflicts) {
       try {
-        return (await database.get(id, { conflicts })) as unknown as StoredDocument
+        const document = (await database.get(id, { conflicts })) as unknown as StoredDocument
+        stats.documents += 1
+        return document
       } catch (error) {
         if (statusOf(error) === 404) return undefined
         throw new StorageError(datasetId, `read document ${id}`, error)
@@ -56,6 +64,7 @@ export function localStore(database: PouchDB.Database, datasetId: string, onWrit
     async list() {
       try {
         const { rows } = await database.allDocs({ include_docs: true })
+        stats.documents += rows.length
         return rows.flatMap((row) => (row.id.startsWith('_') || row.doc === undefined ? [] : [row.doc as unknown as StoredDocument]))
       } catch (error) {
         throw new StorageError(datasetId, 'list documents', error)

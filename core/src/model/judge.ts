@@ -1,5 +1,5 @@
 import { checkStoredNeuron, FORBIDDEN_KEYS, keyOwner, type Json, type JsonObject, type StoredNeuron } from '../neurons/format.js'
-import { idForm, isMalformed } from '../neurons/ids.js'
+import { idForm, isMalformed, listEntryId } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { Primitives } from '../parsing/primitives.js'
 import { parseInputPath, parseMemberPath } from './paths.js'
@@ -188,6 +188,10 @@ export class Judge {
     if (inline && document['@indexed_by'] !== undefined && document['@indexed_by'] !== null) {
       broken.push(refusal('not_allowed', 'DS-20.24', ['@indexed_by'], { rule: 'DS-20.24' }))
     }
+    // the neurons of list entries and log lists already have derived ids, so none is a singleton (DS-22.7)
+    if (document['@unique'] === true && (chain.includes('core:list-entry') || chain.includes('core:log-list'))) {
+      broken.push(refusal('not_allowed', 'DS-22.7', ['@unique'], { rule: 'DS-22.7' }))
+    }
     // no definition extends a singleton definition (DS-2.3)
     for (const member of chain) {
       if (this.snapshot.storedForm(member)?.['@unique'] === true) broken.push(refusal('not_allowed', 'DS-2.3', ['@extends'], { rule: 'DS-2.3', singleton: member }))
@@ -226,7 +230,40 @@ export class Judge {
     }
     for (const field of shape.values()) this.readField(document, field, broken, missing, values)
     this.checkRepresentations(document, chain, broken, missing)
+    if (chain.includes('core:list')) this.checkList(values, broken, missing)
+    if (chain.includes('core:list-entry')) this.checkEntry(document, broken)
     return shape
+  }
+
+  /**
+   * DS-22.2: a list's `@items_extend` names a definition that is not inline, is not `core:def`, and does
+   * not implement `core:list-entry`. One missing from the copy makes the list unresolved.
+   */
+  private checkList(values: ReadonlyMap<string, ReadValue>, broken: Refusal[], missing: Missing[]): void {
+    const itemsExtend = values.get('@items_extend')?.value
+    if (typeof itemsExtend !== 'string') return
+    const chain = chainOf(this.snapshot, itemsExtend)
+    if (!chain.ok) {
+      if (chain.missing.length > 0) missing.push(...chain.missing)
+      else broken.push(refusal('not_valid', 'DS-22.2', ['@items_extend'], { id: itemsExtend }))
+      return
+    }
+    if (itemsExtend === 'core:def' || chain.chain.includes('core:inline') || chain.chain.includes('core:list-entry')) {
+      broken.push(refusal('not_valid', 'DS-22.2', ['@items_extend'], { id: itemsExtend }))
+    }
+  }
+
+  /** DS-22.4: a list entry has a `@parent`, and the id DS-11.5 derives from it and its `@item`. */
+  private checkEntry(document: StoredNeuron, broken: Refusal[]): void {
+    const parent = document['@parent']
+    const item = document['@item']
+    if (typeof parent !== 'string') {
+      broken.push(refusal('required', 'DS-22.4', ['@parent'], { field: '@parent' }))
+      return
+    }
+    if (typeof item === 'string' && document._id !== listEntryId(parent, item)) {
+      broken.push(refusal('not_valid', 'DS-22.4', ['_id'], { expected: listEntryId(parent, item) }))
+    }
   }
 
   /**

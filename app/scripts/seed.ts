@@ -4,9 +4,11 @@
  * resets while the content stays the same.
  *
  * - definitions: Description (a text type), Person (whose `mother` is a Person, with a text and a
- *   description), Employee (extends Person) and Task;
+ *   description), Employee (extends Person), Task, and Team (a list with a name, §22);
  * - data neurons: three people, four tasks, and self-evolved neurons that declare their own fields
- *   (DS-8.22).
+ *   (DS-8.22);
+ * - lists: Family, with two people through entries and one as a child, and Today, whose tasks are its
+ *   children (DS-22.3).
  *
  * The app neuron is already there: every dataset gets it when it is created (DS-1.12). The showcase grows
  * with each phase of docs/implementation.md.
@@ -66,12 +68,21 @@ export async function seed(core: Core): Promise<void> {
     definition,
   )
 
+  // a list with a name of its own: authors may extend core:list (DS-22.1)
+  const team = await data.create('core:list', { '@name': 'Team', '@fields': { name: 'core:string' }, '@to': { 'core:string': 'name' } }, definition)
+  const family = await data.create(team.id, { name: 'Family', '@items_extend': person.id })
+  const today = await data.create(team.id, { name: 'Today', '@items_extend': task.id })
+
   const ana = await data.create(person.id, { first_name: 'Ana', last_name: 'López', born_on: '1962-04-18' })
-  await data.create(person.id, { first_name: 'David', last_name: 'Hdz', born_on: '1990-07-02', mother: ana.id })
-  await data.create(employee.id, { first_name: 'Luis', last_name: 'Pérez', badge: 'L-042' })
+  const david = await data.create(person.id, { first_name: 'David', last_name: 'Hdz', born_on: '1990-07-02', mother: ana.id })
+  // Luis belongs to Family only: a child of the list, with no entry (§22)
+  await data.create(employee.id, { first_name: 'Luis', last_name: 'Pérez', badge: 'L-042', '@parent': family.id })
+  // Ana and David may be in many lists: each through an entry, David placed first (DS-22.4, DS-20.14)
+  await data.add(family.id, ana.id)
+  await data.add(family.id, david.id, { place: 'first' })
 
   const tasks = ['Water the tomatoes', 'Return library books', 'Sharpen the chisels', 'Book train tickets']
-  for (const [index, title] of tasks.entries()) await data.create(task.id, { title, done: index % 2 === 1 })
+  for (const [index, title] of tasks.entries()) await data.create(task.id, { title, done: index % 2 === 1, '@parent': today.id })
 
   for (let index = 0; index < 12; index += 1) {
     const topic = topics[index % topics.length] ?? 'Misc'
