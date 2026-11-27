@@ -17,7 +17,9 @@ export {
   type JoinDatasetOptions,
   type StorageOptions,
 } from './dataset/lifecycle.js'
-export type { DocumentChange, NewDocument, StoredDocument } from './dataset/Dataset.js'
+export type { Dataset } from './dataset/Dataset.js'
+export type { DocumentChange, NewDocument, StoredDocument } from './dataset/Documents.js'
+export type { CreateOptions, Draft } from './model/write.js'
 export { library, type Library } from './library/Library.js'
 export { checkStoredNeuron, keyOwner, MAX_NEURON_BYTES, type Json, type JsonObject, type KeyOwner, type StoredNeuron } from './neurons/format.js'
 export {
@@ -48,6 +50,7 @@ export {
   DelegationError,
   DocumentConflictError,
   NetworkError,
+  NeuronRefusedError,
   PartialResultError,
   StorageError,
   UnsupportedRuntimeError,

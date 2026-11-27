@@ -3,6 +3,8 @@ import type { Core, NeuronInstance, State } from '@minderal/core'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { describe } from '../composables/useCore'
 import { describeMissing, describeRefusal, states, titleOf } from './classify'
+import CreateForm from './CreateForm.vue'
+import NeuronActions from './NeuronActions.vue'
 
 const props = defineProps<{ core: Core }>()
 
@@ -50,6 +52,14 @@ const names = computed(() => new Map(instances.value.map((instance) => [instance
 const nameOf = (id: string): string => (id.startsWith('core:') ? id : (names.value.get(id) ?? id))
 const values = computed(() => Object.entries(current.value?.values ?? {}).sort(([a], [b]) => Number(a.startsWith('@')) - Number(b.startsWith('@')) || a.localeCompare(b)))
 const json = (value: unknown): string => JSON.stringify(value)
+const creating = ref(false)
+
+/** After a write: read the copy again, and keep the written neuron selected while it exists. */
+async function written(id: string | undefined): Promise<void> {
+  await reload()
+  selected.value = id
+  creating.value = false
+}
 </script>
 
 <template>
@@ -58,7 +68,9 @@ const json = (value: unknown): string => JSON.stringify(value)
       <header>
         <h2>The copy <span class="count">{{ instances.length }}</span></h2>
         <p class="muted small">Every neuron of this core's copy, read through its definitions (§3, §18).</p>
+        <button class="quiet new" @click="creating = !creating">{{ creating ? 'Close' : 'New neuron' }}</button>
       </header>
+      <CreateForm v-if="creating" :core="core" :instances="instances" @created="written" />
       <div class="chips">
         <button class="chip" :class="{ on: state === 'all' }" @click="state = 'all'">All {{ instances.length }}</button>
         <button
@@ -84,7 +96,10 @@ const json = (value: unknown): string => JSON.stringify(value)
             <strong>{{ titleOf(instance) }}</strong>
             <small class="mono">{{ instance.role === 'definition' ? 'definition' : nameOf(instance.extends) }}</small>
           </span>
-          <span class="tag" :class="instance.state">{{ instance.state }}</span>
+          <span class="tags">
+            <span v-if="instance.deleted" class="tag deleted">deleted</span>
+            <span class="tag" :class="instance.state">{{ instance.state }}</span>
+          </span>
         </li>
       </ul>
       <p v-if="shown.length === 0" class="muted small">Nothing here.</p>
@@ -106,6 +121,7 @@ const json = (value: unknown): string => JSON.stringify(value)
         <ul v-if="current.broken.length > 0" class="refusals">
           <li v-for="(refusal, index) in current.broken" :key="index">{{ describeRefusal(refusal) }}</li>
         </ul>
+        <NeuronActions :core="core" :instance="current" @written="written" />
 
         <table v-if="values.length > 0" class="values">
           <tr v-for="[name, read] in values" :key="name" :class="{ core: name.startsWith('@') }">
@@ -217,8 +233,17 @@ ul {
 .tag.invalid {
   color: var(--danger);
 }
-.tag.unresolved {
+.tag.unresolved,
+.tag.deleted {
   color: var(--warn);
+}
+.tags {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.new {
+  margin-bottom: 8px;
 }
 .generic {
   border: 1px dashed var(--warn);

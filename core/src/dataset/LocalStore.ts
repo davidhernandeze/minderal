@@ -1,7 +1,7 @@
 import type { WrittenChange } from '../database/couchApi.js'
 import { DocumentConflictError, StorageError } from '../errors.js'
 import type { DocumentStore } from './DocumentStore.js'
-import type { StoredDocument } from './Dataset.js'
+import type { StoredDocument } from './Documents.js'
 
 /** Documents in the core's own copy of the dataset. */
 export function localStore(database: PouchDB.Database, datasetId: string, onWrite: (changes: WrittenChange[]) => void = () => undefined): DocumentStore {
@@ -24,6 +24,23 @@ export function localStore(database: PouchDB.Database, datasetId: string, onWrit
         if (statusOf(error) === 409) throw new DocumentConflictError(datasetId, document._id)
         throw new StorageError(datasetId, `write document ${document._id}`, error)
       }
+    },
+
+    async bulk(documents) {
+      let results: (PouchDB.Core.Response | PouchDB.Core.Error)[]
+      try {
+        results = await database.bulkDocs(documents.map((document) => ({ ...document })))
+      } catch (error) {
+        throw new StorageError(datasetId, 'write documents', error)
+      }
+      const written = results.flatMap((result) => ('ok' in result && result.ok === true && result.id !== undefined && result.rev !== undefined ? [{ id: result.id, rev: result.rev }] : []))
+      if (written.length > 0) onWrite(written.map(({ id }) => ({ id, deleted: documents.find((document) => document._id === id)?._deleted === true })))
+      const failed = results.find((result) => !('ok' in result) || result.ok !== true) as PouchDB.Core.Error | undefined
+      if (failed !== undefined) {
+        if (failed.status === 409) throw new DocumentConflictError(datasetId, failed.id ?? '')
+        throw new StorageError(datasetId, `write document ${failed.id ?? ''}`, failed)
+      }
+      return written
     },
 
     async remove(id, rev) {

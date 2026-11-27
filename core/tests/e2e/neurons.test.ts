@@ -2,6 +2,7 @@ import { createDataset, type NewDocument } from '@minderal/core'
 import { describe, expect, it } from 'vitest'
 import { freshHome, joinTracked, track } from '../support/datasets.js'
 import { HarnessCluster } from '../support/harness.js'
+import { rawDocuments } from '@minderal/core/testing'
 
 const CREATED = '2026-11-13T20:00:00.000Z'
 const PERSON = 'def:9a1e0c44-2f7b-4d8e-b3a6-61c0e5d9f2b7'
@@ -19,8 +20,8 @@ const quickly = { timeout: 8000 }
 describe('reading neurons (§3, §18)', () => {
   it('DS-18.1, DS-8.16: reads a neuron through its definitions, with its state and defaults', async () => {
     const core = track(await createDataset({ home: freshHome() }))
-    await core.dataset.put(person)
-    await core.dataset.put(david)
+    await rawDocuments(core).put(person)
+    await rawDocuments(core).put(david)
     const read = await core.dataset.read(DAVID)
     expect(read).toMatchObject({ id: DAVID, state: 'valid', role: 'data', extends: PERSON, chain: [PERSON, 'core:neuron'], broken: [], missing: [] })
     expect(read?.values.last_name).toEqual({ value: '', from: 'default' })
@@ -30,27 +31,28 @@ describe('reading neurons (§3, §18)', () => {
 
   it('DS-3.10, DS-3.11, DS-18.4: keeps and returns invalid neurons as stored, and reading never writes', async () => {
     const core = track(await createDataset({ home: freshHome() }))
-    await core.dataset.put(person)
-    const { rev } = await core.dataset.put({ ...david, first_name: 42 })
+    await rawDocuments(core).put(person)
+    const { rev } = await rawDocuments(core).put({ ...david, first_name: 42 })
     const read = await core.dataset.read(DAVID)
     expect(read).toMatchObject({ state: 'invalid', rev, values: { first_name: { value: 42, from: 'stored' } }, broken: [{ code: 'wrong_form', at: ['first_name'] }] })
-    expect((await core.dataset.get(DAVID))?._rev).toBe(rev)
+    expect((await rawDocuments(core).get(DAVID))?._rev).toBe(rev)
   })
 
   it('DS-3.15, DS-18.3: an unresolved neuron reads as stored, with the ids of what it misses', async () => {
     const core = track(await createDataset({ home: freshHome() }))
-    await core.dataset.put(david)
+    await rawDocuments(core).put(david)
     const read = await core.dataset.read(DAVID)
     expect(read).toMatchObject({ state: 'unresolved', values: {}, missing: [{ id: PERSON, reason: 'absent' }], stored: { first_name: 'David' } })
   })
 
   it('DS-9.3: reads every neuron as one snapshot of the copy', async () => {
     const core = track(await createDataset({ home: freshHome() }))
-    await core.dataset.put(person)
-    await core.dataset.put(david)
+    await rawDocuments(core).put(person)
+    await rawDocuments(core).put(david)
     const all = await core.dataset.readAll()
     expect(all.map((instance) => [instance.id, instance.state, instance.role])).toEqual([
       [DAVID, 'valid', 'data'],
+      ['data:497ea57d-5866-5e37-934a-bd1f48a830c4', 'valid', 'data'],
       [PERSON, 'valid', 'definition'],
     ])
   })
@@ -63,9 +65,9 @@ describe('states across copies (DS-3.9, DS-8.18)', () => {
     const second = await joinTracked(cluster.endpoint)
     await expect.poll(async () => cluster.online(), quickly).toEqual([cluster.nodeId, first.nodeId, second.nodeId].sort())
 
-    await first.dataset.put(david)
+    await rawDocuments(first).put(david)
     await expect.poll(async () => (await second.dataset.read(DAVID))?.state, quickly).toBe('unresolved')
-    await first.dataset.put(person)
+    await rawDocuments(first).put(person)
     await expect.poll(async () => (await second.dataset.read(DAVID))?.state, quickly).toBe('valid')
   })
 
@@ -74,11 +76,11 @@ describe('states across copies (DS-3.9, DS-8.18)', () => {
     const first = await joinTracked(cluster.endpoint)
     const second = await joinTracked(cluster.endpoint)
     await expect.poll(async () => cluster.online(), quickly).toEqual([cluster.nodeId, first.nodeId, second.nodeId].sort())
-    const { rev } = await first.dataset.put(person)
-    await first.dataset.put(david)
+    const { rev } = await rawDocuments(first).put(person)
+    await rawDocuments(first).put(david)
     await expect.poll(async () => (await second.dataset.read(DAVID))?.state, quickly).toBe('valid')
 
-    await first.dataset.put({ ...person, _rev: rev, '@fields': { first_name: { '@extends': 'core:string', '@max': 3 }, last_name: 'core:string' } })
+    await rawDocuments(first).put({ ...person, _rev: rev, '@fields': { first_name: { '@extends': 'core:string', '@max': 3 }, last_name: 'core:string' } })
     await expect.poll(async () => (await second.dataset.read(DAVID))?.state, quickly).toBe('invalid')
     expect((await second.dataset.read(DAVID))?.broken).toMatchObject([{ code: 'too_long', at: ['first_name'] }])
   })
@@ -88,8 +90,8 @@ describe('states across copies (DS-3.9, DS-8.18)', () => {
     const holder = await joinTracked(cluster.endpoint)
     const client = await joinTracked(cluster.endpoint, { storage: { engine: 'none' } })
     await expect.poll(async () => cluster.online(), quickly).toContain(client.nodeId)
-    await holder.dataset.put(person)
-    await holder.dataset.put(david)
+    await rawDocuments(holder).put(person)
+    await rawDocuments(holder).put(david)
     await expect.poll(async () => (await client.dataset.read(DAVID))?.state, quickly).toBe('valid')
     const { stored: _a, ...fromClient } = (await client.dataset.read(DAVID)) ?? {}
     const { stored: _b, ...fromHolder } = (await holder.dataset.read(DAVID)) ?? {}

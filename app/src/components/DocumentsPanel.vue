@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { generateId, roleOf, type Core, type StoredDocument } from '@minderal/core'
+import { roleOf, type Core, type StoredDocument } from '@minderal/core'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { describe } from '../composables/useCore'
 
@@ -15,7 +15,10 @@ let reloading: ReturnType<typeof setTimeout> | undefined
 
 async function reload(): Promise<void> {
   try {
-    documents.value = (await props.core.dataset.list()).sort((a, b) => String(b['@created_at'] ?? '').localeCompare(String(a['@created_at'] ?? '')))
+    documents.value = (await props.core.dataset.readAll())
+      .filter((instance) => !instance.deleted)
+      .map((instance) => instance.stored)
+      .sort((a, b) => String(b['@created_at'] ?? '').localeCompare(String(a['@created_at'] ?? '')))
   } catch (failure) {
     error.value = describe(failure)
   }
@@ -65,11 +68,8 @@ async function addNeuron(): Promise<void> {
   if (text === '') return
   error.value = undefined
   try {
-    // a self-evolved neuron (DS-8.22): it declares its own fields; its id and @created_at share one clock reading
-    const { id, createdAt } = generateId('data')
-    await props.core.dataset.put({
-      _id: id,
-      '@created_at': createdAt,
+    // a self-evolved neuron (DS-8.22): it declares its own fields; the core gives it its id and @created_at
+    await props.core.dataset.create('core:neuron', {
       '@fields': {
         title: 'core:string',
         body: { '@extends': 'core:string', '@multiline': true, '@max': 2000 },
@@ -87,7 +87,7 @@ async function addNeuron(): Promise<void> {
 
 async function toggle(document: StoredDocument): Promise<void> {
   try {
-    await props.core.dataset.put({ ...document, done: document.done !== true })
+    await props.core.dataset.update(document._id, document._rev, { done: document.done !== true })
   } catch (failure) {
     error.value = describe(failure)
   }

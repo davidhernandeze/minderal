@@ -2,6 +2,7 @@ import type { Json, JsonObject, StoredNeuron } from '../neurons/format.js'
 import type { PrimitiveCode } from '../parsing/code.js'
 import { Primitives, type Configured, type Declaration, type DefinitionSource, type Result } from '../parsing/primitives.js'
 import { libraryCode } from './code/index.js'
+import { appDefinitions } from './definitions/app.js'
 import { baseDefinitions } from './definitions/base.js'
 import { listDefinitions } from './definitions/lists.js'
 import { primitiveDefinitions } from './definitions/primitives.js'
@@ -130,4 +131,4 @@ function deepFreeze<T extends Json>(value: T): T {
 }
 
 /** This version's core library. */
-export const library = new Library([...baseDefinitions, ...primitiveDefinitions, ...listDefinitions], libraryCode)
+export const library = new Library([...baseDefinitions, ...primitiveDefinitions, ...listDefinitions, ...appDefinitions], libraryCode)

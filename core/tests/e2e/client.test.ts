@@ -2,6 +2,10 @@ import { CapabilityUnavailableError, capabilities, DocumentConflictError, openDa
 import { describe, expect, inject, it } from 'vitest'
 import { createTracked, freshHome, joinTracked, track } from '../support/datasets.js'
 import { HarnessCluster } from '../support/harness.js'
+import { rawDocuments } from '@minderal/core/testing'
+
+/** Every dataset holds its app neuron from its creation (DS-1.12). */
+const APP = 'data:497ea57d-5866-5e37-934a-bd1f48a830c4'
 
 const runtime = inject('runtime')
 const quickly = { timeout: 8000 }
@@ -25,27 +29,27 @@ describe('client mode: a core without a copy of the dataset', () => {
     await cluster.put('neuron:1', { title: 'From the orchestrator' })
     const core = await joinTracked(cluster.endpoint, clientMode)
 
-    expect(await core.dataset.get('neuron:1')).toMatchObject({ title: 'From the orchestrator' })
-    const { rev } = await core.dataset.put({ _id: 'neuron:2', title: 'From the client' })
+    expect(await rawDocuments(core).get('neuron:1')).toMatchObject({ title: 'From the orchestrator' })
+    const { rev } = await rawDocuments(core).put({ _id: 'neuron:2', title: 'From the client' })
     expect(await cluster.get('neuron:2')).toMatchObject({ _rev: rev, title: 'From the client' })
-    expect(await core.dataset.get('neuron:2')).toMatchObject({ _rev: rev })
-    expect(await core.dataset.get('missing')).toBeUndefined()
+    expect(await rawDocuments(core).get('neuron:2')).toMatchObject({ _rev: rev })
+    expect(await rawDocuments(core).get('missing')).toBeUndefined()
   })
 
   it('lists, removes, and reports conflicts like a local copy', async () => {
     const cluster = await HarnessCluster.start()
     const core = await joinTracked(cluster.endpoint, clientMode)
-    const first = await core.dataset.put({ _id: 'b', n: 2 })
-    await core.dataset.put({ _id: 'a', n: 1 })
-    expect((await core.dataset.list()).map((document) => document._id)).toEqual(['a', 'b'])
+    const first = await rawDocuments(core).put({ _id: 'b', n: 2 })
+    await rawDocuments(core).put({ _id: 'a', n: 1 })
+    expect((await rawDocuments(core).list()).map((document) => document._id)).toEqual(['a', 'b', APP])
 
-    await core.dataset.put({ _id: 'b', _rev: first.rev, n: 3 })
-    await expect(core.dataset.put({ _id: 'b', _rev: first.rev, n: 4 })).rejects.toThrow(DocumentConflictError)
+    await rawDocuments(core).put({ _id: 'b', _rev: first.rev, n: 3 })
+    await expect(rawDocuments(core).put({ _id: 'b', _rev: first.rev, n: 4 })).rejects.toThrow(DocumentConflictError)
 
-    const current = await core.dataset.get('b')
-    await core.dataset.remove('b', current!._rev)
-    expect(await core.dataset.get('b')).toBeUndefined()
-    expect((await core.dataset.list()).map((document) => document._id)).toEqual(['a'])
+    const current = await rawDocuments(core).get('b')
+    await rawDocuments(core).remove('b', current!._rev)
+    expect(await rawDocuments(core).get('b')).toBeUndefined()
+    expect((await rawDocuments(core).list()).map((document) => document._id)).toEqual(['a', APP])
   })
 
   it('tells watchers about changes made anywhere', async () => {
@@ -62,25 +66,25 @@ describe('client mode: a core without a copy of the dataset', () => {
   it('reads data held by members when the orchestrator holds none', async () => {
     const cluster = await HarnessCluster.start({ storage: 'none' })
     const holder = await joinTracked(cluster.endpoint)
-    await holder.dataset.put({ _id: 'neuron:1', title: 'Held by a member' })
+    await rawDocuments(holder).put({ _id: 'neuron:1', title: 'Held by a member' })
     await expect.poll(async () => cluster.online(), quickly).toContain(holder.nodeId)
 
     const client = await joinTracked(cluster.endpoint, clientMode)
     await expect.poll(() => client.cluster.isOnline(holder.nodeId), quickly).toBe(true)
-    expect(await client.dataset.get('neuron:1')).toMatchObject({ title: 'Held by a member' })
-    await client.dataset.put({ _id: 'neuron:2', title: 'Written by the client' })
-    expect(await holder.dataset.get('neuron:2')).toMatchObject({ title: 'Written by the client' })
+    expect(await rawDocuments(client).get('neuron:1')).toMatchObject({ title: 'Held by a member' })
+    await rawDocuments(client).put({ _id: 'neuron:2', title: 'Written by the client' })
+    expect(await rawDocuments(holder).get('neuron:2')).toMatchObject({ title: 'Written by the client' })
   })
 
   it('throws CapabilityUnavailableError while no node holding the data can be reached, and recovers', async () => {
     const cluster = await HarnessCluster.start()
     const core = await joinTracked(cluster.endpoint, clientMode)
     await cluster.stop()
-    await expect(core.dataset.get('neuron:1')).rejects.toThrow(CapabilityUnavailableError)
+    await expect(rawDocuments(core).get('neuron:1')).rejects.toThrow(CapabilityUnavailableError)
 
     await cluster.restart()
     await cluster.put('neuron:1', { title: 'Back' })
-    await expect.poll(async () => core.dataset.get('neuron:1').catch(() => undefined), quickly).toMatchObject({ title: 'Back' })
+    await expect.poll(async () => rawDocuments(core).get('neuron:1').catch(() => undefined), quickly).toMatchObject({ title: 'Back' })
   })
 
   it('reopens without the cluster being reachable, and stays a client', async () => {
@@ -92,7 +96,7 @@ describe('client mode: a core without a copy of the dataset', () => {
 
     const reopened = track(await openDataset(joined.datasetId, { home }))
     expect(reopened.holdsData).toBe(false)
-    await expect(reopened.dataset.list()).rejects.toThrow(CapabilityUnavailableError)
+    await expect(rawDocuments(reopened).list()).rejects.toThrow(CapabilityUnavailableError)
   })
 })
 
@@ -100,14 +104,14 @@ describe.runIf(runtime === 'nodejs')("an orchestrator without data, using its me
   it('reads and writes documents through a member holding them', async () => {
     const orchestrator = await createTracked({ storage: { engine: 'none' }, presence: { heartbeatMs: 200, leaseMs: 1000 } })
     const endpoint = await orchestrator.serve()
-    await expect(orchestrator.dataset.list()).rejects.toThrow(CapabilityUnavailableError)
+    await expect(rawDocuments(orchestrator).list()).rejects.toThrow(CapabilityUnavailableError)
 
     const holder = await joinTracked(endpoint)
-    await holder.dataset.put({ _id: 'neuron:1', title: 'On the member' })
+    await rawDocuments(holder).put({ _id: 'neuron:1', title: 'On the member' })
     await expect.poll(() => orchestrator.cluster.isOnline(holder.nodeId), quickly).toBe(true)
 
-    expect(await orchestrator.dataset.get('neuron:1')).toMatchObject({ title: 'On the member' })
-    await orchestrator.dataset.put({ _id: 'neuron:2', title: 'From the orchestrator' })
-    expect(await holder.dataset.get('neuron:2')).toMatchObject({ title: 'From the orchestrator' })
+    expect(await rawDocuments(orchestrator).get('neuron:1')).toMatchObject({ title: 'On the member' })
+    await rawDocuments(orchestrator).put({ _id: 'neuron:2', title: 'From the orchestrator' })
+    expect(await rawDocuments(holder).get('neuron:2')).toMatchObject({ title: 'From the orchestrator' })
   })
 })

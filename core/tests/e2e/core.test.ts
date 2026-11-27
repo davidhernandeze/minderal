@@ -16,6 +16,7 @@ describe('public API', () => {
       'DocumentConflictError',
       'MAX_NEURON_BYTES',
       'NetworkError',
+      'NeuronRefusedError',
       'PartialResultError',
       'StorageError',
       'UnsupportedRuntimeError',

@@ -2,7 +2,7 @@ import { isSeq, type ChangeNotice, type Seq } from '../cluster/channel.js'
 import type { CouchRequest, CouchResponse } from '../database/couchApi.js'
 import { DocumentConflictError, StorageError } from '../errors.js'
 import { byId, type DocumentStore } from './DocumentStore.js'
-import type { StoredDocument } from './Dataset.js'
+import type { StoredDocument } from './Documents.js'
 
 /**
  * Performs a CouchDB API request on a node holding the data — `node` when given, else whichever
@@ -46,6 +46,17 @@ export function clusterStore(ask: AskCluster, notices: NoticeSource, datasetId: 
       if (response.status === 404) throw new StorageError(datasetId, `write document ${document._id}`, response.json)
       const { id, rev } = response.json as { id: string; rev: string }
       return { id, rev }
+    },
+
+    async bulk(documents) {
+      const response = await request({ method: 'POST', path: ['_bulk_docs'], query: {}, body: { docs: documents } }, 'write documents')
+      const results = (response.json ?? []) as { ok?: boolean; id?: string; rev?: string; error?: string }[]
+      const failed = results.find((result) => result.ok !== true)
+      if (failed !== undefined) {
+        if (failed.error === 'conflict') throw new DocumentConflictError(datasetId, failed.id ?? '')
+        throw new StorageError(datasetId, `write document ${failed.id ?? ''}`, failed)
+      }
+      return results.map((result) => ({ id: result.id ?? '', rev: result.rev ?? '' }))
     },
 
     async remove(id, rev) {

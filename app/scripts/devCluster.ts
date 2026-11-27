@@ -19,8 +19,8 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createDataset, generateId, joinDataset, openDataset, type Core } from '../../core/src/index.ts'
-import { seedDocuments, selfEvolvedNeuron } from './seed.ts'
+import { createDataset, joinDataset, openDataset, type Core } from '../../core/src/index.ts'
+import { seed, selfEvolved } from './seed.ts'
 
 const relayMode = process.env.DEV_CLUSTER_MODE === 'relay'
 const root = fileURLToPath(new URL(relayMode ? '../.dev-cluster-relay/' : '../.dev-cluster/', import.meta.url))
@@ -70,10 +70,7 @@ async function main(): Promise<void> {
     let tick = 0
     setInterval(() => {
       tick += 1
-      const { id, createdAt } = generateId('data')
-      void writer.dataset.put(
-        selfEvolvedNeuron(id, createdAt, `Activity #${tick}`, `Written by ${writer.cluster.self?.name ?? 'the dev cluster'} to show live sync.`, ['activity']),
-      )
+      void writer.dataset.create('core:neuron', selfEvolved(`Activity #${tick}`, `Written by ${writer.cluster.self?.name ?? 'the dev cluster'} to show live sync.`, ['activity']))
     }, activityMs)
     console.log(`writing a neuron every ${activityMs} ms`)
   }
@@ -94,12 +91,12 @@ async function create(): Promise<Core[]> {
     ...(relayMode ? { storage: { engine: 'none' } as const } : {}),
   })
   const endpoint = await orchestrator.serve({ host, port, origins })
-  if (!relayMode) for (const document of seedDocuments()) await orchestrator.dataset.put(document)
+  if (!relayMode) await seed(orchestrator)
   const members: Core[] = []
   // relay mode: Desk joins first and seeds, so the next member already finds data to copy
   for (const plan of relayMode ? [...memberPlans].reverse() : memberPlans) {
     const member = await joinDataset(endpoint, { home: join(root, slug(plan.name)), name: plan.name })
-    if (relayMode && plan.name === 'Desk') for (const document of seedDocuments()) await member.dataset.put(document)
+    if (relayMode && plan.name === 'Desk') await seed(member)
     if (plan.port !== undefined) await member.serve({ host, port: plan.port, origins })
     members.push(member)
   }

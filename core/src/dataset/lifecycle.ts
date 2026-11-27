@@ -12,6 +12,7 @@ import type { Credentials } from '../storage/DatabaseLocation.js'
 import type { DatabaseHandle } from '../storage/DatabasePool.js'
 import { locateDataset, type StorageDescriptor } from '../storage/StorageDescriptor.js'
 import { CORE_VERSION } from '../version.js'
+import { PENDING_TEMPLATE_ID, recommendedTemplate } from '../library/template.js'
 import { Registry, type RegistryEntry } from './Registry.js'
 
 export interface DatasetOptions {
@@ -54,6 +55,11 @@ export async function createDataset(options: CreateDatasetOptions = {}): Promise
   const handle = await platform.databases.acquire(locateDataset(home, datasetId, storage, credentialsFor(options, platform)))
   try {
     const document = await writeClusterDocument(handle.database, datasetId, newClusterDocument(datasetId, founder))
+    // the app neuron is created with the dataset, and at no other time (DS-1.12); a creator without a copy
+    // writes it through the first node holding the data
+    const template = recommendedTemplate()
+    if (storage.engine === 'none') await handle.database.put({ _id: PENDING_TEMPLATE_ID, documents: template })
+    else await handle.database.bulkDocs(template.map((neuron) => ({ ...neuron })))
     await register(platform, home, { datasetId, nodeId: founder.id, storage, bootstrap: [] })
     return await start(platform, handle, {
       datasetId,

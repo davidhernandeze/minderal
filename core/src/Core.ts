@@ -26,10 +26,11 @@ import { handleCouchRequest, writtenChanges, type CouchRequest, type CouchRespon
 import { clusterStore, type NoticeEvent } from './dataset/ClusterStore.js'
 import { Dataset } from './dataset/Dataset.js'
 import { library, type Library } from './library/Library.js'
+import { PENDING_TEMPLATE_ID } from './library/template.js'
 import type { DocumentStore } from './dataset/DocumentStore.js'
 import { localStore } from './dataset/LocalStore.js'
 import { PullScheduler } from './dataset/PullScheduler.js'
-import { CapabilityUnavailableError, ClusterError, CoreClosedError, NetworkError } from './errors.js'
+import { CapabilityUnavailableError, ClusterError, CoreClosedError, DocumentConflictError, NetworkError } from './errors.js'
 import type { Platform } from './platform/Platform.js'
 import type { Runtime } from './Runtime.js'
 import type { DatabaseHandle } from './storage/DatabasePool.js'
@@ -71,7 +72,7 @@ export abstract class Core {
   abstract readonly runtime: Runtime
   readonly datasetId: string
   readonly nodeId: string
-  /** The dataset's documents: raw access, provisional until the neuron model lands. */
+  /** The dataset's neurons: read through their definitions, written through every rule (DS-3.8). */
   readonly dataset: Dataset
   /** The core definitions of this library version, in stored form (DS-5.3). The same for every core. */
   readonly library: Library = library
@@ -89,6 +90,7 @@ export abstract class Core {
   private livePush: { readonly stop: () => Promise<void> } | undefined
   private pulls: PullScheduler | undefined
   private fallbackTimer: ReturnType<typeof setInterval> | undefined
+  private templateTimer: ReturnType<typeof setInterval> | undefined
   /** Set on (re)connecting without orchestrator data: the next presence tells which holders to catch up from. */
   private catchUpOnPresence: boolean
   private readonly notices: NoticeBatcher
@@ -178,6 +180,43 @@ export abstract class Core {
     }
   }
 
+  /**
+   * A core that created its dataset without a copy writes the recommended template through the first node
+   * holding the data, retrying every heartbeat until one is online. The app neuron's id is derived, so a
+   * write that already happened, here or elsewhere, ends it too (DS-1.12, DS-11.4).
+   */
+  private async writePendingTemplate(): Promise<void> {
+    let pending: { documents?: { _id: string }[] }
+    try {
+      pending = (await this.database.database.get(PENDING_TEMPLATE_ID)) as { documents?: { _id: string }[] }
+    } catch {
+      return
+    }
+    const documents = pending.documents ?? []
+    let writing = false
+    const attempt = async (): Promise<void> => {
+      if (this.closed || writing) return
+      writing = true
+      try {
+        await this.dataset.writeTemplate(documents)
+      } catch (error) {
+        writing = false
+        if (!(error instanceof DocumentConflictError)) return
+      }
+      clearInterval(this.templateTimer)
+      this.templateTimer = undefined
+      try {
+        const marker = await this.database.database.get(PENDING_TEMPLATE_ID)
+        await this.database.database.remove(marker)
+      } catch {
+        // already gone
+      }
+    }
+    this.templateTimer = setInterval(() => void attempt(), this.presenceTiming.heartbeatMs)
+    if (typeof this.templateTimer === 'object' && 'unref' in this.templateTimer) this.templateTimer.unref()
+    await attempt()
+  }
+
   async close(): Promise<void> {
     if (this.closed) return
     this.closed = true
@@ -187,6 +226,7 @@ export abstract class Core {
       this.noticeListeners.clear()
       this.notices.close()
       clearInterval(this.fallbackTimer)
+      clearInterval(this.templateTimer)
       this.clusterFeed?.cancel()
       for (const relayed of this.relayed.values()) relayed.abort()
       await this.channel?.stop()
@@ -201,6 +241,7 @@ export abstract class Core {
 
   async [startCore](): Promise<void> {
     await this.followOwnChanges()
+    this.inBackground(this.writePendingTemplate())
     if (this.writesClusterDocument()) {
       await this.announce()
       return

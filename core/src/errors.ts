@@ -122,3 +122,17 @@ export class DocumentConflictError extends CoreError {
     this.documentId = documentId
   }
 }
+
+/**
+ * A write or a parse the rules refuse (DS-3.8). Nothing was written. `refusals` holds every refusal, each
+ * with a code of DS-19.34, where it happened, the rule and its values (DS-19.33).
+ */
+export class NeuronRefusedError extends CoreError {
+  readonly refusals: readonly import('./neurons/refusals.js').Refusal[]
+
+  constructor(action: string, refusals: readonly import('./neurons/refusals.js').Refusal[]) {
+    const first = refusals[0]
+    super(`Refused to ${action}: ${first === undefined ? 'no reason given' : `${first.code} (${first.rule})${first.at.length > 0 ? ` at ${first.at.join('.')}` : ''}`}${refusals.length > 1 ? ` and ${refusals.length - 1} more` : ''}`)
+    this.refusals = refusals
+  }
+}

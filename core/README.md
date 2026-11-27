@@ -158,11 +158,32 @@ document as `stored`. `core.dataset.readAll()` reads every neuron as one snapsho
 reading gathers the custom definitions it needs from the copy at that moment, so nothing stale is
 judged (DS-9.3), and it never writes. A core without a copy reads the same way, through the cluster.
 
-**Documents.** `core.dataset` — the dataset's documents — gives raw access — `get(id, { conflicts })`, `put`, `remove`,
-`list`, `watch(listener)` — so sync can be exercised and seen end to end, from the local copy
-or, in client mode, from the cluster. It is provisional and
-gives way to the neuron API in phase 4 of `../docs/implementation.md`. Ids starting with `_` are the system's and refused
-with `TypeError`; writing over a stale revision throws `DocumentConflictError`.
+**Writing neurons.** Every write goes through the rules, and a write that breaks one throws
+`NeuronRefusedError` with every refusal (`dataset.md` DS-3.8), leaving the copy unchanged:
+
+- `create(definition, values, { as })` creates a data neuron, or with `{ as: 'definition' }` a custom
+  definition. The core gives it its id (a UUIDv7, or the derived id of a singleton) and `@created_at`
+  (DS-11.3, DS-11.6, DS-20.2).
+- `update(id, rev, values)` changes only the fields it sets (DS-18.16), from the revision it started from
+  (DS-18.18). An unresolved neuron is never updated, and an invalid one only into a valid one.
+- `delete`, `restore` and `purge` (§20). Deleting sets `@deleted_at` and nothing else; only a deleted
+  neuron is purged; `deleted()` lists them.
+- `parse(input, definition)` gives the draft a write would store, and writes nothing (§19).
+- `readSingleton(definition)` reads a singleton neuron from its defaults until its first write (DS-2.9).
+- `defineFrom(id, rev, { name, adopt })` creates a definition from a data neuron (DS-8.23).
+
+Values are parsed into their fields (DS-14.10), relations must reach a neuron of their type (DS-12.8),
+and only the core sets `@created_at`, `@deleted_at`, `@position` and `@logs` (DS-20.3). Writes run one
+at a time on each core, each checked whole before anything is stored.
+
+**The app neuron.** Every dataset holds its app neuron from the moment it is created, from the
+recommended template (DS-1.10–1.13), and no core ever creates one later. A creator holding no copy
+keeps it pending and writes it through the first node holding the data.
+
+**Raw documents.** Tests and development tools reach unchecked documents through a separate entry,
+`@minderal/core/testing`: `rawDocuments(core)` gives `get(id, { conflicts })`, `put`, `remove`, `list`
+and `watch`. Ids starting with `_` are the system's and refused with `TypeError`; writing over a stale
+revision throws `DocumentConflictError`.
 
 ## The cluster
 
@@ -510,7 +531,8 @@ Adding a runtime means adding a project in `vitest.config.ts`.
 ```
 core/
   src/
-    index.ts                      public API — the only entry point
+    index.ts                      public API
+    testing.ts                    @minderal/core/testing: raw documents for tests and tools
     Core.ts                       abstract base: capabilities, sync, announcing; exported as a type only
     BrowserCore.ts / ServerCore.ts the core per runtime; ServerCore also answers joins and announcements
     Runtime.ts, version.ts        runtime detection, CORE_VERSION
@@ -518,8 +540,9 @@ core/
     dataset/
       lifecycle.ts                createDataset, openDataset, joinDataset
       Registry.ts                 the runtime's list of known datasets
-      Dataset.ts                  core.dataset, raw document access (provisional), over LocalStore
-                                  (own copy) or ClusterStore (client mode, through database@1)
+      Dataset.ts                  core.dataset: reading and writing neurons, over LocalStore (own copy)
+                                  or ClusterStore (client mode, through database@1)
+      Documents.ts                raw documents, for @minderal/core/testing only
       PullScheduler.ts            one-shot pulls, one at a time per source
     database/couchApi.ts          CouchDB replication API over a PouchDB database, any runtime
     neurons/                      the format beneath every neuron (dataset.md §4, §5, §11, §12)
@@ -531,12 +554,14 @@ core/
     library/                      the core definitions (dataset.md §10)
       Library.ts                  the registry: stored forms with their code's @from, chains, parse, check
       definitions/                core definitions by group, in stored form
+      template.ts                 the recommended template: the app neuron (DS-1.13)
       code/                       their code: parsers, conversions, JSON forms and size bounds (§21)
     model/                        reading neurons through their definitions (dataset.md §3, §8, §9, §14, §15)
       Snapshot.ts                 the definitions one reading needs, from the copy and the library
       resolve.ts                  chains, shapes and resolved definitions (§9), field kinds
       judge.ts                    states: valid, invalid or unresolved, with values and broken rules
       instance.ts                 NeuronInstance, what core.dataset.read gives
+      write.ts                    writes through every rule: create, update, delete, restore, purge, parse
     parsing/                      parsing into primitives (dataset.md §19)
       code.ts                     what parser and conversion code gets (pipes) and declares
       pipe.ts                     holds code to its callbacks: exactly one, exactly once

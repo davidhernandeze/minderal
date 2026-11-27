@@ -1,61 +1,32 @@
+import type { Json } from '../neurons/format.js'
+import { singletonId } from '../neurons/ids.js'
+import type { Refusal } from '../neurons/refusals.js'
 import { readNeurons, type NeuronInstance } from '../model/instance.js'
+import { Judge, type ReadValue } from '../model/judge.js'
+import { Snapshot } from '../model/Snapshot.js'
+import { Writer, type CreateOptions, type Draft } from '../model/write.js'
 import type { DocumentStore } from './DocumentStore.js'
+import { Documents, type DocumentChange, type StoredDocument } from './Documents.js'
 
-/** A document as stored: its id, revision, and the fields it was written with. */
-export interface StoredDocument {
-  readonly _id: string
-  readonly _rev: string
-  /** Revisions that lost an unresolved conflict; present when asked for with `{ conflicts: true }`. */
-  readonly _conflicts?: readonly string[]
-  readonly [field: string]: unknown
-}
-
-export interface NewDocument {
-  readonly _id: string
-  /** The revision being replaced; omit to create. */
-  readonly _rev?: string
-  readonly [field: string]: unknown
-}
-
-export interface DocumentChange {
-  readonly id: string
-  readonly deleted: boolean
-}
+/** Where `@minderal/core/testing` finds a core's raw documents. */
+export const rawDocuments: unique symbol = Symbol('rawDocuments')
 
 /**
- * Raw document access. Provisional: it exists so sync can be exercised and seen end to end, and gives way
- * to the neuron and template model once that lands. System ids (`_design/…`, `_local/…`) are off limits.
- *
- * The same API whether the core holds a copy or not: a core without one — client mode — reads and writes
- * through a node of its cluster that holds the data.
+ * The dataset's neurons (dataset.md §3, §18, §20): read through their definitions, and written only
+ * through rules that refuse any write breaking one (DS-3.8). The same API whether the core holds a copy
+ * or reads and writes through a node of its cluster that does.
  */
 export class Dataset {
+  readonly [rawDocuments]: Documents
   private readonly store: () => DocumentStore
   private readonly guard: () => void
-  private readonly feeds: Set<() => void>
+  private readonly writer: Writer
 
   constructor(store: () => DocumentStore, guard: () => void) {
     this.store = store
     this.guard = guard
-    this.feeds = new Set()
-  }
-
-  async get(id: string, options: { readonly conflicts?: boolean } = {}): Promise<StoredDocument | undefined> {
-    this.guard()
-    checkId(id)
-    return this.store().get(id, options.conflicts === true)
-  }
-
-  async put(document: NewDocument): Promise<{ id: string; rev: string }> {
-    this.guard()
-    checkId(document._id)
-    return this.store().put(document)
-  }
-
-  async remove(id: string, rev: string): Promise<void> {
-    this.guard()
-    checkId(id)
-    await this.store().remove(id, rev)
+    this[rawDocuments] = new Documents(store, guard)
+    this.writer = new Writer(store)
   }
 
   /**
@@ -64,7 +35,6 @@ export class Dataset {
    */
   async read(id: string): Promise<NeuronInstance | undefined> {
     this.guard()
-    checkId(id)
     const store = this.store()
     const document = await store.get(id, false)
     if (document === undefined) return undefined
@@ -72,45 +42,113 @@ export class Dataset {
     return instance
   }
 
-  /** Reads every neuron of the dataset, ordered by id, as one snapshot of the copy (DS-9.3). */
+  /** Reads every neuron of the dataset, deleted ones included, ordered by id, as one snapshot of the copy (DS-9.3). */
   async readAll(): Promise<NeuronInstance[]> {
     this.guard()
     const store = this.store()
     return readNeurons(async (wanted) => store.get(wanted, false), await store.list())
   }
 
-  /** Every document, ordered by id. */
-  async list(): Promise<StoredDocument[]> {
+  /** The deleted neurons of the copy, each saying it is deleted (DS-20.19). */
+  async deleted(): Promise<NeuronInstance[]> {
+    return (await this.readAll()).filter((instance) => instance.deleted)
+  }
+
+  /**
+   * Reads the singleton neuron of a singleton definition (§2). While it does not exist, it reads as built
+   * from the definition's defaults, at the id it will have, with `rev` empty, and nothing is written (DS-2.9).
+   */
+  async readSingleton(definition: string): Promise<NeuronInstance> {
     this.guard()
-    return this.store().list()
+    const store = this.store()
+    const derived = await this.read(singletonId(definition))
+    if (derived !== undefined) return derived
+    // one created before its definition became a singleton keeps its id (DS-2.11)
+    const existing = (await store.list()).find((document) => document['@extends'] === definition && (document['@deleted_at'] ?? null) === null)
+    if (existing !== undefined) return (await this.read(existing._id)) as NeuronInstance
+    const virtual = { _id: singletonId(definition), _rev: '', '@extends': definition } as StoredDocument
+    const judge = new Judge(await Snapshot.gather(async (id) => (await store.get(id, false)) as Json | undefined, [virtual as unknown as Json]))
+    const judged = judge.judge(virtual as never)
+    // a required field reads null until the first write (DS-14.15)
+    const values: Record<string, ReadValue> = Object.fromEntries(judged.values)
+    const broken: Refusal[] = []
+    for (const one of judged.broken) {
+      if (one.code === 'required' && typeof one.at[0] === 'string') values[one.at[0]] = { value: null, from: 'default' }
+      else broken.push(one)
+    }
+    return {
+      id: virtual._id,
+      rev: '',
+      state: judged.state === 'unresolved' ? 'unresolved' : broken.length > 0 ? 'invalid' : 'valid',
+      role: 'data',
+      deleted: false,
+      extends: definition,
+      chain: judged.chain,
+      values,
+      broken,
+      missing: judged.missing,
+      stored: virtual,
+    }
+  }
+
+  /** Parses an input into a definition's own form (§19): a draft, with no id or revision. Never writes (DS-19.2). */
+  async parse(input: unknown, definition: string, options: CreateOptions = {}): Promise<Draft> {
+    this.guard()
+    return this.writer.parse(input, definition, options)
+  }
+
+  /**
+   * Creates a neuron from the definition it extends directly (DS-8.6): a data neuron, or with
+   * `{ as: 'definition' }` a custom definition. The core gives it its id and `@created_at` (DS-11.3,
+   * DS-11.6, DS-20.2). Throws NeuronRefusedError with every refusal when a rule refuses it.
+   */
+  async create(definition: string, values: unknown, options: CreateOptions = {}): Promise<NeuronInstance> {
+    this.guard()
+    return this.writer.create(definition, values, options)
+  }
+
+  /** Updates the fields `values` sets, from the revision the write started from (DS-18.16, DS-18.18). */
+  async update(id: string, rev: string, values: unknown): Promise<NeuronInstance> {
+    this.guard()
+    return this.writer.update(id, rev, values)
+  }
+
+  /** Deletes a neuron (DS-20.17). Undefined when it broke the format, which purges it (DS-20.23). */
+  async delete(id: string, rev: string): Promise<NeuronInstance | undefined> {
+    this.guard()
+    return this.writer.delete(id, rev)
+  }
+
+  /** Restores a deleted neuron (DS-20.17, DS-20.20). */
+  async restore(id: string, rev: string): Promise<NeuronInstance> {
+    this.guard()
+    return this.writer.restore(id, rev)
+  }
+
+  /** Purges a deleted neuron, for good, from every copy (DS-20.21). */
+  async purge(id: string, rev: string): Promise<void> {
+    this.guard()
+    return this.writer.purge(id, rev)
+  }
+
+  /** Creates a definition from a data neuron, and with `adopt` makes the neuron extend it (DS-8.23). */
+  async defineFrom(id: string, rev: string, options: { readonly name?: string; readonly adopt?: boolean } = {}): Promise<{ definition: NeuronInstance; neuron: NeuronInstance }> {
+    this.guard()
+    return this.writer.defineFrom(id, rev, options)
   }
 
   /** Calls the listener for every change from now on, local or synced in. Returns the stop function. */
   watch(listener: (change: DocumentChange) => void): () => void {
-    this.guard()
-    const cancel = this.store().watch((change) => {
-      if (change.id.startsWith('_')) return
-      try {
-        listener(change)
-      } catch {
-        // a failing listener must not stop the feed
-      }
-    })
-    const stop = (): void => {
-      if (!this.feeds.delete(stop)) return
-      cancel()
-    }
-    this.feeds.add(stop)
-    return stop
+    return this[rawDocuments].watch(listener)
   }
 
   /** Stops every watcher; the core calls it when it closes. */
   stopWatching(): void {
-    for (const stop of [...this.feeds]) stop()
+    this[rawDocuments].stopWatching()
   }
-}
 
-function checkId(id: string): void {
-  if (typeof id !== 'string' || id === '') throw new TypeError('A document needs an id')
-  if (id.startsWith('_')) throw new TypeError(`Document ids starting with _ are reserved for the system: ${id}`)
+  /** Writes the recommended template when a dataset is created; nothing else writes it (DS-1.12). */
+  async writeTemplate(documents: readonly { readonly _id: string }[]): Promise<void> {
+    return this.writer.writeTemplate(documents)
+  }
 }

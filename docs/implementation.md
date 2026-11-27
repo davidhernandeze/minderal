@@ -229,6 +229,8 @@ write that breaks a rule.
   - Cluster e2e: two copies offline write the same singleton for the first time and meet as one
     neuron.
   - A client-mode core creates and updates through a holder.
+- **Deferred:** deleting, restoring and purging the list entries that name a neuron goes to phase 6,
+  with lists.
 
 ### Phase 5 · Representations, paths and relations
 
@@ -518,6 +520,16 @@ Places where the spec is silent or contradicts itself, each with the user's deci
    also trim the end when `@trim` is set.
 
    *Decided:* the rule wins (DS-0.4), and `@slice` reads `["@slice", "@trim"]`.
+6. **The app neuron of a dataset created without a copy** (DS-1.12): a data-less orchestrator has
+   nowhere to write it.
+
+   *Decided:* the creator keeps the recommended template pending, in a local document, and writes it
+   through the first node holding the data. The app neuron's id is derived, so a retry or a race
+   still ends as one neuron.
+7. **Where raw document access lives** once `core.dataset` writes only through the rules.
+
+   *Decided:* a separate entry, `@minderal/core/testing`, exports `rawDocuments(core)` for tests and
+   development tools. The main API has only the checked writes.
 
 ## Ledger
 
@@ -526,7 +538,7 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 1 Neuron format and library skeleton | done | 7 | dee115c |
 | 2 Primitives and pipelines | done | 8 | dee115c |
 | 3 Definitions, defaults, states | done | 9 | 1235518 |
-| 4 Writing | in progress | 10 | |
+| 4 Writing | done | 10 | e6fc8a1 |
 | 5 Representations, paths, relations | | | |
 | 6 Parents, positions, lists | | | |
 | 7 Elements and the first renderer | | | |

@@ -1,4 +1,4 @@
-import type { StoredDocument } from '../dataset/Dataset.js'
+import type { StoredDocument } from '../dataset/Documents.js'
 import type { Json, StoredNeuron } from '../neurons/format.js'
 import { roleOf, type Role } from '../neurons/ids.js'
 import type { Refusal } from '../neurons/refusals.js'

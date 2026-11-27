@@ -1,101 +1,23 @@
 /**
- * Seed data for the dev cluster: neurons that follow docs/dataset.md, so Inspect shows no unknown id
- * forms. Deterministic, so every reset shows the same dataset: ids are UUIDv7s from fixed times and
- * fixed random bits, and `@created_at` is the time each id carries (DS-20.2).
+ * Seed data for the dev cluster, written through the neuron API (`core.dataset.create`), so every rule of
+ * docs/dataset.md checks it. The core gives each neuron its id and `@created_at`, so ids differ between
+ * resets while the content stays the same.
  *
- * - definitions: Person, Employee (extends Person) and Task;
+ * - definitions: Person (whose `mother` is a Person), Employee (extends Person) and Task;
  * - data neurons: three people, four tasks, and self-evolved neurons that declare their own fields
  *   (DS-8.22).
  *
- * The showcase grows with each phase of docs/implementation.md.
+ * The app neuron is already there: every dataset gets it when it is created (DS-1.12). The showcase grows
+ * with each phase of docs/implementation.md.
  */
-import { uuidV7 } from '../../core/src/neurons/uuid.ts'
-
-type Seed = { _id: string } & Record<string, unknown>
-
-const start = Date.parse('2026-11-01T09:00:00Z')
-let sequence = 0
-
-/** A fixed id and creation time: the next minute after the last, with random bits from the sequence. */
-function next(prefix: 'def' | 'data'): { _id: string; '@created_at': string } {
-  sequence += 1
-  const time = start + sequence * 60_000
-  const id = uuidV7(time, (bytes) => bytes.fill(sequence % 256))
-  return { _id: `${prefix}:${id}`, '@created_at': new Date(time).toISOString() }
-}
+import type { Core, JsonObject } from '../../core/src/index.ts'
 
 const topics = ['Garden', 'Reading', 'Kitchen', 'Travel', 'Workshop', 'Music']
 const verbs = ['Plan', 'Review', 'Sketch', 'Fix']
 
-export function seedDocuments(): Seed[] {
-  sequence = 0
-  const person = next('def')
-  const employee = next('def')
-  const task = next('def')
-  const definitions: Seed[] = [
-    {
-      ...person,
-      '@name': 'Person',
-      '@description': 'Someone the app knows about.',
-      '@fields': {
-        first_name: 'core:string',
-        last_name: 'core:string',
-        born_on: { '@extends': 'core:date', '@nullable': true },
-        mother: { '@extends': person._id, '@nullable': true },
-      },
-    },
-    {
-      ...employee,
-      '@extends': person._id,
-      '@name': 'Employee',
-      '@fields': { badge: { '@extends': 'core:string', '@max': 20 }, marked: { '@extends': 'core:boolean', '@default': false } },
-    },
-    {
-      ...task,
-      '@name': 'Task',
-      '@fields': { title: { '@extends': 'core:string', '@max': 200 }, done: { '@extends': 'core:boolean', '@default': false } },
-    },
-  ]
-
-  const ana = next('data')
-  const people: Seed[] = [
-    { ...ana, '@extends': person._id, first_name: 'Ana', last_name: 'López', born_on: '1962-04-18' },
-    { ...next('data'), '@extends': person._id, first_name: 'David', last_name: 'Hdz', born_on: '1990-07-02', mother: ana._id },
-    { ...next('data'), '@extends': employee._id, first_name: 'Luis', last_name: 'Pérez', badge: 'L-042' },
-  ]
-
-  const tasks: Seed[] = ['Water the tomatoes', 'Return library books', 'Sharpen the chisels', 'Book train tickets'].map((title, index) => ({
-    ...next('data'),
-    '@extends': task._id,
-    title,
-    done: index % 2 === 1,
-  }))
-
-  // self-evolved: each declares its own fields (DS-8.9, DS-8.22)
-  const neurons: Seed[] = Array.from({ length: 12 }, (_, index) => {
-    const topic = topics[index % topics.length] ?? 'Misc'
-    const verb = verbs[Math.floor(index / topics.length) % verbs.length] ?? 'Plan'
-    return {
-      ...next('data'),
-      '@fields': {
-        title: 'core:string',
-        body: { '@extends': 'core:string', '@multiline': true, '@max': 2000 },
-        tags: { '@extends': 'core:inline-list', '@items_extend': 'core:string', '@max_items': 10 },
-      },
-      title: `${verb} ${topic.toLowerCase()} ideas`,
-      body: `Seeded neuron ${index + 1} about ${topic.toLowerCase()}.`,
-      tags: [topic.toLowerCase(), index % 3 === 0 ? 'pinned' : 'inbox'],
-    }
-  })
-
-  return [...definitions, ...people, ...tasks, ...neurons]
-}
-
-/** A self-evolved neuron written now, for activity and for the app's "add" box. */
-export function selfEvolvedNeuron(id: string, createdAt: string, title: string, body: string, tags: string[]): Seed {
+/** The values of a self-evolved neuron with a title, a body and tags. */
+export function selfEvolved(title: string, body: string, tags: string[]): JsonObject {
   return {
-    _id: id,
-    '@created_at': createdAt,
     '@fields': {
       title: 'core:string',
       body: { '@extends': 'core:string', '@multiline': true, '@max': 2000 },
@@ -104,5 +26,43 @@ export function selfEvolvedNeuron(id: string, createdAt: string, title: string, 
     title,
     body,
     tags,
+  }
+}
+
+export async function seed(core: Core): Promise<void> {
+  const data = core.dataset
+  const definition = { as: 'definition' } as const
+
+  // a definition cannot name its own id before the core gives it one (DS-11.6): mother comes in an update
+  const draft = await data.create(
+    'core:neuron',
+    { '@name': 'Person', '@description': 'Someone the app knows about.', '@fields': { first_name: 'core:string', last_name: 'core:string', born_on: { '@extends': 'core:date', '@nullable': true } } },
+    definition,
+  )
+  const person = await data.update(draft.id, draft.rev, {
+    '@fields': { ...(draft.stored['@fields'] as JsonObject), mother: { '@extends': draft.id, '@nullable': true } },
+  })
+  const employee = await data.create(
+    person.id,
+    { '@name': 'Employee', '@fields': { badge: { '@extends': 'core:string', '@max': 20 }, marked: { '@extends': 'core:boolean', '@default': false } } },
+    definition,
+  )
+  const task = await data.create(
+    'core:neuron',
+    { '@name': 'Task', '@fields': { title: { '@extends': 'core:string', '@max': 200 }, done: { '@extends': 'core:boolean', '@default': false } } },
+    definition,
+  )
+
+  const ana = await data.create(person.id, { first_name: 'Ana', last_name: 'López', born_on: '1962-04-18' })
+  await data.create(person.id, { first_name: 'David', last_name: 'Hdz', born_on: '1990-07-02', mother: ana.id })
+  await data.create(employee.id, { first_name: 'Luis', last_name: 'Pérez', badge: 'L-042' })
+
+  const tasks = ['Water the tomatoes', 'Return library books', 'Sharpen the chisels', 'Book train tickets']
+  for (const [index, title] of tasks.entries()) await data.create(task.id, { title, done: index % 2 === 1 })
+
+  for (let index = 0; index < 12; index += 1) {
+    const topic = topics[index % topics.length] ?? 'Misc'
+    const verb = verbs[Math.floor(index / topics.length) % verbs.length] ?? 'Plan'
+    await data.create('core:neuron', selfEvolved(`${verb} ${topic.toLowerCase()} ideas`, `Seeded neuron ${index + 1} about ${topic.toLowerCase()}.`, [topic.toLowerCase(), index % 3 === 0 ? 'pinned' : 'inbox']))
   }
 }
