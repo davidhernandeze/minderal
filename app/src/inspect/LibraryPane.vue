@@ -11,12 +11,13 @@ const ids = computed(() => props.core.library.ids())
 const shown = computed(() => {
   const text = filter.value.trim().toLowerCase()
   if (text === '') return ids.value
-  return ids.value.filter((id) => id.includes(text) || String(props.core.library.storedForm(id)?.['@name'] ?? '').toLowerCase().includes(text))
+  return ids.value.filter((id) => id.includes(text))
 })
 const stored = computed(() => props.core.library.storedForm(selected.value))
 const chain = computed(() => props.core.library.chain(selected.value))
 const json = computed(() => JSON.stringify(stored.value, null, 2))
-const nameOf = (id: string): string => String(props.core.library.storedForm(id)?.['@name'] ?? '')
+/** What a core definition extends: core definitions hold no name, and show by their id (DS-16.11). */
+const parentOf = (id: string): string => (id === 'core:neuron' ? 'itself' : (props.core.library.extendsOf(id) ?? ''))
 </script>
 
 <template>
@@ -26,11 +27,11 @@ const nameOf = (id: string): string => String(props.core.library.storedForm(id)?
         <h2>Core library <span class="count">{{ ids.length }}</span></h2>
         <p class="muted small">The core definitions of this library version, in stored form (DS-5.3).</p>
       </header>
-      <input v-model="filter" placeholder="Filter by id or name" aria-label="Filter core definitions" />
+      <input v-model="filter" placeholder="Filter by id" aria-label="Filter core definitions" />
       <ul>
         <li v-for="id in shown" :key="id" :class="{ selected: id === selected }" @click="selected = id">
           <span class="mono id">{{ id }}</span>
-          <span class="muted name">{{ nameOf(id) }}</span>
+          <span class="muted name">{{ parentOf(id) }}</span>
         </li>
       </ul>
     </div>

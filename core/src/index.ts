@@ -35,6 +35,10 @@ export {
 export { isCoreName, isMemberName, parseDefName, type Parsed } from './neurons/names.js'
 export type { PathStep, Refusal, RefusalCode } from './neurons/refusals.js'
 export type { Configured, Declaration, Result } from './parsing/primitives.js'
+export type { NeuronInstance } from './model/instance.js'
+export type { ReadValue, State } from './model/judge.js'
+export type { Missing } from './model/resolve.js'
+export type { MissingReason } from './model/Snapshot.js'
 export {
   CapabilityUnavailableError,
   ClusterError,

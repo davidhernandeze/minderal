@@ -42,7 +42,7 @@ describe('public API', () => {
   it('DS-10.2, DS-5.3: every core holds the same core library, in stored form', async () => {
     const core = track(await createDataset({ home: freshHome() }))
     expect(core.library).toBe(library.library)
-    expect(core.library.storedForm('core:def')?.['@name']).toBe('Definition')
+    expect(core.library.storedForm('core:def')?.['@indexed_by']).toEqual(['@name'])
     expect(library.singletonId('core:app')).toBe('data:497ea57d-5866-5e37-934a-bd1f48a830c4')
   })
 

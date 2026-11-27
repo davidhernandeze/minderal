@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import type { Core } from '@minderal/core'
+import type { Core, NeuronInstance, State } from '@minderal/core'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { describe } from '../composables/useCore'
-import { classify, describeRefusal, kinds, type Classified, type Kind } from './classify'
+import { describeMissing, describeRefusal, states, titleOf } from './classify'
 
 const props = defineProps<{ core: Core }>()
 
-const classified = ref<Classified[]>([])
-const kind = ref<Kind | 'all'>('all')
+type Role = 'definition' | 'data'
+const instances = ref<NeuronInstance[]>([])
+const state = ref<State | 'all'>('all')
+const role = ref<Role | 'all'>('all')
 const selected = ref<string>()
 const error = ref<string>()
 let stopWatching: (() => void) | undefined
@@ -15,7 +17,7 @@ let reloading: ReturnType<typeof setTimeout> | undefined
 
 async function reload(): Promise<void> {
   try {
-    classified.value = (await props.core.dataset.list()).map(classify)
+    instances.value = await props.core.dataset.readAll()
     error.value = undefined
   } catch (failure) {
     error.value = describe(failure)
@@ -39,51 +41,50 @@ onBeforeUnmount(() => {
   clearTimeout(reloading)
 })
 
-const counts = computed(() => {
-  const counts = new Map<Kind, number>()
-  for (const entry of classified.value) counts.set(entry.kind, (counts.get(entry.kind) ?? 0) + 1)
-  return counts
-})
-const shown = computed(() => (kind.value === 'all' ? classified.value : classified.value.filter((entry) => entry.kind === kind.value)))
-const current = computed(() => classified.value.find((entry) => entry.document._id === selected.value))
-const json = computed(() => (current.value === undefined ? '' : JSON.stringify(current.value.document, null, 2)))
-const label = (value: Kind): string => kinds.find((entry) => entry.kind === value)?.label ?? value
+const count = (wanted: State): number => instances.value.filter((instance) => instance.state === wanted).length
+const shown = computed(() =>
+  instances.value.filter((instance) => (state.value === 'all' || instance.state === state.value) && (role.value === 'all' || instance.role === role.value)),
+)
+const current = computed(() => instances.value.find((instance) => instance.id === selected.value))
+const names = computed(() => new Map(instances.value.map((instance) => [instance.id, titleOf(instance)])))
+const nameOf = (id: string): string => (id.startsWith('core:') ? id : (names.value.get(id) ?? id))
+const values = computed(() => Object.entries(current.value?.values ?? {}).sort(([a], [b]) => Number(a.startsWith('@')) - Number(b.startsWith('@')) || a.localeCompare(b)))
+const json = (value: unknown): string => JSON.stringify(value)
 </script>
 
 <template>
   <section class="pane">
     <div class="list">
       <header>
-        <h2>The copy <span class="count">{{ classified.length }}</span></h2>
-        <p class="muted small">Every document of this core's copy, by what its id says (§8, §11).</p>
+        <h2>The copy <span class="count">{{ instances.length }}</span></h2>
+        <p class="muted small">Every neuron of this core's copy, read through its definitions (§3, §18).</p>
       </header>
-      <div class="kinds" role="tablist">
-        <button class="chip" :class="{ on: kind === 'all' }" @click="kind = 'all'">All {{ classified.length }}</button>
+      <div class="chips">
+        <button class="chip" :class="{ on: state === 'all' }" @click="state = 'all'">All {{ instances.length }}</button>
         <button
-          v-for="entry in kinds"
-          v-show="(counts.get(entry.kind) ?? 0) > 0 || entry.kind === 'definition' || entry.kind === 'data'"
-          :key="entry.kind"
+          v-for="entry in states"
+          :key="entry.state"
           class="chip"
-          :class="{ on: kind === entry.kind, warn: entry.kind !== 'definition' && entry.kind !== 'data' }"
+          :class="[entry.state, { on: state === entry.state }]"
           :title="entry.note"
-          @click="kind = entry.kind"
+          @click="state = entry.state"
         >
-          {{ entry.label }} {{ counts.get(entry.kind) ?? 0 }}
+          {{ entry.label }} {{ count(entry.state) }}
         </button>
+      </div>
+      <div class="chips">
+        <button class="chip" :class="{ on: role === 'all' }" @click="role = 'all'">Every role</button>
+        <button class="chip" :class="{ on: role === 'definition' }" @click="role = 'definition'">Definitions</button>
+        <button class="chip" :class="{ on: role === 'data' }" @click="role = 'data'">Data neurons</button>
       </div>
       <p v-if="error" class="error">{{ error }}</p>
       <ul>
-        <li
-          v-for="entry in shown"
-          :key="entry.document._id"
-          :class="{ selected: entry.document._id === selected }"
-          @click="selected = entry.document._id"
-        >
-          <span class="mono id">{{ entry.document._id }}</span>
-          <span class="tags">
-            <span class="tag" :class="entry.kind">{{ label(entry.kind) }}</span>
-            <span v-if="entry.format.length > 0" class="tag bad">format</span>
+        <li v-for="instance in shown" :key="instance.id" :class="{ selected: instance.id === selected }" @click="selected = instance.id">
+          <span class="title">
+            <strong>{{ titleOf(instance) }}</strong>
+            <small class="mono">{{ instance.role === 'definition' ? 'definition' : nameOf(instance.extends) }}</small>
           </span>
+          <span class="tag" :class="instance.state">{{ instance.state }}</span>
         </li>
       </ul>
       <p v-if="shown.length === 0" class="muted small">Nothing here.</p>
@@ -91,15 +92,34 @@ const label = (value: Kind): string => kinds.find((entry) => entry.kind === valu
 
     <div class="detail">
       <template v-if="current">
-        <h3 class="mono">{{ current.document._id }}</h3>
-        <p class="muted small">{{ kinds.find((entry) => entry.kind === current?.kind)?.note }}</p>
-        <ul v-if="current.format.length > 0" class="refusals">
-          <li v-for="(refusal, index) in current.format" :key="index">{{ describeRefusal(refusal) }}</li>
+        <h3 class="mono">{{ current.id }}</h3>
+        <p class="small">
+          <span class="tag" :class="current.state">{{ current.state }}</span>
+          {{ current.role ?? 'unknown role' }} · rev {{ current.rev.split('-')[0] }}
+          <span v-if="current.chain.length > 0"> · {{ current.chain.map(nameOf).join(' → ') }}</span>
+        </p>
+
+        <div v-if="current.state === 'unresolved'" class="generic">
+          <strong>This neuron cannot be shown</strong>
+          <p v-for="missing in current.missing" :key="missing.id">{{ describeMissing(missing) }}</p>
+        </div>
+        <ul v-if="current.broken.length > 0" class="refusals">
+          <li v-for="(refusal, index) in current.broken" :key="index">{{ describeRefusal(refusal) }}</li>
         </ul>
-        <p v-else class="muted small">Follows the format beneath every neuron (§5).</p>
-        <pre>{{ json }}</pre>
+
+        <table v-if="values.length > 0" class="values">
+          <tr v-for="[name, read] in values" :key="name" :class="{ core: name.startsWith('@') }">
+            <th class="mono">{{ name }}</th>
+            <td class="mono">{{ json(read.value) }}</td>
+            <td class="from muted">{{ read.from === 'default' ? 'default' : '' }}</td>
+          </tr>
+        </table>
+        <details>
+          <summary class="small muted">Stored</summary>
+          <pre>{{ JSON.stringify(current.stored, null, 2) }}</pre>
+        </details>
       </template>
-      <p v-else class="muted">Pick a document.</p>
+      <p v-else class="muted">Pick a neuron.</p>
     </div>
   </section>
 </template>
@@ -109,7 +129,6 @@ const label = (value: Kind): string => kinds.find((entry) => entry.kind === valu
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
   gap: 16px;
-  min-height: 0;
 }
 h2 {
   font-size: 15px;
@@ -128,7 +147,7 @@ h3 {
   font-size: 12px;
   margin: 4px 0 8px;
 }
-.kinds {
+.chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -144,7 +163,10 @@ h3 {
   background: var(--accent);
   color: var(--on-accent);
 }
-.chip.warn:not(.on) {
+.chip.invalid:not(.on) {
+  color: var(--danger);
+}
+.chip.unresolved:not(.on) {
   color: var(--warn);
 }
 ul {
@@ -160,6 +182,7 @@ ul {
 .list li {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 8px;
   padding: 6px 4px;
   border-bottom: 1px solid var(--border);
@@ -168,34 +191,74 @@ ul {
 .list li.selected {
   background: var(--flash);
 }
-.id {
+.title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.title strong {
+  font-weight: 500;
+  font-size: 13px;
+}
+.title small {
+  color: var(--muted);
   font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.tags {
-  display: flex;
-  gap: 4px;
-  flex-shrink: 0;
 }
 .tag {
   font-size: 11px;
   padding: 1px 6px;
   border-radius: 5px;
   background: var(--chip);
-  color: var(--muted);
+  color: var(--ok);
 }
-.tag.malformed,
-.tag.unknown-form,
-.tag.core-id,
-.tag.bad {
+.tag.invalid {
+  color: var(--danger);
+}
+.tag.unresolved {
   color: var(--warn);
+}
+.generic {
+  border: 1px dashed var(--warn);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.generic p {
+  margin: 4px 0 0;
 }
 .refusals li {
   color: var(--danger);
   font-family: var(--mono);
   font-size: 12px;
+}
+.values {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12px;
+  margin: 8px 0;
+}
+.values th,
+.values td {
+  text-align: left;
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  word-break: break-word;
+}
+.values th {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.values tr.core th {
+  color: var(--muted);
+}
+.from {
+  width: 1%;
+  white-space: nowrap;
 }
 pre {
   background: var(--surface);
@@ -204,7 +267,7 @@ pre {
   padding: 10px;
   font-size: 11px;
   overflow: auto;
-  max-height: 560px;
+  max-height: 420px;
 }
 .error {
   color: var(--danger);

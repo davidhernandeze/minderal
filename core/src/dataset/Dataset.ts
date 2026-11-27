@@ -1,3 +1,4 @@
+import { readNeurons, type NeuronInstance } from '../model/instance.js'
 import type { DocumentStore } from './DocumentStore.js'
 
 /** A document as stored: its id, revision, and the fields it was written with. */
@@ -55,6 +56,27 @@ export class Dataset {
     this.guard()
     checkId(id)
     await this.store().remove(id, rev)
+  }
+
+  /**
+   * Reads a neuron through its definitions (DS-18.1): its state (DS-3.9), its values with defaults
+   * (DS-8.16), and what it breaks or misses. Reading never writes (DS-3.11). Undefined when not stored.
+   */
+  async read(id: string): Promise<NeuronInstance | undefined> {
+    this.guard()
+    checkId(id)
+    const store = this.store()
+    const document = await store.get(id, false)
+    if (document === undefined) return undefined
+    const [instance] = await readNeurons(async (wanted) => store.get(wanted, false), [document])
+    return instance
+  }
+
+  /** Reads every neuron of the dataset, ordered by id, as one snapshot of the copy (DS-9.3). */
+  async readAll(): Promise<NeuronInstance[]> {
+    this.guard()
+    const store = this.store()
+    return readNeurons(async (wanted) => store.get(wanted, false), await store.list())
   }
 
   /** Every document, ordered by id. */

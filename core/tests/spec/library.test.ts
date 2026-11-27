@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { library } from '../../src/library/Library.js'
 import { checkStoredNeuron, type Json } from '../../src/neurons/format.js'
 import { CORE_ID } from '../../src/neurons/ids.js'
-import { parseDefName } from '../../src/neurons/names.js'
 
 const ids = library.ids()
 const stored = (id: string) => {
@@ -76,19 +75,14 @@ describe('§10 the library', () => {
     for (const id of ids) if (id !== 'core:def') expect(library.chain(id), id).not.toContain('core:def')
   })
 
-  it('DS-20.6: every name is a definition name as parsing gives it', () => {
-    for (const id of ids) {
-      const name = stored(id)['@name']
-      expect(typeof name, id).toBe('string')
-      expect(parseDefName(name), id).toEqual({ ok: true, value: name })
-    }
+  it('DS-16.11: core definitions hold no @name, so each shows by its id', () => {
+    for (const id of ids) expect(stored(id), id).not.toHaveProperty('@name')
   })
 })
 
 describe('§20 keys of a neuron', () => {
   it('DS-20.1: core:neuron declares the keys every neuron may hold, as the §20 example shows', () => {
     const neuron = stored('core:neuron')
-    expect(neuron['@name']).toBe('Neuron')
     expect(neuron['@fields']).toEqual({
       '@extends': { '@extends': 'core:def-id', '@default': 'core:neuron' },
       '@fields': { '@extends': 'core:field-dictionary', '@nullable': true },
@@ -108,7 +102,6 @@ describe('§20 keys of a neuron', () => {
   it('DS-20.5: core:def in stored form is the §20 example', () => {
     expect(stored('core:def')).toEqual({
       _id: 'core:def',
-      '@name': 'Definition',
       '@indexed_by': ['@name'],
       '@fields': {
         '@name': { '@extends': 'core:def-name', '@nullable': true },

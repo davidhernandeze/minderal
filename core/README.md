@@ -150,6 +150,14 @@ checks of §5 (`checkStoredNeuron`), the id forms of §11 (`idForm`, `generateId
 `listEntryId`, `logListId`) and names (`isMemberName`, `isCoreName`, `parseDefName`) are exported
 for core UIs and tools. Refusals carry a code of DS-19.34, where it happened, the rule and its values.
 
+**Reading neurons.** `core.dataset.read(id)` reads a neuron through its definitions (`dataset.md`
+§3, §9, §18): its `state` (`valid`, `invalid` or `unresolved`), its `values` with defaults marked
+(`{ value, from: 'stored' | 'default' }`), every rule it breaks (`broken`, refusals with codes), what
+it misses when unresolved (`missing`, each with a reason: `core`, `deleted` or `absent`), and the
+document as `stored`. `core.dataset.readAll()` reads every neuron as one snapshot of the copy. A
+reading gathers the custom definitions it needs from the copy at that moment, so nothing stale is
+judged (DS-9.3), and it never writes. A core without a copy reads the same way, through the cluster.
+
 **Documents.** `core.dataset` — the dataset's documents — gives raw access — `get(id, { conflicts })`, `put`, `remove`,
 `list`, `watch(listener)` — so sync can be exercised and seen end to end, from the local copy
 or, in client mode, from the cluster. It is provisional and
@@ -524,6 +532,11 @@ core/
       Library.ts                  the registry: stored forms with their code's @from, chains, parse, check
       definitions/                core definitions by group, in stored form
       code/                       their code: parsers, conversions, JSON forms and size bounds (§21)
+    model/                        reading neurons through their definitions (dataset.md §3, §8, §9, §14, §15)
+      Snapshot.ts                 the definitions one reading needs, from the copy and the library
+      resolve.ts                  chains, shapes and resolved definitions (§9), field kinds
+      judge.ts                    states: valid, invalid or unresolved, with values and broken rules
+      instance.ts                 NeuronInstance, what core.dataset.read gives
     parsing/                      parsing into primitives (dataset.md §19)
       code.ts                     what parser and conversion code gets (pipes) and declares
       pipe.ts                     holds code to its callbacks: exactly one, exactly once

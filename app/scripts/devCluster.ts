@@ -19,8 +19,8 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createDataset, joinDataset, openDataset, type Core } from '../../core/src/index.ts'
-import { seedDocuments } from './seed.ts'
+import { createDataset, generateId, joinDataset, openDataset, type Core } from '../../core/src/index.ts'
+import { seedDocuments, selfEvolvedNeuron } from './seed.ts'
 
 const relayMode = process.env.DEV_CLUSTER_MODE === 'relay'
 const root = fileURLToPath(new URL(relayMode ? '../.dev-cluster-relay/' : '../.dev-cluster/', import.meta.url))
@@ -70,14 +70,10 @@ async function main(): Promise<void> {
     let tick = 0
     setInterval(() => {
       tick += 1
-      void writer.dataset.put({
-        _id: `neuron:activity-${Date.now()}`,
-        type: 'neuron',
-        title: `Activity #${tick}`,
-        body: `Written by ${writer.cluster.self?.name ?? 'the dev cluster'} to show live sync.`,
-        tags: ['activity'],
-        createdAt: new Date().toISOString(),
-      })
+      const { id, createdAt } = generateId('data')
+      void writer.dataset.put(
+        selfEvolvedNeuron(id, createdAt, `Activity #${tick}`, `Written by ${writer.cluster.self?.name ?? 'the dev cluster'} to show live sync.`, ['activity']),
+      )
     }, activityMs)
     console.log(`writing a neuron every ${activityMs} ms`)
   }

@@ -2894,7 +2894,6 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
 
 ```json
 { "_id": "core:neuron",
-  "@name": "Neuron",
   "@fields": {
     "@extends": { "@extends": "core:def-id", "@default": "core:neuron" },
     "@fields": { "@extends": "core:field-dictionary", "@nullable": true },
@@ -2921,7 +2920,7 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
 DS-25.11.
 
 ```json
-{ "_id": "core:def", "@name": "Definition", "@indexed_by": ["@name"],
+{ "_id": "core:def", "@indexed_by": ["@name"],
   "@fields": {
     "@name": { "@extends": "core:def-name", "@nullable": true },
     "@description": { "@extends": "core:string", "@nullable": true, "@max": 1000,

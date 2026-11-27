@@ -17,6 +17,16 @@ function bound(rule: string) {
   }
 }
 
+/**
+ * A key of an inline dictionary does not start with `@` (DS-14.4). Checked with the bound, which the
+ * dictionaries of DS-20.10 replace with their own key rules: their keys are names, ids and `@self`.
+ */
+function dictionaryBound(value: Json): Refusal | undefined {
+  const key = Object.keys(value as object).find((name) => name.startsWith('@'))
+  if (key !== undefined) return refusal('not_allowed', 'DS-14.4', [key], { key, rule: 'DS-14.4' })
+  return bound('DS-21.24')(value)
+}
+
 function checkItemType(parameter: '@items_extend' | '@values_extend') {
   return (args: Args, context: ArgsContext): Refusal[] => {
     const type = args[parameter]
@@ -72,12 +82,11 @@ const listCode: PrimitiveCode = {
 
 const dictionaryCode: PrimitiveCode = {
   form: isPlainObject,
-  bound: bound('DS-21.24'),
+  bound: dictionaryBound,
   parsers: [
     maxItems('DS-21.23'),
-    parser('@keys', [], 'DS-14.4', ({ input, next, reject }) => {
+    parser('@keys', [], 'DS-21.23', ({ input, next, reject }) => {
       for (const key of Object.keys(input as object)) {
-        if (key.startsWith('@')) return reject('not_allowed', { key, rule: 'DS-14.4' })
         if (FORBIDDEN_KEYS.has(key)) return reject('not_allowed', { key, rule: 'DS-5.5' })
         const characters = length(key)
         if (characters < 1) return reject('too_short', { key, limit: 1 })

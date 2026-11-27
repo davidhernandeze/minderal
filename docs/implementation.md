@@ -12,7 +12,7 @@ last), and each step is committed when the user says so.
 - **The spec is the reference.** Code and tests cite rule ids (DS-0.2). The Examples of each section
   become test cases, written as data tables where they can be, as `grid-cases.json` is. When code and
   a rule disagree, the code is wrong. When a rule cannot be implemented as written, the question
-  goes to the workshop, and a workaround is never chosen silently.
+  goes to the user, and a workaround is never chosen silently. Answers are recorded under Gaps.
 - **The core works it out, the renderer draws it.** The core gives elements as plain JSON
   (UI-4.1), with no functions or classes in them, so the same output could later cross a channel to
   another runtime or a worker. The web renderer maps UI definitions to Vue components and decides
@@ -187,6 +187,15 @@ A core reads any neuron of its copy and says whether it is valid, invalid (and w
   - Cluster e2e in both runtimes: a neuron that arrives before its definition is unresolved, and
     turns valid when the definition arrives.
   - A stricter definition written on one node makes its implementations invalid on another.
+- **Deferred:**
+  - DS-2.2, DS-3.12, DS-3.13, DS-3.14, DS-8.19, DS-8.21, DS-8.23 and DS-20.3 go to phase 4, since they
+    refuse writes;
+  - DS-20.4, when a neuron was last written, waits for `cluster.md`, which records time with
+    revisions;
+  - outdated values (DS-14.19) go to phase 11. Until then a value that fails its field is invalid,
+    even when `@was` would read it;
+  - checking what entries of `@to` and `@from` hold goes to phases 5, 7 and 11. A core key that only
+    those phases define, such as `@expression`, makes a neuron unresolved until then.
 
 ### Phase 4 · Writing
 
@@ -483,39 +492,32 @@ of them.
   task in this ledger.
 - **Phases 11 and 13 are the largest.** Each may take two steps.
 
-## Questions for the workshop
+## Gaps
 
-Open questions, each with what the code does until it is answered.
+Places where the spec is silent or contradicts itself, each with the user's decision.
 
-1. **The two list parameters of `core:string`** (DS-21.6) need `@max_items` (DS-14.4), and the spec
-   gives none:
-   - `@options` is a list of strings;
-   - `@remove_any_other_special_characters` is a list of one-character strings, and DS-21.23 says
-     items are parsed by their type's chain alone, so the one-character limit needs a primitive of its
-     own, such as `core:character`.
+1. **The two list parameters of `core:string`** (DS-21.6) have no `@max_items` in the spec, and
+   `@remove_any_other_special_characters` holds one-character strings, which item types cannot
+   express.
 
-   *Until answered:* both are inline lists of `core:string` with `@max_items` 1,000, and phase 2
-   checks the one-character limit in the parser.
-2. **Is `core:time` one of "these texts" of DS-21.12**, which set `@multiline` and `@max` 100,000? It
-   is listed after the bullets.
+   *Decided:* both are inline lists of `core:string` with `@max_items` 1,000, and configuring a
+   declaration checks that each kept character is one character.
+2. **Whether `core:time` is one of the long texts of DS-21.12.**
 
-   *Until answered:* no. It keeps the defaults of `core:string`.
-3. **The `@name` of core definitions.** The spec gives `Neuron` and `Definition` only.
+   *Decided:* no. It keeps the defaults of `core:string`.
+3. **The `@name` of core definitions.**
 
-   *Until answered:* the library names the others (`Text`, `Email`, `Small integer`, …), since a
-   name is the text of a definition (DS-16.11) and the label of a representation (DS-16.21).
-4. **`@max_items` cannot have "no default"** (DS-14.4, DS-21.23), as the rules stand. It is a
-   `core:integer`, and DS-8.16 gives a field the nearest `@default` of its type's chain:
-   `core:number`'s `0`, which is valid for 0 to 1,000. So an unset `@max_items` reads `0`.
+   *Decided:* core definitions hold no `@name`, `core:neuron` and `core:def` included. Each shows by
+   its id (DS-16.11). The §20 examples of `dataset.md` were changed to match.
+4. **`@max_items` and "no default"** (DS-14.4, DS-21.23). Under DS-8.16, an unset `@max_items` would
+   read `core:number`'s `0`.
 
-   *Until answered:* `@max_items` is read as required, as DS-14.4 means, and the code marks it so.
-   A spec fix could be a nullable `@max_items` that refuses `null`, or "parameters do not take the
-   default of their type".
-5. **The §17 example of `core:string`** lists `@slice` reading `["@slice"]`. DS-21.7 step 4 says it
-   also removes white space at the end when `@trim` is `true`, so it reads `@trim` as well.
+   *Decided:* keep the general rule. The code of inline lists and dictionaries marks `@max_items` as
+   required.
+5. **The §17 example of `core:string`** shows `@slice` reading only `@slice`, while DS-21.7 has it
+   also trim the end when `@trim` is set.
 
-   *Until answered:* `@slice` reads `["@slice", "@trim"]`. The rule wins, and the example is a defect
-   (DS-0.4).
+   *Decided:* the rule wins (DS-0.4), and `@slice` reads `["@slice", "@trim"]`.
 
 ## Ledger
 
@@ -523,8 +525,8 @@ Open questions, each with what the code does until it is answered.
 | --- | --- | --- | --- |
 | 1 Neuron format and library skeleton | done | 7 | dee115c |
 | 2 Primitives and pipelines | done | 8 | dee115c |
-| 3 Definitions, defaults, states | | | |
-| 4 Writing | | | |
+| 3 Definitions, defaults, states | done | 9 | 1235518 |
+| 4 Writing | in progress | 10 | |
 | 5 Representations, paths, relations | | | |
 | 6 Parents, positions, lists | | | |
 | 7 Elements and the first renderer | | | |

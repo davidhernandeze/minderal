@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Core, StoredDocument } from '@minderal/core'
+import { generateId, roleOf, type Core, type StoredDocument } from '@minderal/core'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { describe } from '../composables/useCore'
 
@@ -15,7 +15,7 @@ let reloading: ReturnType<typeof setTimeout> | undefined
 
 async function reload(): Promise<void> {
   try {
-    documents.value = (await props.core.dataset.list()).sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))
+    documents.value = (await props.core.dataset.list()).sort((a, b) => String(b['@created_at'] ?? '').localeCompare(String(a['@created_at'] ?? '')))
   } catch (failure) {
     error.value = describe(failure)
   }
@@ -44,23 +44,40 @@ onBeforeUnmount(() => {
   clearTimeout(reloading)
 })
 
-const types = computed(() => ['all', ...new Set(documents.value.map((document) => String(document.type ?? 'untyped')))])
-const shown = computed(() =>
-  filter.value === 'all' ? documents.value : documents.value.filter((document) => String(document.type ?? 'untyped') === filter.value),
-)
+/** What a document is: `definition`, or the definition a data neuron extends (DS-8.5), by its name. */
+const kindOf = (document: StoredDocument): string => {
+  if (roleOf(document._id) === 'definition') return 'definition'
+  return String(document['@extends'] ?? 'core:neuron')
+}
+const names = computed(() => new Map(documents.value.map((document) => [document._id, String(document['@name'] ?? document._id)])))
+const labelOf = (kind: string): string => (kind === 'definition' ? 'definitions' : kind === 'core:neuron' ? 'self-evolved' : (names.value.get(kind) ?? kind))
+const types = computed(() => ['all', ...new Set(documents.value.map(kindOf))])
+const shown = computed(() => (filter.value === 'all' ? documents.value : documents.value.filter((document) => kindOf(document) === filter.value)))
+const titleOf = (document: StoredDocument): string => {
+  if (typeof document.title === 'string') return document.title
+  if (typeof document['@name'] === 'string') return document['@name']
+  if (typeof document.first_name === 'string') return `${document.first_name} ${String(document.last_name ?? '')}`.trim()
+  return document._id
+}
 
 async function addNeuron(): Promise<void> {
   const text = title.value.trim()
   if (text === '') return
   error.value = undefined
   try {
+    // a self-evolved neuron (DS-8.22): it declares its own fields; its id and @created_at share one clock reading
+    const { id, createdAt } = generateId('data')
     await props.core.dataset.put({
-      _id: `neuron:${crypto.randomUUID()}`,
-      type: 'neuron',
+      _id: id,
+      '@created_at': createdAt,
+      '@fields': {
+        title: 'core:string',
+        body: { '@extends': 'core:string', '@multiline': true, '@max': 2000 },
+        tags: { '@extends': 'core:inline-list', '@items_extend': 'core:string', '@max_items': 10 },
+      },
       title: text,
       body: `Written in ${props.core.cluster.self?.name ?? 'the browser'}.`,
       tags: ['browser'],
-      createdAt: new Date().toISOString(),
     })
     title.value = ''
   } catch (failure) {
@@ -82,7 +99,7 @@ async function toggle(document: StoredDocument): Promise<void> {
     <header>
       <h2>Documents <span class="count">{{ documents.length }}</span></h2>
       <select v-model="filter" aria-label="Filter by type">
-        <option v-for="type in types" :key="type" :value="type">{{ type }}</option>
+        <option v-for="type in types" :key="type" :value="type">{{ type === 'all' ? 'all' : labelOf(type) }}</option>
       </select>
     </header>
     <form @submit.prevent="addNeuron">
@@ -92,9 +109,9 @@ async function toggle(document: StoredDocument): Promise<void> {
     <p v-if="error" class="error">{{ error }}</p>
     <ul>
       <li v-for="document in shown" :key="document._id" :class="{ flash: flashed.has(document._id) }">
-        <input v-if="document.type === 'task'" type="checkbox" :checked="document.done === true" @change="toggle(document)" />
+        <input v-if="typeof document.done === 'boolean'" type="checkbox" :checked="document.done === true" @change="toggle(document)" />
         <div>
-          <strong>{{ document.title ?? document._id }}</strong>
+          <strong>{{ titleOf(document) }}</strong>
           <small>{{ document._id }} · rev {{ document._rev.split('-')[0] }}</small>
         </div>
       </li>

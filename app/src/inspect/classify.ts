@@ -1,33 +1,10 @@
-import { checkStoredNeuron, idForm, isMalformed, type Refusal, type StoredDocument } from '@minderal/core'
+import type { Missing, NeuronInstance, Refusal, State } from '@minderal/core'
 
-/** What the id of a stored document says about it (dataset.md DS-8.2, DS-8.4). */
-export type Kind = 'definition' | 'data' | 'core-id' | 'malformed' | 'unknown-form'
-
-export interface Classified {
-  readonly document: StoredDocument
-  readonly kind: Kind
-  /** Refusals of the format beneath every neuron (§5). */
-  readonly format: readonly Refusal[]
-}
-
-export const kinds: readonly { readonly kind: Kind; readonly label: string; readonly note: string }[] = [
-  { kind: 'definition', label: 'Definitions', note: 'def: ids (DS-8.2)' },
-  { kind: 'data', label: 'Data neurons', note: 'data: ids (DS-8.2)' },
-  { kind: 'core-id', label: 'Core ids', note: 'a dataset stores no core: id (DS-8.4)' },
-  { kind: 'malformed', label: 'Malformed ids', note: 'def: or data: without a lowercase uuid (DS-11.1)' },
-  { kind: 'unknown-form', label: 'Unknown id form', note: 'unresolved: a form this library does not define (DS-8.4)' },
+export const states: readonly { readonly state: State; readonly label: string; readonly note: string }[] = [
+  { state: 'valid', label: 'Valid', note: 'follows every definition in its chain (DS-3.9)' },
+  { state: 'invalid', label: 'Invalid', note: 'breaks a rule of a definition in its chain, or of the format (DS-3.9)' },
+  { state: 'unresolved', label: 'Unresolved', note: 'misses a definition, a core key or an id form (DS-3.9)' },
 ]
-
-export function classify(document: StoredDocument): Classified {
-  const id = document._id
-  const form = idForm(id)
-  let kind: Kind
-  if (form === 'core') kind = 'core-id'
-  else if (form === 'def') kind = 'definition'
-  else if (form === 'data') kind = 'data'
-  else kind = isMalformed(id) ? 'malformed' : 'unknown-form'
-  return { document, kind, format: checkStoredNeuron(document) }
-}
 
 /** One line for a refusal: its code, rule, where, and the values that explain it (DS-19.34). */
 export function describeRefusal(refusal: Refusal): string {
@@ -35,4 +12,23 @@ export function describeRefusal(refusal: Refusal): string {
   const { refusals: _inner, ...values } = refusal.values as Record<string, unknown>
   const explained = Object.keys(values).length === 0 ? '' : ` ${JSON.stringify(values)}`
   return `${refusal.code} (${refusal.rule})${where}${explained}`
+}
+
+/** What the generic element says about something an unresolved neuron misses (DS-3.16). */
+export function describeMissing(missing: Missing): string {
+  if (missing.reason === 'deleted') return `${missing.id} was deleted. Restore it to read this neuron.`
+  if (missing.reason === 'absent') return `${missing.id} is missing from the dataset.`
+  if (missing.id.startsWith('@')) return `It holds ${missing.id}, which this core library does not define. Update the core library.`
+  if (missing.id.startsWith('core:')) return `It needs ${missing.id}, which this core library does not have. Update the core library.`
+  return `Its id ${missing.id} has a form this core library does not define. Update the core library.`
+}
+
+/** A neuron's title in a list: a definition's @name, its first text field, or its id. */
+export function titleOf(instance: NeuronInstance): string {
+  const stored = instance.stored as Record<string, unknown>
+  if (typeof stored['@name'] === 'string') return stored['@name']
+  for (const name of ['title', 'name', 'first_name']) {
+    if (typeof stored[name] === 'string') return name === 'first_name' ? `${stored[name]} ${String(stored.last_name ?? '')}`.trim() : stored[name]
+  }
+  return instance.id
 }

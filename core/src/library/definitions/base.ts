@@ -8,7 +8,6 @@ export const baseDefinitions: readonly StoredNeuron[] = [
   {
     // DS-20.1; no `@extends`: it extends itself (DS-10.9)
     _id: 'core:neuron',
-    '@name': 'Neuron',
     '@fields': {
       '@extends': { '@extends': 'core:def-id', '@default': 'core:neuron' },
       '@fields': { '@extends': 'core:field-dictionary', '@nullable': true },
@@ -27,7 +26,6 @@ export const baseDefinitions: readonly StoredNeuron[] = [
   {
     // DS-20.5; applies to every `core:` and `def:` neuron by its id, and no neuron extends it (DS-8.8)
     _id: 'core:def',
-    '@name': 'Definition',
     '@indexed_by': ['@name'],
     '@fields': {
       '@name': { '@extends': 'core:def-name', '@nullable': true },
@@ -39,7 +37,6 @@ export const baseDefinitions: readonly StoredNeuron[] = [
   {
     // DS-8.13: no data neuron implements an inline definition
     _id: 'core:inline',
-    '@name': 'Inline',
     '@description': 'What other neurons use inside themselves: primitives, conversions, UIs, functions, queries, screens and definers.',
   },
 ]
