@@ -106,7 +106,7 @@ up the guarantee that a dataset never runs code.
 The core works out elements (`dataset.md` §23). A core UI draws them.
 
 - **UI-4.1** A core UI gets elements from its core: their UI definition, attributes, children in order,
-  thing, what was left out, and for a grid, the output of the calculator (`dataset.md` DS-23.48). It gives the width and the height of the container when it asks for a grid (`dataset.md` DS-23.42). It MUST NOT read entries of `@to` by itself.
+  thing, what was left out, the label of a field in a form (`dataset.md` DS-23.28), and for a grid, the output of the calculator (`dataset.md` DS-23.48). It gives the width and the height of the container when it asks for a grid (`dataset.md` DS-23.42). It MUST NOT read entries of `@to` by itself.
 - **UI-4.2** A core UI draws each element in its own way on its runtime, following the meaning of its
   definition (`dataset.md` DS-23.26). Every core UI shows what an icon is read as (`@text`) when it cannot draw
   the icon, and gives it to assistive technology.

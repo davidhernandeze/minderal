@@ -31,7 +31,8 @@ last), and each step is committed when the user says so.
   can show, so `npm run cluster:reset` always shows everything that works so far.
 
 Every phase ends with the same checks: typecheck, the full suite in both runtimes, `test:couchdb`,
-`test:dist`, the app build, and a look at the app in the browser.
+`test:dist`, the app build, the renderer's tests in Chromium (`npm test` in `app/`, since phase 7),
+and a look at the app in the browser.
 
 ## Decisions
 
@@ -332,6 +333,36 @@ core works out.
     sentinel never runs.
   - A write on Media box re-renders the browser within the notice window.
   - A person shown with their spouse gives an error the second time.
+- **Brought forward:** `core:to-choice` (DS-17.22), and `core:condition` (DS-25.6) as it reads, since
+  the examples of §23 use them for `@severity` and `@text`.
+- **Deferred:**
+  - trees (DS-23.23, `core:ui-tree`, `core:ui-tree-row`, `core:ui-expanded`, `core:branches`), by the
+    user's choice, until a phase is chosen for them;
+  - grids and screens go to phase 8, as planned;
+  - events other than `@open` are kept in the element as written, and run from phase 12;
+  - tables of a query and the rows of `core:composed` go to phase 13;
+  - entries and children that are definer values go to phase 14;
+  - an input edits its field from phase 10 (DS-23.19);
+  - UI-4.7, running events, goes to phase 12, and UI-4.9, definer values, to phase 14;
+  - UI-3.3 and UI-3.4, theme values, go to phase 9;
+  - UI-3.5 and UI-3.6 wait for formatted text, outside these phases.
+- **Notes**, choices made while building it, each within the rules:
+  - an element is evaluated in **parts**: an element and what it holds, up to the items of a list and
+    the content of an app, which are parts of their own (DS-23.30). A part is named by an address:
+    where it starts, then the children and items that lead to it. Asking for an address again
+    evaluates it again, so a core UI keeps its place when neurons change (UI-4.4);
+  - an element carries the chain of its UI definition, so a core UI finds the nearest one it draws
+    without reading definitions (UI-1.3), and each part says which neurons it read, and whose children;
+  - an entry that sets `@of` shows what it names, asked for the same key, as a child's `@of` does
+    (DS-23.16, the staff desk example);
+  - `core:ui-content` is not asked of its `@of`: its own part asks what is open, or that thing, for
+    `@ui`. With an `@of` that reaches nothing it is still shown, since something may be open (DS-23.32);
+  - the `@to` of `core:neuron` applies to neurons, never to values (DS-16.5), in representations too;
+  - an entry of `@to` may be `null` (DS-23.5), the one value of a dictionary that DS-21.23 does not refuse;
+  - an attribute this library does not define at all, such as `@size`, makes the neuron unresolved
+    (DS-3.9); one it defines elsewhere, such as `@icon` on a text, is left out and reported (DS-23.11);
+  - `@cases` of `core:to-choice` is an inline list of at most 64 cases, provisional until phase 11;
+  - the generic element in place of a child holds no `@order`, so it comes by its key (DS-23.8).
 
 ### Phase 8 · Grids, screens and sizes
 
@@ -597,6 +628,34 @@ Places where the spec is silent or contradicts itself, each with the user's deci
     The other way, the note wins: these entries are missing from stored forms, and a reader of the
     stored form can't tell that `core:email` converts to `core:url`.
 
+11. **Whether an element's `@text` is required** (DS-23.10, DS-23.13, DS-23.26). The text of an element
+    is required, but `core:string` has `"@default": ""`, which DS-8.16 would give every `@text`. Reading
+    only the declaration's own `@default` would instead make a button's `@severity` required.
+
+    *Decided:* layer 4 is the `@default` of each attribute's declaration, or `null` when it is nullable,
+    never the `@default` of its type. DS-23.26 gives `@severity` the default `neutral` on `core:ui-flag` and
+    `core:ui-button`. `dataset.md` was changed to match (DS-23.13, DS-23.26).
+
+    ```json
+    { "core:ui-flag": { "@severity": "danger" } }
+    { "core:ui-flag": { "@text": "Status" } }
+    ```
+    The first is left out and reported: its `@text` is required. The second is a flag "Status" with
+    the severity `neutral`.
+12. **Where a form gives a field's label** (DS-23.28). An element is its UI, attributes, children and
+    thing, and neither `core:ui-input` nor `core:ui-row` declares a label.
+
+    *Decided:* a child of a form holds `label`, the field's label (DS-16.20), beside its attributes,
+    and the core UI shows it with the element. `dataset.md` DS-23.28 and `core-ui.md` UI-4.1 were changed
+    to match.
+
+    ```json
+    { "_id": "def:…person", "@fields": { "first_name": "core:string",
+        "birth": { "@extends": "core:date", "@label": "Born on" } } }
+    ```
+    Its form has the children `first_name`, labelled "First Name", and `birth`, labelled "Born on", each
+    an element of `core:ui-text-input`.
+
 ## Ledger
 
 | phase | status | steps | spec commit |
@@ -607,7 +666,7 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 4 Writing | done | 10 | e6fc8a1 |
 | 5 Representations, paths, relations | done | 11 | 2fe87b5 |
 | 6 Parents, positions, lists | done | 12 | 8a3e547 |
-| 7 Elements and the first renderer | | | |
+| 7 Elements and the first renderer | done | 13 | e5e2bb8 |
 | 8 Grids, screens, sizes | | | |
 | 9 Themes | | | |
 | 10 Instances, editing, saving | | | |

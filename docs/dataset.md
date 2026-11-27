@@ -3517,7 +3517,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
   2. when it is asked of a thing (DS-23.17) or a thing is converted to it, the entries of that thing under
      the key: its own, then those of its chain (DS-9.6);
   3. the root of each UI definition in its chain, the nearest first (DS-23.3);
-  4. the defaults that its attributes declare.
+  4. the defaults that its attributes declare: the `@default` of each declaration, or `null` when it is
+     nullable. The `@default` of an attribute's type is not one.
   The nearest layer that sets an attribute gives its value. Its children are those of every layer, and one
   key in several of them is one child, whose own layers are those values, in the same order. A layer
   that holds `null` for a child, a path for an entry, or an `@extends` unlike the nearest one that a named
@@ -3617,8 +3618,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-expanded` | `core:ui` | | yes | the inside of an open node |
   | `core:ui-text` | `core:ui` | `@text`: `core:string` | no | text |
   | `core:ui-icon` | `core:ui` | `@icon`: `core:icon`; `@text`: `core:string`, what it is read as | no | a picture from the core UI's own set |
-  | `core:ui-flag` | `core:ui` | `@text`: `core:string`; `@severity`: `core:severity` | no | a short mark |
-  | `core:ui-button` | `core:ui` | `@text`: `core:string`; `@click`: `core:event`; `@severity`: `core:severity`; `@disabled`: `core:boolean`, `false` | no | a button |
+  | `core:ui-flag` | `core:ui` | `@text`: `core:string`; `@severity`: `core:severity`, `neutral` | no | a short mark |
+  | `core:ui-button` | `core:ui` | `@text`: `core:string`; `@click`: `core:event`; `@severity`: `core:severity`, `neutral`; `@disabled`: `core:boolean`, `false` | no | a button |
   | `core:ui-danger-button` | `core:ui-button` | `@severity` set to `danger` | no | a button that warns |
   | `core:ui-input` | `core:ui` | `@value`: `core:primitive`?; `@disabled`: `core:boolean`, `false` | no | the context for editing |
   | `core:ui-text-input` | `core:ui-input` | | no | a box to write in |
@@ -3660,7 +3661,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
 
   They use `${core:string}` and so follow the text that a definition gives itself.
 - **DS-23.28** `core:ui-form` has a child for each author field in the shape of the thing, named as the
-  field and shown with its label (DS-16.20): an inline one is asked for `core:ui-input`, and the target of a
+  field and shown with its label (DS-16.20), which the core gives with the element: an inline one is asked for `core:ui-input`, and the target of a
   relation for `core:ui-row`. These are its farthest layer, so an entry changes or removes each one by its name.
 
 ### Limits

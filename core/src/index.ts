@@ -18,6 +18,8 @@ export {
   type StorageOptions,
 } from './dataset/lifecycle.js'
 export type { AddOptions, Child, Dataset, Evaluation } from './dataset/Dataset.js'
+export type { Ui, UiPage, UiPart } from './dataset/Ui.js'
+export type { Address, AddressStep, Column, Element, ItemsOf, Part, Reads, ThingRef } from './model/ui.js'
 export type { LeftOut, LeftOutReason, ListItem, Page, PageRequest, Place } from './model/lists.js'
 export { labelOf } from './model/paths.js'
 export type { DocumentChange, NewDocument, StoredDocument } from './dataset/Documents.js'

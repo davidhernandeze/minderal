@@ -46,10 +46,17 @@ const maxItems = (rule: string) =>
     else next()
   })
 
+/** Values that MAY be `null`: an entry of `@to` that removes the UI entry its chain gives (DS-23.5). */
+const NULLABLE_VALUES: ReadonlySet<string> = new Set(['core:representation-declaration'])
+
 /** Parses each item into its type; one that is refused, or becomes `null`, refuses the whole value (DS-21.23). */
 function parseItems(pipe: SelfPipe, type: string, entries: readonly (readonly [string | number, Json])[]): Map<string | number, Json> | undefined {
   const parsed = new Map<string | number, Json>()
   for (const [at, item] of entries) {
+    if (item === null && NULLABLE_VALUES.has(type)) {
+      parsed.set(at, null)
+      continue
+    }
     const result = pipe.parseInto(item, type)
     if (!result.ok) {
       const first = result.refusals[0]

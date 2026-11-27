@@ -3,3 +3,4 @@ dist
 .dev-cluster
 .dev-cluster-relay
 *.tsbuildinfo
+.vitest

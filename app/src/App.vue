@@ -5,6 +5,7 @@ import ClusterDiagram from './components/ClusterDiagram.vue'
 import DocumentsPanel from './components/DocumentsPanel.vue'
 import { useCore } from './composables/useCore'
 import InspectView from './inspect/InspectView.vue'
+import AppView from './renderer/AppView.vue'
 
 const { core, phase, error, devCluster, nodes, quality, isOnline, onlineSince, seqOf, join, leave } = useCore()
 const endpoint = ref('')
@@ -12,8 +13,8 @@ const name = ref('')
 const keepCopy = ref(true)
 
 /** Which view is open: UI state (dataset.md DS-4.6), kept in the address so a reload keeps it. */
-type View = 'cluster' | 'inspect'
-const readView = (): View => (location.hash === '#inspect' ? 'inspect' : 'cluster')
+type View = 'cluster' | 'inspect' | 'app'
+const readView = (): View => (location.hash === '#inspect' ? 'inspect' : location.hash === '#app' ? 'app' : 'cluster')
 const view = ref<View>(readView())
 const onHash = (): void => {
   view.value = readView()
@@ -36,6 +37,7 @@ watch(devCluster, (cluster) => {
     <nav v-if="core" class="views" aria-label="Views">
       <button class="tab" :class="{ on: view === 'cluster' }" @click="open('cluster')">Cluster</button>
       <button class="tab" :class="{ on: view === 'inspect' }" @click="open('inspect')">Inspect</button>
+      <button class="tab" :class="{ on: view === 'app' }" @click="open('app')">App</button>
     </nav>
     <template v-if="core">
       <span class="dataset mono" :title="core.datasetId">
@@ -81,6 +83,8 @@ watch(devCluster, (cluster) => {
   </main>
 
   <InspectView v-else-if="view === 'inspect'" :core="core" />
+
+  <AppView v-else-if="view === 'app'" :key="core.datasetId" :core="core" />
 
   <main v-else class="layout">
     <ClusterDiagram

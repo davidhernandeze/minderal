@@ -1,0 +1,138 @@
+import type { JsonObject, StoredNeuron } from '../../neurons/format.js'
+
+/**
+ * The core's UI definitions and the primitives of their attributes (DS-23.25, DS-23.26). Attributes are
+ * the parameters of a UI definition (DS-23.1, DS-8.14), declared in `@fields`; what nothing sets reads
+ * the `@default` its declaration gives, or `null` when nullable, and is otherwise required (DS-23.10,
+ * DS-23.13, gap 11). Grids and screens come with phase 8; trees wait (see docs/implementation.md).
+ */
+
+const nullable = (type: string, settings: JsonObject = {}): JsonObject => ({ '@extends': type, '@nullable': true, ...settings })
+/** Every `@text` is multiline, up to 100,000 characters, and has no default: an element's text is required (DS-23.26). */
+const text: JsonObject = { '@extends': 'core:string', '@multiline': true, '@max': 100000 }
+const severity: JsonObject = { '@extends': 'core:severity', '@default': 'neutral' }
+
+export const uiPrimitiveDefinitions: readonly StoredNeuron[] = [
+  { _id: 'core:source', '@extends': 'core:primitive' },
+  { _id: 'core:event', '@extends': 'core:primitive' },
+  { _id: 'core:member-name', '@extends': 'core:string' },
+  { _id: 'core:ui-id', '@extends': 'core:def-id' },
+  { _id: 'core:icon', '@extends': 'core:string', '@max': 64 },
+  { _id: 'core:size', '@extends': 'core:number', '@min': 0, '@max': 256 },
+  {
+    _id: 'core:severity',
+    '@extends': 'core:string',
+    '@options': ['neutral', 'info', 'success', 'warning', 'danger'],
+    '@default': 'neutral',
+  },
+  // DS-25.6, brought forward for core:to-choice (DS-17.22)
+  { _id: 'core:condition', '@extends': 'core:primitive' },
+]
+
+export const uiDefinitions: readonly StoredNeuron[] = [
+  {
+    _id: 'core:ui',
+    '@extends': 'core:inline',
+    '@description': 'The context for anywhere.',
+    '@fields': {
+      '@of': nullable('core:source'),
+      '@order': { '@extends': 'core:number', '@default': 0 },
+      '@hidden': { '@extends': 'core:boolean', '@default': false },
+      '@color': nullable('core:theme-color'),
+      '@background': nullable('core:theme-color'),
+    },
+  },
+  { _id: 'core:ui-row', '@extends': 'core:ui', '@description': 'Children side by side.', '@fields': { '@click': nullable('core:event') } },
+  { _id: 'core:ui-row-fluid', '@extends': 'core:ui-row', '@description': 'A row that continues on another line.' },
+  { _id: 'core:ui-row-options', '@extends': 'core:ui', '@description': 'What a person can do with a row.' },
+  { _id: 'core:ui-text', '@extends': 'core:ui', '@description': 'Text.', '@fields': { '@text': text } },
+  {
+    _id: 'core:ui-icon',
+    '@extends': 'core:ui',
+    '@description': "A picture from the core UI's own set.",
+    '@fields': { '@icon': 'core:icon', '@text': text },
+  },
+  { _id: 'core:ui-flag', '@extends': 'core:ui', '@description': 'A short mark.', '@fields': { '@text': text, '@severity': severity } },
+  {
+    _id: 'core:ui-button',
+    '@extends': 'core:ui',
+    '@description': 'A button.',
+    '@fields': { '@text': text, '@click': 'core:event', '@severity': severity, '@disabled': { '@extends': 'core:boolean', '@default': false } },
+  },
+  { _id: 'core:ui-danger-button', '@extends': 'core:ui-button', '@description': 'A button that warns.', '@severity': 'danger' },
+  {
+    _id: 'core:ui-input',
+    '@extends': 'core:ui',
+    '@description': 'The context for editing.',
+    '@fields': { '@value': nullable('core:primitive'), '@disabled': { '@extends': 'core:boolean', '@default': false } },
+  },
+  { _id: 'core:ui-text-input', '@extends': 'core:ui-input', '@description': 'A box to write in.' },
+  { _id: 'core:ui-checkbox', '@extends': 'core:ui-input', '@description': 'A box to check.' },
+  { _id: 'core:ui-form', '@extends': 'core:ui', '@description': 'The fields of a neuron, to edit.' },
+  { _id: 'core:ui-table-row', '@extends': 'core:ui-row', '@description': 'A row of a table.' },
+  {
+    _id: 'core:ui-list',
+    '@extends': 'core:ui',
+    '@description': 'The items of a list.',
+    '@fields': { '@each': nullable('core:member-name'), '@items_ui': { '@extends': 'core:ui-id', '@default': 'core:ui-row' } },
+  },
+  {
+    _id: 'core:ui-table',
+    '@extends': 'core:ui',
+    '@description': 'The items of a list or a query, in columns.',
+    '@fields': {
+      '@each': nullable('core:member-name'),
+      '@items_ui': { '@extends': 'core:ui-id', '@default': 'core:ui-table-row' },
+      '@headers': nullable('core:inline-dictionary', { '@values_extend': 'core:string', '@max_items': 64 }),
+      '@page_size': { '@extends': 'core:integer', '@min': 1, '@max': 1000, '@default': 50 },
+    },
+  },
+  { _id: 'core:ui-app', '@extends': 'core:ui', '@description': 'The frame of an app.' },
+  {
+    _id: 'core:ui-content',
+    '@extends': 'core:ui',
+    '@description': 'What is open on this device.',
+    '@fields': { '@ui': { '@extends': 'core:ui-id', '@default': 'core:ui' } },
+  },
+]
+
+/** The UI definitions whose elements hold children (DS-23.26); a list and a table take only their items' child (DS-23.20). */
+export const TAKES_CHILDREN: ReadonlySet<string> = new Set(['core:ui-row', 'core:ui-row-options', 'core:ui-form', 'core:ui-app'])
+
+/** The entries of `@to` that core definitions hold as data (DS-23.27). The boolean's icon is code. */
+export const uiEntries: ReadonlyMap<string, JsonObject> = new Map<string, JsonObject>([
+  [
+    'core:primitive',
+    {
+      'core:ui': '@.core:ui-text',
+      'core:ui-text': { '@text': '${@.core:string}' },
+      'core:ui-table-row': {},
+      'core:ui-input': '@.core:ui-text-input',
+      'core:ui-text-input': { '@value': '${@}' },
+    },
+  ],
+  [
+    'core:neuron',
+    {
+      'core:ui': 'core:ui-form',
+      'core:ui-form': {},
+      'core:ui-row': { 'core:ui-text': { '@text': '${core:string}' } },
+      'core:ui-table-row': {},
+    },
+  ],
+  ['core:inline-list', { 'core:ui-list': {}, 'core:ui-table': {} }],
+  ['core:boolean', { 'core:ui': '@.core:ui-icon', 'core:ui-input': '@.core:ui-checkbox', 'core:ui-checkbox': { '@value': '${@}' } }],
+  ['core:list', { 'core:ui': 'core:ui-list', 'core:ui-list': {}, 'core:ui-table': {} }],
+  [
+    'core:app',
+    {
+      'core:ui': 'core:ui-app',
+      // DS-23.31
+      'core:ui-app': {
+        header: { '@extends': 'core:ui-row', 'core:ui-text': { '@text': '${core:string}' } },
+        menu: { '@extends': 'core:ui-list', '@order': 1, '@of': '${@menu}', '@each': 'entry', 'core:ui-row': { '@click': { '@open': '${entry}' } } },
+        content: { '@extends': 'core:ui-content', '@order': 2, '@of': '${@home}' },
+      },
+    },
+  ],
+])

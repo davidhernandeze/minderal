@@ -6,6 +6,7 @@ import { refusal, type Refusal } from '../neurons/refusals.js'
 import type { RepresentationCode } from '../parsing/code.js'
 import { canonicalJson } from '../util/canonicalJson.js'
 import { Judge, type Judgment } from './judge.js'
+import { conditionHolds } from './conditions.js'
 import { Lists } from './lists.js'
 import { parseInputPath, parseMemberPath, parseTemplate } from './paths.js'
 import { chainOf, type Field } from './resolve.js'
@@ -32,6 +33,15 @@ export interface ValueThing {
 
 /** What a path or a representation reaches: a neuron, a value, or nothing. */
 export type Thing = NeuronThing | ValueThing
+
+/**
+ * The names `@each` gives the items of the elements around a value (DS-23.22), innermost first: a path
+ * that starts with one starts at its item, before a member of the same name.
+ */
+export type Scope = ReadonlyMap<string, Thing | null>
+
+/** What an entry or a conversion gives before it is parsed: a thing a path reached, or JSON. */
+export type Raw = { readonly thing: Thing | null } | { readonly json: Json }
 
 export type Evaluated = { readonly ok: true; readonly value: Thing | null } | { readonly ok: false; readonly refusals: readonly Refusal[] }
 
@@ -120,6 +130,31 @@ export class Reading {
     return this.guarded(budget, async () => this.memberPath(start, path, budget))
   }
 
+  /**
+   * Evaluates a path where it starts (DS-23.14): a member path from a neuron, an input path on a value
+   * (DS-16.6), with the names of a scope first (DS-23.22). Running out of budget throws, for the caller
+   * that holds the budget to report.
+   */
+  async reach(start: Thing, path: string, budget: Budget, scope?: Scope): Promise<Evaluated> {
+    return start.kind === 'neuron' ? this.memberPath(start, path, budget, scope) : this.inputPath(start, path, budget, scope)
+  }
+
+  /** Whether a definition is a UI definition: one that implements `core:ui` (DS-23.1). */
+  isUi(id: string): boolean {
+    const chain = chainOf(this.snapshot, id)
+    return chain.ok && chain.chain.includes('core:ui')
+  }
+
+  /** Whether an error is the end of a budget, which the one holding it reports (DS-13.8). */
+  static outOfBudget(error: unknown): boolean {
+    return error instanceof OutOfBudget
+  }
+
+  /** Counts one step against a budget (DS-13.8), and throws past its limit. */
+  count(budget: Budget): void {
+    this.step(budget)
+  }
+
   /** Converts a neuron or a value to a definition (DS-16.13): the representation under that key of `@to`. */
   async represent(thing: Thing, key: string, budget: Budget = new Budget()): Promise<Evaluated> {
     return this.guarded(budget, async () => this.convert(thing, key, budget))
@@ -176,13 +211,18 @@ export class Reading {
     if (budget.steps > budget.limit) throw new OutOfBudget()
   }
 
-  private async memberPath(start: Thing, path: string, budget: Budget): Promise<Evaluated> {
+  private async memberPath(start: Thing, path: string, budget: Budget, scope?: Scope): Promise<Evaluated> {
     const parsed = parseMemberPath(path)
     if (!parsed.ok) return failed(refusal('not_valid', 'DS-16.16', [], { type: 'core:member-path', path, reason: parsed.reason }))
     let current: Thing = start
-    for (const segment of parsed.value) {
+    for (const [position, segment] of parsed.value.entries()) {
       this.step(budget)
-      if (segment.kind === 'id') {
+      if (position === 0 && segment.kind === 'name' && scope?.has(segment.name) === true) {
+        // a name that @each gives comes before a member of the same name (DS-23.22)
+        const item = scope.get(segment.name) ?? null
+        if (item === null) return ok(null)
+        current = item
+      } else if (segment.kind === 'id') {
         const converted = await this.convert(current, segment.name, budget)
         if (!converted.ok || converted.value === null) return converted
         current = converted.value
@@ -245,6 +285,8 @@ export class Reading {
   /** DS-16.13: the entry under the key, its own or inherited; its result is parsed into the key's definition. */
   private async convert(thing: Thing, key: string, budget: Budget): Promise<Evaluated> {
     this.step(budget)
+    // a UI key gives an element, which §23 works out (DS-16.14)
+    if (this.isUi(key)) return failed(refusal('not_valid', 'DS-16.14', [], { key, reason: 'a UI key gives an element' }))
     const marker = `${thing.kind === 'neuron' ? thing.id : `${thing.type} ${canonicalJson(thing.value)}`} → ${key}`
     // a representation that reaches itself again stops with an error (DS-13.7)
     if (budget.converting.includes(marker)) return failed(refusal('not_valid', 'DS-13.7', [], { reason: 'cycle', key }))
@@ -252,7 +294,7 @@ export class Reading {
     try {
       const entry = this.entryOf(thing, key)
       if (entry === undefined) return failed(refusal('not_valid', 'DS-16.15', [], { key, reason: 'no such key' }))
-      let raw: { thing: Thing | null } | { json: Json }
+      let raw: Raw
       // in a primitive's @to, @ is the value as the definition below the one holding the entry reads it,
       // so an entry that gives the text of its own input does not reach itself
       const input: Thing = thing.kind === 'value' ? this.below(thing, entry.owner) : thing
@@ -266,22 +308,52 @@ export class Reading {
         const reached = input.kind === 'neuron' ? await this.memberPath(input, entry.value, budget) : await this.inputPath(input, entry.value, budget)
         if (!reached.ok) return reached
         raw = { thing: reached.value }
-      } else if (isObject(entry.value) && entry.value['@extends'] === 'core:to-string-template' && typeof entry.value['@expression'] === 'string') {
-        const rendered = await this.template(input, entry.value['@expression'], budget)
-        if (!rendered.ok) return rendered
-        raw = { json: rendered.value }
-      } else {
-        // the other conversion kinds come with phase 11
-        return failed(refusal('not_valid', 'DS-16.2', [], { key, reason: 'a conversion kind this library does not evaluate yet' }))
-      }
+      } else if (isObject(entry.value)) {
+        const converted = await this.conversion(input, entry.value, budget)
+        if ('refusals' in converted) return failed(...converted.refusals.map((one) => ({ ...one, values: { ...one.values, key } })))
+        raw = converted
+      } else return failed(refusal('not_valid', 'DS-16.2', [], { key, reason: 'neither a path nor a conversion' }))
       return await this.into(raw, key, budget)
     } finally {
       budget.converting.pop()
     }
   }
 
+  /**
+   * Evaluates a conversion in object form (DS-17.11) on an input, with the names of a scope (DS-23.22):
+   * `core:to-string-template` and `core:to-choice`. The other kinds come with phase 11.
+   */
+  async conversion(input: Thing, entry: JsonObject, budget: Budget, scope?: Scope): Promise<Raw | { readonly refusals: readonly Refusal[] }> {
+    const kind = entry['@extends']
+    if (kind === 'core:to-string-template' && typeof entry['@expression'] === 'string') {
+      const rendered = await this.template(input, entry['@expression'], budget, scope)
+      return rendered.ok ? { json: rendered.value } : { refusals: rendered.refusals }
+    }
+    if (kind === 'core:to-choice') return this.choice(input, entry, budget, scope)
+    return { refusals: [refusal('not_valid', 'DS-16.2', [], { kind: typeof kind === 'string' ? kind : null, reason: 'a conversion kind this library does not evaluate yet' })] }
+  }
+
+  /** DS-17.22: the `@then` of the first case whose `@if` holds, or `@else`; each a value or a conversion on the same input. */
+  private async choice(input: Thing, entry: JsonObject, budget: Budget, scope?: Scope): Promise<Raw | { readonly refusals: readonly Refusal[] }> {
+    const cases = entry['@cases']
+    if (!Array.isArray(cases) || cases.length === 0) return { refusals: [refusal('not_valid', 'DS-17.22', ['@cases'], { reason: 'a non-empty array of cases' })] }
+    let chosen: Json = Object.hasOwn(entry, '@else') ? (entry['@else'] as Json) : null
+    for (const [index, one] of cases.entries()) {
+      this.step(budget)
+      if (!isObject(one) || !Object.hasOwn(one, '@if') || !Object.hasOwn(one, '@then')) return { refusals: [refusal('not_valid', 'DS-17.22', ['@cases', index], { reason: 'a case holds @if and @then' })] }
+      const holds = await conditionHolds(one['@if'] as Json, async (path) => this.reach(input, path, budget, scope))
+      if ('refusals' in holds) return { refusals: holds.refusals.map((refused) => ({ ...refused, at: ['@cases', index, '@if', ...refused.at] })) }
+      if (holds.value) {
+        chosen = one['@then'] as Json
+        break
+      }
+    }
+    if (isObject(chosen) && typeof chosen['@extends'] === 'string') return this.conversion(input, chosen, budget, scope)
+    return { json: chosen }
+  }
+
   /** What an entry gives becomes the result: null stays null, a neuron of the key is itself, the rest is parsed (DS-16.13). */
-  private async into(raw: { thing: Thing | null } | { json: Json }, key: string, budget: Budget): Promise<Evaluated> {
+  private async into(raw: Raw, key: string, budget: Budget): Promise<Evaluated> {
     const keyChain = chainOf(this.snapshot, key)
     if (!keyChain.ok) return failed(refusal('missing_definition', 'DS-16.13', [], { id: key }))
     const inline = keyChain.chain.includes('core:primitive')
@@ -321,8 +393,9 @@ export class Reading {
       if (!isDefinition && isObject(own) && Object.hasOwn(own, key)) return { kind: 'stored', value: own[key] as Json, owner: thing.id }
       chain = isDefinition ? ['core:def', 'core:neuron'] : thing.judged.chain
     } else {
+      // the @to of a definition that is not inline applies to neurons, never to values (DS-16.5)
       const of = chainOf(this.snapshot, thing.type)
-      chain = of.ok ? of.chain : []
+      chain = of.ok ? of.chain.filter((id) => id !== 'core:neuron') : []
     }
     for (const id of chain) {
       const entries = this.snapshot.storedForm(id)?.['@to']
@@ -351,7 +424,7 @@ export class Reading {
   }
 
   /** DS-16.19: literal text, with each `${path}` replaced by the text of its result. */
-  private async template(thing: Thing, expression: string, budget: Budget): Promise<{ ok: true; value: string | null } | { ok: false; refusals: readonly Refusal[] }> {
+  async template(thing: Thing, expression: string, budget: Budget, scope?: Scope): Promise<{ ok: true; value: string | null } | { ok: false; refusals: readonly Refusal[] }> {
     const parts = parseTemplate(expression)
     if (!parts.ok) return { ok: false, refusals: [refusal('not_valid', 'DS-16.19', [], { type: 'core:string-template', reason: parts.reason })] }
     let out = ''
@@ -364,7 +437,7 @@ export class Reading {
         continue
       }
       paths += 1
-      const reached = thing.kind === 'neuron' ? await this.memberPath(thing, part.path, budget) : await this.inputPath(thing, part.path, budget)
+      const reached = await this.reach(thing, part.path, budget, scope)
       if (!reached.ok) return reached
       const text = await this.text(reached.value, budget)
       if (!text.ok) return text
@@ -378,12 +451,19 @@ export class Reading {
   }
 
   /** An input path on a value (DS-17.23): `@`, then ids that convert; or keys and indexes into its JSON. */
-  private async inputPath(thing: ValueThing, path: string, budget: Budget): Promise<Evaluated> {
+  private async inputPath(thing: ValueThing, path: string, budget: Budget, scope?: Scope): Promise<Evaluated> {
     const parsed = parseInputPath(path)
     if (!parsed.ok) return failed(refusal('not_valid', 'DS-17.23', [], { path, reason: parsed.reason }))
     let current: Thing = thing
-    for (const step of parsed.value.steps) {
+    for (const [position, step] of parsed.value.steps.entries()) {
       this.step(budget)
+      if (position === 0 && !parsed.value.input && step.kind === 'key' && scope?.has(step.key) === true) {
+        // a name that @each gives comes first (DS-23.22)
+        const item = scope.get(step.key) ?? null
+        if (item === null) return ok(null)
+        current = item
+        continue
+      }
       if (step.kind === 'id') {
         const converted = await this.convert(current, step.id, budget)
         if (!converted.ok || converted.value === null) return converted

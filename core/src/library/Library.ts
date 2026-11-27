@@ -7,6 +7,7 @@ import { baseDefinitions } from './definitions/base.js'
 import { conversionDefinitions } from './definitions/conversions.js'
 import { listDefinitions } from './definitions/lists.js'
 import { primitiveDefinitions } from './definitions/primitives.js'
+import { uiDefinitions, uiEntries, uiPrimitiveDefinitions } from './definitions/ui.js'
 
 /**
  * The core library: the core definitions of this version, in code form (DS-5.1, DS-10.1). Within one
@@ -140,4 +141,16 @@ function deepFreeze<T extends Json>(value: T): T {
 }
 
 /** This version's core library. */
-export const library = new Library([...baseDefinitions, ...primitiveDefinitions, ...listDefinitions, ...appDefinitions, ...conversionDefinitions], libraryCode)
+/** Gives core definitions the UI entries of their `@to` (DS-23.27), kept apart so each file holds one subject. */
+function withUiEntries(definitions: readonly StoredNeuron[]): StoredNeuron[] {
+  return definitions.map((definition) => {
+    const entries = uiEntries.get(definition._id)
+    if (entries === undefined) return definition
+    return { ...definition, '@to': { ...((definition['@to'] as JsonObject | undefined) ?? {}), ...entries } }
+  })
+}
+
+export const library = new Library(
+  withUiEntries([...baseDefinitions, ...primitiveDefinitions, ...listDefinitions, ...appDefinitions, ...conversionDefinitions, ...uiPrimitiveDefinitions, ...uiDefinitions]),
+  libraryCode,
+)

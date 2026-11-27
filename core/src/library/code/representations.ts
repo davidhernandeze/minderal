@@ -1,6 +1,7 @@
 import type { Json, StoredNeuron } from '../../neurons/format.js'
 import type { RepresentationCode, RepresentationInput } from '../../parsing/code.js'
 import { canonicalJson } from '../../util/canonicalJson.js'
+import { booleanIcon } from './ui.js'
 
 /**
  * The keys of `@to` that core definitions give in code (DS-16.3, DS-16.11, DS-16.12, DS-21.26). UI keys
@@ -80,4 +81,5 @@ export const representationCode: ReadonlyMap<string, readonly RepresentationCode
   ],
   ['core:inline-list', [entry('core:count', (input) => (input.value as readonly Json[]).length)]],
   ['core:list', [entry('core:count', () => null)]],
+  ['core:boolean', [booleanIcon]],
 ])

@@ -9,6 +9,7 @@ import { canonicalJson } from '../util/canonicalJson.js'
 import { readNeurons, type NeuronInstance } from './instance.js'
 import { Judge } from './judge.js'
 import { fits, Lists, type Place } from './lists.js'
+import { uiWriteRefusals } from './uiCheck.js'
 import { Reading } from './represent.js'
 import { applyLayer, chainOf, type Field } from './resolve.js'
 import { Snapshot } from './Snapshot.js'
@@ -468,6 +469,8 @@ export class Writer {
     const chain = chainOf(judge.snapshot, definition)
     if (!chain.ok) refuse(action, ...chain.broken, ...this.missingRefusals(chain.missing, 'DS-19.21'))
     const shape = asDefinition ? this.definitionShape(judge, definition) : this.dataShape(action, judge, definition, input)
+    const ui = chain.ok && chain.chain.includes('core:ui')
+    const baseKeys = new Set([...(judge.resolve('core:neuron')?.fields.keys() ?? []), ...(judge.resolve('core:def')?.fields.keys() ?? [])])
 
     const refusals: Refusal[] = []
     const parsed: Record<string, Json> = {}
@@ -481,6 +484,12 @@ export class Writer {
         continue
       }
       if (asDefinition && key === '@default') {
+        parsed[key] = value as Json
+        continue
+      }
+      // a custom UI keeps its attributes and children as written: templates, paths and conversions, evaluated
+      // where they are shown (DS-23.3, DS-23.9); what DS-23.11 refuses is checked with the whole neuron
+      if (asDefinition && ui && (key === '@children' || key === '@fixed_children' || (key.startsWith('@') && !baseKeys.has(key) && shape.has(key)))) {
         parsed[key] = value as Json
         continue
       }
@@ -528,7 +537,7 @@ export class Writer {
   private definitionShape(judge: Judge, definition: string): ReadonlyMap<string, Field> {
     const fields = new Map<string, Field>([...(judge.resolve('core:neuron')?.fields ?? []), ...(judge.resolve('core:def')?.fields ?? [])])
     const chain = chainOf(judge.snapshot, definition)
-    if (chain.ok && chain.chain.includes('core:primitive')) {
+    if (chain.ok && (chain.chain.includes('core:primitive') || chain.chain.includes('core:ui'))) {
       for (const [name, field] of judge.resolve(definition)?.fields ?? []) if (name.startsWith('@') && !fields.has(name)) fields.set(name, field)
     }
     return fields
@@ -582,6 +591,9 @@ export class Writer {
     const judged = judge.judge(document as StoredNeuron)
     if (judged.state === 'unresolved') refuse(action, ...this.missingRefusals(judged.missing, 'DS-3.8'))
     if (judged.state === 'invalid') refuse(action, ...judged.broken)
+    // what an element would leave out is refused on a local write (DS-23.11)
+    const ui = uiWriteRefusals(document as StoredNeuron, judge.snapshot, judge.primitives)
+    if (ui.length > 0) refuse(action, ...ui)
 
     const shape = idForm(document._id) === 'data' ? this.dataShape(action, judge, judged.extends, document) : this.definitionShape(judge, judged.extends)
     const targets: [Field, string][] = []

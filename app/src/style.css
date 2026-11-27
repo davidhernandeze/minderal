@@ -83,3 +83,20 @@ button.quiet {
 code {
   font-family: var(--mono);
 }
+
+/* severities, each the variable of its name (dataset.md DS-23.26); theme variables come with phase 9 */
+.severity-neutral {
+  color: var(--muted);
+}
+.severity-info {
+  color: #2a7ab0;
+}
+.severity-success {
+  color: var(--ok);
+}
+.severity-warning {
+  color: var(--warn);
+}
+.severity-danger {
+  color: var(--danger);
+}

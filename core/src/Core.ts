@@ -25,6 +25,7 @@ import { updateClusterDocument } from './cluster/clusterStorage.js'
 import { handleCouchRequest, writtenChanges, type CouchRequest, type CouchResponse, type WrittenChange } from './database/couchApi.js'
 import { clusterStore, type NoticeEvent } from './dataset/ClusterStore.js'
 import { Dataset } from './dataset/Dataset.js'
+import { Ui } from './dataset/Ui.js'
 import { library, type Library } from './library/Library.js'
 import { PENDING_TEMPLATE_ID } from './library/template.js'
 import type { DocumentStore } from './dataset/DocumentStore.js'
@@ -78,6 +79,8 @@ export abstract class Core {
   readonly nodeId: string
   /** The dataset's neurons: read through their definitions, written through every rule (DS-3.8). */
   readonly dataset: Dataset
+  /** The elements this core works out for a core UI (dataset.md §23, core-ui.md §4). */
+  readonly ui: Ui
   /** The core definitions of this library version, in stored form (DS-5.3). The same for every core. */
   readonly library: Library = library
   /** Whether this core holds a copy of the dataset. An orchestrator may hold none and serve its members' data. */
@@ -144,6 +147,12 @@ export abstract class Core {
       () => this.ensureOpen(),
       () => lookups,
       stats,
+    )
+    this.ui = new Ui(
+      () => store,
+      () => this.ensureOpen(),
+      () => lookups,
+      (listener) => this.dataset.watch(listener),
     )
   }
 

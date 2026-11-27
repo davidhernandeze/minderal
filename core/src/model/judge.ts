@@ -32,6 +32,8 @@ export interface Judgment {
 
 /** Keys of a declaration that are not parameters or target conditions (DS-14.8). */
 const DECLARATION_KEYS = new Set(['@extends', '@nullable', '@default', '@label', '@was'])
+/** Keys of the syntaxes core definitions read: the children of a custom UI (DS-23.3), the cases of `core:to-choice` (DS-17.22) and `core:condition` (DS-25.6). */
+const SYNTAX_KEYS = ['@children', '@fixed_children', '@if', '@then', '@any', '@none', '@is', '@not', '@one_of', '@under', '@over', '@at_least', '@at_most', '@matches', '@starts_with', '@contains']
 
 const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value)
 
@@ -152,8 +154,9 @@ export class Judge {
     const parent = this.layer(chain[0] ?? 'core:neuron')
     const primitive = chain.includes('core:primitive')
     const inline = chain.includes('core:inline')
-    if (primitive && parent !== undefined) {
-      // a custom primitive sets parameters of its chain and @default at its root (DS-14.6)
+    const ui = chain.includes('core:ui')
+    if ((primitive || ui) && parent !== undefined) {
+      // a custom primitive sets parameters of its chain and @default at its root (DS-14.6), a custom UI its attributes (DS-23.3)
       for (const [name, field] of parent.resolved.fields) if (name.startsWith('@') && !allowed.has(name)) allowed.set(name, field)
     }
 
@@ -164,11 +167,12 @@ export class Judge {
         broken.push(refusal('not_allowed', 'DS-8.12', [key], { rule: 'DS-8.12' }))
         continue
       }
-      if (allowed.has(key) || (primitive && key === '@default')) continue
-      broken.push(refusal('not_allowed', 'DS-8.7', [key], { rule: 'DS-8.7' }))
+      if (allowed.has(key) || (primitive && key === '@default') || (ui && key === '@children')) continue
+      broken.push(refusal('not_allowed', ui && key === '@fixed_children' ? 'DS-23.3' : 'DS-8.7', [key], { rule: ui && key === '@fixed_children' ? 'DS-23.3' : 'DS-8.7' }))
     }
     for (const field of allowed.values()) {
-      if (primitive && field.declaredBy !== 'core:neuron' && field.declaredBy !== 'core:def') continue
+      // attributes at the root of a custom UI are templates, paths or conversions, judged where they are evaluated (DS-23.9)
+      if ((primitive || ui) && field.declaredBy !== 'core:neuron' && field.declaredBy !== 'core:def') continue
       this.readField(document, field, broken, missing, values)
     }
 
@@ -182,6 +186,13 @@ export class Judge {
       const settings: JsonObject = Object.fromEntries(Object.entries(document).filter(([key]) => parameters.has(key) || key === '@default'))
       const configured = this.primitives.configure({ ...settings, '@extends': chain[0] ?? 'core:primitive' })
       if (!configured.ok) this.sort(configured.refusals, broken, missing)
+    }
+    if (ui) {
+      // a custom UI holds no @fields, @functions, @from or @indexed_by, and no @to unless it is a grid (DS-23.3)
+      for (const key of ['@fields', '@functions', '@from', ...(chain.includes('core:ui-grid') ? [] : ['@to'])]) {
+        if (document[key] !== undefined && document[key] !== null) broken.push(refusal('not_allowed', 'DS-23.3', [key], { rule: 'DS-23.3' }))
+      }
+      if (document['@children'] !== undefined && !isObject(document['@children'])) broken.push(refusal('wrong_form', 'DS-23.3', ['@children'], { type: 'object' }))
     }
     // an inline definition is never @unique and indexes nothing (DS-20.8, DS-20.24)
     if (inline && document['@unique'] === true) broken.push(refusal('not_allowed', 'DS-20.8', ['@unique'], { rule: 'DS-20.8' }))
@@ -281,6 +292,16 @@ export class Judge {
         broken.push(refusal('not_allowed', 'DS-16.2', at, { rule: 'DS-16.2' }))
         continue
       }
+      const keyChain = chainOf(this.snapshot, key)
+      if (keyChain.ok && keyChain.chain.includes('core:ui')) {
+        // a UI entry: attributes and children, a path to a UI definition, or null (DS-23.5, DS-23.6)
+        if (typeof entry === 'string' ? !(primitive ? parseInputPath(entry).ok : parseMemberPath(entry).ok) : entry !== null && !isObject(entry)) {
+          broken.push(refusal('not_valid', 'DS-23.5', at, { reason: 'attributes and children, a path, or null' }))
+        }
+        continue
+      }
+      // a key whose definition is missing changes no state (DS-16.2)
+      if (!keyChain.ok && keyChain.missing.length > 0 && keyChain.broken.length === 0) continue
       if (typeof entry === 'string') {
         if (!(primitive ? parseInputPath(entry).ok : parseMemberPath(entry).ok)) broken.push(refusal('not_valid', 'DS-16.2', at, { type: primitive ? 'input path' : 'core:member-path' }))
         continue
@@ -429,7 +450,7 @@ function coreKeysIn(value: Json): Set<string> {
 
 /** The core-reserved keys this library defines: those its definitions hold or declare, and those of declarations. */
 function coreKeysOf(snapshot: Snapshot): ReadonlySet<string> {
-  const keys = new Set<string>([...DECLARATION_KEYS, '@self'])
+  const keys = new Set<string>([...DECLARATION_KEYS, ...SYNTAX_KEYS, '@self'])
   for (const id of snapshot.library.ids()) for (const key of coreKeysIn(snapshot.library.storedForm(id) as Json)) keys.add(key)
   return keys
 }
