@@ -12,14 +12,14 @@ dataset holds for its UI is specified in `dataset.md` §6 and §7.
   through it. It MUST NOT read or write storage directly.
 - **UI-1.3** A core UI declares the UI definitions it supports. For an element of one it does not support, it
   uses the nearest definition in that one's chain that it does, with the attributes that one declares and,
-  when it takes them, the children. With none, it shows the generic element (`dataset.md` DS-3.13) and says
+  when it takes them, the children. With none, it shows the generic element (`dataset.md` DS-3.16) and says
   this core UI cannot display it.
 - **UI-1.4** The rules of this document apply to every runtime unless a rule names one. Only the
   browser runtime is specified for now.
 
 ### Rationale
 
-- **UI-1.2** The core enforces the dataset rules (`dataset.md` DS-3.5). A core UI that went around
+- **UI-1.2** The core enforces the dataset rules (`dataset.md` DS-3.8). A core UI that went around
   it could store neurons no rule checked.
 - **UI-1.3** Runtimes differ in what they can draw: a CLI cannot show everything a browser can.
   A danger button drawn as a button still works. Past that,
@@ -58,7 +58,7 @@ dataset holds for its UI is specified in `dataset.md` §6 and §7.
 
 ### Deferred
 
-- Variables that are not colors, such as fonts, spacing and corners. Added on demand (`dataset.md` DS-10.10).
+- Variables that are not colors, such as fonts, spacing and corners. Added on demand (`dataset.md` DS-10.7).
 
 ## §3 Safe rendering
 
@@ -108,23 +108,24 @@ The core works out elements (`dataset.md` §23). A core UI draws them.
 - **UI-4.1** A core UI gets elements from its core: their UI definition, attributes, children in order,
   thing, what was left out, and for a grid, the output of the calculator (`dataset.md` DS-23.48). It gives the width and the height of the container when it asks for a grid (`dataset.md` DS-23.42). It MUST NOT read entries of `@to` by itself.
 - **UI-4.2** A core UI draws each element in its own way on its runtime, following the meaning of its
-  definition (`dataset.md` DS-23.25). Every core UI shows what an icon is read as (`@text`) when it cannot draw
+  definition (`dataset.md` DS-23.26). Every core UI shows what an icon is read as (`@text`) when it cannot draw
   the icon, and gives it to assistive technology.
 - **UI-4.3** A core UI draws every child that an element holds, in their order.
 - **UI-4.4** When a neuron that an element read changes in the copy, a core UI asks for that element again,
   and keeps its UI state, such as which nodes are open.
 - **UI-4.5** Which nodes are open, where each grid is scrolled, and what is open in the content are UI state
   (`dataset.md` DS-4.6). What is typed in an input is UI state until it is an edit of an instance (`dataset.md`
-  DS-18.11).
-- **UI-4.6** Opening a neuron (`dataset.md` DS-23.23) makes it the content of the app on that device
-  (`dataset.md` DS-23.31). A core UI MUST let a person go back to what was open before.
+  DS-18.9).
+- **UI-4.6** Opening a neuron (`dataset.md` DS-23.24) makes it the content of the app on that device
+  (`dataset.md` DS-23.32). A core UI MUST let a person go back to what was open before.
 - **UI-4.7** A core UI runs an event only when a person does it, once each time, and shows its report
   (`dataset.md` DS-24.21). While an asynchronous function waits, it shows that it does and lets the person cancel it.
   Before it runs a function on a neuron with unsaved edits, it saves them or asks (`dataset.md` DS-24.15).
 - **UI-4.8** A core UI MAY show what an element left out, such as to the author of the definition. It MUST NOT
   stop showing the rest.
 - **UI-4.9** When an author sets a definer value, as a neuron is created or later, a core UI offers to copy it
-  (`dataset.md` DS-26.7) or keep it, and shows what its output is. Before a copy replaces a definition that was
+  (`dataset.md` DS-26.7) or keep it, and shows what its output is. In `@fields` and `@from` it only copies
+  (`dataset.md` DS-26.8). Before a copy replaces a definition that was
   edited, it says so.
 
 ### Rationale
@@ -137,7 +138,7 @@ The core works out elements (`dataset.md` §23). A core UI draws them.
 
 - How a core UI stores what is open, such as in the address of a browser. → the browser runtime.
 - The icons a core UI must have, and the one shown for a name it lacks. Not yet specified.
-- How a person customizes a UI in place, which writes the `@to` of the neuron shown. → after the grid points.
+- How a person customizes a UI in place, which writes the `@to` of the neuron shown. Not yet specified.
 
 ## §5 Sizes
 
@@ -170,7 +171,7 @@ The core works out elements (`dataset.md` §23). A core UI draws them.
 
 ### Deferred
 
-- The text sizes of the core UI, and which elements MAY set one. Not yet discussed.
+- The text sizes of the core UI, and which elements MAY set one. Not yet specified.
 - The name and form of the setting of UI-5.6. → each runtime.
 
 ## §6 Grids

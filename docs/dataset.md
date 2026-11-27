@@ -2,10 +2,7 @@
 
 The rules a Minderal dataset follows. This document is the specification: an implementation
 that satisfies every rule here is correct, and two implementations written from it behave the
-same. Intent comes from `../datasets_a_human_perspective.md`; this document turns it into rules.
-
-Progress through that document is tracked in `workshop.md`. The other documents under `docs/`
-and how they relate are listed in `README.md`.
+same. The other documents under `docs/` and how they relate are listed in `README.md`.
 
 ## §0 How this document works
 
@@ -29,8 +26,7 @@ and how they relate are listed in `README.md`.
   at any time.
 - **DS-0.6** Every change MUST be checked against every existing rule for coherence. A change
   that contradicts another rule MUST change that rule in the same edit.
-- **DS-0.7** A rule id is never reused. A removed rule keeps its id with the text
-  `Removed: <reason>`.
+- **DS-0.7** A rule id is never reused, and the id of a removed rule stays unused.
 - **DS-0.8** A section is **verified** when its Open questions list is empty and both authors
   have agreed to its text. Deferred items do not block verification.
 
@@ -160,27 +156,27 @@ marked *pending*.
 - **DS-1.6** Authors are end users and AI agents. Every change an author can make to an app
   (creating, changing or removing a widget, its data or its behavior) MUST be expressible as
   creating, updating or deleting neurons. No author action requires changing code.
-- **DS-1.7** A core UI given a dataset MUST be able to show every neuron in it (DS-23.26).
+- **DS-1.7** A core UI given a dataset MUST be able to show every neuron in it (DS-23.27).
   Two datasets rendered by the same core UI produce two different apps.
-- **DS-1.13** The data and the functions of a neuron work without a UI, and other neurons MAY use them.
-- **DS-1.14** A neuron MAY exist without the app neuron leading to it. It still belongs to the dataset and
+- **DS-1.8** The data and the functions of a neuron work without a UI, and other neurons MAY use them.
+- **DS-1.9** A neuron MAY exist without the app neuron leading to it. It still belongs to the dataset and
   shares its data (DS-1.5).
 
 ### The app neuron
 
-- **DS-1.8** `core:app` is a singleton definition (§2). Its singleton neuron is the **app
+- **DS-1.10** `core:app` is a singleton definition (§2). Its singleton neuron is the **app
   neuron**, which holds the initial state of the app. Unlike other singletons (DS-2.2), a dataset
   MUST always contain the app neuron.
-- **DS-1.9** `core:app` extends `core:neuron`. The app neuron is where the app starts: a core UI opening the
-  dataset shows the `core:ui` of the app neuron first (DS-23.30).
-- **DS-1.10** The app neuron MUST be created when the dataset is created, and at no other time. A
+- **DS-1.11** `core:app` extends `core:neuron`. The app neuron is where the app starts: a core UI opening the
+  dataset shows the `core:ui` of the app neuron first (DS-23.31).
+- **DS-1.12** The app neuron MUST be created when the dataset is created, and at no other time. A
   core that finds no app neuron in its copy of a dataset MUST NOT create one: its copy may be
   incomplete.
-- **DS-1.11** The app neuron is created from the **recommended template**: content shipped with
+- **DS-1.13** The app neuron is created from the **recommended template**: content shipped with
   the core library, which changes freely between library versions. The template is applied
   once, at creation. Later changes to the template MUST NOT change existing datasets. The frame
-  (DS-23.32) is not part of it.
-- **DS-1.12** The neurons the recommended template produces MUST satisfy every rule of this
+  (DS-23.33) is not part of it.
+- **DS-1.14** The neurons the recommended template produces MUST satisfy every rule of this
   document.
 
 ### Examples
@@ -193,21 +189,20 @@ Deferred until neuron shape is specified: the app neuron as JSON, valid and inva
   contacts widget and in a family-tree widget without copying or syncing between them.
 - **DS-1.6** AI agents are authors on equal terms with users. Keeping every change inside neuron
   writes means an agent needs to learn the dataset rules, not the codebase.
-- **DS-1.10** In a replicated dataset a core can hold a copy that has not been filled yet. If it
+- **DS-1.12** In a replicated dataset a core can hold a copy that has not been filled yet. If it
   created an app neuron whenever it found none, two app neurons would appear once copies
   converge.
-- **DS-1.11** The template is a product decision that will keep changing. Applying it only at
+- **DS-1.13** The template is a product decision that will keep changing. Applying it only at
   creation keeps existing apps stable.
 - **DS-1.3** Every neuron can have fields, functions and a UI, so a definition for widgets would declare
   nothing. An author who wants one to extend can write it.
-- **DS-1.13, DS-1.14** A neuron can be pure structure or process, such as a counter or an import routine,
+- **DS-1.8, DS-1.9** A neuron can be pure structure or process, such as a counter or an import routine,
   that others use and that nobody shows.
 
 ### Deferred
 
 - Referencing other datasets from a dataset. Planned, not yet specified; until then DS-1.2 holds
   without exception.
-- What "extends" means and how a chain is resolved. → the neuron and definitions points.
 - Where the recommended template lives and whether it gets its own document under `docs/`.
 
 ## §2 Singletons
@@ -217,10 +212,10 @@ neuron can be updated, but it can never be extended, duplicated or deleted. Sing
 that exists once per dataset: the app's state, settings, counters that span widgets.
 
 - **DS-2.1** Any definition, core or custom, MAY be a singleton definition. It declares it
-  with `@unique` (DS-20.7).
+  with `@unique` (DS-20.8).
 - **DS-2.2** For each singleton definition, at most one neuron in the dataset MAY extend it
   directly: its **singleton neuron**. `core:app` is the exception: its singleton neuron MUST
-  exist (DS-1.8).
+  exist (DS-1.10).
 - **DS-2.3** No other neuron in the dataset MAY have a singleton definition anywhere in its
   extends chain. In particular:
   - no second neuron MAY extend the singleton definition (no duplicate);
@@ -237,7 +232,7 @@ that exists once per dataset: the app's state, settings, counters that span widg
 
 ### Creation on use
 
-- **DS-2.8** Apart from the app neuron (DS-1.10), a singleton neuron is created on use, from its
+- **DS-2.8** Apart from the app neuron (DS-1.12), a singleton neuron is created on use, from its
   definition.
 - **DS-2.9** While a singleton neuron does not exist, reading it MUST return a neuron built from
   its definition's defaults, with the id DS-2.7 gives, and MUST NOT write anything. The
@@ -255,11 +250,16 @@ that exists once per dataset: the app's state, settings, counters that span widg
 
 ### Examples
 
-Deferred until neuron shape is specified. Cases to cover: a second app neuron (refused); a
-neuron extending the app neuron (refused); a definition extending `core:app` (refused); deleting
-the app neuron (refused); updating the app neuron (accepted); reading a custom singleton that was
-never written (defaults returned, nothing stored); the first update to it (neuron created at the
-derived id); making a definition with two implementations a singleton (refused).
+| case | result |
+| --- | --- |
+| a second neuron that extends `core:app` | refused (DS-2.2) |
+| a neuron that extends the app neuron | refused (DS-2.3, DS-8.5) |
+| a definition that extends `core:app` | refused (DS-2.3) |
+| deleting the app neuron | refused (DS-2.4) |
+| updating the app neuron | accepted (DS-2.5) |
+| reading a custom singleton never written | a neuron built from its defaults, at the derived id; nothing is stored (DS-2.9) |
+| the first update to it | the singleton neuron is created at the derived id (DS-2.9, DS-2.7) |
+| `"@unique": true` on a definition that two neurons extend | refused (DS-2.10) |
 
 ### Rationale
 
@@ -274,7 +274,7 @@ derived id); making a definition with two implementations a singleton (refused).
 - **DS-2.9** Reading never writes, so a core whose copy is still filling in cannot store a
   defaults-only neuron that later competes with the real one during replication. A collision
   can only come from two authors writing at once, which is an ordinary conflict on one
-  document. The app neuron follows DS-1.10 instead, because it must exist from the start.
+  document. The app neuron follows DS-1.12 instead, because it must exist from the start.
 - **DS-2.10, DS-2.11** A definition with one existing implementation can become a singleton
   without moving data. That implementation's id was not derived (DS-2.7), so cores find it as
   the one direct implementation, not by id. The derived id must be free, or the first write to the
@@ -284,8 +284,7 @@ derived id); making a definition with two implementations a singleton (refused).
 ### Deferred
 
 - What a core does when replication brings in a neuron that breaks DS-2.2 to DS-2.4, written by
-  a core that did not enforce them or concurrently with a status change. → the validation
-  points.
+  a core that did not enforce them or concurrently with a status change. Not yet specified.
 
 ## §3 Distribution and enforcement
 
@@ -303,50 +302,50 @@ must guarantee.
   copy without a network connection, and sends its writes to other copies once it can.
 - **DS-3.3** Copies that have received the same writes MUST hold the same neurons, with the same
   winning revision of each.
-- **DS-3.14** A write is **published** once its place among the writes to its neuron is settled for every
+- **DS-3.4** A write is **published** once its place among the writes to its neuron is settled for every
   copy. What a copy receives on reconnecting is already published; what it wrote offline is not.
   How a write is published → `cluster.md`.
-- **DS-3.15** The first published write wins. When a copy holds an unpublished write to a neuron and
+- **DS-3.5** The first published write wins. When a copy holds an unpublished write to a neuron and
   receives a published one that did not know of it, the received revision becomes the current one
   and the copy's own write is **superseded**: it is never published. A core MUST report a superseded
   write and MUST keep it with its content as a system record (DS-4.3), outside the neurons, for a
   later merge. The merge itself → `cluster.md`.
-- **DS-3.16** When two copies meet, and each holds a write to a neuron that did not know of the other's
+- **DS-3.6** When two copies meet, and each holds a write to a neuron that did not know of the other's
   and neither is published, the oldest wins: the one whose core recorded the earlier time when it
   wrote it, and, at the same time, the smaller revision id compared by code point. It is published
   and the other is superseded.
-- **DS-3.4** A dataset is self-describing: a core interprets every neuron using only the
+- **DS-3.7** A dataset is self-describing: a core interprets every neuron using only the
   neurons of its copy and the core definitions of its library.
-- **DS-3.5** A core MUST enforce every rule of this document on its own writes, and refuse a
+- **DS-3.8** A core MUST enforce every rule of this document on its own writes, and refuse a
   write that breaks one, leaving its copy unchanged.
 
 ### Neuron states
 
-- **DS-3.6** A neuron read by a core is in exactly one **state**, judged against the definitions
+- **DS-3.9** A neuron read by a core is in exactly one **state**, judged against the definitions
   in that core's copy at the time it is read:
   - **valid**: it follows every definition in its extends chain;
   - **invalid**: every definition in its chain is present, and it breaks at least one of them
-    or one of them is itself invalid (DS-9.7);
+    or one of them is itself invalid (DS-9.8);
   - **unresolved**: at least one definition in its chain is missing from the copy, either a core
     definition the core's library does not have or a custom definition not in the copy; or the
     neuron holds a core-reserved key (DS-5.8) that the core's library does not define; or its id
     has a form the core's library does not define (DS-8.4); or a value cannot be judged because
-    a definition it needs is missing (DS-14.26, DS-14.27).
-- **DS-3.7** Invalid and unresolved neurons are expected in normal operation. A core MUST keep
+    a definition it needs is missing (DS-14.24, DS-14.25).
+- **DS-3.10** Invalid and unresolved neurons are expected in normal operation. A core MUST keep
   them, replicate them, and return them when read.
-- **DS-3.8** A core MUST NOT change a neuron on its own to make it valid. Only an author's write
+- **DS-3.11** A core MUST NOT change a neuron on its own to make it valid. Only an author's write
   changes a neuron. What a function writes is a write of the author who ran or scheduled it (DS-24.14).
-- **DS-3.9** A core MUST refuse an update to an invalid neuron unless the neuron is valid after
+- **DS-3.12** A core MUST refuse an update to an invalid neuron unless the neuron is valid after
   the update.
-- **DS-3.10** An invalid neuron MAY be deleted, subject to DS-2.4. Deleting, restoring and purging
-  are not updates (DS-20.10).
-- **DS-3.11** A core MUST refuse any update to or deletion of an unresolved neuron.
-- **DS-3.12** Reading an unresolved neuron returns its stored content unchanged, with its state
+- **DS-3.13** An invalid neuron MAY be deleted, subject to DS-2.4. Deleting, restoring and purging
+  are not updates (DS-20.17).
+- **DS-3.14** A core MUST refuse any update to or deletion of an unresolved neuron.
+- **DS-3.15** Reading an unresolved neuron returns its stored content unchanged, with its state
   and the ids of the missing definitions.
-- **DS-3.13** A core UI rendering an unresolved neuron MUST show a generic element in place of
+- **DS-3.16** A core UI rendering an unresolved neuron MUST show a generic element in place of
   its UI. When a missing definition is a core definition, the element MUST recommend updating
   the core library. When it is a deleted definition, the element MUST say so and
-  offer to restore it (DS-20.13). Otherwise it MUST say the definition is missing from the dataset.
+  offer to restore it (DS-20.20). Otherwise it MUST say the definition is missing from the dataset.
 
 ### Examples
 
@@ -361,16 +360,16 @@ its definition (valid on one, invalid on the other).
 
 - **DS-3.2** Offline work is a requirement, not an optimization: a dataset with a copy on a
   device is fully usable on that device with no network.
-- **DS-3.15** The dataset moves on while a copy is offline, and what moved first is what everybody else
+- **DS-3.5** The dataset moves on while a copy is offline, and what moved first is what everybody else
   already sees. One copy adapting is better than all of them changing under their readers. Nothing
   is lost: what gave way is kept for a merge.
-- **DS-3.6, DS-3.7** Definitions are neurons and replicate like any other, so a copy often holds
+- **DS-3.9, DS-3.10** Definitions are neurons and replicate like any other, so a copy often holds
   neurons written against a newer or older revision of their definition. Treating that as an
   error would make normal sync look like corruption.
-- **DS-3.8** If every copy repaired the same invalid neuron on its own, each would write a new
+- **DS-3.11** If every copy repaired the same invalid neuron on its own, each would write a new
   revision of it and the copies would conflict. Leaving repairs to authors means one write.
-- **DS-3.9** An author can always fix an invalid neuron, and can never make it worse.
-- **DS-3.11** Without the definition a core cannot judge a write. It cannot tell whether the
+- **DS-3.12** An author can always fix an invalid neuron, and can never make it worse.
+- **DS-3.14** Without the definition a core cannot judge a write. It cannot tell whether the
   result is valid, and cannot tell whether the neuron is a singleton (DS-2.4), so it cannot know
   whether deletion is allowed.
 
@@ -379,10 +378,6 @@ its definition (valid on one, invalid on the other).
 - How copies exchange and publish writes, what happens when a device's clock is wrong, how superseded
   writes are kept and merged, and client mode. →
   `cluster.md`.
-- How a definition that is itself invalid or unresolved affects the neurons that extend it. →
-  the definitions points.
-- What "follows a definition" checks in detail. → the definitions, fields and relations points.
-- How the core UI chooses an element for a neuron. → the core UI point.
 
 ## §4 Neurons
 
@@ -452,7 +447,7 @@ neuron can be, and which keys belong to whom.
   - `_`: the storage. `_id` holds the neuron's id (DS-4.2). Every other `_` key is storage
     metadata, managed by the storage and not part of the neuron's data.
   - `@`: the core. These are core-reserved keys.
-  - anything else: authors. These are field names (DS-8.11), written as DS-12.1 specifies.
+  - anything else: authors. These are field names (DS-8.12), written as DS-12.1 specifies.
 - **DS-5.8** Every key starting with `@`, at any depth, is a **core-reserved key**: only core
   definitions define one. Authors MUST NOT define a key starting with `@`.
 
@@ -493,15 +488,10 @@ Invalid: integer outside ±(2⁵³−1) (DS-5.4).
 - **DS-5.7** CouchDB and PouchDB reject any root key starting with `_` other than their own, so
   core keys cannot use that prefix. `$` is not an option either, since it marks operators in
   Mango queries.
-- **DS-5.8** One prefix for core keys at every depth means one rule for readers. The human
-  document's `_` prefix for core names (`_extends`, `_fields`, `_as`, `_value`) is written `@`
-  in this specification (`@extends`, `@fields`, `@value`). Its `_parse` is `@from`, and its `_as` is `@to`.
-- **DS-3.6, DS-5.8** A newer core can add core-reserved keys. An older core reading one treats
+- **DS-5.8** One prefix for core keys at every depth means one rule for readers: `@` marks what the core
+  defines, wherever it appears.
+- **DS-3.9, DS-5.8** A newer core can add core-reserved keys. An older core reading one treats
   the neuron as unresolved, so it can read it but never write it, and the newer data survives.
-
-### Deferred
-
-- Decimal numbers: DS-21.10, DS-21.12.
 
 ## §6 Code, UI and state
 
@@ -554,7 +544,6 @@ widget's current step (stored in a neuron, synced to every device).
 
 ### Deferred
 
-- The theme system. → §7 and `core-ui.md` §2.
 - Per-user state, such as a user's own preferences. Needs identity, not yet specified.
 
 ## §7 Core UI
@@ -574,21 +563,21 @@ The engine itself is specified in `core-ui.md`. This section says what the datas
   `core:theme`. A `def:` that implements it is a base for themes, and not one itself.
 - **DS-7.5** Which theme is active is UI state (DS-4.6): each device picks its own. A device that has not
   picked one follows its system setting, or light when it has none, and uses the first there is of:
-  the `@light_theme` or `@dark_theme` of the app neuron (DS-23.30); the core's light or dark theme. A
+  the `@light_theme` or `@dark_theme` of the app neuron (DS-23.31); the core's light or dark theme. A
   theme that is missing from the copy or not valid counts as not picked, and as not there.
 - **DS-7.6** Authors MAY add theme variables beyond the core's. Giving
   those variables a value in every theme is the authors' responsibility; `core-ui.md` UI-2.4
   says what a core UI shows when a theme lacks one.
 - **DS-7.7** The theme variables of a theme are the fields of its shape whose type implements `core:color`
-  (DS-21.25). The core's are those `core:theme` declares (DS-7.9). A custom variable is one that a
+  (DS-21.13). The core's are those `core:theme` declares (DS-7.9). A custom variable is one that a
   custom theme declares, in its own `@fields` or in a definition it implements.
 - **DS-7.8** Light and dark are the core definitions `core:theme-light` and `core:theme-dark`.
   Both extend `core:theme`, and their overrides (DS-14.13) give every standard variable a
-  value. A theme's value for a variable is what its neuron reads for that field (DS-8.13): for
+  value. A theme's value for a variable is what its neuron reads for that field (DS-8.16): for
   light and dark, their defaults. A custom theme that extends `core:theme-dark` and stores one
   variable is the dark theme with that one value replaced.
 - **DS-7.9** `core:theme` extends `core:neuron` and declares these fields. Those of type `core:color` have no
-  default of their own, so a theme that does not extend light or dark reads `#808080` (DS-21.25) for each
+  default of their own, so a theme that does not extend light or dark reads `#808080` (DS-21.13) for each
   one it does not store. Its `core:string` in `@to` is `"@title"`.
 
   | field | type | light | dark | used for |
@@ -607,7 +596,7 @@ The engine itself is specified in `core-ui.md`. This section says what the datas
   | `@danger` | `core:color` | `#c62828` | `#ff8a80` | the severity `danger` |
 
 - **DS-7.10** A neuron refers to a theme variable by its name, in an attribute or a field of type
-  `core:theme-color` (DS-21.26). A core MUST NOT refuse a theme because of how its colors look together.
+  `core:theme-color` (DS-21.14). A core MUST NOT refuse a theme because of how its colors look together.
 
 ### Examples
 
@@ -633,7 +622,7 @@ No error, and not red: `red` is the name of a variable that no theme here has, s
 ```json
 { "core:ui-text": { "@text": "${name}", "@color": "#ff0000" } }
 ```
-Refused: not the name of a variable (DS-6.5, DS-21.26).
+Refused: not the name of a variable (DS-6.5, DS-21.14).
 
 Also to cover: two devices on the same dataset showing different themes; an app with `@dark_theme` on a device
 in dark mode (shown with it), on one that picked light (shown with light), and after that theme is
@@ -652,7 +641,7 @@ deleted (the core's dark); a `def:` that extends `core:theme-light` (not offered
   it follows, not a property of the app. An app with a look of its own offers one for each, and what a
   person picked still comes first.
 - **DS-7.9** Every text color of light and dark has a contrast of at least 4.5 with `@background` and with `@surface`,
-  and the border of 3. Only colors are variables for now (DS-10.10).
+  and the border of 3. Only colors are variables for now (DS-10.7).
 
 ### Deferred
 
@@ -675,16 +664,16 @@ is, so a neuron never changes role.
   Core definitions are always definitions.
 - **DS-8.3** A neuron's id is set when it is created and never changes. Each form is specified by
   a core definition: `core:<key>` by `core:def-key` (DS-10.5), `def:<uuid>` by
-  `core:def-neuron-id` and `data:<uuid>` by `core:data-neuron-id` (DS-11.1). Their types: DS-20.8.
+  `core:def-neuron-id` and `data:<uuid>` by `core:data-neuron-id` (DS-11.1). Their types: DS-20.9.
 - **DS-8.4** A dataset stores only `def:` and `data:` neurons. A core MUST refuse a local write
   that creates a neuron with any other id, or with a malformed `def:` or `data:` id. A stored
-  neuron whose id has a form the core's library does not define is unresolved (DS-3.6).
+  neuron whose id has a form the core's library does not define is unresolved (DS-3.9).
 
 ### Extending
 
 - **DS-8.5** Every neuron's `@extends` names exactly one definition. Definitions and data
   neurons both extend definitions. No neuron extends a data neuron. A neuron that does not hold
-  `@extends` extends `core:neuron`, and `core:neuron` extends itself (DS-10.7, DS-10.8).
+  `@extends` extends `core:neuron`, and `core:neuron` extends itself (DS-10.8, DS-10.9).
 - **DS-8.6** A neuron X **implements** a definition D when D is in X's extends chain, and
   implements it **directly** when X's `@extends` is D. A data neuron is created from the
   definition it extends directly.
@@ -705,88 +694,86 @@ is, so a neuron never changes role.
   - a definer: also `@to` and the `@` parameters of its chain (DS-26.1);
   - a composed definition: also `@parts` (DS-25.19).
   A neuron that holds any other core-reserved key that the core's library defines is invalid.
-- **DS-8.22** `core:def` describes what a definition may hold. It applies to every `core:` and `def:`
+- **DS-8.8** `core:def` describes what a definition may hold. It applies to every `core:` and `def:`
   neuron because of its id, itself included. No neuron extends it.
-- **DS-8.8** Author keys are declared as fields in `@fields`:
+- **DS-8.9** Author keys are declared as fields in `@fields`:
   - fields declared in a definition apply to every data neuron that implements it, and never
     to the definition itself;
   - fields declared in a data neuron's own `@fields` apply to that data neuron only.
-- **DS-8.9** The **shape** of a data neuron is every field declared by the definitions in its
+- **DS-8.10** The **shape** of a data neuron is every field declared by the definitions in its
   chain, plus the fields in its own `@fields`.
-- **DS-8.10** A neuron MUST NOT declare in its `@fields` a field that a definition in its chain
+- **DS-8.11** A neuron MUST NOT declare in its `@fields` a field that a definition in its chain
   already declares. This holds for definitions and data neurons alike: a sub-definition adds
   fields, and never redeclares one it inherits. The one entry it MAY hold for an inherited field is an
   override, with `@default` alone (DS-14.13). An entry for an inherited field with `@extends` or any other key,
   such as a type, `@max` or `@nullable`, is a redeclaration, and a core MUST refuse it.
-- **DS-8.11** Every author key at the root of a data neuron MUST be a field of its shape. A
+- **DS-8.12** Every author key at the root of a data neuron MUST be a field of its shape. A
   definition holds no author keys at its root.
 
 ### Inline definitions
 
-- **DS-8.20** A definition that implements `core:inline` is an **inline definition**.
+- **DS-8.13** A definition that implements `core:inline` is an **inline definition**.
   `core:primitive`, `core:conversion`, `core:neuron-parser`, `core:ui`,
   `core:function`, `core:query`, `core:screen` and `core:define` extend it. No data neuron implements an inline definition. It is used inside
   other neurons: in a field declaration (DS-14.8), a conversion of `@from`
-  or `@to` (DS-17.19, DS-16.4), a UI (DS-23.5), a definer value (DS-26.3), a neuron parser entry (DS-17.10), a step (DS-24.6), or a query (DS-25.1), and a screen as a key of the `@to` of a grid (DS-23.40).
-- **DS-8.21** The `@fields` of an inline definition are its **parameters**: they are set where the
+  or `@to` (DS-17.11, DS-16.2), a UI (DS-23.5), a definer value (DS-26.3), a neuron parser entry (DS-17.26), a step (DS-24.6), or a query (DS-25.1), and a screen as a key of the `@to` of a grid (DS-23.40).
+- **DS-8.14** The `@fields` of an inline definition are its **parameters**: they are set where the
   definition is used, not by data neurons. Only fields declared from `core:inline` down are
   parameters, and they are never relations, besides inputs of functions (DS-24.2). A parameter that is not set reads as its default,
-  found as DS-19.2 says for a primitive, DS-23.13 for a UI definition, and DS-8.13 for any other.
+  found as DS-19.23 says for a primitive, DS-23.13 for a UI definition, and DS-8.16 for any other.
 
 ### Validation
 
-- **DS-8.12** A neuron is valid (DS-3.6) when its core-reserved keys follow their declarations
-  and, for a data neuron, every value follows the field that declares it or is outdated (DS-14.21),
-  every required field is set (DS-14.28, DS-15.6), and the neuron follows its neuron parsers
-  (DS-17.12). A core checks this on every local write that creates or updates a neuron (DS-3.5),
+- **DS-8.15** A neuron is valid (DS-3.9) when its core-reserved keys follow their declarations
+  and, for a data neuron, every value follows the field that declares it or is outdated (DS-14.19),
+  every required field is set (DS-14.15, DS-15.5), and the neuron follows its neuron parsers
+  (DS-17.28). A core checks this on every local write that creates or updates a neuron (DS-3.8),
   and judges it on every read.
 
 ### Defaults
 
-- **DS-8.13** An inline field of a data neuron's shape that the neuron does not store reads as its
+- **DS-8.16** An inline field of a data neuron's shape that the neuron does not store reads as its
   default, the first of: the `@default` of the nearest override of the field in its chain
   (DS-14.13); the `@default` of the field's declaration; `null` if the field is nullable
   (DS-14.12); the nearest `@default` in the chain of the field's type (DS-14.6), when it is valid for
-  the field (DS-14.11). A field with none of them is required (DS-14.28). Reading a default MUST NOT
+  the field (DS-14.11). A field with none of them is required (DS-14.15). Reading a default MUST NOT
   write it.
-- **DS-8.14** A default that is generated rather than fixed, such as a new id or the creation
+- **DS-8.17** A default that is generated rather than fixed, such as a new id or the creation
   time, is stored when the neuron is created. The id and `@created_at` are the only
   generated defaults. A field with a generated default added after the neuron was created follows
   DS-14.14.
 
 ### Changing definitions
 
-- **DS-8.15** An author MAY update a definition even when neurons that implement it become
-  invalid. They stay invalid until an author updates them (DS-3.8, DS-3.9).
-- **DS-8.16** A core MUST refuse a local deletion of a definition that any neuron extends
-  directly. Deleted neurons do not count (DS-20.11).
-- **DS-8.17** An author MAY change a neuron's `@extends`. After the update the new target MUST
+- **DS-8.18** An author MAY update a definition even when neurons that implement it become
+  invalid. They stay invalid until an author updates them (DS-3.11, DS-3.12).
+- **DS-8.19** A core MUST refuse a local deletion of a definition that any neuron extends
+  directly. Deleted neurons do not count (DS-20.18).
+- **DS-8.20** An author MAY change a neuron's `@extends`. After the update the new target MUST
   exist in the copy and be a definition, and the neuron MUST be valid. A core MUST refuse a local
   write that would make a chain loop. A neuron whose chain loops is invalid.
-- **DS-8.23** A core MUST refuse an update that makes an inline definition not inline, or the
+- **DS-8.21** A core MUST refuse an update that makes an inline definition not inline, or the
   reverse, or that gives a custom primitive a chain with another JSON form. An author creates a
-  new definition and changes the fields to it instead (DS-14.19).
+  new definition and changes the fields to it instead (DS-14.17).
 
 ### Self-evolved data neurons
 
-- **DS-8.18** A data neuron MAY add fields over time in its own `@fields` (DS-8.8), whatever
+- **DS-8.22** A data neuron MAY add fields over time in its own `@fields` (DS-8.9), whatever
   definition it extends. A data neuron that extends `core:neuron` alone and takes its whole
   structure from them is a **self-evolved** neuron.
-- **DS-8.19** An author MAY create a definition from a data neuron A. The new definition extends
+- **DS-8.23** An author MAY create a definition from a data neuron A. The new definition extends
   the definition A extends directly, and declares A's own fields,
-  representations, functions and indexed paths (DS-20.18). Its `@name` is the author's to give. A does not change. A MAY then be updated to extend the new definition, moving
-  those declarations out of its own `@fields`, `@to`, `@functions` and `@indexed_by` in the same write (DS-8.10, DS-16.5,
-  DS-8.17).
+  representations, functions and indexed paths (DS-20.24). Its `@name` is the author's to give. A does not change. A MAY then be updated to extend the new definition, moving
+  those declarations out of its own `@fields`, `@to`, `@functions` and `@indexed_by` in the same write (DS-8.11, DS-16.4,
+  DS-8.20).
 
 ### Examples
-
-Field declaration syntax is specified with fields; the forms below are placeholders.
 
 ```json
 { "_id": "data:3f6c2a9e-8b1d-4c57-9e0a-5d2b7f41c8a6", "@extends": "core:neuron",
   "@fields": { "first_name": "core:string" }, "first_name": "David" }
 ```
-Valid: a self-evolved data neuron (DS-8.18). `first_name` is declared in its own `@fields`.
+Valid: a self-evolved data neuron (DS-8.22). `first_name` is declared in its own `@fields`.
 
 ```json
 { "_id": "def:9a1e0c44-2f7b-4d8e-b3a6-61c0e5d9f2b7", "@extends": "core:neuron", "@name": "person",
@@ -798,8 +785,8 @@ Valid: a custom definition. Its fields apply to the data neurons that implement 
 { "_id": "data:3f6c2a9e-8b1d-4c57-9e0a-5d2b7f41c8a6",
   "@extends": "def:9a1e0c44-2f7b-4d8e-b3a6-61c0e5d9f2b7", "first_name": "David" }
 ```
-Valid: the self-evolved neuron after adopting `person` (DS-8.19). Its own `@fields` is gone,
-and `last_name` reads as the default of `core:string` (DS-8.13).
+Valid: the self-evolved neuron after adopting `person` (DS-8.23). Its own `@fields` is gone,
+and `last_name` reads as the default of `core:string` (DS-8.16).
 
 ```json
 { "_id": "data:7b2d…", "@extends": "data:3f6c2a9e-8b1d-4c57-9e0a-5d2b7f41c8a6" }
@@ -809,20 +796,20 @@ Refused: a data neuron cannot be extended (DS-8.5).
 ```json
 { "_id": "def:9a1e0c44-…", "@extends": "core:neuron", "first_name": "David" }
 ```
-Refused: a definition holds no author keys at its root (DS-8.11).
+Refused: a definition holds no author keys at its root (DS-8.12).
 
 ```json
 { "_id": "data:3f6c2a9e-…", "@extends": "def:9a1e0c44-…",
   "@fields": { "first_name": "core:string" }, "first_name": "David" }
 ```
-Refused: `first_name` is declared both by `person` and in the neuron's own `@fields` (DS-8.10).
+Refused: `first_name` is declared both by `person` and in the neuron's own `@fields` (DS-8.11).
 
-Also to cover: deleting `person` while a data neuron extends it (refused, DS-8.16); adding a
+Also to cover: deleting `person` while a data neuron extends it (refused, DS-8.19); adding a
 field to `person` (implementations stay valid and read its default); making a field of
 `person` stricter so an implementation breaks it (allowed, the implementation becomes invalid,
-DS-8.15); a sub-definition of `person` declaring `first_name` again (refused, DS-8.10);
+DS-8.18); a sub-definition of `person` declaring `first_name` again (refused, DS-8.11);
 `person` updated to declare a field a sub-definition already declares (allowed, the
-sub-definition becomes invalid, DS-8.15); a stored neuron with id `ref:…` (unresolved, DS-8.4).
+sub-definition becomes invalid, DS-8.18); a stored neuron with id `ref:…` (unresolved, DS-8.4).
 
 ### Rationale
 
@@ -834,37 +821,32 @@ sub-definition becomes invalid, DS-8.15); a stored neuron with id `ref:…` (unr
 - **DS-8.4** A newer library may define a new id form. An older core treats such a neuron as
   unresolved rather than invalid, so it can neither change nor delete data it does not
   understand.
-- **DS-8.8, DS-8.18** Data can take shape before anyone writes a definition for it. Its own
+- **DS-8.9, DS-8.22** Data can take shape before anyone writes a definition for it. Its own
   declarations sit on the neuron itself, so it is still fully declared and validated like any
   other.
-- **DS-8.19** The new definition sits where A's structure came from: under A's definition, plus
+- **DS-8.23** The new definition sits where A's structure came from: under A's definition, plus
   what A added. Adopting it changes nothing about what A holds.
-- **DS-8.10** One declaration per field in any chain keeps the shape unambiguous: a core never
+- **DS-8.11** One declaration per field in any chain keeps the shape unambiguous: a core never
   has to choose between two declarations of the same name, and every implementation of a
   definition is also a valid implementation of each definition above it.
-- **DS-8.20, DS-8.21** A parameter and a field are the same thing: a name, a type and a default.
+- **DS-8.13, DS-8.14** A parameter and a field are the same thing: a name, a type and a default.
   They differ only in who sets the value, and a definition is either implemented by data neurons
   or used inline, never both. One key, `@fields`, serves both.
-- **DS-8.22** The id says what a neuron may hold, and the chain says what is made from it. If
+- **DS-8.8** The id says what a neuron may hold, and the chain says what is made from it. If
   `person` extended `core:def`, every person would be allowed to hold what definitions hold.
-- **DS-8.23** Every field using the definition would change kind at once, with no author looking
+- **DS-8.21** Every field using the definition would change kind at once, with no author looking
   at them.
-- **DS-8.11** Every value is checked against a declaration. Without this, two cores could store
+- **DS-8.12** Every value is checked against a declaration. Without this, two cores could store
   or show different things for the same neuron.
-- **DS-8.13** Reading defaults instead of storing them means adding a field with a default
+- **DS-8.16** Reading defaults instead of storing them means adding a field with a default
   to a definition never invalidates the neurons that implement it, and never forces a write to each of them.
-- **DS-8.14** A generated default read twice would give two values. Storing it once keeps every
+- **DS-8.17** A generated default read twice would give two values. Storing it once keeps every
   read, on every copy, the same.
-- **DS-8.15** Copies receive definition changes and data changes in any order, so implementations
+- **DS-8.18** Copies receive definition changes and data changes in any order, so implementations
   out of step with their definition happen anyway. Refusing the update would only block a
   definition from evolving.
-- **DS-8.16** Under DS-3.11 the implementations of a missing definition could never again be
+- **DS-8.19** Under DS-3.14 the implementations of a missing definition could never again be
   updated or deleted.
-
-### Deferred
-
-- Nothing about groups: `core:` is the only one (DS-10.5), and any other prefix is an unknown
-  id form (DS-8.4).
 
 ## §9 Resolved definitions
 
@@ -876,11 +858,11 @@ memory is up to each implementation.
 
 - **DS-9.1** For each definition it uses, a core derives a **resolved definition** from the
   definition and every definition in its chain. It holds:
-  - the shape: every field the chain declares, each with its declaration (DS-8.9);
+  - the shape: every field the chain declares, each with its declaration (DS-8.10);
   - the entries of `@to` (DS-9.6);
   - the functions declared in `@functions`;
-  - the conversions (DS-17.17) and neuron parsers (DS-17.11) declared in `@from`;
-  - the paths in `@indexed_by` (DS-20.18);
+  - the conversions (DS-17.8) and neuron parsers (DS-17.27) declared in `@from`;
+  - the paths in `@indexed_by` (DS-20.24);
   - the declarations of the core-reserved keys that apply to its implementations (DS-8.7).
 - **DS-9.2** Two cores with the same copy and the same core library version MUST derive the same
   resolved definition. Its in-memory form is not specified.
@@ -894,25 +876,23 @@ memory is up to each implementation.
 ### Inherited members
 
 - **DS-9.5** A neuron MUST NOT declare in `@functions` a name that a definition in its chain
-  already declares there. Like fields (DS-8.10), functions are added, never redeclared.
-- **DS-9.6** A neuron MAY hold in `@to` a key that a definition in its chain also holds. For one key, the entry nearest to the neuron wins: its own first (DS-16.5), then that of
+  already declares there. Like fields (DS-8.11), functions are added, never redeclared.
+- **DS-9.6** A neuron MAY hold in `@to` a key that a definition in its chain also holds. For one key, the entry nearest to the neuron wins: its own first (DS-16.4), then that of
   the definition it extends, and so on. The entries of a UI definition are layers instead (DS-23.13).
-- **DS-9.9** Fields and functions share one namespace. A neuron MUST NOT declare a name in `@fields` or
+- **DS-9.7** Fields and functions share one namespace. A neuron MUST NOT declare a name in `@fields` or
   `@functions` that it, or a definition in its chain, declares in the other. A data neuron's own
-  declarations (DS-8.8) are in the same namespace. The keys of `@to` are ids and not in it.
+  declarations (DS-8.9) are in the same namespace. The keys of `@to` are ids and not in it.
 
 ### Invalid definitions
 
-- **DS-9.7** A definition is invalid when it breaks a rule of this document, judged like any
-  neuron (DS-3.6). A neuron whose chain includes an invalid definition is invalid: it can be read
-  and deleted (DS-3.10), and an update to it is refused until the definition is fixed and the
-  neuron is valid after the update (DS-3.9).
-- **DS-9.8** When a chain has a missing definition (DS-3.6) and also an invalid one, the neuron
+- **DS-9.8** A definition is invalid when it breaks a rule of this document, judged like any
+  neuron (DS-3.9). A neuron whose chain includes an invalid definition is invalid: it can be read
+  and deleted (DS-3.13), and an update to it is refused until the definition is fixed and the
+  neuron is valid after the update (DS-3.12).
+- **DS-9.9** When a chain has a missing definition (DS-3.9) and also an invalid one, the neuron
   is unresolved.
 
 ### Examples
-
-Declaration syntax is specified in later points; the forms below are placeholders.
 
 ```json
 { "_id": "def:9a1e0c44-…", "@extends": "core:neuron", "@name": "person",
@@ -934,10 +914,10 @@ shape `first_name`, `last_name`, `mother`, `badge`; and its own text.
 { "_id": "def:c3d70b18-…", "@extends": "def:9a1e0c44-…",
   "@fields": { "mother": "def:9a1e0c44-…" } }
 ```
-Refused: `mother` is already declared by `person` (DS-8.10).
+Refused: `mother` is already declared by `person` (DS-8.11).
 
-Also to cover: `person` updated to declare `badge`, so `employee` becomes invalid (DS-8.10,
-DS-8.15) and so does every data neuron extending `employee` (DS-9.7); such a data neuron read
+Also to cover: `person` updated to declare `badge`, so `employee` becomes invalid (DS-8.11,
+DS-8.18) and so does every data neuron extending `employee` (DS-9.8); such a data neuron read
 (allowed), deleted (allowed) and updated (refused until `employee` drops `badge`); a definition
 cached by a core, then updated by a replicated write (the next use reflects the update, DS-9.3).
 
@@ -953,13 +933,13 @@ cached by a core, then updated by a replicated write (the next use reflects the 
   differently depending on which of its definitions a caller has in mind.
 - **DS-9.6** A representation only shows a neuron; it never changes what the neuron holds. A
   more specific definition can show its implementations its own way.
-- **DS-9.9** References name a member without saying what kind it is (`${first_name}`,
+- **DS-9.7** References name a member without saying what kind it is (`${first_name}`,
   `${mother.last_name}`, `person_list[-1].orphan`). One namespace makes every name resolve to
   exactly one member.
-- **DS-9.7** A neuron cannot be checked against a broken definition. Freezing updates matches
-  DS-3.9: a neuron only moves to a valid state. Read and delete stay possible, so no data is
+- **DS-9.8** A neuron cannot be checked against a broken definition. Freezing updates matches
+  DS-3.12: a neuron only moves to a valid state. Read and delete stay possible, so no data is
   trapped.
-- **DS-9.8** A missing definition may be what makes another look invalid. Unresolved, the
+- **DS-9.9** A missing definition may be what makes another look invalid. Unresolved, the
   stricter state, keeps the neuron untouched until the copy is complete.
 
 ## §10 Core definitions
@@ -975,11 +955,11 @@ they need no resolving. They follow every rule a custom definition follows. The 
 - **DS-10.2** Within one version of the core library, every core definition exists and never
   changes, and library code MAY assume so. Two library versions MAY have different core
   definitions. How a core handles neurons written under another version's core definitions
-  beyond DS-3.6 is not specified yet.
+  beyond DS-3.9 is not specified yet.
 - **DS-10.3** Each core definition comes with its resolved definition (DS-9.1) ready, so a core
   does not resolve it at runtime. That resolved definition MUST equal what §9 derives from the
   core definition's stored form (DS-5.3), apart from code. Core definitions therefore follow
-  DS-8.10, DS-9.5 and DS-9.9 like any custom definition.
+  DS-8.11, DS-9.5 and DS-9.7 like any custom definition.
 - **DS-10.4** Every definition in a core definition's chain, and every definition it references,
   is a core definition.
 
@@ -989,39 +969,39 @@ they need no resolving. They follow every rule a custom definition follows. The 
   matching `^core:[a-z][a-z0-9]*(-[a-z0-9]+)*$`. The core definition `core:def-key` specifies
   this form. `core:` is the only group: every core definition id starts with it.
 - **DS-10.6** Library code refers to core definitions by these ids.
-- **DS-10.10** The core library grows as an opinionated library of definitions. A form or a behavior that
+- **DS-10.7** The core library grows as an opinionated library of definitions. A form or a behavior that
   many apps share is a core definition of its own, such as `core:email`, and not a setting that each
-  author puts together. An older core treats a neuron that uses one it lacks as unresolved (DS-3.6).
+  author puts together. An older core treats a neuron that uses one it lacks as unresolved (DS-3.9).
 
 ### The base neuron
 
-- **DS-10.7** A neuron that does not hold `@extends` extends `core:neuron`. Its default (DS-8.13)
+- **DS-10.8** A neuron that does not hold `@extends` extends `core:neuron`. Its default (DS-8.16)
   is `core:neuron`, and holding `"@extends": "core:neuron"` means the same.
-- **DS-10.8** `core:neuron` does not hold `@extends`. It extends itself: its chain is
+- **DS-10.9** `core:neuron` does not hold `@extends`. It extends itself: its chain is
   `core:neuron` alone, and it follows its own declarations. It is the only neuron whose
   `@extends` is its own id. Any other neuron whose `@extends` is its own id has a looping chain
-  and is invalid (DS-8.17).
-- **DS-10.9** Every chain that is neither invalid nor unresolved ends at `core:neuron`.
+  and is invalid (DS-8.20).
+- **DS-10.10** Every chain that is neither invalid nor unresolved ends at `core:neuron`.
 
 ### Examples
 
 ```json
 { "_id": "core:neuron", "@fields": { "…": "…" } }
 ```
-`core:neuron` as DS-5.3 returns it: no `@extends` (DS-10.8). It is never stored in a dataset
+`core:neuron` as DS-5.3 returns it: no `@extends` (DS-10.9). It is never stored in a dataset
 (DS-8.4). Its content: §20.
 
 ```json
 { "_id": "data:3f6c2a9e-8b1d-4c57-9e0a-5d2b7f41c8a6",
   "@fields": { "first_name": "core:string" }, "first_name": "David" }
 ```
-Valid: no `@extends`, so it extends `core:neuron` (DS-10.7). Equal to holding
+Valid: no `@extends`, so it extends `core:neuron` (DS-10.8). Equal to holding
 `"@extends": "core:neuron"`.
 
 ```json
 { "_id": "def:9a1e0c44-…", "@extends": "def:9a1e0c44-…" }
 ```
-Refused: only `core:neuron` may extend itself (DS-10.8).
+Refused: only `core:neuron` may extend itself (DS-10.9).
 
 Also to cover: `core:Neuron`, `core:neuron_id`, `core:-neuron` (malformed keys, DS-10.5);
 the library test resolving every core definition from its stored form and comparing it with the
@@ -1030,7 +1010,7 @@ shipped resolved definition (DS-10.3).
 ### Rationale
 
 - **DS-10.2** Library code that can rely on its core definitions needs no checks for them. A
-  dataset holds neurons from many library versions, which DS-3.6 already handles.
+  dataset holds neurons from many library versions, which DS-3.9 already handles.
 - **DS-10.3** Shipping the resolved form saves work on every start, and the equality keeps core
   definitions under the same rules as custom ones, testable by resolving them.
 - **DS-10.4** A dataset may hold any custom definitions, or none. A core definition that relied
@@ -1042,14 +1022,14 @@ shipped resolved definition (DS-10.3).
   would not speed up any read. Keys MAY start with a category word by convention, such as
   `core:ui-grid` or `core:function-set`. A new group stays possible later, since older cores
   treat it as an unknown id form.
-- **DS-10.10** An email address is the same thing in every dataset. Defined once, with code (DS-6.1), it is
+- **DS-10.7** An email address is the same thing in every dataset. Defined once, with code (DS-6.1), it is
   checked the same way everywhere, and no author writes a pattern for it.
-- **DS-10.7, DS-10.8** A chain needs a root. Letting the root point at itself avoids a value that
+- **DS-10.8, DS-10.9** A chain needs a root. Letting the root point at itself avoids a value that
   is not an id, and a neuron that simply extends the base needs no key at all.
 
 ### Deferred
 
-- More core definitions. On demand (DS-10.10).
+- More core definitions. On demand (DS-10.7).
 - Rules across core library versions. Not before the core stabilizes.
 - The code of core definitions and its tests. → the core codebase.
 
@@ -1072,23 +1052,22 @@ lists are the exception: their id is derived, so every copy picks the same one.
 ### Assignment
 
 - **DS-11.3** When a core creates a neuron, it generates the uuid as a UUIDv7 (RFC 9562 §5.7),
-  except for singleton neurons (DS-11.4), list entries and log lists (DS-11.8). The id is a generated
-  default (DS-8.14).
+  except for singleton neurons (DS-11.4), list entries and log lists (DS-11.5). The id is a generated
+  default (DS-8.17).
 - **DS-11.4** The id of a singleton neuron created while its definition is a singleton (DS-2.7,
   DS-2.11) is `data:` followed by the UUIDv5 (RFC 9562 §5.5) whose namespace is
   `48686262-c541-4e38-8e7b-77de822f6088` and whose name is the singleton definition's id,
   encoded as UTF-8.
-- **DS-11.8** The id of a list entry or of a log list is `data:` followed by the UUIDv5 whose namespace is
+- **DS-11.5** The id of a list entry or of a log list is `data:` followed by the UUIDv5 whose namespace is
   `3a95b794-bbc7-4f7c-b84f-a6f996cccb0c` and whose name, encoded as UTF-8, is:
   - for a list entry (DS-22.4), the id in its `@parent`, a space and the id in its `@item`;
-  - for a log list (DS-22.16), the id of the neuron it belongs to, a space and `@logs`.
-- **DS-11.7** Removed: a theoretical neuron has no id until it is saved (DS-18.10).
-- **DS-11.5** Authors MUST NOT choose the id of a neuron they create. A core MUST refuse a create
+  - for a log list (DS-22.17), the id of the neuron it belongs to, a space and `@logs`.
+- **DS-11.6** Authors MUST NOT choose the id of a neuron they create. A core MUST refuse a create
   that names an id.
-- **DS-11.6** An id that has identified a neuron MUST NOT identify a different neuron, even after
-  the first is deleted or purged (DS-20.14). The exceptions are ids derived again after their former
+- **DS-11.7** An id that has identified a neuron MUST NOT identify a different neuron, even after
+  the first is deleted or purged (DS-20.21). The exceptions are ids derived again after their former
   neuron was purged: a singleton id for the same definition (DS-11.4), once that neuron had stopped
-  being a singleton (DS-2.12), and those of DS-11.8.
+  being a singleton (DS-2.12), and those of DS-11.5.
 
 ### Examples
 
@@ -1109,7 +1088,7 @@ def:01936f2a7c4e7b219d3f5a8e2c1b4d07         malformed: no hyphens
 data:01936f2a-7c4e-7b21-cd3f-5a8e2c1b4d07    malformed: variant is not RFC 9562
 ```
 
-Also to cover: an author's create naming an id (refused, DS-11.5); two offline copies first
+Also to cover: an author's create naming an id (refused, DS-11.6); two offline copies first
 writing the same singleton, which meet as one neuron (DS-11.4, DS-3.3); listing every
 definition with one range read on `def:`, oldest first.
 
@@ -1123,12 +1102,12 @@ definition with one range read on `def:`, oldest first.
   `@created_at` anyway.
 - **DS-11.4** Two copies that create the same singleton offline produce the same id, so their
   writes meet as one neuron and DS-3.3 settles them. A random id would leave two.
-- **DS-11.5** An id chosen by an author can be chosen twice. On two offline copies, one creation
+- **DS-11.6** An id chosen by an author can be chosen twice. On two offline copies, one creation
   would silently replace the other when they sync. A function can create several linked neurons at
   once (DS-24.16).
-- **DS-11.6** A reference to a deleted or purged neuron must never start pointing at an unrelated one. A
+- **DS-11.7** A reference to a deleted or purged neuron must never start pointing at an unrelated one. A
   re-derived id names the same thing it always did.
-- **DS-11.8** Two offline copies that add the same person to the same list write the same entry, and meet
+- **DS-11.5** Two offline copies that add the same person to the same list write the same entry, and meet
   as one neuron. With random ids the person would be in the list twice, and no copy could prevent it.
 
 ## §12 Names and relations
@@ -1145,35 +1124,34 @@ declared is specified in §15.
 - **DS-12.2** A core-reserved key is `@` followed by a name that matches DS-12.1.
 - **DS-12.3** Kebab-case belongs to core definition ids (DS-10.5), never to names.
 - **DS-12.4** Renaming a member means removing it and declaring a new one. A core MUST NOT move
-  values stored under the old name (DS-3.8). Implementations that still hold a value under the
-  old name are invalid until an author updates them (DS-8.11, DS-12.5, DS-8.15). How a member is labelled for display →
-  points 16 and the core UI.
+  values stored under the old name (DS-3.11). Implementations that still hold a value under the
+  old name are invalid until an author updates them (DS-8.12, DS-12.6, DS-8.18). How a member is labelled for display →
+  the core UI.
 
-- **DS-12.11** The ids that are keys of `@from` (DS-17.15) and `@to` (DS-16.4) are not names, and DS-12.1 and DS-12.2 do
+- **DS-12.5** The ids that are keys of `@from` (DS-17.6) and `@to` (DS-16.2) are not names, and DS-12.1 and DS-12.2 do
   not apply to them.
 
 ### Relations
 
-- **DS-12.5** A **relation** is a field whose type is not inline (DS-14.2). Like any field, it is
+- **DS-12.6** A **relation** is a field whose type is not inline (DS-14.2). Like any field, it is
   declared in `@fields` and stored at the root of a data neuron under its name. A definition holds no
   relations but those `core:neuron` declares, `@parent` and `@logs`, which are about the definition
   itself.
-- **DS-12.6** A relation holds the `data:` id of exactly one neuron, or null where its
-  declaration allows it (DS-15.7). A relation to many neurons is a relation to a list neuron.
-- **DS-12.7** On a local write that sets a relation, the target MUST exist in the copy and
+- **DS-12.7** A relation holds the `data:` id of exactly one neuron, or null where its
+  declaration allows it (DS-15.6). A relation to many neurons is a relation to a list neuron.
+- **DS-12.8** On a local write that sets a relation, the target MUST exist in the copy and
   implement the definition the relation's declaration names, and meet its target conditions
-  (DS-15.3).
-- **DS-12.8** Removed: relations are fields, so DS-8.8 covers a data neuron's own.
+  (DS-15.2).
 
 ### Missing targets
 
 - **DS-12.9** A relation whose target is missing from the copy, no longer implements the
-  definition the declaration names, or no longer meets its target conditions (DS-15.3), is
-  **dangling**. A dangling relation does not change the state of the neuron holding it (DS-3.6). Reading the neuron reports which
+  definition the declaration names, or no longer meets its target conditions (DS-15.2), is
+  **dangling**. A dangling relation does not change the state of the neuron holding it (DS-3.9). Reading the neuron reports which
   relations are dangling; following a dangling relation returns no neuron.
 - **DS-12.10** A data neuron that other neurons relate to MAY be deleted, subject to DS-2.4. The
-  relations to it become dangling. A core MUST NOT clear them on its own (DS-3.8). Restoring it
-  (DS-20.10) makes them work again.
+  relations to it become dangling. A core MUST NOT clear them on its own (DS-3.11). Restoring it
+  (DS-20.17) makes them work again.
 
 ### Examples
 
@@ -1189,23 +1167,23 @@ A definition declaring the relation `mother`. No `@extends`, so it extends `core
   "mother": "data:3c1d…", "best_friend": "data:5e7a…" }
 ```
 Valid: `mother` is declared by `person`; `best_friend` is declared in the neuron's own `@fields`
-(DS-8.8). Targeting `core:neuron` lets it point at any data neuron.
+(DS-8.9). Targeting `core:neuron` lets it point at any data neuron.
 
 ```json
 { "_id": "data:2b8f…", "@extends": "def:9a1e0c44-…", "best_friend": "data:5e7a…" }
 ```
 Invalid: `best_friend` is declared neither by `person` nor in the neuron's own `@fields`
-(DS-8.11).
+(DS-8.12).
 
 ```json
 { "_id": "data:2b8f…", "@extends": "def:9a1e0c44-…", "mother": "def:9a1e0c44-…" }
 ```
-Refused: a relation holds a `data:` id (DS-12.6).
+Refused: a relation holds a `data:` id (DS-12.7).
 
 ```json
 { "_id": "def:9a1e0c44-…", "mother": "data:3c1d…" }
 ```
-Refused: a definition holds no field values (DS-8.11).
+Refused: a definition holds no field values (DS-8.12).
 
 ```text
 first_name   last_connection   a2b   ok
@@ -1215,7 +1193,7 @@ First_Name   last-connection   2fa   _x   last__connection   malformed
 Also to cover: `data:3c1d…` deleted, after which `mother` reads as dangling and the neuron stays
 valid (DS-12.9, DS-12.10); `mother` renamed to `parent` in `person`, after which
 implementations holding `mother` are invalid until updated (DS-12.4); a definition created from
-`data:2b8f…` (DS-8.19), which extends `person` and declares `best_friend`;
+`data:2b8f…` (DS-8.23), which extends `person` and declares `best_friend`;
 the target of `mother` changing its `@extends` away from `person` (dangling, DS-12.9).
 
 ### Rationale
@@ -1224,9 +1202,9 @@ the target of `mother` changing its `@extends` away from `person` (dangling, DS-
   an identifier in JavaScript, Kotlin and Swift, so names can map to code without escaping.
 - **DS-12.4** A key that changed in place would make every copy that has not yet seen the change
   disagree about which value it names. A new name is a new member, with no ambiguity.
-- **DS-12.5** A field's type already says whether the neuron holds the value or points at it, and
-  names share one namespace (DS-9.9). Separate keys would say the same thing twice.
-- **DS-12.6** One id per relation keeps neurons flat. Lists already exist as neurons with their own
+- **DS-12.6** A field's type already says whether the neuron holds the value or points at it, and
+  names share one namespace (DS-9.7). Separate keys would say the same thing twice.
+- **DS-12.7** One id per relation keeps neurons flat. Lists already exist as neurons with their own
   rules, so "many" has one way to be expressed.
 - **DS-12.9** Replication delivers neurons in any order, and a related neuron can be deleted on
   another copy at any moment. If a neuron's state depended on its targets, it could turn invalid
@@ -1257,7 +1235,7 @@ DS-6.2, and which tests prove it. Rendering safety is specified in `core-ui.md` 
   maps. Library code looks members up among an object's own keys only, so no dataset name can
   reach a property the object inherits.
 - **DS-13.6** A neuron received from another copy that holds a key forbidden by DS-5.5 is
-  invalid (DS-3.6). A core MAY return it as data and MAY delete it (DS-3.10), which purges it (DS-20.16). It MUST NOT merge
+  invalid (DS-3.9). A core MAY return it as data and MAY delete it (DS-3.13), which purges it (DS-20.23). It MUST NOT merge
   it into any object.
 
 ### Bounded evaluation
@@ -1330,8 +1308,8 @@ element with that error (DS-13.9).
 
 ### Deferred
 
-- A step budget for queries. Not yet specified; paths, parsing, UI and functions have theirs (DS-16.16,
-  DS-19.33, DS-23.28, DS-24.19).
+- A step budget for queries. Not yet specified; paths, parsing, UI and functions have theirs (DS-16.9,
+  DS-19.17, DS-23.29, DS-24.19).
 - The formatted text type and its node set. → the core UI.
 
 ## §14 Fields and primitives
@@ -1344,10 +1322,10 @@ specified in §17, parsing in §19, and the core primitives in §21.
 
 ### Fields
 
-- **DS-14.1** A field's value is stored at the neuron's root under the field's name (DS-8.11) and
+- **DS-14.1** A field's value is stored at the neuron's root under the field's name (DS-8.12) and
   replicates with the neuron. An inline value has no id.
 - **DS-14.2** A field's type is a definition. When it implements `core:primitive`, the field is
-  **inline** and holds a value. When it is not an inline definition (DS-8.20), the field is a
+  **inline** and holds a value. When it is not an inline definition (DS-8.13), the field is a
   relation and holds an id. Any other type is invalid.
 
 ### Primitives
@@ -1357,32 +1335,31 @@ specified in §17, parsing in §19, and the core primitives in §21.
   through a parameter.
 - **DS-14.4** `core:inline-list` and `core:inline-dictionary` are primitives for small fixed
   structures. Their items are values of inline primitives, and every declaration of either MUST
-  set `@max_items`, by itself or through a custom primitive in its chain (DS-21.16). A key of an inline dictionary is any string that does not start with `@` and
+  set `@max_items`, by itself or through a custom primitive in its chain (DS-21.23). A key of an inline dictionary is any string that does not start with `@` and
   is not a key DS-5.5 forbids. A core primitive that extends one of them MAY specify its own keys and
-  items (DS-20.9).
-- **DS-14.5** A core primitive MAY declare parameters in `@fields` (DS-8.21), which configure its
+  items (DS-20.10).
+- **DS-14.5** A core primitive MAY declare parameters in `@fields` (DS-8.14), which configure its
   parsers and its UI input, such as `@max` on `core:string`. Every name the core library defines, including parameters, parsers and
   core functions, starts with `@`. None is named `@self` or `@input`, which belong to §16 and
   §17. Names without `@` are always author-defined.
 - **DS-14.6** A custom definition MAY extend a primitive. Such a **custom primitive** only sets
   parameters of the primitives in its chain and `@default`, the value a field of that type starts
-  with, and MAY hold conversions in `@from` (DS-17.16) and `@to` (DS-16.4). It sets them at its root, as a field declaration does
+  with, and MAY hold conversions in `@from` (DS-17.7) and `@to` (DS-16.2). It sets them at its root, as a field declaration does
   (DS-14.8): they are not fields or members of it. Its `@default` MUST be valid for it (DS-14.11). It
   declares no fields or functions. Core primitives set `@default`, and parameters
   they inherit, in the same way.
 - **DS-14.7** A primitive MUST NOT declare a parameter named `@extends`, `@nullable`, `@default`,
   `@label` or `@was`, or like a key that `core:neuron` or `core:def` declares (§20). Another inline
   definition MUST NOT declare one named `@extends` or `@label`. For attributes of a UI, see also DS-23.3.
-- **DS-14.18** Removed: DS-8.20 says it for every inline definition.
 
 ### Declaring a field
 
 - **DS-14.8** A field declaration in `@fields` is either:
   - the id of the field's type, such as `"first_name": "core:string"`; or
   - an object whose keys all start with `@`: `@extends` (required), the type's id; `@nullable`, a
-    boolean, `false` when absent; `@label` (DS-16.13); `@was` (DS-14.20); in an inline field,
+    boolean, `false` when absent; `@label` (DS-16.20); `@was` (DS-14.18); in an inline field,
     `@default`, a value, and any parameters of the primitives in the `@extends` chain; in a
-    relation, target conditions (DS-15.3).
+    relation, target conditions (DS-15.2).
   - an **override**: an object that holds `@default` alone, for a field that the chain declares (DS-14.13).
   The first form means the same as the second with `@extends` alone. An object without `@extends` is always an
   override.
@@ -1392,17 +1369,17 @@ specified in §17, parsing in §19, and the core primitives in §21.
 ### Writing and checking values
 
 - **DS-14.10** On a local write, a core parses each written field value (§19), an inline one into the
-  field's primitive, configured by its declaration, and a relation as DS-19.24 says, and stores
+  field's primitive, configured by its declaration, and a relation as DS-19.19 says, and stores
   the result. Parsing MAY change the value,
   such as cutting a string to `@slice`, or refuse it. If any value is refused, the whole write is
-  refused (DS-3.5).
+  refused (DS-3.8).
 - **DS-14.11** A stored value that is not `null` is valid when it has the JSON form of its field's
-  primitive and running the primitive's pipeline (DS-19.1) returns it unchanged. No conversion
+  primitive and running the primitive's pipeline (DS-19.22) returns it unchanged. No conversion
   runs. This check applies to every stored value, whichever copy wrote it. A value that fails it
-  may still be outdated (DS-14.21).
+  may still be outdated (DS-14.19).
 - **DS-14.12** A stored `null` is valid only in a field whose declaration sets `@nullable` to
   `true`, and no pipeline runs on it. Parsing a `null` MAY give a value, such as the default
-  (DS-19.5). A nullable field's default is `null` unless its declaration or an override gives one.
+  (DS-19.26). A nullable field's default is `null` unless its declaration or an override gives one.
 - **DS-14.13** An **override** gives an inherited inline field a new default, and changes nothing else of its
   declaration. It is the only way to do so:
   - it is an entry of `@fields` that holds `@default` alone, as `"first_name": { "@default": "Juan" }`. It names
@@ -1413,7 +1390,7 @@ specified in §17, parsing in §19, and the core primitives in §21.
   - on a local write, a core parses the value into the inherited declaration (§19) and stores the result. When
     parsing refuses it, the write is refused, so `"USA"` against `@max` 2 is. A stored override that is not
     valid for that declaration (DS-14.11) makes its definition invalid;
-  - the nearest override in the chain wins (DS-8.13);
+  - the nearest override in the chain wins (DS-8.16);
   - only a definition holds one: a data neuron stores the value instead, and one that holds an override is
     invalid. A primitive has one value, and sets `@default` at its root (DS-14.6). A UI definition sets
     attributes at its root (DS-23.3).
@@ -1422,48 +1399,48 @@ specified in §17, parsing in §19, and the core primitives in §21.
 - **DS-14.14** A neuron created before its definition gained a field with a generated default
   reads that field as `null`, whatever the field's declaration. On the next write an author makes
   to that neuron, the core generates the value and stores it.
-- **DS-14.28** An inline field is **required** when DS-8.13 finds no default for it and none is generated (DS-8.14), such as a
+- **DS-14.15** An inline field is **required** when DS-8.16 finds no default for it and none is generated (DS-8.17), such as a
   `core:timestamp` that is not nullable and declares no `@default`. A data neuron that does not hold it
   is invalid, and a core MUST refuse a local write, including the one that creates the neuron, that
   leaves it so. It reads `null`, in a singleton neuron that does not exist yet (DS-2.9) too.
-- **DS-14.15** Given the same input, the same parameters and the same core library version, a
+- **DS-14.16** Given the same input, the same parameters and the same core library version, a
   pipeline returns the same result on every core.
 
 ### Changing a field's type
 
-- **DS-14.19** When an author changes a field's type in a definition from A to B, or makes the field
+- **DS-14.17** When an author changes a field's type in a definition from A to B, or makes the field
   not nullable or required, a core MUST refuse the update unless the new declaration reads the old values:
-  - A and B are both not inline (DS-15.10), or A implements B, or B or its chain has a usable
+  - A and B are both not inline (DS-15.9), or A implements B, or B or its chain has a usable
     conversion (DS-17.24) keyed by A or by a definition A implements, or A is not inline and its `@to`, own or
-    inherited, has B as a key (DS-19.35). It MAY return another
-    definition (DS-17.28), such as the type in between. The same holds for every type left in
+    inherited, has B as a key (DS-19.6). It MAY return another
+    definition (DS-17.12), such as the type in between. The same holds for every type left in
     `@was`; and
-  - when the field was nullable and no longer is, or was not required and now is (DS-14.28, DS-15.6),
+  - when the field was nullable and no longer is, or was not required and now is (DS-14.15, DS-15.5),
     parsing `null` into the new declaration is accepted.
-- **DS-14.20** `@was` is an array of ids: the earlier types of the field, and `core:null` when it was
-  nullable and no longer is, or was not required and now is. The core adds them in the update of DS-14.19. An author MAY remove
+- **DS-14.18** `@was` is an array of ids: the earlier types of the field, and `core:null` when it was
+  nullable and no longer is, or was not required and now is. The core adds them in the update of DS-14.17. An author MAY remove
   them. Moving from one relation type to another adds none.
-- **DS-14.21** A stored value that is not valid for its field is **outdated** when it is valid for a
+- **DS-14.19** A stored value that is not valid for its field is **outdated** when it is valid for a
   type in `@was`, configured by its chain alone, and parsing it into the field's declaration
-  (DS-19.17) is accepted. It reads as the result. For a type that is not inline, a valid value is a
+  (DS-19.5) is accepted. It reads as the result. For a type that is not inline, a valid value is a
   well-formed `data:` id. An absent relation or required field counts as `null`. An outdated value does not make
   its neuron invalid.
-- **DS-14.22** In an inline field whose `@was` names a type that is not inline, a well-formed
+- **DS-14.20** In an inline field whose `@was` names a type that is not inline, a well-formed
   `data:` id is outdated whatever the new type accepts. Its input is the instance of the neuron
   it names. When that neuron is missing or not valid, or the input is refused, the field reads
   `null` and is reported like a dangling relation. The state of the neuron holding it never
   depends on that (DS-12.9).
-- **DS-14.23** On the next write an author makes to the neuron, an outdated value of an inline field
-  is replaced by its result, unless DS-14.22 reads it as `null` or reading it ran the `core:null`
-  key (DS-19.28). The latter, and an outdated value of a relation, stay until a write sets that
-  field or an author saves the neuron (DS-18.12). A core MUST NOT replace either on its own (DS-3.8).
-- **DS-14.24** A core MUST be able to list, before an update to a definition, the neurons of its copy
+- **DS-14.21** On the next write an author makes to the neuron, an outdated value of an inline field
+  is replaced by its result, unless DS-14.20 reads it as `null` or reading it ran the `core:null`
+  key (DS-19.13). The latter, and an outdated value of a relation, stay until a write sets that
+  field or an author saves the neuron (DS-18.10). A core MUST NOT replace either on its own (DS-3.11).
+- **DS-14.22** A core MUST be able to list, before an update to a definition, the neurons of its copy
   whose values would be outdated, invalid or unresolved after it.
-- **DS-14.25** When a write changes the type of a field in a data neuron's own `@fields`, its value
+- **DS-14.23** When a write changes the type of a field in a data neuron's own `@fields`, its value
   is parsed into the new type in the same write. No `@was` is added.
-- **DS-14.26** A value that is neither valid nor outdated because parsing it was refused for a
-  missing definition (DS-19.23) makes its neuron unresolved (DS-3.6).
-- **DS-14.27** When the type of a field, or a definition in the type's chain, is missing from the
+- **DS-14.24** A value that is neither valid nor outdated because parsing it was refused for a
+  missing definition (DS-19.21) makes its neuron unresolved (DS-3.9).
+- **DS-14.25** When the type of a field, or a definition in the type's chain, is missing from the
   copy, the value is judged by its form:
   - a well-formed `data:` id is treated as a dangling relation;
   - `null` or an absent value in a nullable field has no effect on the state;
@@ -1472,11 +1449,11 @@ specified in §17, parsing in §19, and the core primitives in §21.
 
 ### Collections
 
-- **DS-14.16** A `core:list` is a **collection**. It does not implement `core:primitive`, so it is never the
+- **DS-14.26** A `core:list` is a **collection**. It does not implement `core:primitive`, so it is never the
   type of an inline field. A relation MAY name it (§15).
   There is no collection with keys: a neuron's fields, an inline dictionary, or a list whose items have an
-  indexed key field (DS-20.18) take its place.
-- **DS-14.17** A list is a data neuron that holds its settings, such as `@items_extend`, and none of its
+  indexed key field (DS-20.24) take its place.
+- **DS-14.27** A list is a data neuron that holds its settings, such as `@items_extend`, and none of its
   items. Each item is a neuron of its own, linked to the list as §22 says. A neuron reaches a list
   through a relation (§12).
 
@@ -1526,14 +1503,14 @@ Invalid declaration: `max` is not a declaration key or parameter; the parameter 
   "@fields": { "first_name": { "@default": "Juan" }, "nickname": { "@default": "Juanito" } } }
 ```
 Valid: a sub-definition giving defaults to inherited fields without redeclaring them (DS-14.13). Its
-implementations read `first_name` as `"Juan"` until they store one (DS-8.13), and `nickname` stays
+implementations read `first_name` as `"Juan"` until they store one (DS-8.16), and `nickname` stays
 nullable with `@max` 40.
 
 ```json
 { "_id": "def:7c31…", "@extends": "def:9a1e0c44-…", "@name": "mexican_person",
   "@fields": { "first_name": { "@default": "Juan", "@max": 20 } } }
 ```
-Refused: anything but `@default` in an entry for an inherited field is a redeclaration (DS-8.10).
+Refused: anything but `@default` in an entry for an inherited field is a redeclaration (DS-8.11).
 
 ```json
 { "_id": "def:7c31…", "@extends": "def:9a1e0c44-…", "@name": "mexican_person",
@@ -1564,7 +1541,7 @@ characters (DS-14.10).
 Also to cover: `null` written to `first_name` (refused unless a pipeline turns it into a value);
 a `person` list holding 100,000 people (a `core:list` data neuron, with a person and an entry for each, never
 one array); a `core:timestamp` field, not nullable and with no `@default`, missing from a new neuron
-(refused, DS-14.28) or added to `person` later (its neurons are invalid until it is set, DS-8.15); a
+(refused, DS-14.15) or added to `person` later (its neurons are invalid until it is set, DS-8.18); a
 field of a string with `@options` and no `@default` of its own (required, since `""` is not an option).
 
 ```json
@@ -1576,11 +1553,11 @@ field of a string with `@options` and no `@default` of its own (required, since 
 ```json
 { "position": { "@extends": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d10", "@was": ["core:string"] } }
 ```
-`position` was a string and is now one of a closed list (DS-14.19). A stored `"engineer"` is valid, a
+`position` was a string and is now one of a closed list (DS-14.17). A stored `"engineer"` is valid, a
 stored `"Eng"` is outdated and reads `"engineer"`, and a stored `"Boss"` is invalid. With
 `"@returns": ["@self", "core:null"]` in the conversion, `"Boss"` would read the default, `"engineer"`, or `null` if
-the field is nullable (DS-17.30, DS-19.5), and stay stored until `position` is set or the neuron is
-saved (DS-14.23).
+the field is nullable (DS-17.13, DS-19.26), and stay stored until `position` is set or the neuron is
+saved (DS-14.21).
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d12", "@extends": "core:string", "@name": "job",
@@ -1596,8 +1573,8 @@ saved (DS-14.23).
                 "@was": ["core:string", "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d10"] } }
 ```
 A second change. A stored `"Eng"` is read as a `position` first, `"engineer"`, which re-enters as
-`"software_engineer"` (DS-19.32). A stored `"engineer"` matches both keys, and `position`'s wins
-(DS-19.19).
+`"software_engineer"` (DS-19.12). A stored `"engineer"` matches both keys, and `position`'s wins
+(DS-19.8).
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d11", "@name": "employee",
@@ -1617,50 +1594,49 @@ A second change. A stored `"Eng"` is read as a `position` first, `"engineer"`, w
             "@was": ["def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d11"] } }
 ```
 The way back. A stored `data:` id reads as the employee's text, since `core:string`
-converts `core:neuron` (DS-17.26).
+converts `core:neuron` (DS-17.19).
 
 Also to cover: a nullable field made required with no default (refused) and with
 `@use_default_on_null` (accepted, `@was: ["core:null"]`); a relation whose type has not arrived
-(dangling, DS-14.27); text in a field whose type has not arrived (unresolved).
+(dangling, DS-14.25); text in a field whose type has not arrived (unresolved).
 
 ### Rationale
 
-- **DS-14.3, DS-14.16, DS-14.17** A list inside a neuron grows toward the size limit (DS-5.6), and
+- **DS-14.3, DS-14.26, DS-14.27** A list inside a neuron grows toward the size limit (DS-5.6), and
   two copies appending to it offline conflict: one revision wins and the other's items are lost.
   Items as neurons of their own never conflict with each other and have no size limit.
 - **DS-14.5** One rule for every reader, person or agent: `@` means the core defined it, no `@`
-  means an author did. The human document's unprefixed parsers and parameters (`max`,
-  `use_default_on_null`) and its `_` core functions (`_increment`) are all written with `@` here.
+  means an author did. Parsers, their parameters and core functions are all written with `@`.
 - **DS-14.6** Without code (DS-6.1), the only thing a custom primitive can add is configuration.
   It reads like a field declaration with a name, so both are written the same way.
-- **DS-14.28** A made-up time or option would look like something an author wrote.
+- **DS-14.15** A made-up time or option would look like something an author wrote.
 - **DS-14.10, DS-14.11** A local write can normalize what an author typed. A value from another
-  copy cannot be normalized without changing a neuron behind an author's back (DS-3.8), so it is
+  copy cannot be normalized without changing a neuron behind an author's back (DS-3.11), so it is
   checked instead. "Unchanged by the pipeline" is the one test that gives every copy the same
   verdict.
 - **DS-14.13** A primitive is one value and has one default. Any other definition has fields, and a default
-  for each. Definitions hold no field values (DS-8.11) and cannot redeclare fields (DS-8.10).
+  for each. Definitions hold no field values (DS-8.12) and cannot redeclare fields (DS-8.11).
   An override sets a value for what a definition inherits, which is what light and dark need, without
   either. One way to write a default keeps what any author or code agent writes the same, and an entry
   without a type that could silently become a new field would hide typos.
-- **DS-14.19, DS-14.21** Old values stay readable when a field's type changes, on copies that have
+- **DS-14.17, DS-14.19** Old values stay readable when a field's type changes, on copies that have
   not seen the change and in neurons nobody has touched. Converting on read writes nothing, and
   every core gets the same result.
-- **DS-14.20** Without the list, any value a permissive type can convert would be valid, and a
+- **DS-14.18** Without the list, any value a permissive type can convert would be valid, and a
   mistake could not be told from an older form.
-- **DS-14.22** Text that looks like an id would otherwise be shown as the id.
-- **DS-14.23** Replacing a relation's old text creates a neuron. Doing it on any write would create
+- **DS-14.20** Text that looks like an id would otherwise be shown as the id.
+- **DS-14.21** Replacing a relation's old text creates a neuron. Doing it on any write would create
   one per neuron that names the same person, on every copy.
-- **DS-14.24** A conversion that exists may still refuse some values (`"Boss"`). Seeing them first
+- **DS-14.22** A conversion that exists may still refuse some values (`"Boss"`). Seeing them first
   lets an author complete it.
-- **DS-14.27** A missing definition could be either kind. The form of the value is enough to keep a
+- **DS-14.25** A missing definition could be either kind. The form of the value is enough to keep a
   missing target from freezing every neuron that points at it.
 - **DS-14.14** A generated value computed on read would differ between reads and copies. `null`
   until the next write keeps reads the same everywhere and writes nothing on its own.
 
 ### Deferred
 
-- More UI inputs (DS-23.25), and formatted text. → the core UI.
+- More UI inputs (DS-23.26), and formatted text. → the core UI.
 - The same field with a new meaning and an unchanged type (cents to euros) cannot be detected. A
   new field is the way.
 
@@ -1672,46 +1648,45 @@ also follow relations backwards.
 
 ### Declarations
 
-- **DS-15.1** Removed: a relation is declared as a field (DS-14.8).
-- **DS-15.2** A relation's declaration has no `@default`.
-- **DS-15.3** A full declaration MAY hold **target conditions**: core-reserved fields of the
+- **DS-15.1** A relation's declaration has no `@default`.
+- **DS-15.2** A full declaration MAY hold **target conditions**: core-reserved fields of the
   target definition's shape, each with a value, such as `@items_extend` on a `core:list` target.
-  A target meets the conditions when, for each one, the value it reads for that field (DS-8.13)
+  A target meets the conditions when, for each one, the value it reads for that field (DS-8.16)
   equals the condition's value.
-- **DS-15.4** A target condition that is not a core-reserved field of the target definition's shape
+- **DS-15.3** A target condition that is not a core-reserved field of the target definition's shape
   makes the declaration invalid.
 
 ### Targets
 
-- **DS-15.5** A relation's target definition is a definition (`core:` or `def:`). `core:neuron`
+- **DS-15.4** A relation's target definition is a definition (`core:` or `def:`). `core:neuron`
   as the target accepts any data neuron. A singleton definition as the target accepts its
   singleton neuron. `core:def` is never a target.
 
 ### Empty relations
 
-- **DS-15.6** A relation whose declaration is not nullable MUST hold a `data:` id. A data neuron
+- **DS-15.5** A relation whose declaration is not nullable MUST hold a `data:` id. A data neuron
   where it is absent or `null` is invalid, and a core MUST refuse a local write, including the
   one that creates the neuron, that leaves it so. A dangling relation still holds an id, and an
   outdated one that reads as a draft is not empty, so both meet this rule.
-- **DS-15.7** In a nullable relation, `null` and an absent key both mean the relation is empty.
+- **DS-15.6** In a nullable relation, `null` and an absent key both mean the relation is empty.
 
 ### Core relations
 
-- **DS-15.8** Core definitions declare relations whose names start with `@` (DS-12.2), such as
+- **DS-15.7** Core definitions declare relations whose names start with `@` (DS-12.2), such as
   `@parent` and `@logs` on `core:neuron` (§20). A neuron stores them at its root under the same names.
 
 ### Reverse lookup
 
-- **DS-15.9** A core MUST be able to return, from its copy, every neuron that holds a given
-  id in a relation, in a field whose type is missing (DS-14.27) or as an outdated value
-  (DS-14.22), with the name of each field that holds it. An id in any other inline field does not
+- **DS-15.8** A core MUST be able to return, from its copy, every neuron that holds a given
+  id in a relation, in a field whose type is missing (DS-14.25) or as an outdated value
+  (DS-14.20), with the name of each field that holds it. An id in any other inline field does not
   count. This works whether or not a neuron with that id is in the copy. The result reflects the copy at that moment (DS-9.3). How the
   core indexes this is not specified.
 
 ### Changing a declaration
 
-- **DS-15.10** Changing a relation's declaration follows DS-8.15. Making it non-nullable follows
-  DS-14.19. Changing its target definition to another that is not inline, or its conditions, makes
+- **DS-15.9** Changing a relation's declaration follows DS-8.18. Making it non-nullable follows
+  DS-14.17. Changing its target definition to another that is not inline, or its conditions, makes
   the relations that no longer match dangling (DS-12.9), never invalid.
 
 ### Examples
@@ -1722,18 +1697,18 @@ also follow relations backwards.
     "mother": { "@extends": "def:9a1e0c44-…", "@nullable": true },
     "employer": "def:5f10…" } }
 ```
-`mother` may be empty; `employer` must hold an id (DS-15.6).
+`mother` may be empty; `employer` must hold an id (DS-15.5).
 
 ```json
 { "_id": "def:6a7e…", "@name": "orphanator",
   "@fields": { "person_list": { "@extends": "core:list", "@items_extend": "def:9a1e0c44-…" } } }
 ```
-`person_list` accepts only a list neuron whose `@items_extend` is `person` (DS-15.3).
+`person_list` accepts only a list neuron whose `@items_extend` is `person` (DS-15.2).
 
 ```json
 { "_id": "def:6a7e…", "@fields": { "person_list": { "@extends": "core:list", "@max": 10 } } }
 ```
-Invalid: `@max` is not a field of `core:list` (DS-15.4).
+Invalid: `@max` is not a field of `core:list` (DS-15.3).
 
 ```json
 { "_id": "def:6a7e…", "@fields": { "shape": "core:to-string-template" } }
@@ -1743,28 +1718,28 @@ Invalid: a field's type is a primitive or is not inline (DS-14.2).
 ```json
 { "_id": "data:2b8f…", "@extends": "def:9a1e0c44-…", "mother": null }
 ```
-Refused on creation: `employer` is not nullable and is absent (DS-15.6). `mother` being `null` is
-fine (DS-15.7).
+Refused on creation: `employer` is not nullable and is absent (DS-15.5). `mother` being `null` is
+fine (DS-15.6).
 
 Also to cover: two definitions whose non-nullable relations point at each other (neither data
-neuron can be created first, so one function creates both, DS-24.16); a reverse lookup for a deleted mother (still returns her children, DS-15.9), and for the mother of a
-deleted child (leaves the child out, DS-20.11); a list
-whose `@items_extend` changes, after which `person_list` relations to it are dangling (DS-15.3,
+neuron can be created first, so one function creates both, DS-24.16); a reverse lookup for a deleted mother (still returns her children, DS-15.8), and for the mother of a
+deleted child (leaves the child out, DS-20.18); a list
+whose `@items_extend` changes, after which `person_list` relations to it are dangling (DS-15.2,
 DS-12.9).
 
 ### Rationale
 
-- **DS-15.2** A default for a relation would have to be one specific neuron, chosen when the
+- **DS-15.1** A default for a relation would have to be one specific neuron, chosen when the
   definition was written. Nothing in a definition can know that neuron.
-- **DS-15.3** "A list of persons" is the common case. Stating it in the declaration avoids a
+- **DS-15.2** "A list of persons" is the common case. Stating it in the declaration avoids a
   definition whose only purpose is one setting.
-- **DS-15.6** A required relation that could be empty would make "required" mean nothing. A
+- **DS-15.5** A required relation that could be empty would make "required" mean nothing. A
   dangling one still records the author's intent, and replication can make any relation dangle.
-- **DS-15.4** `@max` on an inline field and `@items_extend` on a relation read the same: one sets an
+- **DS-15.3** `@max` on an inline field and `@items_extend` on a relation read the same: one sets an
   inline value's parameter, the other requires it of the target.
-- **DS-15.9** Children of a mother, the neurons a delete will leave dangling, and the items of a
+- **DS-15.8** Children of a mother, the neurons a delete will leave dangling, and the items of a
   list all need the same question answered backwards.
-- **DS-15.10** A relation's state never depends on another neuron's content (DS-12.9), so a
+- **DS-15.9** A relation's state never depends on another neuron's content (DS-12.9), so a
   changed target can only make it dangle.
 
 ## §16 Representations
@@ -1778,93 +1753,92 @@ representations, and the labels a core UI shows.
 ### The `@to` object
 
 - **DS-16.1** A representation is computed when read. It is never stored and never written.
-- **DS-16.4** `@to` is an object. Each of its keys is the `core:` or `def:` id of a primitive other than
+- **DS-16.2** `@to` is an object. Each of its keys is the `core:` or `def:` id of a primitive other than
   `core:null`, or of a definition that is not inline, or of a UI definition, whose value DS-23.5 specifies.
   The `@to` of a definer follows DS-26.2 instead. Any other value is one of:
-  - a member path (DS-16.9), as a string: its result;
-  - a conversion in object form (DS-17.19), whose input is the neuron or the value. It MUST NOT hold
+  - a member path (DS-16.16), as a string: its result;
+  - a conversion in object form (DS-17.11), whose input is the neuron or the value. It MUST NOT hold
     `@returns`, and its kind is not `core:parse-switch`, since the key says the output.
   An object holding any other key or value is invalid. A key whose definition is missing from the copy
   does not change the state of the neuron holding it, nor of its implementations.
-- **DS-16.2** Removed: every kind is a conversion kind (DS-17.18).
 - **DS-16.3** A core definition MAY write an entry of `@to` in code (DS-6.1), such as `core:year` on
-  `core:timestamp`. In its stored form (DS-5.3) such an entry is an object with `@reads` (DS-17.8).
-- **DS-16.5** Definitions, custom primitives included, MAY hold `@to`. A data neuron MAY hold its own, which
-  applies to it only (DS-8.8) and comes before those of its chain (DS-9.6).
-- **DS-16.14** The `@to` of a definition applies to the neurons that implement it or, when it is inline, to its
+  `core:timestamp`. In its stored form (DS-5.3) such an entry is an object with `@reads` (DS-17.9).
+- **DS-16.4** Definitions, custom primitives included, MAY hold `@to`. A data neuron MAY hold its own, which
+  applies to it only (DS-8.9) and comes before those of its chain (DS-9.6).
+- **DS-16.5** The `@to` of a definition applies to the neurons that implement it or, when it is inline, to its
   values, and never to the definition. To a definition itself applies that of `core:def`, and that of
   `core:neuron` for the keys `core:def` does not hold.
-- **DS-16.19** In the `@to` of a primitive, every path is an input path (DS-17.23), on the value. In any other,
+- **DS-16.6** In the `@to` of a primitive, every path is an input path (DS-17.23), on the value. In any other,
   it is a member path.
-- **DS-16.20** An entry is unusable when its kind cannot read the neuron or the value, when it gives an object
+- **DS-16.7** An entry is unusable when its kind cannot read the neuron or the value, when it gives an object
   of fields to a primitive that does not take one, or when it names a field missing from
   the shape of the key's definition. A core MUST refuse a local write of a neuron whose own entries are
   unusable. One that became unusable otherwise returns an error when it is evaluated.
-- **DS-16.15** A representation depends only on the value or the neuron it shows, the neurons its paths
+- **DS-16.8** A representation depends only on the value or the neuron it shows, the neurons its paths
   reach, and their definitions: no clock, language or time zone. Showing a value in the reader's
   language and time zone belongs to the core UI.
-- **DS-16.16** Evaluating a path or a representation has a step budget (DS-13.8) of 1,000. Each path
+- **DS-16.9** Evaluating a path or a representation has a step budget (DS-13.8) of 1,000. Each path
   segment, each index, each part of a template, each representation evaluated and each step of parsing
-  a result (DS-19.33) is one step, and what it evaluates counts toward the same budget. A result longer
+  a result (DS-19.17) is one step, and what it evaluates counts toward the same budget. A result longer
   than 100,000 characters is an error.
 
 ### Text
 
-- **DS-16.6** The representation under `core:string` is the **text** of a neuron or a value, and the default one:
-  what is shown wherever no key is named, by a core UI, in a template (DS-16.12), and when a relation
+- **DS-16.10** The representation under `core:string` is the **text** of a neuron or a value, and the default one:
+  what is shown wherever no key is named, by a core UI, in a template (DS-16.19), and when a relation
   is shown. A `null` has none, which is written as nothing.
-- **DS-16.7** `core:neuron` gives its id under `core:string`, so a data neuron shows its id unless its chain or
+- **DS-16.11** `core:neuron` gives its id under `core:string`, so a data neuron shows its id unless its chain or
   its own `@to` sets another text. `core:def` gives the definition's `@name` when it holds one, and
   its id otherwise.
-- **DS-16.8** `core:primitive` gives under `core:string` a string as it is, a number as DS-21.11 writes it, a
+- **DS-16.12** `core:primitive` gives under `core:string` a string as it is, a number as DS-21.17 writes it, a
   boolean as `true` or `false`, a list as the texts of its items joined by `, `, and a dictionary as
   RFC 8785 writes it. A custom primitive MAY replace it.
 
 ### Converting
 
-- **DS-16.17** **Converting** a neuron or a value to a definition B evaluates the entry under the key B, its own
+- **DS-16.13** **Converting** a neuron or a value to a definition B evaluates the entry under the key B, its own
   or inherited (DS-9.6). What that gives becomes the result:
   - `null` stays `null`;
   - a neuron that implements B is the result itself;
-  - anything else is parsed into B (DS-19.13), configured by B's chain alone, so the result is a value
+  - anything else is parsed into B (DS-19.1), configured by B's chain alone, so the result is a value
     that is valid for B or, when B is not inline, a draft. For `core:string` itself, `@multiline` is
     `true` and `@max` is 100,000.
   When it is refused, the evaluation returns an error (DS-13.9).
-- **DS-16.22** A key that is a UI definition is converted as §23 says. DS-16.16, DS-16.17 and DS-16.20 do not apply to it.
-- **DS-16.18** Only a key that is exactly B converts to B. Without one, the evaluation returns an error, even
+- **DS-16.14** A key that is a UI definition is converted as §23 says. DS-16.9, DS-16.13 and DS-16.7 do not apply to it.
+- **DS-16.15** Only a key that is exactly B converts to B. Without one, the evaluation returns an error, even
   when another key's definition extends B.
 
 ### Member paths
 
-- **DS-16.9** A **member path** is one or more segments separated by `.`. A segment is a name (DS-12.1), a core
+- **DS-16.16** A **member path** is one or more segments separated by `.`. A segment is a name (DS-12.1), a core
   name (DS-12.2) or an id, and MAY have indexes after it:
   `path = segment *( "." segment )`, `segment = ( [ "@" ] name / id ) *( index )`,
   `index = "[" ( integer / string ) "]"`, where `id` is a `core:` id (DS-10.5) or a `def:` id (DS-11.1),
   `integer` matches `^(0|-?[1-9][0-9]*)$` and `string` is a JSON string.
-- **DS-16.10** A core evaluates a path from a starting neuron, one segment at a time, looking each name up in
-  the current namespace (DS-9.9):
-  - a **relation** moves to its target, or to its draft when it is outdated (DS-14.21). If the
+- **DS-16.17** A core evaluates a path from a starting neuron, one segment at a time, looking each name up in
+  the current namespace (DS-9.7):
+  - a **relation** moves to its target, or to its draft when it is outdated (DS-14.19). If the
     relation is empty or dangling, the path's result is `null` and evaluation stops;
   - an **inline field** gives its value;
-  - an **id** converts what the path has reached to that definition (DS-16.17, and DS-23.4 for a UI). A result that
+  - an **id** converts what the path has reached to that definition (DS-16.13, and DS-23.4 for a UI). A result that
     is a neuron or a draft is moved to. A `null` stops evaluation;
   - an **index** takes one thing out of what comes before it. An integer gives an item of a list that a
-    path reached (DS-22.13), and moves to it, or an item of an inline list: `[0]` is the first and
+    path reached (DS-22.14), and moves to it, or an item of an inline list: `[0]` is the first and
     `[-1]` the last. A string gives the value of that key of an inline dictionary. When there is
     nothing there, the path's result is `null` and evaluation stops;
   - after a value, the next segment MUST be an id, such as `born_at.core:year`;
-  - inside a UI, the first segment MAY be the name of an item (DS-23.21);
+  - inside a UI, the first segment MAY be the name of an item (DS-23.22);
   - any other segment or index, including a name that is not in the namespace, makes the evaluation
     return an error (DS-13.9).
-  Where text is needed, a path gives the text of its result (DS-16.6).
-- **DS-16.11** The name of a function, or the id of a function definition, is only the last segment of a function path
+  Where text is needed, a path gives the text of its result (DS-16.10).
+- **DS-16.18** The name of a function, or the id of a function definition, is only the last segment of a function path
   (DS-24.8). In any other path it is an error.
 
 ### String templates
 
-- **DS-16.12** `core:to-string-template` is a conversion kind (DS-17.18) with one parameter of its own,
+- **DS-16.19** `core:to-string-template` is a conversion kind (DS-17.10) with one parameter of its own,
   `@expression`, and gives a string. The expression is literal text except for:
-  - `${path}`, replaced by the text (DS-16.6) of the path's result;
+  - `${path}`, replaced by the text (DS-16.10) of the path's result;
   - `$${`, replaced by a literal `${`.
   The paths are member paths in the `@to` of what is not a primitive, and input paths (DS-17.23)
   anywhere else, where a template with paths that all give `null` gives `null`. A `}` inside the string
@@ -1874,11 +1848,11 @@ representations, and the labels a core UI shows.
 
 ### Labels
 
-- **DS-16.13** Every member has a **label**: the `@label` its declaration gives, or else a label
+- **DS-16.20** Every member has a **label**: the `@label` its declaration gives, or else a label
   derived from its name by removing a leading `@`, splitting at `_`, capitalizing the first letter
   of each word, and joining the words with single spaces. A shorthand declaration has no
   `@label`. No core definition declares a member or parameter named `@label`.
-- **DS-16.21** The label of a representation is the text of the definition that is its key (DS-16.7).
+- **DS-16.21** The label of a representation is the text of the definition that is its key (DS-16.11).
 
 ### Examples
 
@@ -1905,8 +1879,8 @@ Description is a type of its own, so a company or an invoice can have one too. W
 | `core:string` | `David Hdz` |
 | `def:5c10…` | `David Hdz, born 1990, mother: Ana López`, whose label is `Description` |
 | `core:email` | his `mail`, or `null` |
-| `core:url` | an error: there is no such key (DS-16.18) |
-| `core:email.core:url` | `mailto:…`: an email has that key (DS-21.22) |
+| `core:url` | an error: there is no such key (DS-16.15) |
+| `core:email.core:url` | `mailto:…`: an email has that key (DS-21.26) |
 | `mother.core:email` | Ana's email, or `null` with no mother |
 | `mother.mother.def:5c10…` | his grandmother's description |
 
@@ -1915,7 +1889,7 @@ Labels of fields: `first_name` → "First Name", `born_at` → "Birthday".
 ```json
 { "_id": "def:9a1e0c44-…", "@to": { "core:string": "def:5c10aa7e-2b94-4f0d-8c3e-7d1f60b2a911" } }
 ```
-A person is shown by its description: a key may point at another (DS-16.9). That description can then
+A person is shown by its description: a key may point at another (DS-16.16). That description can then
 not use `${core:string}`, which would reach itself (DS-13.7).
 
 ```json
@@ -1923,7 +1897,7 @@ not use `${core:string}`, which would reach itself (DS-13.7).
   "@fields": { "name": "core:string", "crm_id": "core:string" },
   "@to": { "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d08": {} } }
 ```
-A contact as a `person`: a draft with the fields both have (DS-17.21).
+A contact as a `person`: a draft with the fields both have (DS-17.17).
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d31", "@extends": "core:decimal", "@name": "Price", "@decimals": 2,
@@ -1939,42 +1913,42 @@ Reads `Price: ${amount}`: the escape is literal text.
 ```json
 { "@expression": "Hello ${first_name" }
 ```
-Invalid value: `${` has no closing `}` (DS-16.12).
+Invalid value: `${` has no closing `}` (DS-16.19).
 
 ```json
 { "@to": { "core:string": { "@extends": "core:to-string-template", "@expression": "${mother.first_name.last_name}" } } }
 ```
-Evaluation error: after the value of `first_name` comes a name (DS-16.10).
+Evaluation error: after the value of `first_name` comes a name (DS-16.17).
 
-Also to cover: a data neuron with its own `core:string` (DS-16.5); a definition created from it carrying
-it (DS-8.19); a data neuron with no text in its chain but `core:neuron`'s (shown by its id); a text of
-5,000 characters in three lines (kept as it is, DS-16.17); the
-definition `person` shown as `person` (DS-16.14); a dangling `mother` read by `${mother.last_name}`
-(empty); `"core:email": "first_name"` for `David` (an error: not an email, DS-16.17); a key pointing at
+Also to cover: a data neuron with its own `core:string` (DS-16.4); a definition created from it carrying
+it (DS-8.23); a data neuron with no text in its chain but `core:neuron`'s (shown by its id); a text of
+5,000 characters in three lines (kept as it is, DS-16.13); the
+definition `person` shown as `person` (DS-16.5); a dangling `mother` read by `${mother.last_name}`
+(empty); `"core:email": "first_name"` for `David` (an error: not an email, DS-16.13); a key pointing at
 itself (an error, DS-13.7); a key whose definition has not arrived (an error, and the neuron stays
-valid, DS-16.4).
+valid, DS-16.2).
 
 ### Rationale
 
-- **DS-16.4** One shape for `@from` and `@to` is one thing to learn, and one family of kinds serves both.
+- **DS-16.2** One shape for `@from` and `@to` is one thing to learn, and one family of kinds serves both.
   An output keyed by a definition has a type, a name and a description, and means the same wherever it
   appears. A UI can ask any neuron for its description without knowing what it is.
-- **DS-16.6** One key for "how this looks by default" lets a core UI show any neuron, in a list
+- **DS-16.10** One key for "how this looks by default" lets a core UI show any neuron, in a list
   or at the end of a relation, without knowing its definition.
-- **DS-16.7** What a data neuron is called comes from its own data, such as a person's first and
+- **DS-16.11** What a data neuron is called comes from its own data, such as a person's first and
   last name. Only a definition needs a name of its own.
-- **DS-16.17** The usual limits of `core:string` are for a field. A long text has to be shown whole. A key that could give something else than its definition would only be a name.
-- **DS-16.18** Several keys can extend one definition, and choosing between them would be a guess.
-- **DS-16.10** Stopping at an empty relation instead of failing lets templates show partial
+- **DS-16.13** The usual limits of `core:string` are for a field. A long text has to be shown whole. A key that could give something else than its definition would only be a name.
+- **DS-16.15** Several keys can extend one definition, and choosing between them would be a guess.
+- **DS-16.17** Stopping at an empty relation instead of failing lets templates show partial
   data, which is the common case with optional relations.
-- **DS-16.12** Templates are the main way authors build text. A grammar this small has nothing in
+- **DS-16.19** Templates are the main way authors build text. A grammar this small has nothing in
   it to run (DS-13.4).
-- **DS-16.13** Names are keys and never change for display (DS-12.4). A derived label covers most
+- **DS-16.20** Names are keys and never change for display (DS-12.4). A derived label covers most
   members; `@label` covers the rest without renaming anything.
 
 ### Deferred
 
-- More conversion kinds and core types to convert to, added on demand (DS-10.10).
+- More conversion kinds and core types to convert to, added on demand (DS-10.7).
 - Labels in other languages. Not yet specified.
 
 ## §17 Parsers
@@ -1987,54 +1961,52 @@ their own form. Parsing itself is specified in §19.
 
 - **DS-17.1** A parser is code in a core definition. A dataset neuron configures parsers only by
   setting parameters: in a field declaration (DS-14.8), at the root of a custom primitive
-  (DS-14.6), or in the `@from` of a definition (DS-17.15).
+  (DS-14.6), or in the `@from` of a definition (DS-17.6).
 - **DS-17.2** A parser's name is a core name (DS-12.2), such as `@max` or
   `@remove_any_other_special_characters`. A parser MAY have the same name as a parameter it reads. Parsers
-  are not members, so DS-9.9 does not apply to their names.
+  are not members, so DS-9.7 does not apply to their names.
 - **DS-17.3** Two parsers in one chain MUST NOT have the same name.
 
 ### Parameters
 
-- **DS-17.4** Removed: parameters are declared in `@fields` (DS-8.21).
-- **DS-17.5** Removed: DS-8.10 says it for every field.
-- **DS-17.6** Every value set for a parameter MUST be valid for its declaration (DS-14.11).
+- **DS-17.4** Every value set for a parameter MUST be valid for its declaration (DS-14.11).
   Otherwise the neuron holding it is invalid.
-- **DS-17.7** Parameters are the only way to switch a parser on or off. An optional parser is
+- **DS-17.5** Parameters are the only way to switch a parser on or off. An optional parser is
   controlled by a boolean parameter whose default is `false`, or by a nullable parameter whose
   default is `null`. At that default, the parser passes its input on unchanged.
 
 ### The `@from` object
 
-- **DS-17.15** `@from` is an object. Each of its keys is one of:
-  - `@self`: an array, what runs on a value already in the definition's own form (DS-19.16);
+- **DS-17.6** `@from` is an object. Each of its keys is one of:
+  - `@self`: an array, what runs on a value already in the definition's own form (DS-19.4);
   - a `core:` or `def:` id: a **conversion**, how to read an input of that definition. The id
     names a primitive or a definition that is not inline.
-  An object holding any other key is invalid. A key or a returned definition (DS-17.28) missing
+  An object holding any other key is invalid. A key or a returned definition (DS-17.12) missing
   from the copy does not change the state of the definition holding it, nor of its
   implementations.
-- **DS-17.16** Core definitions and custom definitions that are not inline MAY hold `@from`. A custom
+- **DS-17.7** Core definitions and custom definitions that are not inline MAY hold `@from`. A custom
   primitive MAY hold it without `@self`. A data neuron MUST NOT hold it.
-- **DS-17.17** A definition inherits the conversions of its chain. For one key, the definition
-  nearest to it wins. `@self` is never replaced: DS-19.1 and DS-17.11 say how it accumulates.
-- **DS-17.8** In the stored form of a core primitive (DS-5.3), `@self` is an array with one object
+- **DS-17.8** A definition inherits the conversions of its chain. For one key, the definition
+  nearest to it wins. `@self` is never replaced: DS-19.22 and DS-17.27 say how it accumulates.
+- **DS-17.9** In the stored form of a core primitive (DS-5.3), `@self` is an array with one object
   for each parser the primitive itself defines, in the primitive's own order: `@parser`, its name,
   and `@reads`, an array of the parameter names it reads. A conversion of `@from` written in code is an
-  object with `@reads` and, unless it is `["@self"]`, `@returns` (DS-17.28). The code is left out.
+  object with `@reads` and, unless it is `["@self"]`, `@returns` (DS-17.12). The code is left out.
   Each name in `@reads` is a parameter of the primitive or of one in its chain.
 
 ### Conversions
 
-- **DS-17.18** A **conversion kind** is a core definition that implements `core:conversion`. The same kinds
-  serve `@from` and `@to` (DS-16.4). The ids of conversion kinds and neuron parser kinds (DS-17.9)
+- **DS-17.10** A **conversion kind** is a core definition that implements `core:conversion`. The same kinds
+  serve `@from` and `@to` (DS-16.2). The ids of conversion kinds and neuron parser kinds (DS-17.25)
   start with `core:parse-` or `core:to-`, and no other core definition's id does.
-- **DS-17.19** A conversion in a custom definition is an object with `@extends` (required), a
+- **DS-17.11** A conversion in a custom definition is an object with `@extends` (required), a
   conversion kind's id, and the kind's parameters. `{}` means
   `{ "@extends": "core:parse-fields" }`. In `@from`, a conversion written as a string means
   `{ "@extends": "core:parse-value", "@value": <the string> }`, and one written as an array means
   `{ "@extends": "core:parse-unchanged", "@returns": <the array> }`. A conversion holding any other
   key is invalid.
-- **DS-17.28** `@returns` says what the result of a conversion of `@from` may become. It is a non-empty array
-  without duplicates, `["@self"]` when absent, tried in order (DS-19.26). Each entry is one of:
+- **DS-17.12** `@returns` says what the result of a conversion of `@from` may become. It is a non-empty array
+  without duplicates, `["@self"]` when absent, tried in order (DS-19.11). Each entry is one of:
   - `"@self"`: the definition being parsed into, which for an inherited conversion is the one
     inheriting it;
   - the id of a **returned definition**, which is a primitive or is not inline. The result becomes
@@ -2042,40 +2014,40 @@ their own form. Parsing itself is specified in §19.
     only when the definition being parsed into has that key, its own or inherited, for exactly that
     id, and never when it is the conversion's own key;
   - `"core:null"`, only as the last entry: what no other entry fits, and what a kind has nothing to
-    give for (DS-17.30), becomes `null` and goes to the `core:null` key.
-- **DS-17.30** A conversion kind has nothing to give when its input equals no `@equals` (DS-17.27), no
-  case holds (DS-17.31) or an evaluation fails (DS-17.23). It then gives `null` when `core:null` is in `@returns`, and rejects the
+    give for (DS-17.13), becomes `null` and goes to the `core:null` key.
+- **DS-17.13** A conversion kind has nothing to give when its input equals no `@equals` (DS-17.20), no
+  case holds (DS-17.21) or an evaluation fails (DS-17.23). It then gives `null` when `core:null` is in `@returns`, and rejects the
   input otherwise.
-- **DS-17.29** `core:parse-unchanged` has no parameters of its own. It gives its input as it is.
-- **DS-17.25** `core:conversion` has two parameters, so every kind has them: `@returns` (DS-17.28) and
+- **DS-17.14** `core:parse-unchanged` has no parameters of its own. It gives its input as it is.
+- **DS-17.15** `core:conversion` has two parameters, so every kind has them: `@returns` (DS-17.12) and
   `@null_when`, an array of JSON values, empty when absent. An input equal to one of them gives `null`, and the kind does not
   run.
-- **DS-17.20** `core:parse-into-field` has one parameter, `@field`, a field name. It gives an
+- **DS-17.16** `core:parse-into-field` has one parameter, `@field`, a field name. It gives an
   object holding the input under that name.
-- **DS-17.21** `core:parse-fields` has no parameters of its own. From a neuron or a draft, it gives an
+- **DS-17.17** `core:parse-fields` has no parameters of its own. From a neuron or a draft, it gives an
   object with every author field whose name is in both its shape and the shape of the
   entry of `@returns` being tried or, in `@to`, of the key's definition, each with the value the input reads for it. A relation's value is its id.
-- **DS-17.22** `core:parse-map` has one parameter, `@map`: a non-empty object from field names to
+- **DS-17.18** `core:parse-map` has one parameter, `@map`: a non-empty object from field names to
   either a path or a `core:to-string-template` in object form, without `@returns`, evaluated on the
   input. It gives an object with each result under its name. Its paths are input paths in `@from`, and
-  as DS-16.19 says in `@to`.
-- **DS-17.26** `core:parse-value` has one parameter, `@value`, an input path (DS-17.23). It
+  as DS-16.6 says in `@to`.
+- **DS-17.19** `core:parse-value` has one parameter, `@value`, an input path (DS-17.23). It
   gives its result alone, so it is how a custom primitive reads a neuron or an object.
-  `core:string` converts `core:neuron` to its text (DS-16.6).
-- **DS-17.27** `core:parse-values` has one parameter, `@values`: a non-empty array of objects with
+  `core:string` converts `core:neuron` to its text (DS-16.10).
+- **DS-17.20** `core:parse-values` has one parameter, `@values`: a non-empty array of objects with
   `@equals` and `@then`. The first whose `@equals` is the same JSON value as the input gives its
   `@then`.
-- **DS-17.31** `core:parse-switch` looks at its input and says what it is. It has one parameter,
+- **DS-17.21** `core:parse-switch` looks at its input and says what it is. It has one parameter,
   `@cases`: a non-empty array of objects with `@then`, an entry of `@returns` other than
   `core:null`, and one or both of:
   - `@has`: a non-empty array of input paths (DS-17.23). Each must be there, or on a neuron or a
     draft read something other than `null`;
   - `@if`: a `core:condition` (DS-25.6) on input paths.
-  The first case that holds gives the input as it is, with `@then` as its type (DS-19.26).
-- **DS-17.32** `core:to-choice` has two parameters: `@cases`, a non-empty array of objects with `@if`, a
+  The first case that holds gives the input as it is, with `@then` as its type (DS-19.11).
+- **DS-17.22** `core:to-choice` has two parameters: `@cases`, a non-empty array of objects with `@if`, a
   `core:condition` (DS-25.6), and `@then`; and `@else`, `null` when absent. The first case that holds gives its `@then`, and
   none gives `@else`. Each of both is a JSON value or, when it is an object with `@extends`, a conversion
-  without `@returns` whose kind is not `core:parse-switch`, evaluated on the same input. Its paths are input paths in `@from`, and as DS-16.19
+  without `@returns` whose kind is not `core:parse-switch`, evaluated on the same input. Its paths are input paths in `@from`, and as DS-16.6
   says in `@to`. A path that reaches a neuron gives its id.
 - **DS-17.23** An **input path** is one or more segments, and is evaluated on the input of a
   conversion:
@@ -2083,39 +2055,39 @@ their own form. Parsing itself is specified in §19.
     `first = key / "[" string "]"`, where `key` matches `^[A-Za-z_][A-Za-z0-9_-]*$`, `string` is a
     JSON string and `integer` a non-negative array index. A segment that is not there gives
     `null` and evaluation stops. `@input` alone is the whole input. In a template, an object or an
-    array is an error, unless the input is a value of a primitive (DS-16.19). There `@input` MAY also be
-    followed by ids, as in DS-16.10;
+    array is an error, unless the input is a value of a primitive (DS-16.6). There `@input` MAY also be
+    followed by ids, as in DS-16.17;
   - on a neuron or a draft: the name of an inline field, or an id, each optionally followed by ids as in
-    DS-16.10, or the name of a relation, which gives its id.
+    DS-16.17, or the name of a relation, which gives its id.
 - **DS-17.24** A conversion is **unusable** when:
   - it names a field missing from the shape of an entry of `@returns` that is not inline, or from
     the shape of the definition its key names;
   - its kind cannot read its key, or gives an object of fields while every entry of `@returns` is
     inline, such as `core:parse-fields` on a primitive;
-  - `@returns` names a definition that has no key to re-enter through (DS-17.28), `core:null`
+  - `@returns` names a definition that has no key to re-enter through (DS-17.12), `core:null`
     included, or names its own key;
   - a `@then` of its `core:parse-switch` is not in its `@returns`;
   - `@null_when` is not empty and the definition being parsed into has no `core:null` key.
   A core MUST refuse a local write of a definition whose own conversions are unusable. One made
   unusable by another definition, or received from another copy, does not make the definition
-  holding it invalid. Selecting it is an integrity error (DS-19.31).
+  holding it invalid. Selecting it is an integrity error (DS-19.14).
 
 ### Neuron parsers
 
-- **DS-17.9** A **neuron parser kind** is a core definition that implements `core:neuron-parser`.
-- **DS-17.10** In a definition that is not inline, each entry of `@self` is an object with
+- **DS-17.25** A **neuron parser kind** is a core definition that implements `core:neuron-parser`.
+- **DS-17.26** In a definition that is not inline, each entry of `@self` is an object with
   `@extends` (required), a neuron parser kind's id, and the kind's parameters. An entry holding
   any other key is invalid.
-- **DS-17.11** The entries of a definition apply to every data neuron that implements it, and not
+- **DS-17.27** The entries of a definition apply to every data neuron that implements it, and not
   to the definition itself. Every entry along a chain applies: a sub-definition adds entries and
   never removes inherited ones.
-- **DS-17.12** Parsing an input into a definition that is not inline runs the neuron parsers that
-  apply after parsing its field values (DS-19.22). A neuron parser MAY change field values or
+- **DS-17.28** Parsing an input into a definition that is not inline runs the neuron parsers that
+  apply after parsing its field values (DS-19.10). A neuron parser MAY change field values or
   refuse. A neuron follows its neuron parsers when they leave every field value unchanged,
-  as read: stored, default (DS-8.13) or converted (DS-14.21).
-- **DS-17.13** A neuron parser reads and changes only the field values of its own neuron. It MUST
+  as read: stored, default (DS-8.16) or converted (DS-14.19).
+- **DS-17.29** A neuron parser reads and changes only the field values of its own neuron. It MUST
   NOT read another neuron.
-- **DS-17.14** `core:parse-when` has two parameters:
+- **DS-17.30** `core:parse-when` has two parameters:
   - `@if`: a non-empty object from field names to values. It holds when every field named reads a
     value equal to the one given, compared as JSON values;
   - `@then`: a non-empty object from field names to objects of parameters. When `@if` holds, each
@@ -2140,7 +2112,7 @@ their own form. Parsing itself is specified in §19.
     "core:number": { "@reads": [] } } }
 ```
 Part of `core:string` as DS-5.3 returns it; all of it is in DS-21.6 to DS-21.8. `@slice` and
-`@min` do nothing while they are `null` (DS-17.7). It reads a number through a conversion in
+`@min` do nothing while they are `null` (DS-17.5). It reads a number through a conversion in
 code.
 
 ```json
@@ -2152,12 +2124,12 @@ Valid: a custom primitive that switches on one parser and configures another.
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d01", "@extends": "core:string", "@max": "long" }
 ```
-Invalid: `"long"` is not valid for `@max` (DS-17.6).
+Invalid: `"long"` is not valid for `@max` (DS-17.4).
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d01", "@extends": "core:string", "@from": { "@self": [] } }
 ```
-Invalid: a custom primitive holds no `@self` (DS-17.16).
+Invalid: a custom primitive holds no `@self` (DS-17.7).
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d07", "@name": "crm_contact",
@@ -2184,7 +2156,7 @@ Invalid: a custom primitive holds no `@self` (DS-17.16).
     "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d0f": {} } }
 ```
 `crm_contact` reads the CRM's JSON; `person` can be made from a string, from a CRM contact, whose
-`crm_id` is left out (DS-17.21), from a `business_card` (`…0f`), or from the JSON of either, which
+`crm_id` is left out (DS-17.17), from a `business_card` (`…0f`), or from the JSON of either, which
 `core:parse-switch` tells apart.
 
 ```json
@@ -2217,8 +2189,8 @@ stored `empty_employee` starts at its key. All three end in `@self`.
       { "@equals": null, "@then": { "url": "https://example.com" } } ] } } }
 ```
 An email becomes a `core:url`, and that becomes a `link`: three types, each run once, though all
-are strings (DS-19.29). `"hello"` is neither, so `core:null` catches it and gives the link that
-appears from nowhere (DS-17.30, DS-19.28).
+are strings (DS-19.15). `"hello"` is neither, so `core:null` catches it and gives the link that
+appears from nowhere (DS-17.13, DS-19.13).
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d09", "@name": "measure",
@@ -2229,60 +2201,58 @@ appears from nowhere (DS-17.30, DS-19.28).
 ```json
 { "_id": "data:8c41…", "@extends": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d09", "a": 150, "b": true }
 ```
-Breaks the entry of its definition: with `b` true, `a` runs with `@max: 100` (DS-17.14). With `b`
+Breaks the entry of its definition: with `b` true, `a` runs with `@max: 100` (DS-17.30). With `b`
 false it is valid.
 
 Also to cover: `person`'s `name` renamed so `@field` names a missing field (the definition stays
 valid, strings are refused, DS-17.24); a sub-definition replacing the `core:string` conversion
-(DS-17.17); a conversion returning a definition without a key
+(DS-17.8); a conversion returning a definition without a key
 (unusable, DS-17.24); two
-keys returning each other (integrity error, DS-19.29); a key returning itself (unusable,
-DS-17.24); a path `["Content-Type"]`; `@from` on a data neuron (invalid, DS-17.16).
+keys returning each other (integrity error, DS-19.15); a key returning itself (unusable,
+DS-17.24); a path `["Content-Type"]`; `@from` on a data neuron (invalid, DS-17.7).
 
 ### Rationale
 
 - **DS-17.1** Parsers run on every value of every neuron. They follow DS-6.1 and DS-13.2 like any
   code.
-- **DS-17.2** The human document leaves parsers unprefixed because only the core can define them.
-  One rule for every core name (DS-14.5) is simpler than an exception, and an author never has to
-  know which core names have namesakes.
-- **DS-17.7** A separate list of active parsers could disagree with the parameters. One mechanism
+- **DS-17.2** Only the core defines parsers, yet they carry `@`: one rule for every core name (DS-14.5) is
+  simpler than an exception, and an author never has to know which core names have namesakes.
+- **DS-17.5** A separate list of active parsers could disagree with the parameters. One mechanism
   leaves nothing to reconcile.
-- **DS-17.8** An AI agent choosing what to configure needs to see what exists, without reading
+- **DS-17.9** An AI agent choosing what to configure needs to see what exists, without reading
   library code.
-- **DS-17.10** A rule about data belongs to its shape. A data neuron that needs one gets a
-  definition (DS-8.19).
-- **DS-17.11** Entries that could be removed lower in a chain would let an implementation of a
+- **DS-17.26** A rule about data belongs to its shape. A data neuron that needs one gets a
+  definition (DS-8.23).
+- **DS-17.27** Entries that could be removed lower in a chain would let an implementation of a
   sub-definition break the definition above it.
-- **DS-17.13** A neuron's state never depends on another data neuron (DS-12.9). A rule that read
+- **DS-17.29** A neuron's state never depends on another data neuron (DS-12.9). A rule that read
   one would break that.
-- **DS-17.14** Reusing field parameters gives conditional rules without an expression language
+- **DS-17.30** Reusing field parameters gives conditional rules without an expression language
   (DS-6.2).
-- **DS-17.15** An input kind is a definition, so a kind is described, named and extended like
+- **DS-17.6** An input kind is a definition, so a kind is described, named and extended like
   anything else. Ids survive renaming a definition. `@self` stands for the definition's own id,
-  which an author cannot write before the core generates it (DS-11.5). The human document uses
-  ids as keys to group settings by owner; each parameter already has one owner (DS-8.10), so the
-  notation is free for this.
-- **DS-17.19** A definition that describes a foreign format reads that format itself, so its
+  which an author cannot write before the core generates it (DS-11.6). Each parameter has one owner
+  (DS-8.11), so ids as keys are free to name kinds.
+- **DS-17.11** A definition that describes a foreign format reads that format itself, so its
   mapping is written once for every definition made from it.
-- **DS-17.22** When showing, a template shows `null` as nothing (DS-16.12). When parsing, that would turn
+- **DS-17.18** When showing, a template shows `null` as nothing (DS-16.19). When parsing, that would turn
   unrelated JSON into blank names and accept it.
 - **DS-17.24** Invalidating the definition would invalidate every neuron that implements it, while a
-  conversion affects only outdated values (DS-14.21). A neuron parser checks every
-  stored one, so a broken one still makes its definition invalid (DS-17.14).
-- **DS-17.28** One mapping to the definition serves every input that can reach it, and a new type
-  needs only the step from the type before it (DS-14.19). An array has an order, so the choice
+  conversion affects only outdated values (DS-14.19). A neuron parser checks every
+  stored one, so a broken one still makes its definition invalid (DS-17.30).
+- **DS-17.12** One mapping to the definition serves every input that can reach it, and a new type
+  needs only the step from the type before it (DS-14.17). An array has an order, so the choice
   between what a result may become is the author's and is the same on every core. Re-entering
   needs a key, so a definition is never made from one its author did not name.
-- **DS-17.25, DS-17.27** A parser must be able to handle any input. `core:null` reads `null`
+- **DS-17.15, DS-17.20** A parser must be able to handle any input. `core:null` reads `null`
   and what fits nothing else, `@null_when` gives `null`, and `core:primitive` and `core:neuron` are the keys
-  for anything not read by a closer one (DS-19.18). `"core:primitive": ["core:null"]` sends all the
+  for anything not read by a closer one (DS-19.7). `"core:primitive": ["core:null"]` sends all the
   rest to `core:null`.
 
 ### Deferred
 
 - Comparisons in `@if` beyond equality, reaching keys inside an inline dictionary, and further
-  parser kinds, when a real case needs one (DS-10.10).
+  parser kinds, when a real case needs one (DS-10.7).
 - Reading pictures and other files, which is slow and may need a capability. → asynchronous
   functions (DS-24.24) and `capabilities.md`.
 
@@ -2295,19 +2265,19 @@ and authors' tools use neurons. Their in-memory form is up to each implementatio
 ### Kinds
 
 - **DS-18.1** Reading a neuron gives a **neuron instance**: its id, its revision, its state
-  (DS-3.6), its field values with defaults (DS-8.13) and outdated values converted (DS-14.21),
+  (DS-3.9), its field values with defaults (DS-8.16) and outdated values converted (DS-14.19),
   which relations dangle (DS-12.9), its representations, and its functions. Definitions and data neurons both give one.
 - **DS-18.2** Reading a field of a neuron instance gives a **value instance**: the value, the
   field's primitive with the parameters that apply, and the neuron and field it came from. A value
   instance has no id and is not a neuron (DS-14.1). The representations and functions of a
   primitive apply to value instances.
 - **DS-18.3** The instance of an invalid neuron also reports every rule the neuron breaks and
-  where. Reading an unresolved neuron gives what DS-3.12 returns, and nothing else.
+  where. Reading an unresolved neuron gives what DS-3.15 returns, and nothing else.
 
 ### Data
 
-- **DS-18.4** An instance shows stored values as they are stored. An outdated value (DS-14.21) reads
-  as its result, which is theoretical (DS-18.9), and the instance reports the stored one with it. Judging a value (DS-14.11) MUST
+- **DS-18.4** An instance shows stored values as they are stored. An outdated value (DS-14.19) reads
+  as its result, which is theoretical (DS-18.7), and the instance reports the stored one with it. Judging a value (DS-14.11) MUST
   NOT replace it with the pipeline's result.
 - **DS-18.5** A neuron instance holds one revision of its neuron and does not change when the
   neuron does. Definitions and related neurons are looked up in the copy at the moment they are
@@ -2317,61 +2287,60 @@ and authors' tools use neurons. Their in-memory form is up to each implementatio
 
 ### Theoretical content
 
-- **DS-18.9** An instance's **theoretical content** is what it reads beyond what is stored: the results
+- **DS-18.7** An instance's **theoretical content** is what it reads beyond what is stored: the results
   of outdated values, its theoretical neurons, and the edits made to it. It reads and behaves as if
   it were stored: representations and member paths use it. An instance MUST be able to say which of
   its content is theoretical.
-- **DS-18.10** A **theoretical neuron** is a draft with a neuron instance of its own: its definition,
+- **DS-18.8** A **theoretical neuron** is a draft with a neuron instance of its own: its definition,
   fields and representations, with no id and no revision. It belongs to one relation of one neuron,
   its **owner**, or to none when it is a new neuron. The same value in two neurons, or in two
   relations of one, gives two theoretical neurons. A new one starts from a parsed input, or from its defaults
   alone, and then MAY lack required fields and relations until it is saved. Saving it parses the required
-  relations it lacks as `null` (DS-19.22). Theoretical neurons MAY hold
-  others, within DS-19.30. A core MAY parse one only when it is first read.
-- **DS-18.17** Removed: a theoretical neuron is not shared between owners (DS-18.10).
-- **DS-18.11** An author MAY edit an instance: set its fields, and those of the theoretical neurons it
-  holds, at any depth. Each value is parsed (DS-19.24, DS-19.17) when it is set, and one that is
+  relations it lacks as `null` (DS-19.10). Theoretical neurons MAY hold
+  others, within DS-19.16. A core MAY parse one only when it is first read.
+- **DS-18.9** An author MAY edit an instance: set its fields, and those of the theoretical neurons it
+  holds, at any depth. Each value is parsed (DS-19.19, DS-19.5) when it is set, and one that is
   refused leaves the content as it was. Neuron parsers, required fields and required relations are checked on saving,
   so an edit MAY break them on the way. An edit stores nothing, and no other instance sees it. A
   relation set to another neuron or to `null` drops the theoretical neuron it held.
-- **DS-18.12** **Saving** an instance writes it as a whole:
-  1. the revision is checked (DS-18.8);
-  2. every theoretical neuron it holds becomes a data neuron with a new id (DS-11.3, DS-11.8), the deepest
+- **DS-18.10** **Saving** an instance writes it as a whole:
+  1. the revision is checked (DS-18.18);
+  2. every theoretical neuron it holds becomes a data neuron with a new id (DS-11.3, DS-11.5), the deepest
      first, and the relation of its owner takes that id;
-  3. the results of outdated values replace the stored ones, unless DS-14.22 reads them as `null`,
-     and edits are stored. Defaults are not (DS-8.13).
-  Every neuron is parsed and checked (DS-8.12, DS-12.7) before anything is written; a relation to a
+  3. the results of outdated values replace the stored ones, unless DS-14.20 reads them as `null`,
+     and edits are stored. Defaults are not (DS-8.16).
+  Every neuron is parsed and checked (DS-8.15, DS-12.8) before anything is written; a relation to a
   neuron the same saving creates counts as existing. A core MUST write all of it on its copy or none,
-  and report every refusal (DS-19.12). Writes from two instances are never one saving.
-- **DS-18.18** When the neuron of an instance has a newer revision in the copy, the instance is behind
-  and MUST NOT be saved (DS-18.8). **Adapting** it gives an instance of the current revision that
+  and report every refusal (DS-19.33). Writes from two instances are never one saving.
+- **DS-18.11** When the neuron of an instance has a newer revision in the copy, the instance is behind
+  and MUST NOT be saved (DS-18.18). **Adapting** it gives an instance of the current revision that
   keeps its edits to the fields whose stored value is the same in both revisions. Its other edits,
   and those to a theoretical neuron whose relation now stores something else, give way to the
   stored ones. A core MUST report each edit that gave way, with its value. A core UI SHOULD adapt
   the instances it is showing when a newer revision arrives.
-- **DS-18.19** The writes of one saving are published together, the created neurons before the owner.
-  When the owner's write is superseded (DS-3.15), a neuron that the saving created is removed from
+- **DS-18.12** The writes of one saving are published together, the created neurons before the owner.
+  When the owner's write is superseded (DS-3.5), a neuron that the saving created is removed from
   the copy and never published, unless it has been written again or another neuron relates to it.
-  It is kept with the superseded write (DS-3.15).
+  It is kept with the superseded write (DS-3.5).
 - **DS-18.13** A neuron named by a `data:` id is not part of the instance that names it. It is edited and
   saved on its own.
 - **DS-18.14** Before saving, a core MUST be able to list what it would do: the neurons it would create
   and the stored values it would replace, each with its old value.
 - **DS-18.15** Theoretical content is not in the dataset. It is not replicated (DS-18.6), and queries
-  and reverse lookups (DS-15.9) do not find it.
-- **DS-18.16** Any write other than saving changes only the fields it sets, besides what DS-14.23
+  and reverse lookups (DS-15.8) do not find it.
+- **DS-18.16** Any write other than saving changes only the fields it sets, besides what DS-14.21
   replaces.
 
 ### Pipeline runs
 
-- **DS-18.7** A pipeline run shares no state with any other run.
+- **DS-18.17** A pipeline run shares no state with any other run.
 
 ### Writing from an instance
 
-- **DS-18.8** An update, deletion, restore or purge (DS-20.10) names the revision it started from. A core MUST refuse it when
+- **DS-18.18** An update, deletion, restore or purge (DS-20.17) names the revision it started from. A core MUST refuse it when
   that is not the neuron's current revision in the copy it writes to. A first write to a
   singleton neuron (DS-2.9) names no revision, and is refused when the neuron already exists.
-  Writes from other copies: DS-3.15.
+  Writes from other copies: DS-3.5.
 
 ### Examples
 
@@ -2391,43 +2360,42 @@ The same on two devices, one of them offline:
 | both read Luis | theoretical `Ana` | theoretical `Ana` |
 | online sets `boss.name` and saves | Luis's `boss` is the new neuron `Ana López`; published | theoretical `Ana` |
 | offline sets `boss.name` to `Ana Ruiz`, not saved | | theoretical `Ana Ruiz` |
-| offline reconnects, receives Luis, adapts | unchanged | `boss` is `Ana López`; `Ana Ruiz` is reported (DS-18.18) |
+| offline reconnects, receives Luis, adapts | unchanged | `boss` is `Ana López`; `Ana Ruiz` is reported (DS-18.11) |
 
-Had the offline device saved, its write to Luis would be superseded (DS-3.15), and its `Ana Ruiz`
-neuron removed and kept with it, since nothing else relates to her (DS-18.19).
+Had the offline device saved, its write to Luis would be superseded (DS-3.5), and its `Ana Ruiz`
+neuron removed and kept with it, since nothing else relates to her (DS-18.12).
 
 Other cases wait for functions: an instance read, the neuron updated, the
 old instance still showing the old value (DS-18.5) while `${mother}` shows her current name; an
-update from that old instance (refused, DS-18.8); the instance of a neuron whose `nickname` is
+update from that old instance (refused, DS-18.18); the instance of a neuron whose `nickname` is
 longer than `@max` (shows the whole stored value and reports the broken rule, DS-18.3, DS-18.4);
 two copies updating one neuron offline (both accepted on their copy; the second to publish is
-superseded, DS-3.15).
+superseded, DS-3.5).
 
 ### Rationale
 
 - **DS-18.4** A reader needs the value that is there. Showing the pipeline's result would hide
-  what makes the neuron invalid, and would look like a repair (DS-3.8).
+  what makes the neuron invalid, and would look like a repair (DS-3.11).
 - **DS-18.5** A neuron that changed underneath its reader could mix two revisions in one
   operation. Definitions stay current because an outdated one would accept writes it should not.
-- **DS-18.9, DS-18.11** A neuron whose data has not caught up with its definitions looks and edits like
+- **DS-18.7, DS-18.9** A neuron whose data has not caught up with its definitions looks and edits like
   one that has. The data catches up when an author saves.
-- **DS-18.12** Saving is where an author asks for drafts to be created (DS-19.25), so reading or setting
+- **DS-18.10** Saving is where an author asks for drafts to be created (DS-19.20), so reading or setting
   one field never creates a neuron. All or none, since half of it would leave relations that point
   nowhere.
-- **DS-18.10** The owner is what changes on saving: it stores the new reference, and everyone who reads
+- **DS-18.8** The owner is what changes on saving: it stores the new reference, and everyone who reads
   the owner receives it. Equal text in two owners says nothing about being the same thing.
-- **DS-18.18, DS-18.19** An unsaved edit and an offline saving meet a published change the same way: the
+- **DS-18.11, DS-18.12** An unsaved edit and an offline saving meet a published change the same way: the
   published one stands, and what gave way is kept or reported.
 - **DS-18.13** Saving another real neuron could conflict with its own editors.
-- **DS-18.8** Without it, two writers on one copy that read the same revision would overwrite each
+- **DS-18.18** Without it, two writers on one copy that read the same revision would overwrite each
   other with no sign of it.
-- The human document's `_cached` values and `classify` parser are not part of the model. The id
-  says what `classify` worked out (DS-8.2), and any other value derived from a neuron is a
-  representation (DS-16.1). A core MAY cache one like any other computation.
+- A neuron stores no derived values: its id says what it is (DS-8.2), and any other value derived from it
+  is a representation (DS-16.1). A core MAY cache one like any other computation.
 
 ### Deferred
 
-- Keeping unsaved edits across restarts, as UI state (§4). → the UI points.
+- Keeping unsaved edits across restarts, as UI state (§4). → the core UI.
 
 ## §19 Parsing
 
@@ -2437,174 +2405,172 @@ writes: writing is a separate layer that takes the result.
 
 ### Parsing an input
 
-- **DS-19.13** Parsing takes an input, a definition, optionally the **kind** of the input (a key of
+- **DS-19.1** Parsing takes an input, a definition, optionally the **kind** of the input (a key of
   the definition's `@from`, or a definition whose `@to`, own or inherited, has it as a key), and, for an update, the instance of the neuron being updated. The
   definition is a primitive or is not inline. It gives a value, a **draft** or refusals. A draft
   is the content of a neuron, with no id or revision.
-- **DS-19.14** Parsing depends only on what it takes and on the definitions in the copy. It reads
-  no other data neuron, besides those that a representation of an input neuron reaches (DS-16.17), and writes nothing. A core MUST offer parsing without writing. On a write,
+- **DS-19.2** Parsing depends only on what it takes and on the definitions in the copy. It reads
+  no other data neuron, besides those that a representation of an input neuron reaches (DS-16.13), and writes nothing. A core MUST offer parsing without writing. On a write,
   the writing layer takes the result, assigns the id (DS-11.3), and applies every rule about
   revisions, relation targets, storage and replication.
-- **DS-19.15** An input is a neuron instance, or a JSON value that follows DS-5.4 to DS-5.6. Any
-  other input is refused. An instance that is not valid (DS-3.6) is refused. A value that is absent in
+- **DS-19.3** An input is a neuron instance, or a JSON value that follows DS-5.4 to DS-5.6. Any
+  other input is refused. An instance that is not valid (DS-3.9) is refused. A value that is absent in
   a runtime's code, such as JavaScript's `undefined`, is `null`.
-- **DS-19.16** The **own form** of a primitive is its JSON form. The own form of any other
+- **DS-19.4** The **own form** of a primitive is its JSON form. The own form of any other
   definition is a JSON object whose every key is a field of its shape or a core-reserved key its
   data neurons may hold (DS-8.7), other than `@extends`. For an update, the shape is the neuron's.
-- **DS-19.17** A core takes the first of these that applies:
-  1. a kind is named: DS-19.21;
-  2. the input has the definition's own form and, for a primitive, its pipeline (DS-19.1) accepts
-     it: DS-19.22;
-  3. the input is a neuron or a draft: DS-19.35;
-  4. a key matches the input directly (DS-19.18): its conversion is selected;
+- **DS-19.5** A core takes the first of these that applies:
+  1. a kind is named: DS-19.9;
+  2. the input has the definition's own form and, for a primitive, its pipeline (DS-19.22) accepts
+     it: DS-19.10;
+  3. the input is a neuron or a draft: DS-19.6;
+  4. a key matches the input directly (DS-19.7): its conversion is selected;
   5. the input is refused, for the pipeline's reasons when step 2 ran it.
-- **DS-19.35** For an input neuron, a core goes along its chain, from the neuron itself to `core:neuron`, and
+- **DS-19.6** For an input neuron, a core goes along its chain, from the neuron itself to `core:neuron`, and
   takes the first of these that there is:
   - a key of `@from`, own or inherited, that is exactly that definition: its conversion is selected;
   - a key of the `@to` that the neuron or the definition itself holds, that is exactly the definition
-    being parsed into: the input is converted with it (DS-16.17), configured by the declaration being
-    parsed into in place of the chain alone. A refusal refuses the input, and `null` goes to DS-19.28. A
-    neuron that implements the definition gives its id in a relation, and its fields (DS-17.21) anywhere
+    being parsed into: the input is converted with it (DS-16.13), configured by the declaration being
+    parsed into in place of the chain alone. A refusal refuses the input, and `null` goes to DS-19.13. A
+    neuron that implements the definition gives its id in a relation, and its fields (DS-17.17) anywhere
     else.
   At one definition, `@from` comes first. With none, the input is refused.
-- **DS-19.18** A key matches **directly** when:
+- **DS-19.7** A key matches **directly** when:
   - it names a primitive, the input has its JSON form, and the primitive's pipeline, configured
     by its chain alone, accepts it. The conversion's input is the pipeline's result. As a key,
     `core:inline-list` matches any JSON array, `core:inline-dictionary` any JSON object, and
     `core:primitive` any JSON value. DS-14.4 does not apply to keys;
   - it names another definition, and the input is a neuron or a draft that implements it.
-  Matching directly never converts. A selection among neurons follows DS-19.35.
-- **DS-19.19** When several keys match, the one whose definition implements all the others is
+  Matching directly never converts. A selection among neurons follows DS-19.6.
+- **DS-19.8** When several keys match, the one whose definition implements all the others is
   selected. When there is none, it is the first by id, compared by code point, among the keys that no
-  other matching key's definition implements. The report (DS-19.12) names the others.
-- **DS-19.20** Removed: a conversion says in `@returns` which definitions an input goes through
-  (DS-17.28).
-- **DS-19.21** When a kind is named, the input becomes one of that definition, and then its key
-  reads it, as in DS-19.32 for a result of that type. When `@from` has no such key, the kind's `@to`
-  converts it, as in DS-19.35. The definition's own form is not tried, nor
+  other matching key's definition implements. The report (DS-19.33) names the others.
+- **DS-19.9** When a kind is named, the input becomes one of that definition, and then its key
+  reads it, as in DS-19.12 for a result of that type. When `@from` has no such key, the kind's `@to`
+  converts it, as in DS-19.6. The definition's own form is not tried, nor
   are its other keys, except to re-enter. An input that does not fit it is refused, which is not an
   integrity error.
-- **DS-19.22** A result that goes to `"@self"` is handled as follows. A `null` result is subject to
-  DS-14.12 or DS-15.6 where a field holds it.
-  - into a primitive, it runs its pipeline (DS-19.1);
+- **DS-19.10** A result that goes to `"@self"` is handled as follows. A `null` result is subject to
+  DS-14.12 or DS-15.5 where a field holds it.
+  - into a primitive, it runs its pipeline (DS-19.22);
   - into any other definition, each field value is parsed: an inline one into its primitive,
-    configured by its declaration, and a relation as DS-19.24 says. A required relation that the input does
+    configured by its declaration, and a relation as DS-19.19 says. A required relation that the input does
     not set, and that the neuron being updated does not hold, is parsed as `null`. Then the neuron parsers run
-    (DS-19.9), every required field MUST be set (DS-14.28), and every required relation MUST hold an id
+    (DS-19.30), every required field MUST be set (DS-14.15), and every required relation MUST hold an id
   or a draft.
-- **DS-19.26** The result of the selected conversion has a **type**, an entry of its `@returns`: the one
-  the conversion names with it (DS-17.31, DS-19.5), or else the first that it fits:
+- **DS-19.11** The result of the selected conversion has a **type**, an entry of its `@returns`: the one
+  the conversion names with it (DS-17.21, DS-19.26), or else the first that it fits:
   - it fits `"@self"` when it has the definition's own form;
-  - it fits the id of a definition R when it matches R as a key does (DS-19.18), has R's own form
+  - it fits the id of a definition R when it matches R as a key does (DS-19.7), has R's own form
     and, for a primitive, R's pipeline accepts it, or a key of R matches it directly. For
     `core:primitive`, `core:inline-list`, `core:inline-dictionary` and `core:neuron` it MUST match.
     Testing this runs no conversion, and a parser that rejects while testing only means it does not
     fit;
   - anything fits `core:null`, the last entry: the result becomes `null`.
-- **DS-19.32** After each conversion, the core looks at the type of the result and takes the next step:
-  - `"@self"`: DS-19.22;
-  - `core:null`, or a `null` result: DS-19.28;
+- **DS-19.12** After each conversion, the core looks at the type of the result and takes the next step:
+  - `"@self"`: DS-19.10;
+  - `core:null`, or a `null` result: DS-19.13;
   - a definition R: the result is taken as it is when it matches R as a key does, and is otherwise
-    parsed into R (DS-19.17), configured by its chain alone, with R's own conversions and `@self`.
+    parsed into R (DS-19.5), configured by its chain alone, with R's own conversions and `@self`.
     What that gives is the input of the conversion under the key that names R, and of no other key;
-  - anything else breaks the chain: an integrity error (DS-19.31).
-- **DS-19.28** A `null` given anywhere while parsing, by a conversion, by parsing into R, or by a
+  - anything else breaks the chain: an integrity error (DS-19.14).
+- **DS-19.13** A `null` given anywhere while parsing, by a conversion, by parsing into R, or by a
   `@self` parser, stops what is running and goes to the conversion under the `core:null` key, with
   `null` as its input. That is how a value appears from nowhere, as when the input itself is `null`.
   When there is no such key, or it has already run, it is an integrity error. The `core:null`
   conversion cannot return itself. Its own `null` gets a type like any result: it fits `"@self"`,
   and is then the result, or a definition that has a `core:null` key.
-- **DS-19.31** A parser that calls `reject`, and a conversion that rejects, refuse the whole input: no
+- **DS-19.14** A parser that calls `reject`, and a conversion that rejects, refuse the whole input: no
   other entry, key or `core:null` is tried, and the caller gets the report. An **integrity error**
   does the same, and says that the definition is at fault: an unusable conversion (DS-17.24), a
-  result that fits no entry, a `null` with no `core:null` key, or a repeated key (DS-19.29).
-- **DS-19.29** Each key of a definition runs at most once on the way from an input to a result. A
+  result that fits no entry, a `null` with no `core:null` key, or a repeated key (DS-19.15).
+- **DS-19.15** Each key of a definition runs at most once on the way from an input to a result. A
   result whose type is a key already run, or a definition already being parsed into for the same
   input, is an integrity error. Keys are compared by id, so a primitive and one that extends it are two. What a conversion gives
   counts as the same input; the value of a relation does not.
-- **DS-19.30** Parsing more than 8 definitions deep refuses, counting those that are not primitives,
-  whether reached through `@returns`, a named kind or a relation (DS-19.24).
-- **DS-19.33** Parsing an input has a step budget (DS-13.8) of 100,000. Each parser, neuron parser, conversion, step of a representation (DS-16.16),
+- **DS-19.16** Parsing more than 8 definitions deep refuses, counting those that are not primitives,
+  whether reached through `@returns`, a named kind or a relation (DS-19.19).
+- **DS-19.17** Parsing an input has a step budget (DS-13.8) of 100,000. Each parser, neuron parser, conversion, step of a representation (DS-16.9),
   case of a switch, value read by a path, and item of a list or dictionary is one step. An input that
   runs out of it is refused.
-- **DS-19.27** A definition's `@self`, inherited entries included, runs on every result parsed into
+- **DS-19.18** A definition's `@self`, inherited entries included, runs on every result parsed into
   that definition, whichever way it was reached: own form, one conversion or several. It runs after
   the last conversion, except on `null`, and no conversion skips it. `accept` ends it early
-  (DS-19.3). A definition without `@self` gives the result as it is.
-- **DS-19.24** The value of a relation is parsed into:
+  (DS-19.24). A definition without `@self` gives the result as it is.
+- **DS-19.19** The value of a relation is parsed into:
   - itself, when it is a well-formed `data:` id;
   - the id of the neuron, when it is an instance that implements the target definition, or when it
-    converts to one that does (DS-19.35);
+    converts to one that does (DS-19.6);
   - `null`, when it is `null` and the relation is nullable;
   - a draft, by parsing it into the target definition, in any other case. `null` here is read by
-    that definition's `core:null` key. The draft takes the relation's target conditions (DS-15.3) as the
+    that definition's `core:null` key. The draft takes the relation's target conditions (DS-15.2) as the
     values of the fields that its input does not set.
-  Parsing checks no target (DS-19.14). Target conditions (DS-15.3) are checked on the write.
-- **DS-19.25** A result whose relations hold drafts stores nothing by itself. A core MUST refuse to
-  write one except by saving (DS-18.12), which creates them. Linking an existing neuron instead: DS-25.18.
-- **DS-19.23** Unless DS-19.17 ends at step 2, a core MUST refuse the input when a key's definition
+  Parsing checks no target (DS-19.2). Target conditions (DS-15.2) are checked on the write.
+- **DS-19.20** A result whose relations hold drafts stores nothing by itself. A core MUST refuse to
+  write one except by saving (DS-18.10), which creates them. Linking an existing neuron instead: DS-25.18.
+- **DS-19.21** Unless DS-19.5 ends at step 2, a core MUST refuse the input when a key's definition
   is missing from the copy or not valid, or when the definition of an entry of `@returns` it has to
   test is. A core MUST NOT fall back to another key or entry. With a kind named, only that key's definition
   and those reached from it count.
 
 ### Order and settings
 
-- **DS-19.1** A pipeline runs the `@self` parsers of every primitive in the chain, from
+- **DS-19.22** A pipeline runs the `@self` parsers of every primitive in the chain, from
   `core:primitive` to the field's type, and within one primitive in the order of its `@self`
-  (DS-17.8).
-- **DS-19.2** A parameter's value is the one the field's declaration sets, or else its default
-  (DS-8.21): the nearest one a primitive in the chain sets at its root (DS-14.6), then the parameter's
+  (DS-17.9).
+- **DS-19.23** A parameter's value is the one the field's declaration sets, or else its default
+  (DS-8.14): the nearest one a primitive in the chain sets at its root (DS-14.6), then the parameter's
   own. A nearer setting MAY
   be looser than the one it replaces.
 
 ### Callbacks
 
-- **DS-19.3** A core gives each parser a `pipe` with its `input`, its `args` (the values of the
+- **DS-19.24** A core gives each parser a `pipe` with its `input`, its `args` (the values of the
   parameters it reads, and nothing else), and three callbacks:
   - `next(value)`: the next parser runs with `value` as its input. After the last parser, `value`
-    is the pipeline's result. `null` breaks the chain and goes to `core:null` (DS-19.28), as it does
+    is the pipeline's result. `null` breaks the chain and goes to `core:null` (DS-19.13), as it does
     with `accept`;
   - `accept(value)`: the pipeline ends with `value` as its result, and no later parser runs;
-  - `reject(code)`: the chain ends and the caller gets the refusal (DS-19.31), with a code of DS-19.34.
+  - `reject(code)`: the chain ends and the caller gets the refusal (DS-19.14), with a code of DS-19.34.
   `next` and `accept` called without a value use the input. Passing `null` is passing a value.
-- **DS-19.4** A parser MUST call exactly one callback, exactly once, before it returns. Its return
+- **DS-19.25** A parser MUST call exactly one callback, exactly once, before it returns. Its return
   value means nothing. A parser that calls none, calls a second one, or throws has rejected the
   value.
-- **DS-19.5** A conversion in a core primitive gets the same `pipe`, with the field's `default`
-  (DS-8.13), whether the field is `nullable`, and without `accept`: `next(value)` gives its result, `next(value, type)` names its type
-  too, an entry of its `@returns` (DS-19.26), and DS-19.27 says when `@self`
+- **DS-19.26** A conversion in a core primitive gets the same `pipe`, with the field's `default`
+  (DS-8.16), whether the field is `nullable`, and without `accept`: `next(value)` gives its result, `next(value, type)` names its type
+  too, an entry of its `@returns` (DS-19.11), and DS-19.18 says when `@self`
   follows. `core:null`, whose only value is `null`, is how a definition reads `null`; it MUST NOT be a
   field's type. `core:primitive` converts `core:null` to the field's default when
   `@use_default_on_null` is `true`, and to `null` otherwise.
-- **DS-19.6** A parser depends only on its `input`, `args`, `default` and `nullable`: no clock, network, randomness or
-  other neuron. Generating a default from a `null` input (DS-8.14) is the only exception, and it
-  never generates a neuron's id (DS-19.14).
+- **DS-19.27** A parser depends only on its `input`, `args`, `default` and `nullable`: no clock, network, randomness or
+  other neuron. Generating a default from a `null` input (DS-8.17) is the only exception, and it
+  never generates a neuron's id (DS-19.2).
 
 ### Results
 
-- **DS-19.7** Every value other than `null` that a `@self` parser passes to `next` or `accept` MUST have the JSON form of
+- **DS-19.28** Every value other than `null` that a `@self` parser passes to `next` or `accept` MUST have the JSON form of
   the primitive, and the result MUST fit its size bound (DS-14.3). Otherwise the pipeline refuses
   the value, even after `accept`.
-- **DS-19.8** Running a pipeline on its own result MUST return it unchanged, for every setting of
+- **DS-19.29** Running a pipeline on its own result MUST return it unchanged, for every setting of
   its parameters. Every release of the core library MUST test this for every core primitive.
 
 ### Neuron parsers
 
-- **DS-19.9** Neuron parsers (DS-17.10) run after every field value is parsed, and only when none
+- **DS-19.30** Neuron parsers (DS-17.26) run after every field value is parsed, and only when none
   was refused. They run from the base of the chain toward the neuron's own definition, and within
   one definition in array order. For an update, fields the input does not hold read the neuron's
   values.
-- **DS-19.10** A neuron parser gets the same `pipe`, whose `input` is the neuron's field values,
-  without `accept`: no entry can cancel another. DS-19.4 and DS-19.6 apply to it.
-- **DS-19.11** After the neuron parsers run, a core runs them a second time. If the second pass
+- **DS-19.31** A neuron parser gets the same `pipe`, whose `input` is the neuron's field values,
+  without `accept`: no entry can cancel another. DS-19.25 and DS-19.27 apply to it.
+- **DS-19.32** After the neuron parsers run, a core runs them a second time. If the second pass
   would change a value or refuse, the core MUST refuse the input. A core MUST refuse a write
-  whose neuron would not be valid (DS-8.12).
+  whose neuron would not be valid (DS-8.15).
 
 ### Reporting
 
-- **DS-19.12** A refused input reports every refusal of the stage that refused, conversion, fields
+- **DS-19.33** A refused input reports every refusal of the stage that refused, conversion, fields
   or neuron parsers, and each entry of `@returns` that did not fit: the field or the definition and entry, the
-  parser or conversion, the parameter values it read, the keys already passed (DS-19.32), and the
+  parser or conversion, the parameter values it read, the keys already passed (DS-19.12), and the
   code (DS-19.34). The same report describes a stored value
   that breaks its pipeline (DS-18.3). A result reached through `core:null` from another input is
   reported with what led there.
@@ -2613,28 +2579,28 @@ writes: writing is a separate layer that takes the result.
 
   | code | when | values |
   | --- | --- | --- |
-  | `wrong_form` | a value does not have the JSON form of its type, or a parser gave one that does not (DS-19.7) | the type |
+  | `wrong_form` | a value does not have the JSON form of its type, or a parser gave one that does not (DS-19.28) | the type |
   | `too_short` | a text under `@min` | `@min` |
   | `too_long` | a text over `@max`, a list or dictionary over `@max_items`, or a value over a limit in bytes or digits | the limit |
   | `out_of_range` | a number, decimal, timestamp or date outside its limits | the limits |
   | `not_an_option` | a text that is not in `@options` | `@options` |
   | `not_valid` | a value that breaks a form its type checks, such as an email, or a neuron parser | the type or the parser |
   | `required` | a required field or relation is not set, or `null` is not accepted | the field |
-  | `unknown_key` | a key that is neither a field nor a key the neuron may hold (DS-19.16, DS-8.7) | the key |
-  | `no_conversion` | no key of `@from` reads the input (DS-19.17) | the form of the input |
+  | `unknown_key` | a key that is neither a field nor a key the neuron may hold (DS-19.4, DS-8.7) | the key |
+  | `no_conversion` | no key of `@from` reads the input (DS-19.5) | the form of the input |
   | `missing_definition` | a definition it needs is not in the copy or not valid | its id |
   | `check_failed` | a `@check` does not hold (DS-24.12) | its message |
   | `nothing_there` | a function path reaches nothing (DS-24.17) | the path |
   | `unknown_function` | a function path names no function, or one that does not run on what it reaches | the path |
-  | `timed_out`, `cancelled` | an asynchronous step took too long, or a person ended it (DS-24.28) | the step |
-  | `not_permitted` | no permission to reach outside (DS-24.30) | the definition |
+  | `timed_out`, `cancelled` | an asynchronous step took too long, or a person ended it (DS-24.27) | the step |
+  | `not_permitted` | no permission to reach outside (DS-24.29) | the definition |
   | `needs_index` | a query would examine more than DS-25.12 allows | the paths to index |
-  | `missing_target` | the target of a relation is not in the copy or does not fit its declaration (DS-12.7) | its id |
-  | `too_deep` | more levels than DS-19.30 or DS-21.17 allow | the limit |
-  | `too_many_steps` | out of the step budget (DS-19.33) | the limit |
-  | `behind` | the write started from an older revision (DS-18.8) | the current revision |
+  | `missing_target` | the target of a relation is not in the copy or does not fit its declaration (DS-12.8) | its id |
+  | `too_deep` | more levels than DS-19.16 or DS-21.24 allow | the limit |
+  | `too_many_steps` | out of the step budget (DS-19.17) | the limit |
+  | `behind` | the write started from an older revision (DS-18.18) | the current revision |
   | `not_allowed` | another rule of this document forbids it | the id of the rule |
-  | `integrity` | an integrity error (DS-19.31) | the definition and its key |
+  | `integrity` | an integrity error (DS-19.14) | the definition and its key |
 
   A code never changes its meaning. A library version MAY add codes and values. A core UI writes the
   sentence, in the reader's language, and shows a general one for a code it does not know.
@@ -2651,7 +2617,7 @@ conversion:
 | `{ "name": "David" }` | own form | `{ "name": "David" }` |
 | `{ "nme": "David" }` | `core:inline-dictionary`, no case holds | refused |
 | a stored `crm_contact` | its key | its `name` and `email` |
-| a stored `lead`, with no key in `person`, whose `@to` has `person` | the `@to` of `lead` (DS-19.35) | what it gives |
+| a stored `lead`, with no key in `person`, whose `@to` has `person` | the `@to` of `lead` (DS-19.6) | what it gives |
 | `{ "firstName": "David", "id": "7" }` | `core:inline-dictionary`, re-enters as `crm_contact` | `{ "name": "David ", "email": null }` |
 | a picture | `core:image`, re-enters as `business_card` | the card's fields |
 | `{ "type": "card", … }` | `core:inline-dictionary`, re-enters as `business_card` | the card's fields |
@@ -2678,68 +2644,68 @@ Concept code, for illustration only:
   args['@slice'] !== null ? next(input.slice(0, args['@slice'])) : next()
 ```
 
-Also to cover: a parser returning a value without a callback (rejected, DS-19.4); a parser calling
-`next` twice (rejected); `accept` with a number in a string primitive (refused, DS-19.7);
+Also to cover: a parser returning a value without a callback (rejected, DS-19.25); a parser calling
+`next` twice (rejected); `accept` with a number in a string primitive (refused, DS-19.28);
 `"ab c"` with `@slice: 3` and `@trim: true` (stored as `"ab"`, the same after a second run,
-DS-19.8); two neuron parsers that undo each other (refused, DS-19.11); a write with three bad
-fields (three refusals reported, DS-19.12); two definitions that return each other
-(integrity error, DS-19.29); a `core:null` conversion that gives `null` to `@self` (the result,
-DS-19.28), or returns `core:string`, whose own conversion gives `@self` (DS-19.32); a string
-that two unrelated primitive keys accept (the first by id, DS-19.19); a conversion whose result fits
-no entry (integrity error, DS-19.31); a `reject` in a conversion with `core:null` in `@returns`
-(refused, DS-19.31); a key whose definition has not arrived (own
-form still accepted, anything else refused, DS-19.23); JSON with a `__proto__` key (refused,
-DS-19.15); a request naming a kind whose JSON happens to have the target's own form (read as the
-kind, DS-19.21).
+DS-19.29); two neuron parsers that undo each other (refused, DS-19.32); a write with three bad
+fields (three refusals reported, DS-19.33); two definitions that return each other
+(integrity error, DS-19.15); a `core:null` conversion that gives `null` to `@self` (the result,
+DS-19.13), or returns `core:string`, whose own conversion gives `@self` (DS-19.12); a string
+that two unrelated primitive keys accept (the first by id, DS-19.8); a conversion whose result fits
+no entry (integrity error, DS-19.14); a `reject` in a conversion with `core:null` in `@returns`
+(refused, DS-19.14); a key whose definition has not arrived (own
+form still accepted, anything else refused, DS-19.21); JSON with a `__proto__` key (refused,
+DS-19.3); a request naming a kind whose JSON happens to have the target's own form (read as the
+kind, DS-19.9).
 
 ### Rationale
 
-- **DS-19.2** Comparing settings would need a meaning of "stricter" for every parameter. The
+- **DS-19.23** Comparing settings would need a meaning of "stricter" for every parameter. The
   nearest setting needs none.
-- **DS-19.3, DS-19.4** Named callbacks say what the parser means. A return value would leave
+- **DS-19.24, DS-19.25** Named callbacks say what the parser means. A return value would leave
   `null` ambiguous between a value and a refusal.
-- **DS-19.7** A parser that accepts early skips the ones after it. The form and size of a value
+- **DS-19.28** A parser that accepts early skips the ones after it. The form and size of a value
   are guaranteed regardless.
-- **DS-19.8** A result that changed on a second run would be stored and then judged invalid
+- **DS-19.29** A result that changed on a second run would be stored and then judged invalid
   (DS-14.11).
 - **DS-19.34** Code and AI agents can act on a code and its values. A sentence would tie the core to one
   language.
-- **DS-19.12** An AI agent that sees every refusal at once can fix a write in one try.
-- **DS-19.14** Parsing that cannot write can be used to preview a form, or to test an input, at no
+- **DS-19.33** An AI agent that sees every refusal at once can fix a write in one try.
+- **DS-19.2** Parsing that cannot write can be used to preview a form, or to test an input, at no
   risk.
-- **DS-19.16** In own form an unknown key is refused, so a typo is never dropped silently. A
+- **DS-19.4** In own form an unknown key is refused, so a typo is never dropped silently. A
   definition that reads a foreign format takes the keys it names and ignores the rest.
-- **DS-19.25** A form that says `Ana` may mean a person who already exists. Creating one is a choice
+- **DS-19.20** A form that says `Ana` may mean a person who already exists. Creating one is a choice
   an author makes, not a side effect of reading.
-- **DS-19.26** A primitive's own form would accept the value of the type before it untranslated, since
+- **DS-19.11** A primitive's own form would accept the value of the type before it untranslated, since
   both are often strings. Naming the key avoids it. What a result is gets decided once, before
   anything runs on it, so a later `reject` is an answer and not a reason to try something else.
-- **DS-19.32** The core needs only the type of each result to know the next step, so a conversion never
+- **DS-19.12** The core needs only the type of each result to know the next step, so a conversion never
   calls another one, and a chain is as readable as its keys.
-- **DS-19.28, DS-19.31** `reject` says that the input is wrong, and `null` that there is nothing. Only the
+- **DS-19.13, DS-19.14** `reject` says that the input is wrong, and `null` that there is nothing. Only the
   second can become something else. If every refusal went to `core:null`, which every primitive
   reads, a mistyped value would become `null` without a word. On read, what came through
-  `core:null` stays stored (DS-14.23) until someone saves.
-- **DS-19.29** A string and an email share a JSON form and mean different things, so they are two
+  `core:null` stays stored (DS-14.21) until someone saves.
+- **DS-19.15** A string and an email share a JSON form and mean different things, so they are two
   steps. A type that comes back adds nothing, and a definition that needs it to is a mistake its
   author should see. To finish, a conversion returns `@self`.
-- **DS-19.27** What holds for a definition holds however a value arrived, so no conversion can be a
+- **DS-19.18** What holds for a definition holds however a value arrived, so no conversion can be a
   way around it.
-- **DS-19.18** If matching converted, a permissive primitive such as `core:boolean` would match
+- **DS-19.7** If matching converted, a permissive primitive such as `core:boolean` would match
   every input. Only an entry of `@returns` or a named kind converts.
-- **DS-19.19** The keys of an object have no order (DS-5.4), so their ids give one, the same on every
-  core. An author who wants another gives one key an array (DS-17.28).
-- **DS-19.35** A definition can become one that its author cannot change, such as a core type. Going along the
+- **DS-19.8** The keys of an object have no order (DS-5.4), so their ids give one, the same on every
+  core. An author who wants another gives one key an array (DS-17.12).
+- **DS-19.6** A definition can become one that its author cannot change, such as a core type. Going along the
   chain lets whichever says something about the closest definition decide, and the one that receives
   the input goes first.
-- **DS-19.21** A caller that receives data from outside names its kind, so a request cannot set
+- **DS-19.9** A caller that receives data from outside names its kind, so a request cannot set
   fields of the target by imitating its own form.
-- **DS-19.23** Skipping a key whose definition has not arrived would read one input two ways on
+- **DS-19.21** Skipping a key whose definition has not arrived would read one input two ways on
   two cores.
 
 ### Deferred
 
-- More core parsers and conversions, added on demand (DS-10.10).
+- More core parsers and conversions, added on demand (DS-10.7).
 
 ## §20 Keys of a neuron
 
@@ -2752,38 +2718,38 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
 
   | key | type | default | specified in |
   | --- | --- | --- | --- |
-  | `@extends` | `core:def-id` | `core:neuron` | DS-8.5, DS-10.7 |
-  | `@fields` | `core:field-dictionary`, nullable | `null` | DS-8.8, §14, §15 |
+  | `@extends` | `core:def-id` | `core:neuron` | DS-8.5, DS-10.8 |
+  | `@fields` | `core:field-dictionary`, nullable | `null` | DS-8.9, §14, §15 |
   | `@to` | `core:representation-dictionary`, nullable | `null` | §16 |
   | `@functions` | `core:function-dictionary`, nullable | `null` | DS-24.5 |
-  | `@indexed_by` | `core:member-path-list`, nullable | `null` | DS-20.18 |
+  | `@indexed_by` | `core:member-path-list`, nullable | `null` | DS-20.24 |
   | `@created_at` | `core:timestamp` | generated | DS-20.2 |
-  | `@deleted_at` | `core:timestamp`, nullable | `null` | DS-20.10 |
-  | `@parent` | relation to `core:neuron`, nullable | empty | DS-20.28 |
-  | `@position` | `core:position`, nullable | `null` | DS-20.30 |
-  | `@logs` | relation to `core:log-list`, nullable | empty | DS-22.16 |
+  | `@deleted_at` | `core:timestamp`, nullable | `null` | DS-20.17 |
+  | `@parent` | relation to `core:neuron`, nullable | empty | DS-20.12 |
+  | `@position` | `core:position`, nullable | `null` | DS-20.14 |
+  | `@logs` | relation to `core:log-list`, nullable | empty | DS-22.17 |
 
 - **DS-20.2** `@created_at` is the time a core created the neuron, read once from its clock for this key
-  and for the neuron's id (DS-11.3). It never changes. A neuron that saving creates (DS-18.12) is
+  and for the neuron's id (DS-11.3). It never changes. A neuron that saving creates (DS-18.10) is
   created when it is saved.
 - **DS-20.3** Only the core sets `@created_at`, `@deleted_at`, `@position` and `@logs`. A core MUST refuse a
   local write in which an author gives one of them a value other than the stored one. Parsing leaves
   them out of its result. Core definitions hold none of them, nor `@parent`, and all read `null` on them.
-- **DS-20.4** When a neuron was last written is recorded with its revision (DS-3.16), not in a key. A
+- **DS-20.4** When a neuron was last written is recorded with its revision (DS-3.6), not in a key. A
   neuron instance (DS-18.1) gives it.
 
 ### Definitions
 
 - **DS-20.5** `core:def` declares these fields. Each one is about the definition that holds it, and none
-  is inherited as a value. How `@from` combines along a chain is said in DS-17.15. A primitive also holds `@default` and parameters, which are not fields
+  is inherited as a value. How `@from` combines along a chain is said in DS-17.6. A primitive also holds `@default` and parameters, which are not fields
   (DS-14.6).
 
   | key | type | default | specified in |
   | --- | --- | --- | --- |
   | `@name` | `core:def-name`, nullable | `null` | DS-20.6 |
-  | `@description` | `core:string`, nullable, at most 1,000 characters | `null` | DS-20.17 |
-  | `@unique` | `core:boolean` | `false` | DS-20.7 |
-  | `@from` | `core:from-dictionary`, nullable | `null` | DS-17.15 |
+  | `@description` | `core:string`, nullable, at most 1,000 characters | `null` | DS-20.7 |
+  | `@unique` | `core:boolean` | `false` | DS-20.8 |
+  | `@from` | `core:from-dictionary`, nullable | `null` | DS-17.6 |
 
 - **DS-20.6** `@name` is the label of a definition: one line, at most 100 characters, with at least one
   letter or digit. A character is a Unicode code point. The ones allowed are letters and marks
@@ -2795,54 +2761,54 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
   4. normalizes it to NFC;
   5. refuses it if it is longer than 100 characters or no letter or digit is left.
   A name need not be unique. Neurons refer to a definition by its id, never by its name.
-- **DS-20.17** `@description` says what a definition is for, as plain text for people and AI agents. It is
+- **DS-20.7** `@description` says what a definition is for, as plain text for people and AI agents. It is
   information only: a core MUST NOT read it as an instruction (DS-6.2), and what hands it to an AI
   agent SHOULD mark it as data written by an author.
-- **DS-20.7** A definition is a singleton definition (§2) when it holds `"@unique": true`. A definition
-  that is inline (DS-8.20) and holds it is invalid.
+- **DS-20.8** A definition is a singleton definition (§2) when it holds `"@unique": true`. A definition
+  that is inline (DS-8.13) and holds it is invalid.
 
 ### Types
 
-- **DS-20.8** The types of ids are core primitives:
+- **DS-20.9** The types of ids are core primitives:
   - `core:neuron-id` extends `core:string` and takes any id of DS-8.2;
   - `core:def-id` extends it and takes `core:` and `def:` ids. `core:def-key` (DS-10.5) and
     `core:def-neuron-id` (DS-11.1) extend `core:def-id`, one for each form;
   - `core:data-neuron-id` (DS-11.1) extends `core:neuron-id`.
   A value of these types is a plain string. It is not a relation, and nothing checks that the neuron
   exists, other than the rules of the key that holds it.
-- **DS-20.9** The types of the keys that hold declarations are core primitives that extend
+- **DS-20.10** The types of the keys that hold declarations are core primitives that extend
   `core:inline-dictionary`:
 
   | type | keys | values |
   | --- | --- | --- |
   | `core:field-dictionary` | field names (DS-12.1) | `core:field-declaration` (DS-14.8) |
-  | `core:representation-dictionary` | ids (DS-16.4) | `core:representation-declaration`: a member path, a conversion (DS-16.4), an entry of a UI (DS-23.5), a screen layer (DS-23.40) or an output template (DS-26.2) |
-  | `core:from-dictionary` | `@self` and ids (DS-17.15) | `core:from-declaration`: an array of neuron parsers, or a conversion (DS-17.15) |
+  | `core:representation-dictionary` | ids (DS-16.2) | `core:representation-declaration`: a member path, a conversion (DS-16.2), an entry of a UI (DS-23.5), a screen layer (DS-23.40) or an output template (DS-26.2) |
+  | `core:from-dictionary` | `@self` and ids (DS-17.6) | `core:from-declaration`: an array of neuron parsers, or a conversion (DS-17.6) |
   | `core:function-dictionary` | function names (DS-12.1) | `core:function-declaration` (DS-24.5) |
 
   `core:field-declaration`, `core:representation-declaration` and `core:from-declaration` are core
   primitives that extend `core:primitive`. In the stored form of a core definition (DS-5.3), names may
   start with `@` (DS-14.5). Sizes: DS-21.4.
-- **DS-20.25** `core:member-path` extends `core:string` and takes a member path (DS-16.9).
+- **DS-20.11** `core:member-path` extends `core:string` and takes a member path (DS-16.16).
   `core:member-path-list` extends `core:inline-list`, its items are `core:member-path`, and none is
   repeated.
 
 ### Parents
 
-- **DS-20.28** `@parent` is a relation that any neuron of the dataset MAY hold, a definition included. The
+- **DS-20.12** `@parent` is a relation that any neuron of the dataset MAY hold, a definition included. The
   neurons whose `@parent` names P are the **children** of P. What being a child means is said by what P
   is: in a list, its children are its items or its entries (§22). Nothing else follows from it. A child
   of a deleted parent stays, and its `@parent` dangles (DS-12.10).
-- **DS-20.29** A core MUST refuse a local write after which following `@parent` from a neuron leads back to
+- **DS-20.13** A core MUST refuse a local write after which following `@parent` from a neuron leads back to
   it. Copies apart MAY still make such a loop, and a core that follows parents MUST stop at a neuron it
   has already passed.
-- **DS-20.30** `@position` places a neuron among the children of its parent. An author asks for a place,
+- **DS-20.14** `@position` places a neuron among the children of its parent. An author asks for a place,
   which is first, last, or right before or after another child, and the core sets the position. When a
   write gives a neuron another parent and asks for no place, it is the last one. When a write leaves it
   with no parent, `@position` becomes `null`. Moving a neuron writes that neuron only.
-- **DS-20.31** Children are ordered by `@position`, compared by code point, and those with the same one by
+- **DS-20.15** Children are ordered by `@position`, compared by code point, and those with the same one by
   `_id`, compared the same way. Those that hold none come last, by `_id`.
-- **DS-20.32** `core:position` extends `core:string`. It takes 1 to 256 characters, each one of `0` to `9` or
+- **DS-20.16** `core:position` extends `core:string`. It takes 1 to 256 characters, each one of `0` to `9` or
   `a` to `z`, and the last is not `0`. It is the fraction in base 36 whose digits after the point it
   writes, so text order is number order. The position of a neuron placed between two positions, counting
   only the children in the copy that hold one, is:
@@ -2858,45 +2824,45 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
 
 ### Deleting
 
-- **DS-20.10** **Deleting** a neuron is a write that sets its `@deleted_at` to the time, and **restoring** it
+- **DS-20.17** **Deleting** a neuron is a write that sets its `@deleted_at` to the time, and **restoring** it
   one that clears it. Neither changes anything else in the neuron, besides DS-22.6: DS-14.14 and
-  DS-14.23 do not apply to them, and a neuron need not be valid (DS-3.9). The entries that name the
+  DS-14.21 do not apply to them, and a neuron need not be valid (DS-3.12). The entries that name the
   neuron follow it (DS-22.8, DS-22.9).
-- **DS-20.11** A **deleted neuron** is still stored, replicated (DS-3.3) and unique by its id (DS-4.2,
-  DS-11.6). Every other rule treats it as missing from the copy. Relations to it dangle, queries and
+- **DS-20.18** A **deleted neuron** is still stored, replicated (DS-3.3) and unique by its id (DS-4.2,
+  DS-11.7). Every other rule treats it as missing from the copy. Relations to it dangle, queries and
   reverse lookups leave it out, and a neuron that extends it is unresolved.
-- **DS-20.12** A core MUST be able to list the deleted neurons of its copy, and to read one, saying that it
-  is deleted. Being deleted is not a state (DS-3.6). A core MUST refuse an update to it.
-- **DS-20.13** A core MUST refuse a local restore that leaves the neuron unresolved or breaks DS-2.2 or
+- **DS-20.19** A core MUST be able to list the deleted neurons of its copy, and to read one, saying that it
+  is deleted. Being deleted is not a state (DS-3.9). A core MUST refuse an update to it.
+- **DS-20.20** A core MUST refuse a local restore that leaves the neuron unresolved or breaks DS-2.2 or
   DS-2.3. A restored neuron MAY be invalid.
-- **DS-20.14** **Purging** a deleted neuron removes its content from every copy for good, with the
-  superseded writes to it kept until then (DS-3.15). It cannot be restored, and its id is never given
-  to another neuron (DS-11.6). A core MUST refuse to purge a neuron that is not deleted, besides
-  those DS-22.11 purges with it. DS-3.11 does not apply to purging.
-- **DS-20.15** Deleting, restoring and purging are writes like any other: the first published wins
-  (DS-3.15), and a write that a purge supersedes is kept as DS-3.15 says. A core MUST NOT do any of
-  them on its own (DS-3.8), besides what follows from an author's one (DS-22.8, DS-22.9, DS-22.11).
-- **DS-20.16** Deleting a neuron that breaks DS-5.4, DS-5.5 or DS-5.6 purges it.
+- **DS-20.21** **Purging** a deleted neuron removes its content from every copy for good, with the
+  superseded writes to it kept until then (DS-3.5). It cannot be restored, and its id is never given
+  to another neuron (DS-11.7). A core MUST refuse to purge a neuron that is not deleted, besides
+  those DS-22.11 purges with it. DS-3.14 does not apply to purging.
+- **DS-20.22** Deleting, restoring and purging are writes like any other: the first published wins
+  (DS-3.5), and a write that a purge supersedes is kept as DS-3.5 says. A core MUST NOT do any of
+  them on its own (DS-3.11), besides what follows from an author's one (DS-22.8, DS-22.9, DS-22.11).
+- **DS-20.23** Deleting a neuron that breaks DS-5.4, DS-5.5 or DS-5.6 purges it.
 
 ### Indexes
 
-- **DS-20.18** `@indexed_by` is a list of member paths. Each one adds the values it gives to the index.
+- **DS-20.24** `@indexed_by` is a list of member paths. Each one adds the values it gives to the index.
   In a definition it applies to the data neurons that implement it, and in a data neuron to itself.
   Along a chain the lists add up, and a path in several of them counts once. An inline definition
   that holds it is invalid.
-- **DS-20.19** The `@indexed_by` of `core:def` applies to the custom definitions of the dataset, in
+- **DS-20.25** The `@indexed_by` of `core:def` applies to the custom definitions of the dataset, in
   place of their chain's. It is `["@name"]`, so a core MUST be able to find custom definitions by
   name. Several MAY have the same one (DS-20.6). How a core finds core definitions is not specified.
-- **DS-20.20** An indexed path reads one neuron: a relation MAY only be its last segment, with no index. On a local
+- **DS-20.26** An indexed path reads one neuron: a relation MAY only be its last segment, with no index. On a local
   write that sets `@indexed_by`, every name MUST be a member that exists, every id a key of `@to` that is not a UI definition, and a path that gives
   an inline dictionary is refused. A definition whose list breaks the first sentence is invalid.
-- **DS-20.21** A neuron emits, for each path that applies to it, the search form (DS-20.27) of:
+- **DS-20.27** A neuron emits, for each path that applies to it, the search form (DS-20.28) of:
   - each item, when it is a field whose value is an inline list;
   - the id it holds, whether or not it dangles, when it is a relation;
-  - the value the path gives (DS-16.10), a default (DS-8.13) included, in any other case.
+  - the value the path gives (DS-16.17), a default (DS-8.16) included, in any other case.
   Equal search forms for one path are one entry. An index stores search forms only.
-- **DS-20.27** The **search form** of a text, which is a value of `core:string` or of a primitive that
-  extends it, except an id type (DS-20.8), is what these steps give, with Unicode 16.0 and no language
+- **DS-20.28** The **search form** of a text, which is a value of `core:string` or of a primitive that
+  extends it, except an id type (DS-20.9), is what these steps give, with Unicode 16.0 and no language
   or locale:
   1. normalize it to NFKD;
   2. remove each nonspacing mark (category Mn) that follows a letter of the Latin script, with only
@@ -2908,19 +2874,19 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
   6. normalize it to NFC, keep the first 128 characters, and remove the spaces at the end.
   The search form of any other value, such as an id, a number, a boolean or a timestamp, is the value
   itself.
-- **DS-20.22** A path emits nothing when its result is `null` or an error, when its search form is empty, when the value is not valid
+- **DS-20.29** A path emits nothing when its result is `null` or an error, when its search form is empty, when the value is not valid
   for its field, or when evaluating it would read another data neuron, as a template with `${mother}`
   does, besides the parts of a row (DS-25.22), or theoretical content (DS-18.15). A core MUST report, on a local write, each path that emits
   nothing for one of those reasons other than `null` or an empty text. Unresolved and deleted neurons emit nothing,
   and invalid ones emit what can be read.
-- **DS-20.23** Each copy keeps its own index, as a system record (DS-4.3). It is not replicated and never
+- **DS-20.30** Each copy keeps its own index, as a system record (DS-4.3). It is not replicated and never
   changes a neuron. Copies with the same neurons and core library version MUST give the same entries.
-- **DS-20.24** Every update emits: a write to a neuron, local or received, replaces the entries of that
+- **DS-20.31** Every update emits: a write to a neuron, local or received, replaces the entries of that
   neuron, and a write to a definition those of every neuron whose chain it is in. A lookup MUST NOT
   return a result that does not reflect the copy at that moment (DS-9.3).
-- **DS-20.26** Given a definition, a path and a value, a core MUST be able to return from the index the
+- **DS-20.32** Given a definition, a path and a value, a core MUST be able to return from the index the
   neurons that implement the definition, directly or not, and emitted the search form of that value
-  for that path. With `core:def` as the definition, they are the custom definitions (DS-20.19). An
+  for that path. With `core:def` as the definition, they are the custom definitions (DS-20.25). An
   empty search form finds nothing. A lookup compares search forms only, so it MAY return values that
   are not equal. Ranges, prefixes and order: DS-25.10.
 
@@ -2949,9 +2915,9 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
     "@restore": "core:function-restore", "@log": "core:function-log" },
   "@indexed_by": ["@created_at"] }
 ```
-`core:neuron` in stored form (DS-5.3). It holds no `@extends`, and extends itself (DS-10.8). Its id under
-`core:string` and `core:neuron-id` is given by code (DS-16.7), which the stored form leaves out. Its
-`core:ui-tree-row`, the row with a child `id`, is left out here (DS-23.26). Its `@to` entries are DS-23.26, its functions DS-24.12, and its `@indexed_by` is
+`core:neuron` in stored form (DS-5.3). It holds no `@extends`, and extends itself (DS-10.9). Its id under
+`core:string` and `core:neuron-id` is given by code (DS-16.11), which the stored form leaves out. Its
+`core:ui-tree-row`, the row with a child `id`, is left out here (DS-23.27). Its `@to` entries are DS-23.27, its functions DS-24.12, and its `@indexed_by` is
 DS-25.11.
 
 ```json
@@ -2976,7 +2942,7 @@ Valid: a custom singleton definition.
 { "_id": "data:2b8f…", "@extends": "def:9a1e0c44-…", "@name": "David" }
 ```
 Refused: `@name` belongs to definitions (DS-8.7). What a person is called comes from `person`'s text
-(DS-16.7).
+(DS-16.11).
 
 | name given | stored |
 | --- | --- |
@@ -2990,12 +2956,12 @@ Refused: `@name` belongs to definitions (DS-8.7). What a person is called comes 
 | --- | --- |
 | delete Ana | `@deleted_at` set; her daughters' `mother` dangles; her list entries are deleted (DS-22.8); she leaves queries |
 | restore Ana | `@deleted_at` cleared; `mother` works again; those entries are restored (DS-22.9) |
-| delete `person` while Ana implements it | refused (DS-8.16) |
+| delete `person` while Ana implements it | refused (DS-8.19) |
 | delete Ana, then `person` | both deleted |
-| restore Ana | refused: unresolved without `person` (DS-20.13) |
+| restore Ana | refused: unresolved without `person` (DS-20.20) |
 | restore `person`, then Ana | both back |
 | an offline copy creates Luis from `person`, then receives its deletion | Luis is unresolved until `person` is restored |
-| an offline copy edits Ana, then receives her deletion, published | the edit is superseded and kept (DS-3.15) |
+| an offline copy edits Ana, then receives her deletion, published | the edit is superseded and kept (DS-3.5) |
 
 ```json
 { "_id": "def:9a1e0c44-…", "@name": "person",
@@ -3014,9 +2980,9 @@ Refused: `@name` belongs to definitions (DS-8.7). What a person is called comes 
 | `person` changes its text to `${last_name}, ${first_name}` | every person emits `core:string` again |
 | `@indexed_by` gains `core:email`, a key of `@to` | every person emits the search form of their email |
 | his mother changes her name | nothing: his entries do not read her |
-| David sets his own `core:string` to `${first_name}, ${mother}` | his `core:string` emits nothing, and the write reports it (DS-20.22) |
-| `@indexed_by` gains `mother.last_name` | refused (DS-20.20) |
-| `person` itself | `@name` `person` (DS-20.19) |
+| David sets his own `core:string` to `${first_name}, ${mother}` | his `core:string` emits nothing, and the write reports it (DS-20.29) |
+| `@indexed_by` gains `mother.last_name` | refused (DS-20.26) |
+| `person` itself | `@name` `person` (DS-20.25) |
 
 | text | search form |
 | --- | --- |
@@ -3042,29 +3008,29 @@ Refused: `@name` belongs to definitions (DS-8.7). What a person is called comes 
 - **DS-20.4** An `@updated_at` key would say again what the revision says, and could disagree with it.
 - **DS-20.6** Without `:`, `$`, `{`, `}`, `@`, `<` and `>`, a name cannot be mistaken for an id, a template,
   a core key or markup. Fixing the Unicode version makes every runtime accept the same names.
-- **DS-20.17** An AI agent choosing what to extend reads the purpose of a definition, and not only its
+- **DS-20.7** An AI agent choosing what to extend reads the purpose of a definition, and not only its
   shape. Any author of the dataset can write that text, so it must not be able to direct the agent.
 - **DS-20.5** A singleton definition has no definitions below it (DS-2.3), and a name or description
   inherited by a sub-definition would be wrong about it.
-- **DS-20.10, DS-20.11** Deleting is what authors regret most. As an ordinary write it needs no rules of its
+- **DS-20.17, DS-20.18** Deleting is what authors regret most. As an ordinary write it needs no rules of its
   own between copies, and everything that pointed at the neuron recovers when it is restored.
-- **DS-20.28** One key says what a neuron belongs to, and each use of it says what that means. A person is
+- **DS-20.12** One key says what a neuron belongs to, and each use of it says what that means. A person is
   not deleted because their family was, so deleting a parent reaches no further.
-- **DS-20.30, DS-20.32** Numbers in order would have to be written again for every neuron after the one that
+- **DS-20.14, DS-20.16** Numbers in order would have to be written again for every neuron after the one that
   moved. With a position between any two, a move is one write, and two copies that move different
   neurons never conflict. A list that grows at its end keeps positions of 8 characters.
-- **DS-20.14** A deleted neuron is not a singleton (DS-2.4), so the reason for DS-3.11 does not hold, and a
+- **DS-20.21** A deleted neuron is not a singleton (DS-2.4), so the reason for DS-3.14 does not hold, and a
   deleted neuron whose definition is gone can still be removed.
-- **DS-20.16** Setting a key would mean writing again a document that breaks the format.
-- **DS-20.18** A name says what to find, and the core does the finding, so nothing is stored twice in a
+- **DS-20.23** Setting a key would mean writing again a document that breaks the format.
+- **DS-20.24** A name says what to find, and the core does the finding, so nothing is stored twice in a
   neuron.
-- **DS-20.20, DS-20.22** A value read through a relation would change with no write to the neuron. Finding
-  persons by a mother's name takes two lookups: the mother by name, and then her children (DS-15.9).
-- **DS-20.27** People look things up without matching case or accents. Nobody reads an index, so it can keep
+- **DS-20.26, DS-20.29** A value read through a relation would change with no write to the neuron. Finding
+  persons by a mother's name takes two lookups: the mother by name, and then her children (DS-15.8).
+- **DS-20.28** People look things up without matching case or accents. Nobody reads an index, so it can keep
   the simplest form. Marks are removed after Latin letters only, since in other scripts they can be
   part of the letter.
-- **DS-20.23** Written into neurons, an entry would go stale when a definition changes, and every copy that
-  refreshed it would write the same neuron (DS-3.8).
+- **DS-20.30** Written into neurons, an entry would go stale when a definition changes, and every copy that
+  refreshed it would write the same neuron (DS-3.11).
 
 ### Deferred
 
@@ -3079,8 +3045,8 @@ Conversions and `@self` run as §17 and §19 say.
 
 ### Common rules
 
-- **DS-21.1** The core primitives are these, the id types and `core:def-name` (DS-20.6, DS-20.8), `core:position`
-  (DS-20.32), `core:neuron-log-event` (DS-22.17), the types of attributes (DS-23.24), of functions (DS-24.4) and of queries (DS-25.2, DS-25.8), the types of declarations and member paths (DS-20.9, DS-20.25), and `core:null` (DS-19.5):
+- **DS-21.1** The core primitives are these, the id types and `core:def-name` (DS-20.6, DS-20.9), `core:position`
+  (DS-20.16), `core:neuron-log-event` (DS-22.18), the types of attributes (DS-23.25), of functions (DS-24.4) and of queries (DS-25.2, DS-25.8), the types of declarations and member paths (DS-20.10, DS-20.11), and `core:null` (DS-19.26):
 
   | type | extends | JSON form | `@default` |
   | --- | --- | --- | --- |
@@ -3112,8 +3078,8 @@ Conversions and `@self` run as §17 and §19 say.
 - **DS-21.4** Declarations are limited too: at most 256 entries in each of `@fields` and
   `@functions`, 64 keys in each of `@from` and `@to`, and 32 paths in `@indexed_by`.
 - **DS-21.5** `core:primitive` has the parameter `@use_default_on_null` (`core:boolean`, `false`), read by its
-  `core:null` conversion (DS-19.5). A field of type `core:primitive` holds any JSON value but `null`, at
-  most 100,000 bytes as UTF-8 and 4 levels deep (DS-21.17). No key in it starts with `@` (DS-5.8).
+  `core:null` conversion (DS-19.26). A field of type `core:primitive` holds any JSON value but `null`, at
+  most 100,000 bytes as UTF-8 and 4 levels deep (DS-21.24). No key in it starts with `@` (DS-5.8).
 
 ### Text
 
@@ -3139,54 +3105,54 @@ Conversions and `@self` run as §17 and §19 say.
      space at the end;
   5. `@max`, `@min` and `@options`, in that order: refuse. A value equals an option when every character is the same.
 - **DS-21.8** `core:string` converts `core:boolean` to `true` or `false`, `core:number` to its text
-  (DS-21.11), and `core:neuron` as DS-17.26 says.
+  (DS-21.17), and `core:neuron` as DS-17.19 says.
 
-- **DS-21.19** `core:email` is one email address. It sets `@trim` to `true` and `@max` to 254. After the parsers of `core:string`, it accepts what the HTML standard calls a valid email
+- **DS-21.9** `core:email` is one email address. It sets `@trim` to `true` and `@max` to 254. After the parsers of `core:string`, it accepts what the HTML standard calls a valid email
   address, and writes the part after `@` in lowercase.
-- **DS-21.20** `core:url` is an absolute URL. It sets `@trim` to `true` and `@max` to 2,000.
+- **DS-21.10** `core:url` is an absolute URL. It sets `@trim` to `true` and `@max` to 2,000.
   After the parsers of `core:string`, it accepts:
   - `http` and `https` URLs as RFC 3986 writes them, with a host and no user information. It writes the
     scheme and the host in lowercase;
   - `mailto:` followed by a valid `core:email`. It writes the scheme in lowercase.
   Any other scheme is refused, `javascript` included.
-- **DS-21.21** `core:def-name` sets `@max` to 100. A declaration or a primitive that sets `@slice` on an id type
-  (DS-20.8), `core:position`, `core:member-path`, `core:email`, `core:url`, `core:color` or `core:theme-color` is invalid.
+- **DS-21.11** `core:def-name` sets `@max` to 100. A declaration or a primitive that sets `@slice` on an id type
+  (DS-20.9), `core:position`, `core:member-path`, `core:email`, `core:url`, `core:color` or `core:theme-color` is invalid.
 
-- **DS-21.23** These texts set `@multiline` to `true` and `@max` to 100,000. After the parsers of `core:string`:
+- **DS-21.12** These texts set `@multiline` to `true` and `@max` to 100,000. After the parsers of `core:string`:
   - `core:uppercase` and `core:lowercase` apply the full case mapping of Unicode 16.0, for no language;
   - `core:json` accepts JSON (RFC 8259) that follows DS-5.4 and DS-5.5, and writes it as RFC 8785 does;
   - `core:base64` accepts RFC 4648 §4 with padding.
   `core:time` accepts `HH:MM:SS`, from `00:00:00` to `23:59:59`. `@slice` is not valid on `core:json`,
   `core:base64` or `core:time`.
 
-- **DS-21.25** `core:color` is a color in sRGB. It sets `@trim` to `true`. After the parsers of `core:string`, it
+- **DS-21.13** `core:color` is a color in sRGB. It sets `@trim` to `true`. After the parsers of `core:string`, it
   accepts `#` and 3, 4, 6 or 8 hexadecimal digits: red, green, blue and, when there are 4 or 8, how opaque it is. It writes them
   in lowercase, each digit of a short form twice, and leaves out an opacity of `ff`: `#rrggbb` or
   `#rrggbbaa`. Any other text is refused, such as `red` or `rgb(0,0,0)`.
-- **DS-21.26** `core:theme-color` is the name of a theme variable: a name (DS-12.1) or a core name (DS-12.2).
+- **DS-21.14** `core:theme-color` is the name of a theme variable: a name (DS-12.1) or a core name (DS-12.2).
   Nothing checks that a theme has it (`core-ui.md` UI-2.4).
 
 ### Booleans
 
-- **DS-21.9** `core:boolean` reads every input:
+- **DS-21.15** `core:boolean` reads every input:
   - `true` and `false` are themselves, and `0` (as `0`, `-0` or `0.0`) is `false`;
   - `null` is the field's default when `@use_default_on_null` is `true`, or else `null` when the field
-    is nullable, and `false` when it is not. An absent input is `null` (DS-19.15);
+    is nullable, and `false` when it is not. An absent input is `null` (DS-19.3);
   - any other JSON value is `true`, an empty text, list or object included.
   The first is its `@self` and its `core:primitive` conversion, the second its `core:null` conversion.
   A neuron instance is refused.
 
 ### Numbers
 
-- **DS-21.10** A `core:number` is an IEEE 754 double, from −(2⁵³−1) to 2⁵³−1, and `-0` becomes `0`.
+- **DS-21.16** A `core:number` is an IEEE 754 double, from −(2⁵³−1) to 2⁵³−1, and `-0` becomes `0`.
   `core:integer` takes only whole numbers, and never rounds. `core:small-int` takes −32,768 to 32,767.
   The parameters of `core:number` are `@min` and `@max` (`core:number`, nullable, `null`), both
   inclusive. `core:number` is not exact: `0.1 + 0.2` is not `0.3`.
-- **DS-21.11** `core:number` converts `core:string`: white space at both ends is removed, and what is left
+- **DS-21.17** `core:number` converts `core:string`: white space at both ends is removed, and what is left
   MUST be a number as RFC 8259 writes it, such as `12`, `-0.5` or `1e3`. It gives the nearest double. Any
   other text, such as `1,200` or `+5`, is refused. The text of a number is the one ECMAScript's
   `Number::toString` gives in base 10.
-- **DS-21.12** A `core:decimal` is an exact number: a string of digits with at most 40 of them, such as
+- **DS-21.18** A `core:decimal` is an exact number: a string of digits with at most 40 of them, such as
   `"-12.5"`. Its `@self` accepts `^-?[0-9]+(\.[0-9]+)?$` with white space at both ends, and gives the one
   spelling of that number: no leading zeros but the one before the point, no zeros at the end of the
   fraction, no point without a fraction, and no `-0`. So `"12.50"` is stored as `"12.5"`.
@@ -3197,40 +3163,40 @@ Conversions and `@self` run as §17 and §19 say.
 
 ### Time
 
-- **DS-21.13** A `core:timestamp` is a moment in UTC: `YYYY-MM-DDTHH:MM:SS.mmmZ`, in the Gregorian calendar,
+- **DS-21.19** A `core:timestamp` is a moment in UTC: `YYYY-MM-DDTHH:MM:SS.mmmZ`, in the Gregorian calendar,
   years 0001 to 9999, seconds 00 to 59. Text order is time order. Its `@self` accepts that form and:
   - a space or `t` in place of `T`, `z` in place of `Z`, no seconds, no fraction, or a fraction of
     another length, of which it keeps 3 digits;
   - an offset `±HH:MM` in place of `Z`, converted to UTC.
   Any other text is refused, such as one without `Z` or an offset, which would depend on the device's
   time zone, or a day that does not exist.
-- **DS-21.14** A `core:date` is a day of the Gregorian calendar with no time and no zone: `YYYY-MM-DD`, years
+- **DS-21.20** A `core:date` is a day of the Gregorian calendar with no time and no zone: `YYYY-MM-DD`, years
   0001 to 9999. Any other text is refused, a timestamp included.
-- **DS-21.15** Both have `@min` and `@max` (their own type, nullable, `null`), inclusive.
-- **DS-21.24** `core:year` goes from 1 to 9999, `core:month` from 1 to 12, `core:day` from 1 to 31 and
+- **DS-21.21** Both have `@min` and `@max` (their own type, nullable, `null`), inclusive.
+- **DS-21.22** `core:year` goes from 1 to 9999, `core:month` from 1 to 12, `core:day` from 1 to 31 and
   `core:count` from 0.
 
 ### Lists and dictionaries
 
-- **DS-21.16** `core:inline-list` and `core:inline-dictionary` have these parameters:
+- **DS-21.23** `core:inline-list` and `core:inline-dictionary` have these parameters:
   - `@max_items` (`core:integer`, 0 to 1,000), with no default, so it MUST be set (DS-14.4);
   - `@items_extend` in a list and `@values_extend` in a dictionary (`core:def-id`, default
     `core:primitive`): the primitive each item is parsed into, configured by its chain alone.
   A key of a dictionary has 1 to 128 characters. An item that is refused, or that becomes `null`,
   refuses the whole value. Order in a list is kept, and items MAY repeat.
-- **DS-21.17** A value is at most 4 levels deep, where a list or an object inside another is one level more,
-  and at most 1,000,000 bytes as UTF-8. The dictionaries of DS-20.9 follow DS-21.4 instead.
-- **DS-21.18** When the item type is missing from the copy, the value makes its neuron unresolved, as text
-  does in DS-14.27.
+- **DS-21.24** A value is at most 4 levels deep, where a list or an object inside another is one level more,
+  and at most 1,000,000 bytes as UTF-8. The dictionaries of DS-20.10 follow DS-21.4 instead.
+- **DS-21.25** When the item type is missing from the copy, the value makes its neuron unresolved, as text
+  does in DS-14.25.
 
 ### What they convert to
 
-- **DS-21.22** The core primitives, `core:list`, `core:neuron` and `core:def` hold these keys in `@to`,
+- **DS-21.26** The core primitives, `core:list`, `core:neuron` and `core:def` hold these keys in `@to`,
   inherited along the chain (DS-9.6):
 
   | type | key | gives |
   | --- | --- | --- |
-  | `core:primitive` | `core:string` | its text (DS-16.8) |
+  | `core:primitive` | `core:string` | its text (DS-16.12) |
   | `core:primitive` | `core:json` | the value as RFC 8785 writes it |
   | `core:string` | `core:uppercase`, `core:lowercase` | the text, in capitals or in small letters |
   | `core:string` | `core:base64` | RFC 4648 §4 of its UTF-8, with padding |
@@ -3242,10 +3208,10 @@ Conversions and `@self` run as §17 and §19 say.
   | `core:neuron` | `core:string`, `core:neuron-id` | its id |
   | `core:neuron` | `core:def-id` | the id of the definition it extends directly |
   | `core:neuron` | `core:def-name` | the `@name` of the definition it extends directly, or `null` |
-  | `core:def` | `core:string` | its `@name`, or its id (DS-16.7) |
+  | `core:def` | `core:string` | its `@name`, or its id (DS-16.11) |
   | `core:def` | `core:def-name` | its own `@name`, or `null` |
 
-  Their keys that are UI definitions are in DS-23.26.
+  Their keys that are UI definitions are in DS-23.27.
 
 ### Examples
 
@@ -3290,31 +3256,31 @@ Conversions and `@self` run as §17 and §19 say.
 | `core:inline-list` of `core:number`, `@max_items` 3 | `["1", 2]` | `[1, 2]` |
 | the same | `[1, 2, 3, 4]` | refused |
 
-Also to cover: every result above parsed again gives itself (DS-14.11, DS-19.8); a text field changed to
-`core:boolean`, where every stored text, `"no"` included, reads `true` (DS-14.21).
+Also to cover: every result above parsed again gives itself (DS-14.11, DS-19.29); a text field changed to
+`core:boolean`, where every stored text, `"no"` included, reads `true` (DS-14.19).
 
 ### Rationale
 
 - **DS-21.3** A value changed to fit is one that nobody wrote. An author who prefers a shorter text to a
   refusal says so with `@slice`.
-- **DS-21.19, DS-21.20** Part of an address or of a URL is another address or URL, so neither can be
+- **DS-21.9, DS-21.10** Part of an address or of a URL is another address or URL, so neither can be
   sliced. A URL
   that can run code must not be one click away from a reader (DS-6.1).
-- **DS-21.10, DS-21.12** Money in doubles gains and loses cents. One spelling for each decimal makes equal
+- **DS-21.16, DS-21.18** Money in doubles gains and loses cents. One spelling for each decimal makes equal
   numbers equal values.
-- **DS-21.13** With one zone and one length, every runtime compares and sorts moments as text. How a moment is
-  shown to a person is up to the core UI (DS-16.15).
-- **DS-21.22** Text in UTC, with no language, is the same on every device, so it can be indexed and compared.
-- **DS-21.14** A birthday is the same day everywhere. As a moment, it would fall on another day elsewhere.
-- **DS-21.11** Separators mean different things in different countries: `1,200` is one thousand or one point
+- **DS-21.19** With one zone and one length, every runtime compares and sorts moments as text. How a moment is
+  shown to a person is up to the core UI (DS-16.8).
+- **DS-21.26** Text in UTC, with no language, is the same on every device, so it can be indexed and compared.
+- **DS-21.20** A birthday is the same day everywhere. As a moment, it would fall on another day elsewhere.
+- **DS-21.17** Separators mean different things in different countries: `1,200` is one thousand or one point
   two.
 
 ### Deferred
 
-- More core primitives (DS-10.10).
+- More core primitives (DS-10.7).
 - Pictures and files. → `capabilities.md`. Formatted text → the core UI.
 - More UI inputs, such as one for a date. → the core UI.
-- Generated defaults in authors' fields. Not planned for now (DS-8.14).
+- Generated defaults in authors' fields. Not planned for now (DS-8.17).
 - Other time formats, such as a number of seconds. A definition can add a conversion.
 
 ## §22 Lists
@@ -3333,7 +3299,7 @@ names it as its `@parent`. Adding an item never writes the list, so copies apart
   | | | `@max_items` | `core:integer`, 0 or more, nullable | `null` |
   | `core:list-entry` | `core:neuron` | `@item` | relation to `core:neuron` | |
   | `core:log-list` | `core:list` | | | `@items_extend`: `core:neuron-log` |
-  | `core:neuron-log` | `core:neuron` | DS-22.17 | | |
+  | `core:neuron-log` | `core:neuron` | DS-22.18 | | |
 
   Authors MAY extend `core:list` and `core:list-entry`, such as an entry that also says what a person
   does in a team.
@@ -3349,7 +3315,7 @@ names it as its `@parent`. Adding an item never writes the list, so copies apart
   A neuron is in a list once. When it is there both ways, it counts as a child. Being in a list does not
   change the state of any neuron, and what a list's children leave out, such as an entry whose `@item`
   dangles, is not an item. A core MUST be able to list what is left out, and why.
-- **DS-22.4** A **list entry** is a data neuron that implements `core:list-entry`. Its id is the one DS-11.8
+- **DS-22.4** A **list entry** is a data neuron that implements `core:list-entry`. Its id is the one DS-11.5
   derives, so a list has one entry for each neuron. An entry that has no `@parent`, or whose id is not
   that one, is invalid, and a core MUST refuse an update that changes its `@parent` or its `@item`.
 - **DS-22.5** A core MUST refuse a local write that adds a neuron to a list, as a child or through an entry,
@@ -3359,7 +3325,7 @@ names it as its `@parent`. Adding an item never writes the list, so copies apart
   - the neuron is already in the list;
   - the list has `@max_items` items or more.
   Another copy's write MAY break the last two. Neither makes the list, or a neuron in it, invalid.
-- **DS-22.6** Adding a neuron whose entry is deleted restores the entry (DS-20.10) and gives it the place
+- **DS-22.6** Adding a neuron whose entry is deleted restores the entry (DS-20.17) and gives it the place
   asked for, in one write.
 - **DS-22.7** Changing `@items_extend` leaves out the items that no longer fit and changes none of them. A
   core MUST be able to list them before the update. A definition that implements `core:list-entry` or
@@ -3368,7 +3334,7 @@ names it as its `@parent`. Adding an item never writes the list, so copies apart
 ### Deleting
 
 - **DS-22.8** Deleting a data neuron also deletes every list entry of the copy that names it as its `@item`,
-  with the same `@deleted_at`, besides unresolved ones (DS-3.11). An entry that arrives later is left
+  with the same `@deleted_at`, besides unresolved ones (DS-3.14). An entry that arrives later is left
   out (DS-22.3).
 - **DS-22.9** Restoring a neuron also restores the entries that name it and hold the `@deleted_at` it held.
   A core MUST refuse to restore an entry whose `@item` dangles.
@@ -3378,25 +3344,25 @@ names it as its `@parent`. Adding an item never writes the list, so copies apart
 - **DS-22.11** Purging a neuron also purges, deleted or not, the list entries that name it as their `@item`
   or their `@parent`, and its log list with its log entries.
 - **DS-22.12** A core MUST make all the writes of DS-22.8, DS-22.9 or DS-22.11 on its copy or none, and they are
-  published together. When the one to the neuron is superseded (DS-3.15), so are the others.
+  published together. When the one to the neuron is superseded (DS-3.5), so are the others.
 
-- **DS-22.19** `core:list` reads `null` as an empty list: its `core:null` conversion gives an object without
+- **DS-22.13** `core:list` reads `null` as an empty list: its `core:null` conversion gives an object without
   fields. So a neuron that requires a list, and is saved without one, gets one of its own.
 
 ### Reading
 
-- **DS-22.13** The items of a list are in the order of the entries and children that put them there (DS-20.31),
+- **DS-22.14** The items of a list are in the order of the entries and children that put them there (DS-20.15),
   and what is left out takes no place.
-- **DS-22.14** A core MUST be able to read a list in pages: up to a number of items, 1,000 at most, after or
+- **DS-22.15** A core MUST be able to read a list in pages: up to a number of items, 1,000 at most, after or
   before a given entry or child, or from either end. An item added meanwhile does not shift what comes
-  after it. A core MUST NOT need to read every item to read one page, one item (DS-16.10) or its `core:count`.
-- **DS-22.15** Given a neuron, a core MUST be able to return the lists it is in (DS-15.9).
+  after it. A core MUST NOT need to read every item to read one page, one item (DS-16.17) or its `core:count`.
+- **DS-22.16** Given a neuron, a core MUST be able to return the lists it is in (DS-15.8).
 
 ### Logs
 
-- **DS-22.16** `@logs` is the log list of a neuron. The core creates it, with the id of DS-11.8, and sets
+- **DS-22.17** `@logs` is the log list of a neuron. The core creates it, with the id of DS-11.5, and sets
   `@logs`, in the write that adds the first log entry.
-- **DS-22.17** A **log entry** is a data neuron that implements `core:neuron-log`, whose `@parent` is a log list.
+- **DS-22.18** A **log entry** is a data neuron that implements `core:neuron-log`, whose `@parent` is a log list.
   `core:neuron-log` declares these fields:
 
   | field | type |
@@ -3405,7 +3371,7 @@ names it as its `@parent`. Adding an item never writes the list, so copies apart
   | `@message` | `core:string`, `@max` 299 |
 
   When it happened is its `@created_at`.
-- **DS-22.18** Only functions write log entries (`@log`, DS-24.12). A core MUST refuse any other local write that creates one,
+- **DS-22.19** Only functions write log entries (`@log`, DS-24.12). A core MUST refuse any other local write that creates one,
   and every update to one.
 
 ### Examples
@@ -3413,13 +3379,13 @@ names it as its `@parent`. Adding an item never writes the list, so copies apart
 ```json
 { "_id": "data:4c…", "@extends": "core:list", "@items_extend": "def:9a1e0c44-…" }
 ```
-A list of persons (DS-14.17).
+A list of persons (DS-14.27).
 
 ```json
 { "_id": "data:7a…", "@extends": "core:list-entry",
   "@parent": "data:4c…", "@item": "data:2b…", "@position": "i0000001" }
 ```
-Puts the person `data:2b…` in it. Its id is the UUIDv5 of both ids (DS-11.8).
+Puts the person `data:2b…` in it. Its id is the UUIDv5 of both ids (DS-11.5).
 
 ```json
 { "_id": "data:8e…", "@extends": "core:neuron-log", "@parent": "data:51…", "@position": "i",
@@ -3430,7 +3396,7 @@ A log entry: it is in one list only, so it needs no list entry.
 | what happens | the list |
 | --- | --- |
 | Ana is added twice on one copy | the second is refused (DS-22.5) |
-| two copies apart add Ana | one entry: both wrote the same neuron (DS-3.15, DS-3.16) |
+| two copies apart add Ana | one entry: both wrote the same neuron (DS-3.5, DS-3.6) |
 | Ana is removed and added again | her entry is restored, at the end (DS-22.6) |
 | Ana is deleted | her entry is deleted too (DS-22.8) |
 | Ana is deleted while another copy adds her | the entry dangles and is left out (DS-22.3) |
@@ -3439,7 +3405,7 @@ A log entry: it is in one list only, so it needs no list entry.
 | the list is deleted | the persons stay (DS-22.10) |
 | the list is restored | it has its persons again |
 | a new neuron with a required `person_list`, saved without one | a new empty list of persons, made in the same saving |
-| the same, with `"person_list": {}` | the same: the draft takes `@items_extend` from the relation (DS-19.24) |
+| the same, with `"person_list": {}` | the same: the draft takes `@items_extend` from the relation (DS-19.19) |
 
 | path from a widget | result |
 | --- | --- |
@@ -3465,17 +3431,15 @@ deletion is superseded (its entries stay, DS-22.12).
   clean up.
 - **DS-22.8, DS-22.10** An entry says nothing without its item. An item says everything it did without the
   list.
-- **DS-22.19** Most lists belong to one neuron. Without this, making that neuron would take two steps.
-- **DS-22.14** A list has no limit, so nothing may have to read all of it.
-- **DS-22.16** Two copies that log the first event of a neuron create the same log list.
-- **DS-22.18** A log that anyone can write or change proves nothing. Logging every update by itself would
+- **DS-22.13** Most lists belong to one neuron. Without this, making that neuron would take two steps.
+- **DS-22.15** A list has no limit, so nothing may have to read all of it.
+- **DS-22.17** Two copies that log the first event of a neuron create the same log list.
+- **DS-22.19** A log that anyone can write or change proves nothing. Logging every update by itself would
   double the writes.
 
 ### Deferred
 
 - `@triggered_by` in a log entry: who triggered it. → identity, not yet specified.
-- Filtering and sorting the items of a list, and lists of every neuron of a definition. → the query
-  points.
 
 ## §23 UI
 
@@ -3485,8 +3449,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
 
 ### UI definitions
 
-- **DS-23.1** `core:ui` is an inline definition (DS-8.20). A **UI definition** is one that implements it. Its
-  parameters (DS-8.21) are its **attributes**, such as `@text`.
+- **DS-23.1** `core:ui` is an inline definition (DS-8.13). A **UI definition** is one that implements it. Its
+  parameters (DS-8.14) are its **attributes**, such as `@text`.
 - **DS-23.2** An **element** is what converting to a UI definition gives: that definition, its attributes
   with a value each, its children, and the **thing** it shows, which is a neuron, a draft or a value.
 - **DS-23.3** A `def:` UI definition is a **custom UI**. It sets attributes at its root, as a custom primitive
@@ -3496,10 +3460,10 @@ it out, and a core UI draws it (`core-ui.md` §4).
   is named like a key that `core:neuron` or `core:def` declares, `@children` or `@fixed_children`.
 - **DS-23.4** The id of a UI definition is used only:
   - as a key of `@to`, and as a key or an `@extends` inside its entry (DS-23.5, DS-23.7);
-  - in attributes that name a UI definition (DS-23.24);
+  - in attributes that name a UI definition (DS-23.25);
   - as the last segment of a path that is a string entry (DS-23.6).
   A path or a template that reaches one anywhere else is an error. It is not a key of `@from`, an entry of
-  `@returns`, a named kind (DS-19.13), an indexed path (DS-20.18) or the type of a field.
+  `@returns`, a named kind (DS-19.1), an indexed path (DS-20.24) or the type of a field.
 
 ### Entries
 
@@ -3511,8 +3475,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
   - `null`, which removes the entry inherited from the chain;
   - a definer value (DS-26.3), which gives an element of the UI definition it defines, with its output as the
     entry. That UI definition MUST implement the key.
-  DS-16.17 does not apply to it: an element is not parsed.
-- **DS-23.6** A string entry is a path (DS-16.19) whose last segment is the id of a UI definition. It gives
+  DS-16.13 does not apply to it: an element is not parsed.
+- **DS-23.6** A string entry is a path (DS-16.6) whose last segment is the id of a UI definition. It gives
   the element that the path gives, which MUST implement the key. Otherwise the evaluation returns an error.
 - **DS-23.7** In an entry, a key that does not start with `@` is a **child**, an element inside the element:
   - the id of a UI definition, when the child is of that UI;
@@ -3520,19 +3484,19 @@ it out, and a core UI draws it (`core-ui.md` §4).
     whose output gives one (DS-26.3). A name is how an
     element holds several children of one UI.
   The value of a child is an object of attributes and children, or `null`, which removes an inherited child
-  (DS-23.13). Child names are in no namespace (DS-9.9). In a grid, such a key is its content, and its children
+  (DS-23.13). Child names are in no namespace (DS-9.7). In a grid, such a key is its content, and its children
   are in `@children` (DS-23.34).
 - **DS-23.8** Children are in the order of their `@order`, then of their keys, compared by code point.
 
 ### Attributes
 
 - **DS-23.9** The value of an attribute is one of:
-  - a string, which is a template (DS-16.12). When it is exactly one `${path}`, and the type of the
+  - a string, which is a template (DS-16.19). When it is exactly one `${path}`, and the type of the
     attribute does not implement `core:string`, it gives the result of the path, not its text;
-  - an object that holds `@extends`: a conversion, as one of `@to` (DS-16.4);
+  - an object that holds `@extends`: a conversion, as one of `@to` (DS-16.2);
   - any other JSON value, as it is.
   An attribute whose type is `core:source`, `core:event` or `core:branches` is never a template or a
-  conversion (DS-23.24).
+  conversion (DS-23.25).
 - **DS-23.10** The result is parsed into the declaration of the attribute. An attribute that nothing sets
   reads its default, found as DS-23.13 says. One that is neither nullable nor has a default is
   **required**: an element whose required attribute is missing or `null` is left out, and reported.
@@ -3572,27 +3536,27 @@ it out, and a core UI draws it (`core-ui.md` §4).
   `null` is still a thing: its value is `null`.
 - **DS-23.17** An element with `@of` **asks** the thing for a key: the id of its UI definition. When neither
   the thing nor its chain has that key, it asks for the definition that one extends, and so on up to
-  `core:ui`, which every thing has (DS-23.26). When the element that answers is of another UI
+  `core:ui`, which every thing has (DS-23.27). When the element that answers is of another UI
   definition than the one asked, layer 1 sets only what that definition declares (DS-23.11), and nothing
   is reported. A **custom UI** needs no key: converting any thing to it, asked or not, gives an element
   of it, with the thing's entries under its id as layer 2 when there are some.
 - **DS-23.18** A **context** is a UI definition that elements ask for, so that a definition can say how it
   is shown there: `core:ui` anywhere, `core:ui-row` in a row, `core:ui-input` where it is edited. A key
   that is a context MAY hold a path to the element it gives, such as `"core:ui-input":
-  "@input.core:ui-checkbox"`. DS-16.18 applies to each key that is asked for.
+  "@input.core:ui-checkbox"`. DS-16.15 applies to each key that is asked for.
 - **DS-23.19** An element whose UI implements `core:ui-input`, and whose `@value` is exactly one
   `${path}` that ends at an inline field, or `${@input}` on a value that is in one (DS-18.2), edits that field. What a person
-  enters is parsed into the field (DS-18.11). It does not edit a field that only the core sets (DS-20.3), or
+  enters is parsed into the field (DS-18.9). It does not edit a field that only the core sets (DS-20.3), or
   a neuron that is not valid. When edits are saved is up to the core UI.
 
 ### Lists and trees
 
 - **DS-23.20** `core:ui-list` shows the items of a thing that is a list, an inline list or the result of a query (DS-25.14), and so
-  does `core:ui-table` (DS-23.33). Each item is asked
+  does `core:ui-table` (DS-23.21). Each item is asked
   (DS-23.17) for the UI definition that `@items_ui` names. The child of the list under that key, if any,
   is not shown by itself: it is layer 1 of every item. A list takes no other child (DS-23.11), and a tree
-  takes `core:ui-expanded` too (DS-23.22). What goes around a list is in the element that holds it.
-- **DS-23.33** `core:ui-table` shows the items of a list or of a query in rows, with their children in columns, a page at
+  takes `core:ui-expanded` too (DS-23.23). What goes around a list is in the element that holds it.
+- **DS-23.21** `core:ui-table` shows the items of a list or of a query in rows, with their children in columns, a page at
   a time: it gives the core UI `@page_size` rows, and which page is shown is UI state. For a large set, its `@of` is a
   `core:query-table` (DS-25.3). A row MAY read through relations, and the rows of a composed definition
   (DS-25.19) bring neurons of several definitions into one table. Its columns are
@@ -3600,45 +3564,45 @@ it out, and a core UI draws it (`core-ui.md` §4).
   `@order` there MUST be a literal. A cell is in the column of its child key, and stays empty when the row
   leaves that child out. A child of a row that is no column is left out. `@headers` gives the text over each column, by its
   child key. A table without columns is left out, and reported.
-- **DS-23.21** `@each` is a name for the item. In the values that the `@to` holding `@each` writes inside that
+- **DS-23.22** `@each` is a name for the item. In the values that the `@to` holding `@each` writes inside that
   element, a path MAY start with the name, which is then the item. It comes before a member of the
   same name, and an inner `@each` before an outer one.
-- **DS-23.22** `core:ui-tree` shows nodes that can be opened. Its first nodes are the items of a thing that is
+- **DS-23.23** `core:ui-tree` shows nodes that can be opened. Its first nodes are the items of a thing that is
   a list, or else the thing itself. Nodes are asked for `@items_ui`, as items are, and `@each` names the node.
   `@branches` says which nodes a node holds:
-  - `null`: its items when it is a list, and otherwise its children (DS-20.28);
+  - `null`: its items when it is a list, and otherwise its children (DS-20.12);
   - a `core:source` that gives a list, whose items they are, or one neuron;
-  - `{ "@inverse": name }`: the neurons that hold it in the relation of that name (DS-15.9), by
-    `@position` when the name is `@parent` (DS-20.31) and otherwise by `_id`.
+  - `{ "@inverse": name }`: the neurons that hold it in the relation of that name (DS-15.8), by
+    `@position` when the name is `@parent` (DS-20.15) and otherwise by `_id`.
   An open node also shows `core:ui-expanded`, when the tree has a child under that key: the node's own
   `core:ui-expanded` with that child as its layer 1, or the child alone when the node has none. It MAY hold
   another tree.
 
 ### Events
 
-- **DS-23.23** An event is something a person does to an element. Its attribute, such as `@click`, holds one of:
+- **DS-23.24** An event is something a person does to an element. Its attribute, such as `@click`, holds one of:
   - a step (DS-24.6), whose paths start as DS-23.14 says. When its function has exactly one input that the step does
-    not set, that input is the item of the innermost `@each` it is written inside (DS-23.21), or else the
+    not set, that input is the item of the innermost `@each` it is written inside (DS-23.22), or else the
     thing that the element shows;
   - `{ "@open": source }`: the core UI opens the neuron (`core-ui.md` UI-4.6). It writes nothing.
   Only what a person does runs an event. Converting to a UI never runs a function.
 
 ### The core's UI definitions
 
-- **DS-23.24** Attributes use these core primitives:
+- **DS-23.25** Attributes use these core primitives:
 
   | type | extends | takes |
   | --- | --- | --- |
   | `core:source` | `core:primitive` | exactly one `${path}`, which gives what the path reaches, or a query (DS-25.14) |
-  | `core:event` | `core:primitive` | an event (DS-23.23) |
-  | `core:branches` | `core:primitive` | DS-23.22 |
+  | `core:event` | `core:primitive` | an event (DS-23.24) |
+  | `core:branches` | `core:primitive` | DS-23.23 |
   | `core:member-name` | `core:string` | a name (DS-12.1) |
   | `core:ui-id` | `core:def-id` | the id of a UI definition |
   | `core:icon` | `core:string` | `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, 64 characters at most |
   | `core:size` | `core:number` | a length in rem (`core-ui.md` UI-5.1): 0 to 256, a multiple of 0.25 |
   | `core:severity` | `core:string` | `neutral`, `info`, `success`, `warning` or `danger`; its `@default` is `neutral` |
 
-- **DS-23.25** The core's UI definitions are these. Types marked `?` are nullable, with `null` as their default.
+- **DS-23.26** The core's UI definitions are these. Types marked `?` are nullable, with `null` as their default.
 
   | UI | extends | its own attributes | children | what it is |
   | --- | --- | --- | --- | --- |
@@ -3660,7 +3624,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-form` | `core:ui` | | yes | the fields of a neuron, to edit |
   | `core:ui-table-row` | `core:ui-row` | | yes | a row of a table |
   | `core:ui-list` | `core:ui` | `@each`: `core:member-name`?; `@items_ui`: `core:ui-id`, `core:ui-row` | DS-23.20 | the items of a list |
-  | `core:ui-table` | `core:ui` | `@each`: `core:member-name`?; `@items_ui`: `core:ui-id`, `core:ui-table-row`; `@headers`: dictionary of `core:string`, at most 64?; `@page_size`: `core:integer`, 1 to 1,000, `50` | DS-23.33 | the items of a list or a query, in columns |
+  | `core:ui-table` | `core:ui` | `@each`: `core:member-name`?; `@items_ui`: `core:ui-id`, `core:ui-table-row`; `@headers`: dictionary of `core:string`, at most 64?; `@page_size`: `core:integer`, 1 to 1,000, `50` | DS-23.21 | the items of a list or a query, in columns |
   | `core:ui-tree` | `core:ui` | `@each`: `core:member-name`?; `@items_ui`: `core:ui-id`, `core:ui-tree-row`; `@branches`: `core:branches`? | DS-23.20 | nodes that open |
   | `core:ui-app` | `core:ui` | | yes | the frame of an app |
   | `core:ui-content` | `core:ui` | `@ui`: `core:ui-id`, `core:ui` | no | what is open on this device |
@@ -3669,7 +3633,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   They are not inherited by its children. A severity shows the variable of the same name.
   Every `@text` sets `@multiline` to `true`, `@max` to 100,000, and no default of its own: the text of an
   element is required. An element leaves out a child that is `@hidden`. How each one looks is up to the core UI (DS-6.4).
-- **DS-23.26** These keys are in `@to`, inherited along the chain (DS-9.6):
+- **DS-23.27** These keys are in `@to`, inherited along the chain (DS-9.6):
 
   | type | key | entry |
   | --- | --- | --- |
@@ -3690,27 +3654,27 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:list` | `core:ui` | `"core:ui-list"` |
   | `core:list` | `core:ui-list`, `core:ui-table` | `{}` |
   | `core:composed` | `core:ui-table-row` | a child for each part, named as it, `{ "@extends": "core:ui-text", "@text": "${<part>}" }`, with the `@order` of its position in `@parts` |
-  | `core:app` | `core:ui`, `core:ui-app` | DS-23.30 |
+  | `core:app` | `core:ui`, `core:ui-app` | DS-23.31 |
 
   They use `${core:string}` and so follow the text that a definition gives itself.
-- **DS-23.27** `core:ui-form` has a child for each author field in the shape of the thing, named as the
-  field and shown with its label (DS-16.13): an inline one is asked for `core:ui-input`, and the target of a
+- **DS-23.28** `core:ui-form` has a child for each author field in the shape of the thing, named as the
+  field and shown with its label (DS-16.20): an inline one is asked for `core:ui-input`, and the target of a
   relation for `core:ui-row`. These are its farthest layer, so an entry changes or removes each one by its name.
 
 ### Limits
 
-- **DS-23.28** Converting to a UI follows DS-13.7, with a step budget (DS-13.8) of 10,000. Each element,
-  each attribute, and each step of DS-16.16 is one step. An element is at most 16 children deep and an
+- **DS-23.29** Converting to a UI follows DS-13.7, with a step budget (DS-13.8) of 10,000. Each element,
+  each attribute, and each step of DS-16.9 is one step. An element is at most 16 children deep and an
   entry holds at most 256 children at each level, `@children` and `@fixed_children` included.
-- **DS-23.29** Each item of a list, each node of a tree, what an open node holds, and the content of
+- **DS-23.30** Each item of a list, each node of a tree, what an open node holds, and the content of
   an app is evaluated by itself, with a budget of its own, and only when the core UI asks for it. Along
   them, up to the nearest node that a person opened, the same thing under the same key inside itself is
   an error (DS-13.7), and so are more than 32 of them inside one another. A core MUST NOT need to evaluate every item to give
-  some of them (DS-22.14).
+  some of them (DS-22.15).
 
 ### The app
 
-- **DS-23.30** `core:app` declares these nullable relations: `@home`, to `core:neuron`; `@menu`, to `core:list`;
+- **DS-23.31** `core:app` declares these nullable relations: `@home`, to `core:neuron`; `@menu`, to `core:list`;
   `@light_theme` and `@dark_theme`, to `core:theme` (DS-7.5). Its `core:ui` is `"core:ui-app"`, and its `core:ui-app` is:
   ```json
   { "header": { "@extends": "core:ui-row", "core:ui-text": { "@text": "${core:string}" } },
@@ -3718,10 +3682,10 @@ it out, and a core UI draws it (`core-ui.md` §4).
               "core:ui-row": { "@click": { "@open": "${entry}" } } },
     "content": { "@extends": "core:ui-content", "@order": 2, "@of": "${@home}" } }
   ```
-- **DS-23.31** The content of an app is the neuron that is open on the device, or the thing of `@of` when none
+- **DS-23.32** The content of an app is the neuron that is open on the device, or the thing of `@of` when none
   is, asked for the UI that `@ui` names. Opening the app neuron leaves none open.
-- **DS-23.32** The frame belongs to `core:app`, so a new library version MAY change it wherever the app neuron
-  does not. It is not part of the recommended template (DS-1.11), which MAY give the app neuron a
+- **DS-23.33** The frame belongs to `core:app`, so a new library version MAY change it wherever the app neuron
+  does not. It is not part of the recommended template (DS-1.13), which MAY give the app neuron a
   `@home`, a `@menu`, themes and an `@to` of its own.
 
 ### Grids
@@ -3736,7 +3700,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   holds no content: it shows what it shows through `@children`. Any grid MAY also hold `@fixed_children` (DS-23.47).
 - **DS-23.35** In `@children` and `@fixed_children`, a child that holds no `@extends` in any layer is a
   `core:ui-grid`, and a child MAY extend a custom grid. A child whose `@extends` is not a grid is left out, and
-  reported. Each grid is one level of DS-23.28.
+  reported. Each grid is one level of DS-23.29.
 - **DS-23.36** `core:ui-grid` declares these attributes, to which the layers of DS-23.13 apply:
 
   | attribute | type | default | what it is |
@@ -3763,7 +3727,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
 
 ### Screens
 
-- **DS-23.38** `core:screen` is an inline definition (DS-8.20) with one parameter, `@min_width`, a `core:size` from 0
+- **DS-23.38** `core:screen` is an inline definition (DS-8.13) with one parameter, `@min_width`, a `core:size` from 0
   to 256: the narrowest width, in rem, that it is for. A **screen** is a definition that implements it, and is not
   a UI definition. A custom screen is a `def:` that extends a screen and sets `@min_width` at its root, at least that
   of the screen it extends, for any size. A screen that breaks this is invalid.
@@ -3876,7 +3840,7 @@ of persons, each item shows its own.
         "core:ui-danger-button": { "@text": "Mark", "@click": "mark" } } } } } }
 ```
 Each row has three parts: the name from `person`, the flag from `employee`, the options from `staff desk`.
-`mark` is a function of `staff desk` (§24), and receives the employee of the row (DS-23.23). It marks the
+`mark` is a function of `staff desk` (§24), and receives the employee of the row (DS-23.24). It marks the
 employee and creates the notification. Marking an employee somewhere else creates none.
 
 ```json
@@ -4012,7 +3976,7 @@ since its `core:ui-table-row` is the empty one of `core:neuron`.
 Also to cover: a template with `<img onerror=x()>` as a `@text` (shown as text); a button whose `@click`
 names no function (the run fails, `unknown_function`); a list of 100,000 items (read in pages); a tree
 of persons by `mother` where copies made a loop (opens as far as a person opens it); a custom UI not yet arrived
-(its key changes no state, DS-16.4; the rest of the neuron is shown).
+(its key changes no state, DS-16.2; the rest of the neuron is shown).
 
 ### Rationale
 
@@ -4026,9 +3990,9 @@ of persons by `mother` where copies made a loop (opens as far as a person opens 
   whole entries would freeze each one at the first change.
 - **DS-23.14** A row written in `person` reads the person, and the button a widget adds to it reads the
   widget. Neither has to know the other's names.
-- **DS-23.17, DS-23.26** A UI can show a neuron that it knows nothing about, at worst as its text.
-- **DS-23.33** Each definition has a row of its own. Columns that came from the items would change with each one.
-- **DS-23.24** One base size scales a whole UI, as rem does on the web and in Tailwind: a person who needs it
+- **DS-23.17, DS-23.27** A UI can show a neuron that it knows nothing about, at worst as its text.
+- **DS-23.21** Each definition has a row of its own. Columns that came from the items would change with each one.
+- **DS-23.25** One base size scales a whole UI, as rem does on the web and in Tailwind: a person who needs it
   larger, or a wall screen, changes one number. Steps of a quarter keep spaces in one rhythm.
 - **DS-23.34** One definition lays out everything: a slot is a grid of one cell, so nesting, empty space, reuse and
   screen layers at any depth need nothing more.
@@ -4043,28 +4007,28 @@ of persons by `mother` where copies made a loop (opens as far as a person opens 
 - **DS-23.48, DS-23.49** Placement needs no length: a divided axis is in cells, and on an axis that grows each child
   takes one line. So one pure function, the same on every core, gives it, and only drawing depends on the runtime.
 - **DS-23.44** Sizes larger than the count shrink to it, so a screen layer that lowers a count does not break the
-  children set for a larger one. Short children no longer stack beside a tall one on an axis that grows: a grid
-  inside the cell next to it does that.
-- **DS-23.21** A name chosen by the author is clear at any depth, where a fixed one such as "the item" would
+  children set for a larger one. On an axis that grows each child takes one line, so short children stack
+  beside a tall one in a grid inside the cell next to it.
+- **DS-23.22** A name chosen by the author is clear at any depth, where a fixed one such as "the item" would
   mean another thing inside each list.
-- **DS-23.23** An app that reacted to changes by itself would run on every copy that received them, and repeat
+- **DS-23.24** An app that reacted to changes by itself would run on every copy that received them, and repeat
   its writes (DS-24.14). Only one person clicks, on one device.
-- **DS-23.29** Lists have no limit (DS-22.14) and relations can loop. Neither may reach a person as an app that
+- **DS-23.30** Lists have no limit (DS-22.15) and relations can loop. Neither may reach a person as an app that
   does not open.
-- **DS-23.32** A frame with a defect that could never be corrected would be worse than one that changes.
+- **DS-23.33** A frame with a defect that could never be corrected would be worse than one that changes.
 - A UI is part of its neuron, so two copies apart that change one neuron, one its layout and the other its
-  data, keep only the first published write (DS-3.15).
+  data, keep only the first published write (DS-3.5).
 
 ### Deferred
 
-- Scrolling to a place, and reading more of a list as one scrolls. With the pages of lists (DS-22.14).
-- Choosing a screen by height as well as width. Not yet discussed.
-- Responsive systems of UIs other than grids. On demand (DS-10.10).
+- Scrolling to a place, and reading more of a list as one scrolls. With the pages of lists (DS-22.15).
+- Choosing a screen by height as well as width. Not yet specified.
+- Responsive systems of UIs other than grids. On demand (DS-10.7).
 - An element that shows a `core:color` that is data, such as that of a paint. Until then it is shown as text
   (`core-ui.md` UI-3.3).
-- Reacting to a change that no person made. Not yet discussed.
+- Reacting to a change that no person made. Not yet specified.
 - Inputs for relations, dates and other types; showing a definition; how a form saves. → the core UI.
-- Contexts beyond `core:ui`, `core:ui-row`, `core:ui-tree-row` and `core:ui-input`, added on demand (DS-10.10).
+- Contexts beyond `core:ui`, `core:ui-row`, `core:ui-tree-row` and `core:ui-input`, added on demand (DS-10.7).
 
 ## §24 Functions
 
@@ -4074,10 +4038,10 @@ written, and what running one does.
 
 ### Function definitions
 
-- **DS-24.1** `core:function` is an inline definition (DS-8.20). A **function definition** is one that implements it.
+- **DS-24.1** `core:function` is an inline definition (DS-8.13). A **function definition** is one that implements it.
   A core one MAY have code. One whose chain includes `core:async-function`, which extends `core:function`,
   is **asynchronous** (DS-24.24), and any other is synchronous.
-- **DS-24.2** The fields of a function definition are its parameters (DS-8.21). Those of the core start with `@`,
+- **DS-24.2** The fields of a function definition are its parameters (DS-8.14). Those of the core start with `@`,
   and those of authors are its **inputs**. An input is declared like any field, and MAY be a relation: it
   then takes a neuron. Every function has these parameters:
 
@@ -4102,7 +4066,7 @@ written, and what running one does.
 ### Declaring and calling
 
 - **DS-24.5** `@functions` is an object from names (DS-12.1) to declarations. Core primitives and any neuron that is not inline MAY
-  hold it, and that of a data neuron applies to it alone (DS-8.8). A declaration is one of:
+  hold it, and that of a data neuron applies to it alone (DS-8.9). A declaration is one of:
   - an object with `@steps`: a custom function in place, with its `@fields`, its parameters and, when it is
     asynchronous, `"@extends": "core:async-function"`. It means the same as a custom function with the same keys that a
     step calls, so an author MAY move it to one, and the other way around;
@@ -4114,7 +4078,7 @@ written, and what running one does.
   function with steps is that of its last step, or what `@return` gives.
 - **DS-24.8** A **function path** is a member path whose last segment is the name of a function or the id of a
   function definition. What comes before gives what it runs on, and with nothing before, it is what the
-  function holding the step runs on. The name is looked up in the namespace (DS-9.9) of what it runs on.
+  function holding the step runs on. The name is looked up in the namespace (DS-9.7) of what it runs on.
   A path that reaches a function anywhere else is an error (DS-13.9).
 - **DS-24.9** In a step, a path MAY start with `@now` (DS-24.18), with an input of the function that holds the
   step, with the `@result` of a step before it, or with an `@each` it is inside. These come before
@@ -4138,13 +4102,13 @@ written, and what running one does.
   | --- | --- | --- | --- | --- | --- |
   | `core:function-set` | `@set` | `core:neuron` | `@values` | sets those fields, `null` to empty one | the neuron |
   | `core:function-create` | `@create` | `core:neuron` | `@definition`: `core:def-id`; `@values`, `{}` | creates a data neuron of it | the new neuron |
-  | `core:function-delete` | `@delete` | `core:neuron` | | deletes it (DS-20.10) | `null` |
+  | `core:function-delete` | `@delete` | `core:neuron` | | deletes it (DS-20.17) | `null` |
   | `core:function-restore` | `@restore` | `core:neuron` | `@id`: `core:data-neuron-id` | restores the deleted neuron with that id | the neuron |
-  | `core:function-log` | `@log` | `core:neuron` | `@event_type`: `core:neuron-log-event`, nullable; `@message`: `core:string`, `@max` 299 | adds a log entry (DS-22.17). Without `@event_type`, it is the name of the function that runs it, or `@log` when that one has none | the entry |
+  | `core:function-log` | `@log` | `core:neuron` | `@event_type`: `core:neuron-log-event`, nullable; `@message`: `core:string`, `@max` 299 | adds a log entry (DS-22.18). Without `@event_type`, it is the name of the function that runs it, or `@log` when that one has none | the entry |
   | `core:function-add` | `@add` | `core:list` | `@item`: a neuron; `@place`: `first` or `last`, `last` | puts it in the list, by an entry (DS-22.4) | the entry |
   | `core:function-add-new` | `@add_new` | `core:list` | `@definition`: `core:def-id`, nullable; `@values`, `{}`; `@own`: `core:boolean`, `false`; `@place` | creates a neuron of `@definition`, or of `@items_extend`, and puts it in the list: as a child when `@own`, else by an entry | the new neuron |
   | `core:function-remove` | `@remove` | `core:list` | `@item`: a neuron | takes it out: deletes its entry, or empties its `@parent` | the neuron |
-  | `core:function-move` | `@move` | `core:list` | `@item`: a neuron; `@place`; `@before`, `@after`: a neuron, nullable | moves it there (DS-20.30) | the neuron |
+  | `core:function-move` | `@move` | `core:list` | `@item`: a neuron; `@place`; `@before`, `@after`: a neuron, nullable | moves it there (DS-20.14) | the neuron |
   | `core:function-increment`, `core:function-decrement` | `@increment`, `@decrement` | `core:number` | `@by`: `core:number`, `1` | adds it to, or takes it from, the field | the new value |
   | `core:function-toggle` | `@toggle` | `core:boolean` | | turns the field to the other value | the new value |
   | `core:function-check` | `@check` | anything | `@that`: `core:condition`; `@message`: `core:string`, `@max` 299 | fails with the message unless `@that` holds | `null` |
@@ -4158,13 +4122,13 @@ written, and what running one does.
 ### Running
 
 - **DS-24.14** A function runs for a person, an AI agent, or a schedule that an author wrote. What it writes is a
-  write by that author (DS-3.8). A core MUST NOT run one because of a read, an evaluation, or a write it made or
+  write by that author (DS-3.11). A core MUST NOT run one because of a read, an evaluation, or a write it made or
   received, and MUST offer authors to run any function of a neuron.
 - **DS-24.15** A function runs on a valid neuron that is stored in the copy, at its current revision, or on a
   field of one. It does not see the edits of any instance, or run on a theoretical neuron. It sees what
   its own earlier steps wrote. A function does not know who runs it.
-- **DS-24.16** A synchronous function writes as a whole. At its end, every neuron it wrote is checked (DS-8.12,
-  DS-12.7), so a step MAY leave for a later one what a rule requires, such as two neurons that
+- **DS-24.16** A synchronous function writes as a whole. At its end, every neuron it wrote is checked (DS-8.15,
+  DS-12.8), so a step MAY leave for a later one what a rule requires, such as two neurons that
   require each other. A core MUST store all of its writes on its copy or none, each neuron once, and publish them together,
   those that others relate to first. A step that calls a function adds to the writes of the one holding it.
 - **DS-24.17** A step **fails** when its function does, when a value is refused, when what it runs on does not
@@ -4175,10 +4139,10 @@ written, and what running one does.
 - **DS-24.18** A run reads the clock once, as `@now`, a `core:timestamp`. A step after an asynchronous one
   reads it again. Synchronous code depends on nothing else but what DS-24.9 and the copy give, and the ids it generates.
 - **DS-24.19** A function has at most 64 steps and calls others at most 8 deep. A run has a step budget
-  (DS-13.8) of 10,000, where each step, each item of `@of` and each step of DS-16.16 counts as one, and
+  (DS-13.8) of 10,000, where each step, each item of `@of` and each step of DS-16.9 counts as one, and
   writes at most 1,000 neurons. `@of` gives at most 1,000 items. Going over any of them, or a function that
   reaches itself on the same neuron (DS-13.7), fails.
-- **DS-24.20** Each neuron a run wrote settles by itself (DS-3.15): one may be superseded and the others not. A
+- **DS-24.20** Each neuron a run wrote settles by itself (DS-3.5): one may be superseded and the others not. A
   core MUST report the run with what was superseded. DS-22.12 still holds for what it is about.
 - **DS-24.21** A run gives a report: whether it ended well; its result and, when it did, the text of `@report`, a
   template evaluated at its end as in a step (DS-24.9);
@@ -4187,27 +4151,27 @@ written, and what running one does.
 - **DS-24.22** A function declared in `@functions` is never replaced (DS-9.5), and one that a core definition
   declares starts with `@`.
 - **DS-24.23** `@increment` starts from the value in the copy. When copies apart both increment a field, one of
-  the writes is superseded (DS-3.15). A total that must be exact is counted from neurons, such as
+  the writes is superseded (DS-3.5). A total that must be exact is counted from neurons, such as
   `notifications.core:count`.
 
 ### Asynchronous functions
 
 - **DS-24.24** An asynchronous function MAY take time: its code MAY use the network, a file, or a
   capability of a node (`capabilities.md`). A step whose function is asynchronous is an **asynchronous step**,
-  and only an asynchronous function holds one. The library has no core one yet besides the base (DS-10.10).
-- **DS-24.26** Each asynchronous step divides its function. The steps before it, those after it, and those between two of them are
+  and only an asynchronous function holds one. The library has no core one yet besides the base (DS-10.7).
+- **DS-24.25** Each asynchronous step divides its function. The steps before it, those after it, and those between two of them are
   each a **part**. A part writes as a whole (DS-24.16) when it ends, and before the asynchronous step starts. After that step, the next
   part starts from what the copy then holds. When a path of it reaches nothing, or its neuron is no longer valid, it
   fails as any step does.
-- **DS-24.27** A failure in one part does not undo the parts before it. The report (DS-24.21) says which ones were written.
-- **DS-24.28** An asynchronous step has `@timeout`, a parameter of `core:async-function`: `core:integer`, seconds,
+- **DS-24.26** A failure in one part does not undo the parts before it. The report (DS-24.21) says which ones were written.
+- **DS-24.27** An asynchronous step has `@timeout`, a parameter of `core:async-function`: `core:integer`, seconds,
   1 to 3,600, default `60`. A step that takes longer fails. A person MAY cancel a run while it waits, which fails the
   step that waits. Its code MUST stop what it was doing as far as it can.
-- **DS-24.29** A run that waits lives on the device that started it, as a system record (DS-4.3), and is not
+- **DS-24.28** A run that waits lives on the device that started it, as a system record (DS-4.3), and is not
   replicated. When that core stops, the run is over: a core MUST report it as interrupted, at its step, when it
   starts again, and MUST NOT go on with it or repeat it by itself. State that others must see, such as "sending", is
   written to neurons by the function's steps.
-- **DS-24.30** Code that reaches outside the device MUST run only with a permission that a person gave on that
+- **DS-24.29** Code that reaches outside the device MUST run only with a permission that a person gave on that
   device, for that definition and what it reaches. Opening a dataset, or receiving one, gives none. What such
   code receives is an input like any other: it is parsed, and never run (DS-13.1).
 
@@ -4261,7 +4225,7 @@ With an empty list, the first step fails and the total stays.
 | an offline run whose employee settles and whose list entry is superseded | the employee stays marked; reported (DS-24.20) |
 | an asynchronous step in the `@steps` of a synchronous function | refused on writing (DS-24.11) |
 | the app closes while an asynchronous step waits | the parts before it stay; reported as interrupted |
-| a received dataset whose button runs a function that needs the network | a person is asked first (DS-24.30) |
+| a received dataset whose button runs a function that needs the network | a person is asked first (DS-24.29) |
 
 Also to cover: a function that calls itself on the next neuron of a chain (8 deep, and then fails); `@each` with the
 name of an input (the item); a `@return` inside a function that another calls (ends the inner one only); a report
@@ -4275,18 +4239,18 @@ whose template reads a neuron deleted by the function (empty); `@restore` of a p
 - **DS-24.15** What a person has typed and not saved is not yet what they decided.
 - **DS-24.16, DS-24.17** Half of a function leaves data that nobody meant.
 - **DS-24.20** Undoing a whole run because its busiest neuron gave way would undo real work that nothing contradicts.
-- **DS-24.26** Waiting with writes held back would keep what a person did off their screen, and store it against
+- **DS-24.25** Waiting with writes held back would keep what a person did off their screen, and store it against
   data that moved on meanwhile.
-- **DS-24.29** Sending an email again because a device restarted is worse than saying that nobody knows.
-- **DS-24.30** A dataset can come from anyone. Code that is safe inside a device could still send data out of it.
+- **DS-24.28** Sending an email again because a device restarted is worse than saying that nobody knows.
+- **DS-24.29** A dataset can come from anyone. Code that is safe inside a device could still send data out of it.
 
 ### Deferred
 
 - Schedules: how an author writes one, and how exactly one copy runs each time of it. Until then nothing
   runs by schedule.
 - Core asynchronous functions, such as reading a file or asking an AI agent, and permissions. → `capabilities.md`.
-- Creating a definition from a data neuron (DS-8.19) as a core function. Added on demand (DS-10.10).
-- Running a superseded run again. Not yet discussed.
+- Creating a definition from a data neuron (DS-8.23) as a core function. Added on demand (DS-10.7).
+- Running a superseded run again. Not yet specified.
 - Who ran a function. → identity, not yet specified.
 
 ## §25 Queries
@@ -4298,7 +4262,7 @@ as one.
 
 ### The query
 
-- **DS-25.1** `core:query` is an inline definition (DS-8.20) that declares what every query has, and is never used by
+- **DS-25.1** `core:query` is an inline definition (DS-8.13) that declares what every query has, and is never used by
   itself. Two kinds extend it, and each reads in its own way:
   - `core:query-list`, a **list query**, reads the items of a list, all of them, in memory;
   - `core:query-table`, a **table query**, reads the neurons of a definition through its index, as a database reads
@@ -4307,7 +4271,7 @@ as one.
   A **query** is a value of one of them, written as an object with `"@extends"` set to it, or with the id of a **custom
   query**: a `def:` that extends one of them, sets parameters at its root as a custom function does (DS-24.3), and
   MAY declare inputs in `@fields`, set where it is used. Where a query is expected, either kind fits. The `@from` of a
-  query is its source, never conversions (DS-17.16).
+  query is its source, never conversions (DS-17.7).
 - **DS-25.2** Its parameters:
 
   | parameter | type | default | what it does |
@@ -4319,13 +4283,13 @@ as one.
   | `@offset` | `core:integer`, 0 to 100,000, and in a list query to 10,000 | `0` | how many it skips first, after ordering |
 
 - **DS-25.3** The **candidates** of each kind:
-  - of a list query, the items of its list (DS-22.13). It reads all of them first, at most 10,000, and a list with
+  - of a list query, the items of its list (DS-22.14). It reads all of them first, at most 10,000, and a list with
     more makes it an error. It meets `@where` and orders in memory, and uses no index;
   - of a table query, the data neurons that implement its definition, directly or not, the custom definitions
     from `core:def`, and the rows of a composed definition (DS-25.20). It reads them through the index
     (DS-25.10 to DS-25.13), and MUST NOT read every candidate where the index rules some out.
 - **DS-25.4** Deleted, invalid and unresolved neurons are never candidates, and theoretical content is not seen
-  (DS-18.15). An outdated value counts as what it reads (DS-14.21).
+  (DS-18.15). An outdated value counts as what it reads (DS-14.19).
 - **DS-25.5** A query gives the candidates that meet `@where`, in order, after skipping `@offset` of them, and at
   most `@limit`. Without `@limit`, more than 10,000 is an error. Given the same copy, a query gives the same
   result on every core.
@@ -4342,7 +4306,7 @@ as one.
   | `@is`, `@not` | is the value, or is not |
   | `@one_of` | is one of the values in an array |
   | `@under`, `@over`, `@at_least`, `@at_most` | is less than, more than, at least, at most the value |
-  | `@matches`, `@starts_with` | has the search form (DS-20.27) of the value, or one that starts with it |
+  | `@matches`, `@starts_with` | has the search form (DS-20.28) of the value, or one that starts with it |
   | `@contains` | is a text whose search form holds that of the value, or an inline list with an item that is the value |
 
   A path that reaches a neuron gives its id. Values are equal when they are the same JSON value, and two numbers or
@@ -4350,7 +4314,7 @@ as one.
   code point, timestamps and dates included, and hold for nothing else: a `null`, or two types that differ, never
   holds. An empty array or object is not a condition.
 - **DS-25.7** In a query, the paths of `@where` and `@order_by` start at each candidate. In `@if` and `@that`
-  (DS-24.2, DS-24.12) they start as the paths around them do, and in DS-17.31 and DS-17.32 they are the paths of
+  (DS-24.2, DS-24.12) they start as the paths around them do, and in DS-17.21 and DS-17.22 they are the paths of
   the conversion. In a query, an attribute or a step, a value follows DS-23.9, starting where it is written, so
   `{ "country": "${country}" }` compares each candidate with the field of the neuron that holds the query.
   Elsewhere a value is JSON as it is.
@@ -4374,13 +4338,13 @@ as one.
   by when it was created. Authors SHOULD index the fields that queries order or compare by.
 - **DS-25.12** A table query examines at most 100,000 candidates that the index did not rule out, and orders at most that many. Past
   that, it is an error with the code `needs_index`, which names its paths that no index of the definition holds.
-- **DS-25.13** An outdated value emits what it reads (DS-14.21), unless reading it reads another neuron (DS-14.22).
+- **DS-25.13** An outdated value emits what it reads (DS-14.19), unless reading it reads another neuron (DS-14.20).
   Such a value emits nothing for that path, and a core MUST report on reading a query that it may have missed it.
 
 ### Using queries
 
-- **DS-25.14** `core:source` (DS-23.24) also takes a query, so a query MAY go wherever a list does: the `@of` of a list,
-  a table, a tree, a step (DS-24.2) or `core:to-total`. Its result is read in pages (DS-22.14). A core UI MUST show when
+- **DS-25.14** `core:source` (DS-23.25) also takes a query, so a query MAY go wherever a list does: the `@of` of a list,
+  a table, a tree, a step (DS-24.2) or `core:to-total`. Its result is read in pages (DS-22.15). A core UI MUST show when
   a query says it may have missed neurons (DS-25.13) or be behind (DS-25.24).
 - **DS-25.15** `core:function-find`, named `@find` and called on anything, has the parameter `@query`. Its result is
   the first neuron, or row, that the query gives. With none, it fails with `nothing_there`.
@@ -4392,7 +4356,7 @@ as one.
   from each item, and `@operation`: `sum`, `min`, `max` or `average`. It reads at most 10,000 items, and more is an
   error. It gives `null` for no items. A `sum` of `core:decimal` values is exact, and an `average` is a `core:decimal`
   with up to 20 decimals, rounded half to even. Values that are `null` or not numbers are left out.
-- **DS-25.18** Parsing never finds a neuron (DS-19.14). A function finds one with `@find` and creates it when
+- **DS-25.18** Parsing never finds a neuron (DS-19.2). A function finds one with `@find` and creates it when
   there is none.
 
 ### Composed definitions
@@ -4401,7 +4365,7 @@ as one.
   `core:neuron`, directly. It holds `@parts`, an array of 2 to 4 objects, each with `@name`, a `core:member-name`
   that no other part has, and `@from`. The `@from` of the first part is the id of a definition that is neither inline
   nor composed. That of each other part is a `core:source` whose path starts with the name of an earlier part, reads
-  that neuron alone (DS-20.20), and ends at a relation or at a list. It MUST NOT declare `@fields`, and its `@to`
+  that neuron alone (DS-20.26), and ends at a relation or at a list. It MUST NOT declare `@fields`, and its `@to`
   MAY hold only UI definitions and `core:string`. A definition whose `@parts` breaks this is invalid.
 - **DS-25.20** Its **rows** are every combination of its parts: for each data neuron that implements the
   definition of the first part, directly or not, each neuron that the next part reaches from it, the target of
@@ -4410,19 +4374,19 @@ as one.
   them, in the order of the lists, are left out, and a core MUST report it.
 - **DS-25.21** A row is read as a data neuron of the composed definition whose only fields are its parts, as
   relations, and that holds no other key. It is not stored, not replicated, and never a candidate of a query
-  from another definition, nor found by a reverse lookup (DS-15.9). Its `core:string`, unless the composed
+  from another definition, nor found by a reverse lookup (DS-15.8). Its `core:string`, unless the composed
   definition gives one, is the texts of its parts, in order, joined by ` · `.
 - **DS-25.22** The `@indexed_by` of a composed definition is all that applies to its rows: that of `core:neuron`
-  does not. Each path starts with the name of a part, and the rest reads that part as DS-20.20 says. A part alone
+  does not. Each path starts with the name of a part, and the rest reads that part as DS-20.26 says. A part alone
   emits its id. Authors SHOULD index the parts and the values that queries look for or order by, such as
   `course.title`.
 - **DS-25.23** A core MUST keep the entries of rows in step with the copy: when a composed definition is written,
   and when a write changes a neuron that is a part of a row, a value that a path of `@indexed_by` reads, or a
   list or relation that a part follows, it emits again the rows that write concerns. It finds them by reverse
-  lookups (DS-15.9, DS-22.15). Copies with the same neurons MUST give the same rows and entries (DS-20.23).
+  lookups (DS-15.8, DS-22.16). Copies with the same neurons MUST give the same rows and entries (DS-20.30).
 - **DS-25.24** A core MAY emit rows after the write that calls for it, in the background, and MUST NOT block the
   write on them. Until it has, a query from the composed definition MUST say that it may be **behind**, and gives
-  what the entries hold. This is the one exception to DS-20.24.
+  what the entries hold. This is the one exception to DS-20.31.
 - **DS-25.25** No neuron extends a composed definition, and a core MUST refuse a write that would, as `@create`
   does (`not_allowed`). A row changes only through its parts, with paths such as `row.course.title`. A function
   path that ends at a row itself reaches nothing (DS-24.17).
@@ -4458,7 +4422,7 @@ A custom query, used as `{ "@extends": "def:…48", "country": "MX" }`.
       "@query": { "@extends": "core:query-list", "@from": "${person_list}", "@where": { "mother": { "@not": null } } } },
     "found.orphan", "total_orphaned.@increment" ] }
 ```
-The orphanator of the human document: the first person in the list with a mother, found in memory.
+The orphanator: the first person in the list with a mother, found in memory.
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d50", "@extends": "core:composed", "@name": "courses by student",
@@ -4476,15 +4440,15 @@ A student holds `courses`, a list of courses. There is a row for each student an
       "teacher": { "@extends": "core:ui-text", "@order": 1, "@text": "${row.course.teacher}" } } } }
 ```
 Part of a student's `@to`: their courses by title, 20 at a time, from the index alone. The `course` column takes its
-text from the row of `core:composed` (DS-23.26). The teacher is read through the course, and is not indexed. From a
+text from the row of `core:composed` (DS-23.27). The teacher is read through the course, and is not indexed. From a
 course, `{ "course": "${core:neuron-id}" }` gives its students from the same index.
 
 | case | result |
 | --- | --- |
-| `{ "born_at": { "@at_least": "2000-01-01" } }` | moments from that day on, compared as text (DS-21.13) |
+| `{ "born_at": { "@at_least": "2000-01-01" } }` | moments from that day on, compared as text (DS-21.19) |
 | `{ "@any": [ { "country": "MX" }, { "country": "US" } ] }` | the same as `{ "country": { "@one_of": ["MX", "US"] } }` |
 | `{ "age": { "@over": "18" } }` on numbers | nothing: a number and a text never compare |
-| `{ "mother": "${core:neuron-id}" }`, from a person | her children, by the reverse lookup (DS-15.9) |
+| `{ "mother": "${core:neuron-id}" }`, from a person | her children, by the reverse lookup (DS-15.8) |
 | a list of 20,000 people as the `@from` of a list query | an error: a table query from their definition is the way (DS-25.3) |
 | ordering 300,000 persons by `last_name`, not indexed | `needs_index`, naming `last_name` |
 | a course with 50,000 students is renamed | its rows are emitted again, maybe after the write; meanwhile the query says it may be behind |
@@ -4509,7 +4473,7 @@ never from the index).
   error that names the path tells an author, or an agent, what to index.
 - **DS-25.19** A composed definition is a view in the sense of CouchDB, whose map emits keys from related
   documents. Here it is declared, not written as code (DS-13.1), so every core gives the same rows.
-- **DS-25.22** An ordinary index cannot read through a relation (DS-20.22): a change to a course would have to
+- **DS-25.22** An ordinary index cannot read through a relation (DS-20.29): a change to a course would have to
   find every neuron that read it. A composed definition names in advance which relations to follow, so a core
   knows which rows a write concerns.
 - **DS-25.24** Renaming one course can concern 50,000 rows. Holding the write until they are emitted again would
@@ -4519,7 +4483,7 @@ never from the index).
 
 ### Deferred
 
-- Grouping, and totals for each group. On demand (DS-10.10).
+- Grouping, and totals for each group. On demand (DS-10.7).
 - Conditions on a part, such as only the active enrollments. Until then, a query's `@where`.
 - A part reached backwards, such as the students of a course that holds no relation to them. Until then, the
   first part is the one that holds the relation.
@@ -4532,8 +4496,8 @@ here is about UI alone.
 
 ### Definers
 
-- **DS-26.1** `core:define` is an inline definition (DS-8.20). A **definer** is a definition that implements it. Its
-  `@fields` are its parameters (DS-8.21), declared and parsed as any field (§14, §19), with their defaults. The
+- **DS-26.1** `core:define` is an inline definition (DS-8.13). A **definer** is a definition that implements it. Its
+  `@fields` are its parameters (DS-8.14), declared and parsed as any field (§14, §19), with their defaults. The
   ids of core definers start with `core:define-`, and no other core definition's id does.
 - **DS-26.2** A definer holds `@to`, whose keys are the inline definitions that it **defines**, such as
   `core:ui-grid`. The value of each is its **output template**: a value of that definition, written as it would be
@@ -4547,7 +4511,7 @@ here is about UI alone.
   `${@params.<name>}` gives the value of that parameter, whatever its JSON form, and a longer one holds its text.
   Every other part is kept as written, and read where the output stands, as if an author had written it there.
   A parameter that is not set reads as its default.
-- **DS-26.5** The output MUST be valid where it stands. One that is not is an integrity error (DS-19.31), shown as
+- **DS-26.5** The output MUST be valid where it stands. One that is not is an integrity error (DS-19.14), shown as
   any error there, such as DS-23.12 for a UI. An output MAY hold definer values, at most 8 inside one another, and a
   definer that reaches itself is an error (DS-13.7). Evaluating one counts in the step budget of what holds it
   (DS-13.8).
@@ -4563,10 +4527,14 @@ here is about UI alone.
   by the core UI (`core-ui.md` UI-4.9), and never made by a core by itself. An author who later sets another
   definer value in the same place, such as another `core:define-*` for the grid, has it evaluated again, and its
   output replaces the stored definition, with the edits made to it.
+- **DS-26.8** In `@fields` and `@from`, a definer value is always copied: a local write that sets one there
+  stores its output (DS-26.7), and a neuron that holds one there is invalid. A field declaration and a parser
+  say what stored values mean, so nothing changes them but a write to the neuron that holds them, which
+  DS-14.17 checks.
 
 ### Custom definers
 
-- **DS-26.8** A **custom definer** is a `def:` that extends a definer. When it extends `core:define` directly, it
+- **DS-26.9** A **custom definer** is a `def:` that extends a definer. When it extends `core:define` directly, it
   declares its parameters in `@fields` and MUST hold `@to`. When it extends another definer, its `@fields` holds
   overrides (DS-14.13), its own defaults, and new parameters only when it holds a `@to` of its own, whose keys
   replace those it inherits (DS-9.6). It holds no code (DS-13.1), and no `@from`, `@functions` or `@indexed_by`,
@@ -4574,7 +4542,7 @@ here is about UI alone.
 
 ### The core's definers
 
-- **DS-26.9** `core:define-two-by-two-grid` defines `core:ui-grid`. Its parameters are the attributes of
+- **DS-26.10** `core:define-two-by-two-grid` defines `core:ui-grid`. Its parameters are the attributes of
   `core:ui-grid` (DS-23.36) other than `@x_slots` and `@y_slots`, with their defaults, and `@cells`, an object of 1
   to 4 grids (DS-23.35). Its output is a grid with `@x_slots` 2 and `@y_slots` 2 that holds the cells in
   `@children`, each with `@x_size` 1, `@y_size` 1 and `@order` 0 to 3 in the order of DS-23.8, and the attributes it
@@ -4621,25 +4589,29 @@ when it was created (DS-26.7), it is stored as:
 
 | case | result |
 | --- | --- |
-| `{ "@extends": "def:…70" }` with no `heading` | `heading` is required: the definer value is refused when written (DS-14.28) |
+| `{ "@extends": "def:…70" }` with no `heading` | `heading` is required: the definer value is refused when written (DS-14.15) |
 | `"spacing": 9` | accepted as a `core:size`, but `@gap` takes 0 to 4: the output is invalid where it stands, an integrity error (DS-26.5) |
 | `def:…70` shows its heading as a `core:ui-flag` instead | every notice that keeps it follows; a neuron that copied it does not |
 | a definer value in a `core:ui-row` entry, from a definer that defines only `core:ui-grid` | an error: a grid does not implement `core:ui-row` (DS-23.5) |
 | the widget `data:…73` above, later set to `{ "@extends": "def:…70", "heading": "Launch" }` and copied | the new output replaces its grid; the edits made to the old one are gone |
 | `{ "@extends": "def:…74" }`, whose `@to` holds `{ "@extends": "def:…74" }` | an error: a definer that reaches itself (DS-26.5) |
+| `"@fields": { "price": { "@extends": "def:…76" } }` in a definition, where `def:…76` defines `core:number` | stored as its output, `{ "@extends": "core:number", … }`; a later change of `def:…76` does not touch it (DS-26.8) |
+| a definer value received in `@fields` from another copy | the neuron is invalid (DS-26.8) |
 
 ### Rationale
 
 - **DS-26.2** `${@params.…}` keeps what the definer reads apart from what its output reads where it stands, so
   `${description}` needs no escaping.
 - **DS-26.3** A layout written once is used in one line, by people and by AI agents alike.
+- **DS-26.8** A kept definer in a field declaration would change the type of stored values on a library update,
+  or on an edit to the definer, past the checks of DS-14.17.
 - **DS-26.6, DS-26.7** Keeping a definer follows its improvements. Copying one makes the result the neuron's own
-  data, edited freely and the same on every library version (DS-1.11).
+  data, edited freely and the same on every library version (DS-1.13).
 
 ### Deferred
 
 - Conditions and repetition in an output template, such as one child for each item of a parameter, maybe as
   `core:to-choice` reading `@params`. Until then, core definers with code.
 - Definers that define responsive behaviour, such as `"core:screen-tablet": { "@extends":
-  "core:define-two-by-two" }` in a grid. Not yet discussed.
-- More core definers. On demand (DS-10.10).
+  "core:define-two-by-two-grid" }` in a grid. Not yet specified.
+- More core definers. On demand (DS-10.7).
