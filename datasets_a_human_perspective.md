@@ -107,7 +107,7 @@ const core_neuron = {
     }
   },
   _as: { // implementers can extend like this { "extend": "_string_template", expression: "${_name}" }
-    _default: '_name'
+    _default: '_name',
     _last_log: '_logs[-1].message' //example of potential, not an actual feature/need
     _url: (url) => { // example usage }
     _string_template: (expression) => {} // code implementation lives here
@@ -264,7 +264,8 @@ const widget = {
   _id: 'core:widget',
   _extends: 'core:neuron',
   _fields: {
-    _ui: 'core:ui'
+    _ui_template: 'core:ui-definition-dictionary',
+    _ui: 'core:ui-dictionary'
   }
 }
 
