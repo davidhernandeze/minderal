@@ -149,6 +149,15 @@ Every core primitive parses and judges a value exactly as the spec says.
   - DS-19.29 holds for every core primitive over a generated corpus, including Unicode edge cases.
   - The callback misuse cases of §19 pass.
   - A test pins Unicode 16.0 (DS-21.2) in both runtimes.
+- **Deferred:**
+  - DS-21.26, the `@to` keys of primitives, goes to phase 5, with representations;
+  - the grammar of `core:member-path` (DS-16.16) goes to phase 5;
+  - reading a neuron instance as the input of a primitive (DS-17.19) goes to phase 5;
+  - the declaration types (`core:field-declaration` and the rest), and refusing `core:null` as a
+    field's type, go to phase 3.
+
+  Only rules deferred as a whole are named by id, so the coverage script leaves them out of the
+  phase.
 
 ### Phase 3 · Definitions, defaults and neuron states
 
@@ -495,13 +504,25 @@ Open questions, each with what the code does until it is answered.
 
    *Until answered:* the library names the others (`Text`, `Email`, `Small integer`, …), since a
    name is the text of a definition (DS-16.11) and the label of a representation (DS-16.21).
+4. **`@max_items` cannot have "no default"** (DS-14.4, DS-21.23), as the rules stand. It is a
+   `core:integer`, and DS-8.16 gives a field the nearest `@default` of its type's chain:
+   `core:number`'s `0`, which is valid for 0 to 1,000. So an unset `@max_items` reads `0`.
+
+   *Until answered:* `@max_items` is read as required, as DS-14.4 means, and the code marks it so.
+   A spec fix could be a nullable `@max_items` that refuses `null`, or "parameters do not take the
+   default of their type".
+5. **The §17 example of `core:string`** lists `@slice` reading `["@slice"]`. DS-21.7 step 4 says it
+   also removes white space at the end when `@trim` is `true`, so it reads `@trim` as well.
+
+   *Until answered:* `@slice` reads `["@slice", "@trim"]`. The rule wins, and the example is a defect
+   (DS-0.4).
 
 ## Ledger
 
 | phase | status | steps | spec commit |
 | --- | --- | --- | --- |
 | 1 Neuron format and library skeleton | done | 7 | dee115c |
-| 2 Primitives and pipelines | in progress | 8 | dee115c |
+| 2 Primitives and pipelines | done | 8 | dee115c |
 | 3 Definitions, defaults, states | | | |
 | 4 Writing | | | |
 | 5 Representations, paths, relations | | | |

@@ -1,4 +1,7 @@
-import type { Json, StoredNeuron } from '../neurons/format.js'
+import type { Json, JsonObject, StoredNeuron } from '../neurons/format.js'
+import type { PrimitiveCode } from '../parsing/code.js'
+import { Primitives, type Configured, type Declaration, type DefinitionSource, type Result } from '../parsing/primitives.js'
+import { libraryCode } from './code/index.js'
 import { baseDefinitions } from './definitions/base.js'
 import { listDefinitions } from './definitions/lists.js'
 import { primitiveDefinitions } from './definitions/primitives.js'
@@ -7,16 +10,49 @@ import { primitiveDefinitions } from './definitions/primitives.js'
  * The core library: the core definitions of this version, in code form (DS-5.1, DS-10.1). Within one
  * version they all exist and never change (DS-10.2), so their stored forms are frozen once and shared.
  */
-export class Library {
+export class Library implements DefinitionSource {
   private readonly definitions: ReadonlyMap<string, StoredNeuron>
+  private readonly codes: ReadonlyMap<string, PrimitiveCode>
+  private primitives: Primitives | undefined
 
-  constructor(definitions: readonly StoredNeuron[]) {
+  constructor(definitions: readonly StoredNeuron[], codes: ReadonlyMap<string, PrimitiveCode> = new Map()) {
     const map = new Map<string, StoredNeuron>()
     for (const definition of definitions) {
       if (map.has(definition._id)) throw new Error(`Core definition ${definition._id} is defined twice`)
-      map.set(definition._id, deepFreeze(structuredClone(definition)))
+      const code = codes.get(definition._id)
+      map.set(definition._id, deepFreeze(withCode(structuredClone(definition), code)))
     }
+    for (const id of codes.keys()) if (!map.has(id)) throw new Error(`Code for ${id}, which is not a core definition`)
     this.definitions = map
+    this.codes = codes
+  }
+
+  /** The code of a core definition (DS-6.1): parsers, conversions, its JSON form and size bound. */
+  code(id: string): PrimitiveCode | undefined {
+    return this.codes.get(id)
+  }
+
+  /**
+   * Parses an input into a declaration of a core primitive (§19, DS-14.10): what a write would store, or
+   * every refusal. Never writes. Declarations of custom primitives come with the copy, from phase 3 on.
+   */
+  parse(input: unknown, declaration: Declaration): Result<Json> {
+    return this.parsing().parse(input, declaration)
+  }
+
+  /** Judges a stored value against a declaration (DS-14.11, DS-14.12). No conversion runs. */
+  check(value: unknown, declaration: Declaration): Result<Json> {
+    return this.parsing().check(value, declaration)
+  }
+
+  /** Resolves a declaration of a core primitive: its chain, parameter values and default (DS-19.23, DS-8.16). */
+  configure(declaration: Declaration): Result<Configured> {
+    return this.parsing().configure(declaration)
+  }
+
+  private parsing(): Primitives {
+    this.primitives ??= new Primitives(this)
+    return this.primitives
   }
 
   /** Every core definition id, compared by code point. */
@@ -66,6 +102,25 @@ export function byCodePoint(a: string, b: string): number {
   return left.length - right.length
 }
 
+/**
+ * A core definition's stored form shows its code as DS-17.9 says: `@self` lists each parser with the
+ * parameters it reads, and each conversion is an object with `@reads` and, unless it is `["@self"]`,
+ * `@returns`. The code itself is left out (DS-5.3).
+ */
+function withCode(definition: StoredNeuron, code: PrimitiveCode | undefined): StoredNeuron {
+  if (code === undefined || ((code.parsers?.length ?? 0) === 0 && (code.conversions?.length ?? 0) === 0)) return definition
+  const from: Record<string, Json> = {}
+  if ((code.parsers?.length ?? 0) > 0) {
+    from['@self'] = (code.parsers ?? []).map((parser) => ({ '@parser': parser.name, '@reads': [...parser.reads] }))
+  }
+  for (const conversion of code.conversions ?? []) {
+    const entry: Record<string, Json> = { '@reads': [...conversion.reads] }
+    if (conversion.returns !== undefined && !(conversion.returns.length === 1 && conversion.returns[0] === '@self')) entry['@returns'] = [...conversion.returns]
+    from[conversion.key] = entry
+  }
+  return { ...definition, '@from': from as JsonObject }
+}
+
 function deepFreeze<T extends Json>(value: T): T {
   if (value !== null && typeof value === 'object') {
     for (const child of Object.values(value)) deepFreeze(child as Json)
@@ -75,4 +130,4 @@ function deepFreeze<T extends Json>(value: T): T {
 }
 
 /** This version's core library. */
-export const library = new Library([...baseDefinitions, ...primitiveDefinitions, ...listDefinitions])
+export const library = new Library([...baseDefinitions, ...primitiveDefinitions, ...listDefinitions], libraryCode)

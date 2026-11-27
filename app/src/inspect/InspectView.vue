@@ -3,10 +3,11 @@ import type { Core } from '@minderal/core'
 import { ref } from 'vue'
 import CopyPane from './CopyPane.vue'
 import LibraryPane from './LibraryPane.vue'
+import PlaygroundPane from './PlaygroundPane.vue'
 
 defineProps<{ core: Core }>()
 
-const pane = ref<'copy' | 'library'>('copy')
+const pane = ref<'copy' | 'library' | 'playground'>('copy')
 </script>
 
 <template>
@@ -14,9 +15,11 @@ const pane = ref<'copy' | 'library'>('copy')
     <nav class="panes" aria-label="Inspect">
       <button class="chip" :class="{ on: pane === 'copy' }" @click="pane = 'copy'">The copy</button>
       <button class="chip" :class="{ on: pane === 'library' }" @click="pane = 'library'">Core library</button>
+      <button class="chip" :class="{ on: pane === 'playground' }" @click="pane = 'playground'">Playground</button>
     </nav>
     <CopyPane v-if="pane === 'copy'" :core="core" />
-    <LibraryPane v-else :core="core" />
+    <LibraryPane v-else-if="pane === 'library'" :core="core" />
+    <PlaygroundPane v-else :core="core" />
   </main>
 </template>
 

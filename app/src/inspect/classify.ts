@@ -29,8 +29,10 @@ export function classify(document: StoredDocument): Classified {
   return { document, kind, format: checkStoredNeuron(document) }
 }
 
-/** One line for a refusal: its code, rule and where. Core UIs write the sentence (DS-19.34). */
+/** One line for a refusal: its code, rule, where, and the values that explain it (DS-19.34). */
 export function describeRefusal(refusal: Refusal): string {
   const where = refusal.at.length === 0 ? '' : ` at ${refusal.at.join('.')}`
-  return `${refusal.code} (${refusal.rule})${where}`
+  const { refusals: _inner, ...values } = refusal.values as Record<string, unknown>
+  const explained = Object.keys(values).length === 0 ? '' : ` ${JSON.stringify(values)}`
+  return `${refusal.code} (${refusal.rule})${where}${explained}`
 }

@@ -140,7 +140,12 @@ accepts `{ home }` to use another one. The registry never stores credentials: pa
 joined through, to find the cluster again.
 
 **The library.** `core.library` (also exported as `library`) holds the core definitions of this
-version in stored form (`dataset.md` DS-5.3): `ids()`, `storedForm(id)`, `chain(id)`. The format
+version in stored form (`dataset.md` DS-5.3): `ids()`, `storedForm(id)`, `chain(id)`. Its primitives
+have their code: `library.parse(input, declaration)` gives what a write would store, or every refusal
+(§19), and `library.check(value, declaration)` judges a stored value without converting it (DS-14.11).
+A declaration is a type's id or a field declaration such as `{ "@extends": "core:string", "@max": 40 }`.
+Parsers and conversions are held to the spec's callbacks (`next`, `accept`, `reject`, exactly once),
+null goes to `core:null`, each key runs once, and an input has 100,000 steps. The format
 checks of §5 (`checkStoredNeuron`), the id forms of §11 (`idForm`, `generateId`, `singletonId`,
 `listEntryId`, `logListId`) and names (`isMemberName`, `isCoreName`, `parseDefName`) are exported
 for core UIs and tools. Refusals carry a code of DS-19.34, where it happened, the rule and its values.
@@ -514,10 +519,15 @@ core/
       ids.ts, uuid.ts             id forms, UUIDv7 generation, UUIDv5 derivation
       names.ts                    member names, core names, definition names
       refusals.ts                 refusal codes (DS-19.34)
-    util/                         byte helpers; SHA-1 for name-based UUIDs
+    util/                         bytes; SHA-1 for name-based UUIDs; text by code point; RFC 8785 JSON
     library/                      the core definitions (dataset.md §10)
-      Library.ts                  the registry: stored forms and chains
+      Library.ts                  the registry: stored forms with their code's @from, chains, parse, check
       definitions/                core definitions by group, in stored form
+      code/                       their code: parsers, conversions, JSON forms and size bounds (§21)
+    parsing/                      parsing into primitives (dataset.md §19)
+      code.ts                     what parser and conversion code gets (pipes) and declares
+      pipe.ts                     holds code to its callbacks: exactly one, exactly once
+      primitives.ts               declarations resolved, pipelines run, keys of @from followed
     platform/
       Platform.ts                 what each runtime provides: engines, capabilities, node description
       loadPlatform.ts             loads only the current runtime's platform

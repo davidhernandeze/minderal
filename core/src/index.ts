@@ -34,6 +34,7 @@ export {
 } from './neurons/ids.js'
 export { isCoreName, isMemberName, parseDefName, type Parsed } from './neurons/names.js'
 export type { PathStep, Refusal, RefusalCode } from './neurons/refusals.js'
+export type { Configured, Declaration, Result } from './parsing/primitives.js'
 export {
   CapabilityUnavailableError,
   ClusterError,

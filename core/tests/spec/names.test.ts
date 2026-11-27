@@ -50,7 +50,7 @@ describe('DS-20.6 definition names', () => {
   })
 
   it('is one line: every run of white space, line breaks included, is one space', () => {
-    expect(parsed('first\r\nsecond third\tfourth fifth')).toBe('first second third fourth fifth')
+    expect(parsed('first\r\nsecond\u2028third\tfourth fifth')).toBe('first second third fourth fifth')
   })
 
   it('keeps letters, marks and digits of any script, and removes what could read as an id, a template, a core key or markup', () => {
