@@ -9,7 +9,7 @@ This document has no rules yet.
 
 - **disk**: storing binary content (files) referenced by neurons (DS-4.5). Intended for desktop,
   CLI and server nodes.
-- What asynchronous functions (`dataset.md` DS-24.24) reach, and the permissions they need (DS-24.30).
+- What asynchronous functions (`dataset.md` DS-24.24) reach, and the permissions they need (DS-24.29).
 - How a node announces a capability, and how a node without it uses another node's.
 
 The current implementation in `../core` (`fetch`, `serve`, `database`) is reference material for
