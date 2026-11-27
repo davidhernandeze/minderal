@@ -1,4 +1,4 @@
-import type { Json } from '../neurons/format.js'
+import type { Json, StoredNeuron } from '../neurons/format.js'
 import type { Refusal, RefusalCode } from '../neurons/refusals.js'
 
 /** The parameter values a parser reads, and nothing else (DS-19.24). */
@@ -56,8 +56,26 @@ export interface ConversionCode {
   run(pipe: ConversionPipe): void
 }
 
-/** The code of a core primitive (DS-6.1, DS-17.1): its JSON form, size bound, parsers and conversions. */
+/** What a representation written in code reads (DS-16.3): the neuron as stored, or the value. */
+export interface RepresentationInput {
+  readonly kind: 'neuron' | 'value'
+  /** The value, or the neuron as it is stored. */
+  readonly value: Json
+  /** Looks a definition up in the copy at the moment of the reading. */
+  definition(id: string): StoredNeuron | undefined
+}
+
+/** An entry of `@to` that a core definition writes in code (DS-16.3, DS-21.26). */
+export interface RepresentationCode {
+  readonly key: string
+  readonly reads: readonly string[]
+  give(input: RepresentationInput): Json
+}
+
+/** The code of a core definition (DS-6.1, DS-17.1): JSON form, size bound, parsers, conversions, representations. */
 export interface PrimitiveCode {
+  /** Entries of `@to` written in code; in stored form, objects with `@reads` (DS-16.3). */
+  readonly representations?: readonly RepresentationCode[]
   /** Whether a value has this primitive's JSON form; the nearest in the chain applies (DS-19.28). */
   readonly form?: (value: Json) => boolean
   /** The size bound of its values (DS-14.3), checked on every result (DS-19.28). */

@@ -2,6 +2,7 @@ import { checkStoredNeuron, FORBIDDEN_KEYS, keyOwner, type Json, type JsonObject
 import { idForm, isMalformed } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { Primitives } from '../parsing/primitives.js'
+import { parseInputPath, parseMemberPath } from './paths.js'
 import { applyLayer, chainOf, type Field, type Missing, type Resolved } from './resolve.js'
 import type { Snapshot } from './Snapshot.js'
 
@@ -25,6 +26,8 @@ export interface Judgment {
   readonly chain: readonly string[]
   /** Its fields as they read, core-reserved ones included, with defaults (DS-8.16). Empty when unresolved. */
   readonly values: ReadonlyMap<string, ReadValue>
+  /** The fields its values are read through: a data neuron's shape, or what a definition may hold. Empty when unresolved. */
+  readonly fields: ReadonlyMap<string, Field>
 }
 
 /** Keys of a declaration that are not parameters or target conditions (DS-14.8). */
@@ -62,7 +65,7 @@ export class Judge {
     const broken: Refusal[] = [...checkStoredNeuron(document)]
     const missing: Missing[] = []
     const extended = typeof document['@extends'] === 'string' ? document['@extends'] : 'core:neuron'
-    const empty = (): Judgment => ({ state: 'unresolved', broken: [], missing, extends: extended, chain: [], values: new Map() })
+    const empty = (): Judgment => ({ state: 'unresolved', broken: [], missing, extends: extended, chain: [], values: new Map(), fields: new Map() })
 
     // the id says the role (DS-8.2); a dataset stores def: and data: neurons only (DS-8.4)
     const form = idForm(id)
@@ -92,12 +95,12 @@ export class Judge {
     if (missing.length > 0) return empty()
 
     const values = new Map<string, ReadValue>()
+    let fields: ReadonlyMap<string, Field> = new Map()
     if (chain.ok) {
-      if (definition) this.judgeDefinitionContent(document, lineage, broken, missing, values)
-      else this.judgeData(document, lineage, broken, missing, values)
+      fields = definition ? this.judgeDefinitionContent(document, lineage, broken, missing, values) : this.judgeData(document, lineage, broken, missing, values)
     }
     if (missing.length > 0) return { ...empty(), missing: dedupe(missing) }
-    return { state: broken.length > 0 ? 'invalid' : 'valid', broken, missing: [], extends: extended, chain: lineage, values }
+    return { state: broken.length > 0 ? 'invalid' : 'valid', broken, missing: [], extends: extended, chain: lineage, values, fields }
   }
 
   /** A definition judged as a neuron, kept for this snapshot (DS-9.8). */
@@ -107,10 +110,10 @@ export class Judge {
     const stored = this.snapshot.storedForm(id)
     if (stored === undefined) {
       const reason = this.snapshot.missing(id) ?? 'absent'
-      return { state: 'unresolved', broken: [], missing: [{ id, reason }], extends: '', chain: [], values: new Map() }
+      return { state: 'unresolved', broken: [], missing: [{ id, reason }], extends: '', chain: [], values: new Map(), fields: new Map() }
     }
     // mark it while judging, so a loop through relations or types cannot recurse forever
-    this.judgedDefinitions.set(id, { state: 'valid', broken: [], missing: [], extends: '', chain: [], values: new Map() })
+    this.judgedDefinitions.set(id, { state: 'valid', broken: [], missing: [], extends: '', chain: [], values: new Map(), fields: new Map() })
     const judged = this.judge(stored)
     this.judgedDefinitions.set(id, judged)
     return judged
@@ -134,10 +137,16 @@ export class Judge {
   }
 
   /** The rules of a definition's own content: its keys, its declarations, and what kind it is (§8, §14, §15, §20). */
-  private judgeDefinitionContent(document: StoredNeuron, chain: readonly string[], broken: Refusal[], missing: Missing[], values: Map<string, ReadValue>): void {
+  private judgeDefinitionContent(
+    document: StoredNeuron,
+    chain: readonly string[],
+    broken: Refusal[],
+    missing: Missing[],
+    values: Map<string, ReadValue>,
+  ): ReadonlyMap<string, Field> {
     const base = this.layer('core:def')
     const neuron = this.layer('core:neuron')
-    if (base === undefined || neuron === undefined) return
+    if (base === undefined || neuron === undefined) return new Map()
     // what a definition may hold: what core:neuron and core:def declare (DS-8.7, DS-8.8)
     const allowed = new Map<string, Field>([...neuron.resolved.fields, ...base.resolved.fields])
     const parent = this.layer(chain[0] ?? 'core:neuron')
@@ -190,12 +199,14 @@ export class Judge {
       broken.push(...own.broken)
       for (const name of own.declared) this.checkDeclaration(own.resolved.fields.get(name) as Field, broken, missing)
     }
+    this.checkRepresentations(document, chain, broken, missing)
+    return allowed
   }
 
   /** The rules of a data neuron: its shape, its keys and every value (DS-8.9–8.16, DS-14.11–14.15, DS-15.5). */
-  private judgeData(document: StoredNeuron, chain: readonly string[], broken: Refusal[], missing: Missing[], values: Map<string, ReadValue>): void {
+  private judgeData(document: StoredNeuron, chain: readonly string[], broken: Refusal[], missing: Missing[], values: Map<string, ReadValue>): ReadonlyMap<string, Field> {
     const parent = this.layer(chain[0] ?? 'core:neuron')
-    if (parent === undefined) return
+    if (parent === undefined) return new Map()
     // no data neuron implements an inline definition (DS-8.13)
     if (chain.includes('core:inline')) broken.push(refusal('not_allowed', 'DS-8.13', ['@extends'], { rule: 'DS-8.13' }))
     // only the singleton neuron extends a singleton definition, and only directly (DS-2.3)
@@ -214,6 +225,63 @@ export class Judge {
       broken.push(refusal('not_allowed', owner === 'author' ? 'DS-8.12' : 'DS-8.7', [key], { rule: owner === 'author' ? 'DS-8.12' : 'DS-8.7' }))
     }
     for (const field of shape.values()) this.readField(document, field, broken, missing, values)
+    this.checkRepresentations(document, chain, broken, missing)
+    return shape
+  }
+
+  /**
+   * The entries of a neuron's own `@to` (DS-16.2): a member path, or a conversion whose kind is a
+   * conversion kind, holds no `@returns`, and sets its parameters to valid values. In a primitive's `@to`
+   * a path is an input path (DS-16.6). UI entries come with phase 7.
+   */
+  private checkRepresentations(document: StoredNeuron, chain: readonly string[], broken: Refusal[], missing: Missing[]): void {
+    const entries = document['@to']
+    if (!isObject(entries)) return
+    const primitive = chain.includes('core:primitive') && idForm(document._id) === 'def'
+    for (const [key, entry] of Object.entries(entries)) {
+      const at = ['@to', key]
+      if (key === 'core:null') {
+        broken.push(refusal('not_allowed', 'DS-16.2', at, { rule: 'DS-16.2' }))
+        continue
+      }
+      if (typeof entry === 'string') {
+        if (!(primitive ? parseInputPath(entry).ok : parseMemberPath(entry).ok)) broken.push(refusal('not_valid', 'DS-16.2', at, { type: primitive ? 'input path' : 'core:member-path' }))
+        continue
+      }
+      if (!isObject(entry) || typeof entry['@extends'] !== 'string') {
+        broken.push(refusal('not_valid', 'DS-16.2', at, { reason: 'neither a path nor a conversion' }))
+        continue
+      }
+      const kind = entry['@extends']
+      const kindChain = chainOf(this.snapshot, kind)
+      if (!kindChain.ok) {
+        if (kindChain.missing.length > 0) missing.push(...kindChain.missing)
+        else broken.push(refusal('not_valid', 'DS-16.2', [...at, '@extends'], { id: kind }))
+        continue
+      }
+      if (!kindChain.chain.includes('core:conversion') || kind === 'core:parse-switch' || Object.hasOwn(entry, '@returns')) {
+        broken.push(refusal('not_valid', 'DS-16.2', at, { reason: 'not a conversion that @to holds' }))
+        continue
+      }
+      // its parameters: declared by the kind's chain, each valid for its declaration (DS-17.4, DS-17.11)
+      // only fields declared from core:inline down are parameters (DS-8.14)
+      const parameters = new Map([...(this.resolve(kind)?.fields ?? new Map<string, Field>())].filter(([, field]) => field.declaredBy !== 'core:neuron'))
+      for (const [name, value] of Object.entries(entry)) {
+        if (name === '@extends') continue
+        const parameter = parameters.get(name)
+        if (parameter === undefined) {
+          broken.push(refusal('unknown_key', 'DS-17.11', [...at, name], { key: name }))
+          continue
+        }
+        const checked = this.primitives.check(value, parameter.declaration)
+        if (!checked.ok) broken.push(...checked.refusals.map((one) => ({ ...one, at: [...at, name, ...one.at] })))
+      }
+      for (const [name, parameter] of parameters) {
+        if (Object.hasOwn(entry, name) || name.startsWith('@') === false) continue
+        const configured = this.primitives.configure(parameter.declaration)
+        if (configured.ok && configured.value.default === undefined) broken.push(refusal('required', 'DS-14.15', [...at, name], { field: name }))
+      }
+    }
   }
 
   /** Reads one field: the stored value judged (DS-14.11, DS-12.7), or its default (DS-8.16), or required (DS-14.15). */

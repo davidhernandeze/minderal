@@ -1340,8 +1340,8 @@ specified in §17, parsing in §19, and the core primitives in §21.
   items (DS-20.10).
 - **DS-14.5** A core primitive MAY declare parameters in `@fields` (DS-8.14), which configure its
   parsers and its UI input, such as `@max` on `core:string`. Every name the core library defines, including parameters, parsers and
-  core functions, starts with `@`. None is named `@self` or `@input`, which belong to §16 and
-  §17. Names without `@` are always author-defined.
+  core functions, starts with `@`. None is named `@self`, which belongs to §17, and `@` alone
+  is the input of an input path (DS-17.23). Names without `@` are always author-defined.
 - **DS-14.6** A custom definition MAY extend a primitive. Such a **custom primitive** only sets
   parameters of the primitives in its chain and `@default`, the value a field of that type starts
   with, and MAY hold conversions in `@from` (DS-17.7) and `@to` (DS-16.2). It sets them at its root, as a field declaration does
@@ -1901,7 +1901,7 @@ A contact as a `person`: a draft with the fields both have (DS-17.17).
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d31", "@extends": "core:decimal", "@name": "Price", "@decimals": 2,
-  "@to": { "core:string": { "@extends": "core:to-string-template", "@expression": "$ ${@input}" } } }
+  "@to": { "core:string": { "@extends": "core:to-string-template", "@expression": "$ ${@}" } } }
 ```
 Reads `$ 12.5` wherever a price is shown. The stored value is `"12.5"`.
 
@@ -2054,8 +2054,8 @@ their own form. Parsing itself is specified in §19.
   - on a JSON value: `path = first *( "." key / "[" ( string / integer ) "]" )`,
     `first = key / "[" string "]"`, where `key` matches `^[A-Za-z_][A-Za-z0-9_-]*$`, `string` is a
     JSON string and `integer` a non-negative array index. A segment that is not there gives
-    `null` and evaluation stops. `@input` alone is the whole input. In a template, an object or an
-    array is an error, unless the input is a value of a primitive (DS-16.6). There `@input` MAY also be
+    `null` and evaluation stops. `@` alone is the whole input. In a template, an object or an
+    array is an error, unless the input is a value of a primitive (DS-16.6). There `@` MAY also be
     followed by ids, as in DS-16.17;
   - on a neuron or a draft: the name of an inline field, or an id, each optionally followed by ids as in
     DS-16.17, or the name of a relation, which gives its id.
@@ -2182,7 +2182,7 @@ stored `empty_employee` starts at its key. All three end in `@self`.
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d0e", "@name": "link", "@fields": { "url": "core:url" },
   "@from": {
     "core:string": ["core:url", "core:email", "core:null"],
-    "core:email": { "@extends": "core:to-string-template", "@expression": "mailto:${@input}",
+    "core:email": { "@extends": "core:to-string-template", "@expression": "mailto:${@}",
                     "@returns": ["core:url"] },
     "core:url": { "@extends": "core:parse-into-field", "@field": "url" },
     "core:null": { "@extends": "core:parse-values", "@values": [
@@ -2906,6 +2906,8 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
     "@position": { "@extends": "core:position", "@nullable": true },
     "@logs": { "@extends": "core:log-list", "@nullable": true } },
   "@to": {
+    "core:string": { "@reads": [] }, "core:neuron-id": { "@reads": [] },
+    "core:def-id": { "@reads": [] }, "core:def-name": { "@reads": [] },
     "core:ui": "core:ui-form",
     "core:ui-form": {}, "core:ui-tree": {}, "core:ui-table-row": {},
     "core:ui-row": { "core:ui-text": { "@text": "${core:string}" } } },
@@ -2915,7 +2917,8 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
   "@indexed_by": ["@created_at"] }
 ```
 `core:neuron` in stored form (DS-5.3). It holds no `@extends`, and extends itself (DS-10.9). Its id under
-`core:string` and `core:neuron-id` is given by code (DS-16.11), which the stored form leaves out. Its
+`core:string` and `core:neuron-id`, and its definition's id and `@name` under `core:def-id` and
+`core:def-name`, are given by code (DS-21.26), so the stored form shows them with `@reads` (DS-16.3). Its
 `core:ui-tree-row`, the row with a child `id`, is left out here (DS-23.27). Its `@to` entries are DS-23.27, its functions DS-24.12, and its `@indexed_by` is
 DS-25.11.
 
@@ -3542,9 +3545,9 @@ it out, and a core UI draws it (`core-ui.md` §4).
 - **DS-23.18** A **context** is a UI definition that elements ask for, so that a definition can say how it
   is shown there: `core:ui` anywhere, `core:ui-row` in a row, `core:ui-input` where it is edited. A key
   that is a context MAY hold a path to the element it gives, such as `"core:ui-input":
-  "@input.core:ui-checkbox"`. DS-16.15 applies to each key that is asked for.
+  "@.core:ui-checkbox"`. DS-16.15 applies to each key that is asked for.
 - **DS-23.19** An element whose UI implements `core:ui-input`, and whose `@value` is exactly one
-  `${path}` that ends at an inline field, or `${@input}` on a value that is in one (DS-18.2), edits that field. What a person
+  `${path}` that ends at an inline field, or `${@}` on a value that is in one (DS-18.2), edits that field. What a person
   enters is parsed into the field (DS-18.9). It does not edit a field that only the core sets (DS-20.3), or
   a neuron that is not valid. When edits are saved is up to the core UI.
 
@@ -3636,16 +3639,16 @@ it out, and a core UI draws it (`core-ui.md` §4).
 
   | type | key | entry |
   | --- | --- | --- |
-  | `core:primitive` | `core:ui` | `"@input.core:ui-text"` |
-  | `core:primitive` | `core:ui-text` | `{ "@text": "${@input.core:string}" }` |
+  | `core:primitive` | `core:ui` | `"@.core:ui-text"` |
+  | `core:primitive` | `core:ui-text` | `{ "@text": "${@.core:string}" }` |
   | `core:primitive`, `core:neuron` | `core:ui-table-row` | `{}` |
-  | `core:primitive` | `core:ui-input` | `"@input.core:ui-text-input"` |
-  | `core:primitive` | `core:ui-text-input` | `{ "@value": "${@input}" }` |
+  | `core:primitive` | `core:ui-input` | `"@.core:ui-text-input"` |
+  | `core:primitive` | `core:ui-text-input` | `{ "@value": "${@}" }` |
   | `core:inline-list` | `core:ui-list`, `core:ui-table` | `{}` |
-  | `core:boolean` | `core:ui` | `"@input.core:ui-icon"` |
+  | `core:boolean` | `core:ui` | `"@.core:ui-icon"` |
   | `core:boolean` | `core:ui-icon` | `check` when it is `true`, else `times`; `@text` is its text |
-  | `core:boolean` | `core:ui-input` | `"@input.core:ui-checkbox"` |
-  | `core:boolean` | `core:ui-checkbox` | `{ "@value": "${@input}" }` |
+  | `core:boolean` | `core:ui-input` | `"@.core:ui-checkbox"` |
+  | `core:boolean` | `core:ui-checkbox` | `{ "@value": "${@}" }` |
   | `core:neuron` | `core:ui` | `"core:ui-form"` |
   | `core:neuron` | `core:ui-form`, `core:ui-tree` | `{}` |
   | `core:neuron` | `core:ui-row` | `{ "core:ui-text": { "@text": "${core:string}" } }` |

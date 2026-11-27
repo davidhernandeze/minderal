@@ -3,7 +3,8 @@
  * docs/dataset.md checks it. The core gives each neuron its id and `@created_at`, so ids differ between
  * resets while the content stays the same.
  *
- * - definitions: Person (whose `mother` is a Person), Employee (extends Person) and Task;
+ * - definitions: Description (a text type), Person (whose `mother` is a Person, with a text and a
+ *   description), Employee (extends Person) and Task;
  * - data neurons: three people, four tasks, and self-evolved neurons that declare their own fields
  *   (DS-8.22).
  *
@@ -23,6 +24,7 @@ export function selfEvolved(title: string, body: string, tags: string[]): JsonOb
       body: { '@extends': 'core:string', '@multiline': true, '@max': 2000 },
       tags: { '@extends': 'core:inline-list', '@items_extend': 'core:string', '@max_items': 10 },
     },
+    '@to': { 'core:string': 'title' },
     title,
     body,
     tags,
@@ -33,6 +35,8 @@ export async function seed(core: Core): Promise<void> {
   const data = core.dataset
   const definition = { as: 'definition' } as const
 
+  // a type of its own for one sentence about a neuron, so any definition can give one (§16 example)
+  const description = await data.create('core:string', { '@name': 'Description', '@description': 'One sentence about a neuron, for a card or a search result.' }, definition)
   // a definition cannot name its own id before the core gives it one (DS-11.6): mother comes in an update
   const draft = await data.create(
     'core:neuron',
@@ -41,6 +45,11 @@ export async function seed(core: Core): Promise<void> {
   )
   const person = await data.update(draft.id, draft.rev, {
     '@fields': { ...(draft.stored['@fields'] as JsonObject), mother: { '@extends': draft.id, '@nullable': true } },
+    // its text (DS-16.10), and a description that reads through the relation (DS-16.17)
+    '@to': {
+      'core:string': { '@extends': 'core:to-string-template', '@expression': '${first_name} ${last_name}' },
+      [description.id]: { '@extends': 'core:to-string-template', '@expression': '${core:string}, born ${born_on.core:year}, mother: ${mother}' },
+    },
   })
   const employee = await data.create(
     person.id,
@@ -49,7 +58,11 @@ export async function seed(core: Core): Promise<void> {
   )
   const task = await data.create(
     'core:neuron',
-    { '@name': 'Task', '@fields': { title: { '@extends': 'core:string', '@max': 200 }, done: { '@extends': 'core:boolean', '@default': false } } },
+    {
+      '@name': 'Task',
+      '@fields': { title: { '@extends': 'core:string', '@max': 200 }, done: { '@extends': 'core:boolean', '@default': false } },
+      '@to': { 'core:string': 'title' },
+    },
     definition,
   )
 

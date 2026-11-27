@@ -99,8 +99,10 @@ describe('§20 keys of a neuron', () => {
     expect(neuron['@indexed_by']).toEqual(['@created_at'])
   })
 
-  it('DS-20.5: core:def in stored form is the §20 example', () => {
-    expect(stored('core:def')).toEqual({
+  it('DS-20.5, DS-16.3: core:def in stored form is the §20 example, with its code-given entries of @to as @reads', () => {
+    const { '@to': to, ...rest } = stored('core:def')
+    expect(to).toEqual({ 'core:string': { '@reads': [] }, 'core:def-name': { '@reads': [] } })
+    expect(rest).toEqual({
       _id: 'core:def',
       '@indexed_by': ['@name'],
       '@fields': {

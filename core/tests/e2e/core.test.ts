@@ -28,6 +28,7 @@ describe('public API', () => {
       'isCoreName',
       'isMalformed',
       'isMemberName',
+      'labelOf',
       'joinDataset',
       'keyOwner',
       'library',

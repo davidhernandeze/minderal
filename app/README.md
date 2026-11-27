@@ -31,6 +31,9 @@ yourself with `npm run cluster`). It runs real cores from `../core/src`:
 - **Reset.** `npm run cluster:reset` wipes `.dev-cluster/` and seeds again. Then press
   **Forget this dataset** in the app, since the browser still holds the old one. Clusters seeded
   before the neuron format still hold `neuron:` and `note:` documents; reset to get the new seed.
+- **Another cluster beside yours.** `DEV_CLUSTER_DIR=/some/dir DEV_CLUSTER_PORT=6985
+  DEV_CLUSTER_ORIGINS=http://localhost:6173 npx vite --port 6173` runs a second dev cluster with its
+  own state and ports, leaving `.dev-cluster/` alone.
 - **Live activity.** `MINDERAL_DEV_ACTIVITY=on npm run dev` (or `npm run cluster -- --activity`)
   writes a neuron every 5 s (from the orchestrator, or Media box in relay mode), to watch changes
   arrive and every node's seq move.

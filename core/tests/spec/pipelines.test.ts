@@ -77,11 +77,11 @@ describe('DS-14.3–14.7 primitives and their parameters', () => {
     }
   })
 
-  it('DS-14.5: every name the library defines starts with @, and none is @self or @input', () => {
+  it('DS-14.5: every name the library defines starts with @, and none is @self or a lone @', () => {
     for (const id of primitives) {
       for (const name of Object.keys(fieldsOf(id))) {
         expect(name.startsWith('@'), `${id} ${name}`).toBe(true)
-        expect(['@self', '@input']).not.toContain(name)
+        expect(['@self', '@']).not.toContain(name)
       }
     }
   })

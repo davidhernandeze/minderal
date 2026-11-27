@@ -6,6 +6,7 @@ import type { Args, ArgsContext, PrimitiveCode } from '../../parsing/code.js'
 import { canonicalJson, duplicateKey } from '../../util/canonicalJson.js'
 import { length, replaceLineBreaks, slice, trim, trimEnd } from '../../util/unicode.js'
 import { checkJson } from '../../neurons/format.js'
+import { parseMemberPath, parseTemplate } from '../../model/paths.js'
 import { conversion, isString, notAllowed, parser } from './helpers.js'
 
 const KEPT = /[\p{L}\p{M}\p{Nd} \n]/u
@@ -23,6 +24,7 @@ const NO_SLICE = new Set([
   'core:url',
   'core:color',
   'core:theme-color',
+  'core:string-template',
   'core:json',
   'core:base64',
   'core:time',
@@ -229,6 +231,28 @@ const idCode = (type: string, accepts: (id: string) => boolean, name: string): P
   parsers: [parser(name, [], 'DS-20.9', ({ input, next, reject }) => (accepts(input as string) ? next() : reject('not_valid', { type })))],
 })
 
+/** `core:string-template`: every `${` closes on a path, and `$${` writes `${` (DS-16.19). */
+const templateCode: PrimitiveCode = {
+  parsers: [
+    parser('@template', [], 'DS-16.19', ({ input, next, reject }) => {
+      const parsed = parseTemplate(input as string)
+      if (parsed.ok) next()
+      else reject('not_valid', { type: 'core:string-template', reason: parsed.reason, at: parsed.at })
+    }),
+  ],
+}
+
+/** `core:member-path` takes a member path (DS-20.11, DS-16.16). */
+const memberPathCode: PrimitiveCode = {
+  parsers: [
+    parser('@member_path', [], 'DS-16.16', ({ input, next, reject }) => {
+      const parsed = parseMemberPath(input as string)
+      if (parsed.ok) next()
+      else reject('not_valid', { type: 'core:member-path', reason: parsed.reason, at: parsed.at })
+    }),
+  ],
+}
+
 export const textCode: ReadonlyMap<string, PrimitiveCode> = new Map([
   ['core:string', stringCode],
   ['core:email', emailCode],
@@ -243,6 +267,8 @@ export const textCode: ReadonlyMap<string, PrimitiveCode> = new Map([
   ['core:neuron-log-event', nameOrCoreName('core:neuron-log-event', 'DS-22.18', '@neuron_log_event')],
   ['core:def-name', defNameCode],
   ['core:position', positionCode],
+  ['core:string-template', templateCode],
+  ['core:member-path', memberPathCode],
   ['core:neuron-id', idCode('core:neuron-id', (id) => idForm(id) !== undefined, '@neuron_id')],
   ['core:def-id', idCode('core:def-id', (id) => idForm(id) === 'core' || idForm(id) === 'def', '@def_id')],
   ['core:def-key', idCode('core:def-key', (id) => CORE_ID.test(id), '@def_key')],

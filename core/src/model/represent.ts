@@ -1,0 +1,383 @@
+import type { StoredDocument } from '../dataset/Documents.js'
+import type { Json, JsonObject, StoredNeuron } from '../neurons/format.js'
+import { idForm } from '../neurons/ids.js'
+import { refusal, type Refusal } from '../neurons/refusals.js'
+import type { RepresentationCode } from '../parsing/code.js'
+import { canonicalJson } from '../util/canonicalJson.js'
+import { Judge, type Judgment } from './judge.js'
+import { parseInputPath, parseMemberPath, parseTemplate } from './paths.js'
+import { chainOf, type Field } from './resolve.js'
+import { Snapshot } from './Snapshot.js'
+
+/** Reads one stored document of the copy, or undefined. */
+export type ReadStored = (id: string) => Promise<StoredDocument | undefined>
+
+/** A neuron of the copy, read through its definitions. */
+export interface NeuronThing {
+  readonly kind: 'neuron'
+  readonly id: string
+  readonly stored: StoredNeuron
+  readonly judged: Judgment
+}
+
+/** A value of a field, with the declaration that types it (DS-18.2). */
+export interface ValueThing {
+  readonly kind: 'value'
+  readonly value: Json
+  readonly type: string
+  readonly declaration: JsonObject
+}
+
+/** What a path or a representation reaches: a neuron, a value, or nothing. */
+export type Thing = NeuronThing | ValueThing
+
+export type Evaluated = { readonly ok: true; readonly value: Thing | null } | { readonly ok: false; readonly refusals: readonly Refusal[] }
+
+/** The step budget of evaluating a path or a representation (DS-16.9). */
+export const EVALUATION_BUDGET = 1000
+/** The longest result of a representation (DS-16.9). */
+export const MAX_RESULT_CHARACTERS = 100_000
+
+/** The budget and the stack of one evaluation: what it is converting, to stop a cycle (DS-13.7, DS-13.8). */
+export class Budget {
+  steps = 0
+  readonly converting: string[] = []
+  constructor(readonly limit: number = EVALUATION_BUDGET) {}
+}
+
+class OutOfBudget extends Error {}
+
+const ok = (value: Thing | null): Evaluated => ({ ok: true, value })
+const failed = (...refusals: Refusal[]): Evaluated => ({ ok: false, refusals })
+const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+/** The declaration `core:string` converts with: a whole text, in as many lines as it has (DS-16.13). */
+const TEXT = { '@extends': 'core:string', '@multiline': true, '@max': MAX_RESULT_CHARACTERS } as const
+
+/**
+ * One reading of the copy (DS-9.3): neurons read through their definitions, the relations between them,
+ * member paths, and representations (§16). Every evaluation has a budget, and stops at a cycle
+ * (DS-13.7–13.9). Definitions and neurons are read once and kept for the reading's life.
+ */
+export class Reading {
+  readonly snapshot: Snapshot
+  readonly judge: Judge
+  private readonly read: ReadStored
+  private readonly neurons: Map<string, Promise<NeuronThing | undefined>>
+
+  private constructor(read: ReadStored, snapshot: Snapshot) {
+    this.read = read
+    this.snapshot = snapshot
+    this.judge = new Judge(snapshot)
+    this.neurons = new Map()
+  }
+
+  static async start(read: ReadStored, documents: readonly StoredDocument[] = []): Promise<Reading> {
+    const snapshot = await Snapshot.gather(async (id) => (await read(id)) as unknown as Json | undefined, documents as unknown as Json[])
+    const reading = new Reading(read, snapshot)
+    for (const document of documents) reading.neurons.set(document._id, Promise.resolve(reading.thingOf(document)))
+    return reading
+  }
+
+  /** A neuron of the copy, read through its definitions; undefined when it is not stored or deleted (DS-20.18). */
+  async neuron(id: string): Promise<NeuronThing | undefined> {
+    let known = this.neurons.get(id)
+    if (known === undefined) {
+      known = (async () => {
+        const document = await this.read(id)
+        if (document === undefined) return undefined
+        await this.snapshot.include(async (wanted) => (await this.read(wanted)) as unknown as Json | undefined, [document as unknown as Json])
+        return this.thingOf(document)
+      })()
+      this.neurons.set(id, known)
+    }
+    const thing = await known
+    return thing === undefined || isDeleted(thing.stored) ? undefined : thing
+  }
+
+  /** A stored neuron, deleted or not, as a thing. */
+  thingOf(document: StoredDocument): NeuronThing {
+    const stored = document as unknown as StoredNeuron
+    return { kind: 'neuron', id: document._id, stored, judged: this.judge.judge(stored) }
+  }
+
+  /** Evaluates a member path from a neuron (DS-16.17). */
+  async path(start: Thing, path: string, budget: Budget = new Budget()): Promise<Evaluated> {
+    return this.guarded(budget, async () => this.memberPath(start, path, budget))
+  }
+
+  /** Converts a neuron or a value to a definition (DS-16.13): the representation under that key of `@to`. */
+  async represent(thing: Thing, key: string, budget: Budget = new Budget()): Promise<Evaluated> {
+    return this.guarded(budget, async () => this.convert(thing, key, budget))
+  }
+
+  /** The text of a thing (DS-16.10): its `core:string`, or null for nothing. */
+  async text(thing: Thing | null, budget: Budget = new Budget()): Promise<{ ok: true; value: string | null } | { ok: false; refusals: readonly Refusal[] }> {
+    if (thing === null) return { ok: true, value: null }
+    const converted = await this.represent(thing, 'core:string', budget)
+    if (!converted.ok) return converted
+    const value = converted.value
+    return { ok: true, value: value === null ? null : value.kind === 'value' ? (value.value as string) : value.id }
+  }
+
+  /**
+   * The relations of a neuron that dangle (DS-12.9): their target is missing from the copy or deleted, no
+   * longer implements the declared definition, or no longer meets its target conditions.
+   */
+  async dangling(thing: NeuronThing): Promise<string[]> {
+    const names: string[] = []
+    for (const field of thing.judged.fields.values()) {
+      const value = thing.judged.values.get(field.name)?.value
+      if (typeof value !== 'string' || idForm(value) !== 'data') continue
+      if (field.kind !== 'relation' && field.kind !== 'unknown') continue
+      if ((await this.target(field, value)) === undefined) names.push(field.name)
+    }
+    return names
+  }
+
+  /** The neuron a relation reaches, or undefined when it dangles (DS-12.9). */
+  async target(field: Field, id: string): Promise<NeuronThing | undefined> {
+    const target = await this.neuron(id)
+    // a field whose type is missing holds an id as a dangling relation (DS-14.25)
+    if (target === undefined || target.judged.state === 'unresolved' || field.kind === 'unknown') return undefined
+    if (field.type !== 'core:neuron' && !target.judged.chain.includes(field.type)) return undefined
+    for (const [condition, wanted] of Object.entries(field.declaration)) {
+      if (['@extends', '@nullable', '@default', '@label', '@was'].includes(condition)) continue
+      if (canonicalJson(target.judged.values.get(condition)?.value ?? null) !== canonicalJson(wanted as Json)) return undefined
+    }
+    return target
+  }
+
+  private async guarded(budget: Budget, run: () => Promise<Evaluated>): Promise<Evaluated> {
+    try {
+      return await run()
+    } catch (error) {
+      if (error instanceof OutOfBudget) return failed(refusal('too_many_steps', 'DS-16.9', [], { limit: budget.limit }))
+      throw error
+    }
+  }
+
+  private step(budget: Budget): void {
+    budget.steps += 1
+    if (budget.steps > budget.limit) throw new OutOfBudget()
+  }
+
+  private async memberPath(start: Thing, path: string, budget: Budget): Promise<Evaluated> {
+    const parsed = parseMemberPath(path)
+    if (!parsed.ok) return failed(refusal('not_valid', 'DS-16.16', [], { type: 'core:member-path', path, reason: parsed.reason }))
+    let current: Thing = start
+    for (const segment of parsed.value) {
+      this.step(budget)
+      if (segment.kind === 'id') {
+        const converted = await this.convert(current, segment.name, budget)
+        if (!converted.ok || converted.value === null) return converted
+        current = converted.value
+      } else {
+        // after a value, the next segment is an id (DS-16.17)
+        if (current.kind !== 'neuron') return failed(refusal('not_valid', 'DS-16.17', [], { path, segment: segment.name, reason: 'a value has no members' }))
+        const field = current.judged.fields.get(segment.name)
+        if (field === undefined) {
+          const isFunction = this.judge.resolve(current.judged.extends)?.functions.has(segment.name) === true
+          return failed(refusal(isFunction ? 'not_valid' : 'unknown_key', isFunction ? 'DS-16.18' : 'DS-16.17', [], { path, key: segment.name }))
+        }
+        const value = current.judged.values.get(segment.name)?.value ?? null
+        if (field.kind === 'relation' || (field.kind === 'unknown' && typeof value === 'string' && idForm(value) === 'data')) {
+          // an empty or dangling relation ends the path with null (DS-16.17)
+          if (typeof value !== 'string') return ok(null)
+          const target = await this.target(field, value)
+          if (target === undefined) return ok(null)
+          current = target
+        } else if (field.kind === 'inline') {
+          current = { kind: 'value', value, type: field.type, declaration: field.declaration }
+        } else return failed(refusal('missing_definition', 'DS-14.25', [], { id: field.type }))
+      }
+      for (const index of segment.indexes) {
+        this.step(budget)
+        const indexed = this.index(current, index, path)
+        if (!indexed.ok || indexed.value === null) return indexed
+        current = indexed.value
+      }
+    }
+    return ok(current)
+  }
+
+  /** An index takes one item out of an inline list, or one key's value out of an inline dictionary (DS-16.17). */
+  private index(current: Thing, index: number | string, path: string): Evaluated {
+    if (current.kind === 'neuron') {
+      // the items of a list neuron come with lists (DS-22.14, phase 6)
+      return failed(refusal('not_valid', 'DS-16.17', [], { path, reason: 'items of a list are read from phase 6 on' }))
+    }
+    const configured = this.judge.primitives.configure(current.declaration)
+    const args = configured.ok ? configured.value.args : new Map<string, Json>()
+    if (Array.isArray(current.value) && typeof index === 'number') {
+      const items = current.value as readonly Json[]
+      const item = items[index < 0 ? items.length + index : index]
+      if (item === undefined) return ok(null)
+      const type = typeof args.get('@items_extend') === 'string' ? (args.get('@items_extend') as string) : 'core:primitive'
+      return ok({ kind: 'value', value: item, type, declaration: { '@extends': type } })
+    }
+    if (isObject(current.value) && typeof index === 'string') {
+      if (!Object.hasOwn(current.value, index)) return ok(null)
+      const type = typeof args.get('@values_extend') === 'string' ? (args.get('@values_extend') as string) : 'core:primitive'
+      return ok({ kind: 'value', value: current.value[index] as Json, type, declaration: { '@extends': type } })
+    }
+    return failed(refusal('not_valid', 'DS-16.17', [], { path, index, reason: 'nothing to index' }))
+  }
+
+  /** DS-16.13: the entry under the key, its own or inherited; its result is parsed into the key's definition. */
+  private async convert(thing: Thing, key: string, budget: Budget): Promise<Evaluated> {
+    this.step(budget)
+    const marker = `${thing.kind === 'neuron' ? thing.id : `${thing.type} ${canonicalJson(thing.value)}`} → ${key}`
+    // a representation that reaches itself again stops with an error (DS-13.7)
+    if (budget.converting.includes(marker)) return failed(refusal('not_valid', 'DS-13.7', [], { reason: 'cycle', key }))
+    budget.converting.push(marker)
+    try {
+      const entry = this.entryOf(thing, key)
+      if (entry === undefined) return failed(refusal('not_valid', 'DS-16.15', [], { key, reason: 'no such key' }))
+      let raw: { thing: Thing | null } | { json: Json }
+      // in a primitive's @to, @ is the value as the definition below the one holding the entry reads it,
+      // so an entry that gives the text of its own input does not reach itself
+      const input: Thing = thing.kind === 'value' ? this.below(thing, entry.owner) : thing
+      if (entry.kind === 'code') {
+        raw = { json: entry.code.give({ kind: thing.kind, value: thing.kind === 'neuron' ? (thing.stored as unknown as Json) : thing.value, definition: (id) => this.snapshot.storedForm(id) }) }
+      } else if (typeof entry.value === 'string') {
+        const reached = input.kind === 'neuron' ? await this.memberPath(input, entry.value, budget) : await this.inputPath(input, entry.value, budget)
+        if (!reached.ok) return reached
+        raw = { thing: reached.value }
+      } else if (isObject(entry.value) && entry.value['@extends'] === 'core:to-string-template' && typeof entry.value['@expression'] === 'string') {
+        const rendered = await this.template(input, entry.value['@expression'], budget)
+        if (!rendered.ok) return rendered
+        raw = { json: rendered.value }
+      } else {
+        // the other conversion kinds come with phase 11
+        return failed(refusal('not_valid', 'DS-16.2', [], { key, reason: 'a conversion kind this library does not evaluate yet' }))
+      }
+      return await this.into(raw, key, budget)
+    } finally {
+      budget.converting.pop()
+    }
+  }
+
+  /** What an entry gives becomes the result: null stays null, a neuron of the key is itself, the rest is parsed (DS-16.13). */
+  private async into(raw: { thing: Thing | null } | { json: Json }, key: string, budget: Budget): Promise<Evaluated> {
+    const keyChain = chainOf(this.snapshot, key)
+    if (!keyChain.ok) return failed(refusal('missing_definition', 'DS-16.13', [], { id: key }))
+    const inline = keyChain.chain.includes('core:primitive')
+    let value: Json
+    if ('thing' in raw) {
+      const thing = raw.thing
+      if (thing === null) return ok(null)
+      if (thing.kind === 'neuron') {
+        if (!inline) return thing.judged.chain.includes(key) || key === 'core:neuron' ? ok(thing) : failed(refusal('no_conversion', 'DS-16.13', [], { key }))
+        // core:string reads a neuron as its text (DS-17.19)
+        if (!keyChain.chain.includes('core:string')) return failed(refusal('no_conversion', 'DS-16.13', [], { key, form: 'neuron' }))
+        const text = await this.text(thing, budget)
+        if (!text.ok) return text
+        value = text.value
+      } else value = thing.value
+    } else value = raw.json
+    if (value === null) return ok(null)
+    // drafts of definitions that are not inline come with phase 11
+    if (!inline) return failed(refusal('no_conversion', 'DS-16.13', [], { key, reason: 'drafts are made from phase 11 on' }))
+    const declaration = key === 'core:string' ? TEXT : ({ '@extends': key } as JsonObject)
+    this.step(budget)
+    const parsed = this.judge.primitives.parse(value, declaration)
+    if (!parsed.ok) return failed(...parsed.refusals.map((one) => ({ ...one, values: { ...one.values, key } })))
+    return ok({ kind: 'value', value: parsed.value, type: key, declaration })
+  }
+
+  /**
+   * The entry under a key (DS-9.6, DS-16.4, DS-16.5): a data neuron's own first, then each definition of
+   * its chain, nearest first; a definition reads core:def's, then core:neuron's; a value reads its type's chain.
+   */
+  private entryOf(thing: Thing, key: string): { kind: 'stored'; value: Json; owner: string } | { kind: 'code'; code: RepresentationCode; owner: string } | undefined {
+    let chain: readonly string[]
+    if (thing.kind === 'neuron') {
+      if (thing.judged.state === 'unresolved') return undefined
+      const own = thing.stored['@to']
+      const isDefinition = idForm(thing.id) !== 'data'
+      if (!isDefinition && isObject(own) && Object.hasOwn(own, key)) return { kind: 'stored', value: own[key] as Json, owner: thing.id }
+      chain = isDefinition ? ['core:def', 'core:neuron'] : thing.judged.chain
+    } else {
+      const of = chainOf(this.snapshot, thing.type)
+      chain = of.ok ? of.chain : []
+    }
+    for (const id of chain) {
+      const entries = this.snapshot.storedForm(id)?.['@to']
+      if (!isObject(entries) || !Object.hasOwn(entries, key)) continue
+      const value = entries[key] as Json
+      if (isObject(value) && Object.hasOwn(value, '@reads') && !Object.hasOwn(value, '@extends')) {
+        const code = this.snapshot.code(id)?.representations?.find((representation) => representation.key === key)
+        if (code !== undefined) return { kind: 'code', code, owner: id }
+      }
+      return { kind: 'stored', value, owner: id }
+    }
+    return undefined
+  }
+
+  /**
+   * The value as the definition after `owner` in its type's chain reads it. Past the primitives, it is
+   * read as `core:primitive`.
+   */
+  private below(thing: ValueThing, owner: string): ValueThing {
+    const chain = chainOf(this.snapshot, thing.type)
+    const index = chain.ok ? chain.chain.indexOf(owner) : -1
+    if (index === -1) return thing
+    const next = chain.ok ? chain.chain[index + 1] : undefined
+    const type = next === undefined || next === 'core:inline' || next === 'core:neuron' ? 'core:primitive' : next
+    return { ...thing, type, declaration: { '@extends': type } }
+  }
+
+  /** DS-16.19: literal text, with each `${path}` replaced by the text of its result. */
+  private async template(thing: Thing, expression: string, budget: Budget): Promise<{ ok: true; value: string | null } | { ok: false; refusals: readonly Refusal[] }> {
+    const parts = parseTemplate(expression)
+    if (!parts.ok) return { ok: false, refusals: [refusal('not_valid', 'DS-16.19', [], { type: 'core:string-template', reason: parts.reason })] }
+    let out = ''
+    let paths = 0
+    let empty = 0
+    for (const part of parts.value) {
+      this.step(budget)
+      if (part.kind === 'text') {
+        out += part.text
+        continue
+      }
+      paths += 1
+      const reached = thing.kind === 'neuron' ? await this.memberPath(thing, part.path, budget) : await this.inputPath(thing, part.path, budget)
+      if (!reached.ok) return reached
+      const text = await this.text(reached.value, budget)
+      if (!text.ok) return text
+      if (text.value === null) empty += 1
+      out += text.value ?? ''
+      if (out.length > MAX_RESULT_CHARACTERS) return { ok: false, refusals: [refusal('too_long', 'DS-16.9', [], { limit: MAX_RESULT_CHARACTERS })] }
+    }
+    // with input paths, a template whose paths all give null gives null (DS-16.19)
+    if (thing.kind === 'value' && paths > 0 && empty === paths) return { ok: true, value: null }
+    return { ok: true, value: out }
+  }
+
+  /** An input path on a value (DS-17.23): `@`, then ids that convert; or keys and indexes into its JSON. */
+  private async inputPath(thing: ValueThing, path: string, budget: Budget): Promise<Evaluated> {
+    const parsed = parseInputPath(path)
+    if (!parsed.ok) return failed(refusal('not_valid', 'DS-17.23', [], { path, reason: parsed.reason }))
+    let current: Thing = thing
+    for (const step of parsed.value.steps) {
+      this.step(budget)
+      if (step.kind === 'id') {
+        const converted = await this.convert(current, step.id, budget)
+        if (!converted.ok || converted.value === null) return converted
+        current = converted.value
+        continue
+      }
+      if (current.kind !== 'value') return ok(null)
+      const container = current.value
+      const next = step.kind === 'key' ? (isObject(container) && Object.hasOwn(container, step.key) ? container[step.key] : undefined) : Array.isArray(container) ? container[step.index] : undefined
+      if (next === undefined || next === null) return ok(null)
+      current = { kind: 'value', value: next as Json, type: 'core:primitive', declaration: { '@extends': 'core:primitive' } }
+    }
+    return ok(current)
+  }
+}
+
+function isDeleted(stored: StoredNeuron): boolean {
+  return stored['@deleted_at'] !== undefined && stored['@deleted_at'] !== null
+}

@@ -23,7 +23,8 @@ import { createDataset, joinDataset, openDataset, type Core } from '../../core/s
 import { seed, selfEvolved } from './seed.ts'
 
 const relayMode = process.env.DEV_CLUSTER_MODE === 'relay'
-const root = fileURLToPath(new URL(relayMode ? '../.dev-cluster-relay/' : '../.dev-cluster/', import.meta.url))
+// DEV_CLUSTER_DIR keeps a cluster's state elsewhere, such as a throwaway one for a check beside yours
+const root = process.env.DEV_CLUSTER_DIR ?? fileURLToPath(new URL(relayMode ? '../.dev-cluster-relay/' : '../.dev-cluster/', import.meta.url))
 /** Quicker than the defaults, so presence changes show in the app within seconds. */
 const presence = { heartbeatMs: 2000, leaseMs: 6000 }
 const statePath = join(root, 'state.json')

@@ -5,6 +5,7 @@ import { describe } from '../composables/useCore'
 import { describeMissing, describeRefusal, states, titleOf } from './classify'
 import CreateForm from './CreateForm.vue'
 import NeuronActions from './NeuronActions.vue'
+import PathConsole from './PathConsole.vue'
 
 const props = defineProps<{ core: Core }>()
 
@@ -52,6 +53,8 @@ const names = computed(() => new Map(instances.value.map((instance) => [instance
 const nameOf = (id: string): string => (id.startsWith('core:') ? id : (names.value.get(id) ?? id))
 const values = computed(() => Object.entries(current.value?.values ?? {}).sort(([a], [b]) => Number(a.startsWith('@')) - Number(b.startsWith('@')) || a.localeCompare(b)))
 const json = (value: unknown): string => JSON.stringify(value)
+/** A value that names a neuron of the copy, which the table shows as a link to it. */
+const linked = (value: unknown): string | undefined => (typeof value === 'string' && names.value.has(value) ? value : undefined)
 const creating = ref(false)
 
 /** After a write: read the copy again, and keep the written neuron selected while it exists. */
@@ -121,12 +124,18 @@ async function written(id: string | undefined): Promise<void> {
         <ul v-if="current.broken.length > 0" class="refusals">
           <li v-for="(refusal, index) in current.broken" :key="index">{{ describeRefusal(refusal) }}</li>
         </ul>
+        <p v-if="current.textError" class="small error">No text: {{ current.textError.map(describeRefusal).join('; ') }}</p>
+        <p v-if="current.dangling.length > 0" class="small warn">Dangling: {{ current.dangling.join(', ') }} (DS-12.9)</p>
         <NeuronActions :core="core" :instance="current" @written="written" />
+        <PathConsole v-if="current.state !== 'unresolved'" :core="core" :id="current.id" @open="(id) => (selected = id)" />
 
         <table v-if="values.length > 0" class="values">
           <tr v-for="[name, read] in values" :key="name" :class="{ core: name.startsWith('@') }">
             <th class="mono">{{ name }}</th>
-            <td class="mono">{{ json(read.value) }}</td>
+            <td class="mono">
+              <button v-if="linked(read.value)" class="link" @click="selected = linked(read.value)">{{ nameOf(read.value as string) }}</button>
+              <template v-else>{{ json(read.value) }}</template>
+            </td>
             <td class="from muted">{{ read.from === 'default' ? 'default' : '' }}</td>
           </tr>
         </table>
@@ -297,6 +306,16 @@ pre {
 .error {
   color: var(--danger);
   font-size: 12px;
+}
+.warn {
+  color: var(--warn);
+}
+.link {
+  background: none;
+  color: var(--accent);
+  padding: 0;
+  font: inherit;
+  text-align: left;
 }
 @media (max-width: 900px) {
   .pane {

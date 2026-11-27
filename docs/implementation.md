@@ -257,6 +257,12 @@ relations are followed, may dangle, and can be looked up backwards.
   - T4 passes.
   - T5: a representation that reaches itself, two that reach each other, and a chain of 100,000
     relations each give an error within budget while the core keeps serving.
+- **Deferred:**
+  - DS-16.7, unusable entries, goes to phase 11: only the conversion kinds that come there can be
+    unusable;
+  - DS-16.14, keys that are UI definitions, goes to phase 7;
+  - indexes into a list neuron go to phase 6, with lists, and an outdated relation read as its draft
+    to phase 11.
 
 ### Phase 6 · Parents, positions and lists
 
@@ -530,6 +536,53 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 
    *Decided:* a separate entry, `@minderal/core/testing`, exports `rawDocuments(core)` for tests and
    development tools. The main API has only the checked writes.
+8. **The type of `@expression`** (DS-16.19). The spec says a `${` with no closing `}` is not a valid
+   value, but names no type for it.
+
+   *Decided:* a core primitive `core:string-template`, a multiline `core:string`
+   whose parser `@template` checks that every `${` closes on a member path or an input path.
+
+   ```json
+   { "_id": "core:string-template", "@extends": "core:string", "@multiline": true, "@max": 100000,
+     "@from": { "@self": [{ "@parser": "@template", "@reads": [] }] } }
+   { "_id": "core:to-string-template", "@extends": "core:conversion",
+     "@fields": { "@expression": "core:string-template" } }
+   ```
+   A definition whose `@to` holds `"@expression": "Hello ${first_name"` is refused with `not_valid`
+   (DS-16.19) at `@to.core:string.@expression`, reason "${ has no closing }", at offset 6.
+9. **What `@input` means in a primitive's own `@to`** (DS-17.23). Read as the primitive's own value,
+   `${@input}` in Price's text asks Price for its text again, forever.
+
+   *Decided:* the input of an input path is written `@`, not `@input`, in templates and in every other
+   input path (`"@.core:ui-checkbox"`). In a primitive's own `@to`, `@` is the value as the definition
+   below the entry's owner reads it. In Price's entry, that is `core:decimal`. `@` alone is not a
+   name, so it clashes with no core name: `@created_at` stays a member path, and a step after `@`
+   comes after a dot. `dataset.md` was changed to match (DS-14.5, DS-17.23, and the examples of §16,
+   §17 and §23).
+
+   ```json
+   { "_id": "def:…price", "@extends": "core:decimal", "@name": "Price", "@decimals": 2,
+     "@to": { "core:string": { "@extends": "core:to-string-template", "@expression": "$ ${@}" } } }
+   { "_id": "def:…item", "@extends": "core:neuron", "@name": "Item", "@fields": { "amount": "def:…price" },
+     "@to": { "core:string": { "@extends": "core:to-string-template", "@expression": "${amount}" } } }
+   { "_id": "data:…lamp", "@extends": "def:…item", "amount": 12.5 }
+   ```
+   The lamp's text is `$ 12.5`: `${@}` gives `core:decimal`'s text, `12.5`. Past the last custom
+   primitive, `@` is read as `core:primitive`.
+10. **Code-given entries of `@to` in stored form.** DS-16.3 says they show as objects with `@reads`.
+    The note under the §20 example of `core:neuron` says the stored form leaves them out.
+
+    *Decided:* the rule wins (DS-0.4). The §20 example of `core:neuron` and its note were changed to
+    match.
+
+    ```json
+    { "_id": "core:def", …, "@to": { "core:string": { "@reads": [] }, "core:def-name": { "@reads": [] } } }
+    { "_id": "core:email", …, "@to": { "core:url": { "@reads": [] } } }
+    { "_id": "core:timestamp", …, "@to": { "core:year": { "@reads": [] }, "core:month": { "@reads": [] },
+      "core:day": { "@reads": [] }, "core:date": { "@reads": [] }, "core:time": { "@reads": [] } } }
+    ```
+    The other way, the note wins: these entries are missing from stored forms, and a reader of the
+    stored form can't tell that `core:email` converts to `core:url`.
 
 ## Ledger
 
@@ -539,7 +592,7 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 2 Primitives and pipelines | done | 8 | dee115c |
 | 3 Definitions, defaults, states | done | 9 | 1235518 |
 | 4 Writing | done | 10 | e6fc8a1 |
-| 5 Representations, paths, relations | | | |
+| 5 Representations, paths, relations | done | 11 | 2fe87b5 |
 | 6 Parents, positions, lists | | | |
 | 7 Elements and the first renderer | | | |
 | 8 Grids, screens, sizes | | | |

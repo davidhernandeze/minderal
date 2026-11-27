@@ -1,12 +1,20 @@
 import type { Json } from '../neurons/format.js'
 import { singletonId } from '../neurons/ids.js'
-import type { Refusal } from '../neurons/refusals.js'
-import { readNeurons, type NeuronInstance } from '../model/instance.js'
-import { Judge, type ReadValue } from '../model/judge.js'
-import { Snapshot } from '../model/Snapshot.js'
+import { refusal, type Refusal } from '../neurons/refusals.js'
+import { instanceOf, readNeurons, type NeuronInstance } from '../model/instance.js'
+import type { ReadValue } from '../model/judge.js'
+import { Reading, type Evaluated } from '../model/represent.js'
 import { Writer, type CreateOptions, type Draft } from '../model/write.js'
 import type { DocumentStore } from './DocumentStore.js'
 import { Documents, type DocumentChange, type StoredDocument } from './Documents.js'
+
+/** What a path or a representation gives: a neuron, with its text; a value, with its type; or nothing. */
+export type Evaluation =
+  | {
+      readonly ok: true
+      readonly value: { readonly kind: 'neuron'; readonly id: string; readonly text: string | null } | { readonly kind: 'value'; readonly value: Json; readonly type: string } | null
+    }
+  | { readonly ok: false; readonly refusals: readonly Refusal[] }
 
 /** Where `@minderal/core/testing` finds a core's raw documents. */
 export const rawDocuments: unique symbol = Symbol('rawDocuments')
@@ -67,28 +75,72 @@ export class Dataset {
     const existing = (await store.list()).find((document) => document['@extends'] === definition && (document['@deleted_at'] ?? null) === null)
     if (existing !== undefined) return (await this.read(existing._id)) as NeuronInstance
     const virtual = { _id: singletonId(definition), _rev: '', '@extends': definition } as StoredDocument
-    const judge = new Judge(await Snapshot.gather(async (id) => (await store.get(id, false)) as Json | undefined, [virtual as unknown as Json]))
-    const judged = judge.judge(virtual as never)
+    const reading = await Reading.start(async (id) => store.get(id, false), [virtual])
+    const instance = await instanceOf(reading, reading.thingOf(virtual))
     // a required field reads null until the first write (DS-14.15)
-    const values: Record<string, ReadValue> = Object.fromEntries(judged.values)
+    const values: Record<string, ReadValue> = { ...instance.values }
     const broken: Refusal[] = []
-    for (const one of judged.broken) {
+    for (const one of instance.broken) {
       if (one.code === 'required' && typeof one.at[0] === 'string') values[one.at[0]] = { value: null, from: 'default' }
       else broken.push(one)
     }
-    return {
-      id: virtual._id,
-      rev: '',
-      state: judged.state === 'unresolved' ? 'unresolved' : broken.length > 0 ? 'invalid' : 'valid',
-      role: 'data',
-      deleted: false,
-      extends: definition,
-      chain: judged.chain,
-      values,
-      broken,
-      missing: judged.missing,
-      stored: virtual,
+    return { ...instance, state: instance.state === 'unresolved' ? 'unresolved' : broken.length > 0 ? 'invalid' : 'valid', values, broken }
+  }
+
+  /**
+   * Converts a neuron to a definition (DS-16.13): its representation under that key of `@to`, such as
+   * `core:string`, its text (DS-16.10). Never stored or written (DS-16.1).
+   */
+  async represent(id: string, key: string = 'core:string'): Promise<Evaluation> {
+    this.guard()
+    const reading = await this.reading()
+    const thing = await reading.neuron(id)
+    if (thing === undefined) return { ok: false, refusals: [refusal('nothing_there', 'DS-16.13', [], { id })] }
+    return this.reported(reading, await reading.represent(thing, key))
+  }
+
+  /** Evaluates a member path from a neuron (DS-16.16, DS-16.17), with a budget of 1,000 steps (DS-16.9). */
+  async evaluate(id: string, path: string): Promise<Evaluation> {
+    this.guard()
+    const reading = await this.reading()
+    const thing = await reading.neuron(id)
+    if (thing === undefined) return { ok: false, refusals: [refusal('nothing_there', 'DS-16.17', [], { id })] }
+    return this.reported(reading, await reading.path(thing, path))
+  }
+
+  /**
+   * Every neuron of the copy, not deleted, that holds an id in a relation, or in a field whose type is
+   * missing, with the names of those fields (DS-15.8). It works whether or not that neuron is in the copy.
+   */
+  async referrers(id: string): Promise<{ readonly id: string; readonly fields: readonly string[] }[]> {
+    this.guard()
+    const store = this.store()
+    const documents = await store.list()
+    const reading = await Reading.start(async (wanted) => store.get(wanted, false), documents)
+    const found: { id: string; fields: string[] }[] = []
+    for (const document of documents) {
+      if ((document['@deleted_at'] ?? null) !== null) continue
+      const judged = reading.thingOf(document).judged
+      const fields = [...judged.fields.values()]
+        .filter((field) => (field.kind === 'relation' || field.kind === 'unknown') && judged.values.get(field.name)?.value === id)
+        .map((field) => field.name)
+      if (fields.length > 0) found.push({ id: document._id, fields })
     }
+    return found
+  }
+
+  private async reading(): Promise<Reading> {
+    const store = this.store()
+    return Reading.start(async (id) => store.get(id, false))
+  }
+
+  private async reported(reading: Reading, evaluated: Evaluated): Promise<Evaluation> {
+    if (!evaluated.ok) return evaluated
+    const thing = evaluated.value
+    if (thing === null) return { ok: true, value: null }
+    if (thing.kind === 'value') return { ok: true, value: { kind: 'value', value: thing.value, type: thing.type } }
+    const text = await reading.text(thing)
+    return { ok: true, value: { kind: 'neuron', id: thing.id, text: text.ok ? text.value : null } }
   }
 
   /** Parses an input into a definition's own form (§19): a draft, with no id or revision. Never writes (DS-19.2). */

@@ -1,10 +1,9 @@
 import type { StoredDocument } from '../dataset/Documents.js'
-import type { Json, StoredNeuron } from '../neurons/format.js'
 import { roleOf, type Role } from '../neurons/ids.js'
 import type { Refusal } from '../neurons/refusals.js'
-import { Judge, type ReadValue, type State } from './judge.js'
+import type { ReadValue, State } from './judge.js'
+import { Reading, type NeuronThing } from './represent.js'
 import type { Missing } from './resolve.js'
-import { Snapshot } from './Snapshot.js'
 
 /**
  * A neuron as a core reads it (DS-18.1): its id, revision and state, its values with defaults, and what
@@ -28,30 +27,43 @@ export interface NeuronInstance {
   readonly broken: readonly Refusal[]
   /** The definitions, core keys or id form it misses, when unresolved (DS-3.15). */
   readonly missing: readonly Missing[]
+  /** Its text (DS-16.10): its `core:string`, or null for none or an unresolved neuron. */
+  readonly text: string | null
+  /** Why its text could not be given, such as a template that reaches itself (DS-13.9). */
+  readonly textError?: readonly Refusal[]
+  /** Its relations whose target is missing, deleted, or no longer fits the declaration (DS-12.9). */
+  readonly dangling: readonly string[]
   /** The neuron as it is stored, unchanged (DS-3.15, DS-18.4). */
   readonly stored: StoredDocument
 }
 
 export type ReadDocument = (id: string) => Promise<StoredDocument | undefined>
 
-/** Reads neurons of the copy through their definitions, as one snapshot of it (DS-9.3). */
+/** Reads neurons of the copy through their definitions, as one reading of it (DS-9.3). */
 export async function readNeurons(read: ReadDocument, documents: readonly StoredDocument[]): Promise<NeuronInstance[]> {
-  const snapshot = await Snapshot.gather(async (id) => (await read(id)) as unknown as Json | undefined, documents as unknown as Json[])
-  const judge = new Judge(snapshot)
-  return documents.map((document) => {
-    const judged = judge.judge(document as unknown as StoredNeuron)
-    return {
-      id: document._id,
-      rev: document._rev,
-      state: judged.state,
-      role: roleOf(document._id),
-      deleted: document['@deleted_at'] !== undefined && document['@deleted_at'] !== null,
-      extends: judged.extends,
-      chain: judged.chain,
-      values: Object.fromEntries(judged.values),
-      broken: judged.broken,
-      missing: judged.missing,
-      stored: document,
-    }
-  })
+  const reading = await Reading.start(read, documents)
+  return Promise.all(documents.map(async (document) => instanceOf(reading, reading.thingOf(document))))
+}
+
+/** A neuron instance, with its text and the relations that dangle. */
+export async function instanceOf(reading: Reading, thing: NeuronThing): Promise<NeuronInstance> {
+  const judged = thing.judged
+  const document = thing.stored as unknown as StoredDocument
+  const text = judged.state === 'unresolved' ? { ok: true as const, value: null } : await reading.text(thing)
+  return {
+    id: document._id,
+    rev: document._rev,
+    state: judged.state,
+    role: roleOf(document._id),
+    deleted: document['@deleted_at'] !== undefined && document['@deleted_at'] !== null,
+    extends: judged.extends,
+    chain: judged.chain,
+    values: Object.fromEntries(judged.values),
+    broken: judged.broken,
+    missing: judged.missing,
+    text: text.ok ? text.value : null,
+    ...(text.ok ? {} : { textError: text.refusals }),
+    dangling: judged.state === 'unresolved' ? [] : await reading.dangling(thing),
+    stored: document,
+  }
 }

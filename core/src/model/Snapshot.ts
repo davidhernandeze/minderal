@@ -34,6 +34,16 @@ export class Snapshot implements DefinitionSource {
    */
   static async gather(read: ReadDocument, documents: readonly Json[], lib: Library = library): Promise<Snapshot> {
     const snapshot = new Snapshot(lib)
+    await snapshot.include(read, documents)
+    return snapshot
+  }
+
+  /**
+   * Gathers the definitions more documents name, into this snapshot. Definitions already in it are never
+   * read again, so one reading keeps seeing one version of each (DS-9.3).
+   */
+  async include(read: ReadDocument, documents: readonly Json[]): Promise<void> {
+    const snapshot = this
     const queue = new Set<string>()
     const visit = (value: Json): void => {
       for (const id of namedIds(value)) if (!snapshot.custom.has(id) && !snapshot.missingReasons.has(id)) queue.add(id)
@@ -57,7 +67,6 @@ export class Snapshot implements DefinitionSource {
         visit(neuron)
       }
     }
-    return snapshot
   }
 
   /** A definition in stored form: a core one from the library, a custom one from the copy. */

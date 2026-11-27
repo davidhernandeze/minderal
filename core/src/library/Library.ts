@@ -4,6 +4,7 @@ import { Primitives, type Configured, type Declaration, type DefinitionSource, t
 import { libraryCode } from './code/index.js'
 import { appDefinitions } from './definitions/app.js'
 import { baseDefinitions } from './definitions/base.js'
+import { conversionDefinitions } from './definitions/conversions.js'
 import { listDefinitions } from './definitions/lists.js'
 import { primitiveDefinitions } from './definitions/primitives.js'
 
@@ -109,7 +110,15 @@ export function byCodePoint(a: string, b: string): number {
  * `@returns`. The code itself is left out (DS-5.3).
  */
 function withCode(definition: StoredNeuron, code: PrimitiveCode | undefined): StoredNeuron {
-  if (code === undefined || ((code.parsers?.length ?? 0) === 0 && (code.conversions?.length ?? 0) === 0)) return definition
+  if (code === undefined) return definition
+  let result = definition
+  if ((code.representations?.length ?? 0) > 0) {
+    // DS-16.3: an entry of @to written in code is, in stored form, an object with @reads
+    const to: Record<string, Json> = { ...((definition['@to'] as JsonObject | undefined) ?? {}) }
+    for (const representation of code.representations ?? []) to[representation.key] = { '@reads': [...representation.reads] }
+    result = { ...result, '@to': to as JsonObject }
+  }
+  if ((code.parsers?.length ?? 0) === 0 && (code.conversions?.length ?? 0) === 0) return result
   const from: Record<string, Json> = {}
   if ((code.parsers?.length ?? 0) > 0) {
     from['@self'] = (code.parsers ?? []).map((parser) => ({ '@parser': parser.name, '@reads': [...parser.reads] }))
@@ -119,7 +128,7 @@ function withCode(definition: StoredNeuron, code: PrimitiveCode | undefined): St
     if (conversion.returns !== undefined && !(conversion.returns.length === 1 && conversion.returns[0] === '@self')) entry['@returns'] = [...conversion.returns]
     from[conversion.key] = entry
   }
-  return { ...definition, '@from': from as JsonObject }
+  return { ...result, '@from': from as JsonObject }
 }
 
 function deepFreeze<T extends Json>(value: T): T {
@@ -131,4 +140,4 @@ function deepFreeze<T extends Json>(value: T): T {
 }
 
 /** This version's core library. */
-export const library = new Library([...baseDefinitions, ...primitiveDefinitions, ...listDefinitions, ...appDefinitions], libraryCode)
+export const library = new Library([...baseDefinitions, ...primitiveDefinitions, ...listDefinitions, ...appDefinitions, ...conversionDefinitions], libraryCode)

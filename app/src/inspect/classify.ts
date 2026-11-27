@@ -23,12 +23,7 @@ export function describeMissing(missing: Missing): string {
   return `Its id ${missing.id} has a form this core library does not define. Update the core library.`
 }
 
-/** A neuron's title in a list: a definition's @name, its first text field, or its id. */
+/** A neuron's title in a list: its text (DS-16.10), which is its id when nothing gives it another. */
 export function titleOf(instance: NeuronInstance): string {
-  const stored = instance.stored as Record<string, unknown>
-  if (typeof stored['@name'] === 'string') return stored['@name']
-  for (const name of ['title', 'name', 'first_name']) {
-    if (typeof stored[name] === 'string') return name === 'first_name' ? `${stored[name]} ${String(stored.last_name ?? '')}`.trim() : stored[name]
-  }
-  return instance.id
+  return instance.text ?? instance.id
 }
