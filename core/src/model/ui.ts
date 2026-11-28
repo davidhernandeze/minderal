@@ -1,12 +1,13 @@
 import { TAKES_CHILDREN } from '../library/definitions/ui.js'
-import { sourcePath } from '../library/code/ui.js'
+import { isQueryValue, sourcePath } from '../library/code/ui.js'
 import type { Json, JsonObject } from '../neurons/format.js'
-import { idForm } from '../neurons/ids.js'
+import { idForm, parseRowKey } from '../neurons/ids.js'
 import { isMemberName } from '../neurons/names.js'
 import { isCollectionExpression } from '../neurons/types.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { byCodePoint } from '../library/Library.js'
 import { Lists, type PageRequest } from './lists.js'
+import { bindQuery, runQuery, type BoundQuery } from './queries.js'
 import { labelOf, lastCall, parseTemplate } from './paths.js'
 import { Budget, Reading, type Scope, type Thing } from './represent.js'
 import { calculate, type FixedChildInput, type GridChildInput, type GridOutput } from './grid.js'
@@ -115,6 +116,8 @@ export interface Element {
 export interface Reads {
   readonly neurons: readonly string[]
   readonly parents: readonly string[]
+  /** The definitions whose neurons a query read through the index: a change to any neuron may change its result (DS-25.14). */
+  readonly definitions?: readonly string[]
 }
 
 export interface Part {
@@ -281,20 +284,21 @@ export class Elements {
   }
 
   /** A page of the items of the list or table at an address (DS-23.20, DS-23.21), each a part (DS-23.30). */
-  async items(address: Address, request: PageRequest, size?: Size): Promise<{ items: Part[]; next: string | null; previous: string | null } | { error: Element }> {
+  async items(address: Address, request: PageRequest, size?: Size): Promise<{ items: Part[]; next: string | null; previous: string | null; missed: boolean; behind: boolean } | { error: Element }> {
     if (idForm(address.key) === 'def') await this.ui.stored(address.key)
     const captured = await this.capture(address, address.steps.length)
     if ('error' in captured) return captured
     const context = captured.context
     if (context.kind !== 'list') return { error: generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'no list there' })]) }
     const page = await this.itemPage(context.thing, request)
+    if ('refusals' in page) return { error: generic(null, null, page.refusals) }
     const items: Part[] = []
     for (const id of page.ids) {
       const itemAddress: Address = { ...address, steps: [...address.steps, size === undefined ? { item: id } : { item: id, size }] }
       const one = await this.item(context, id, itemAddress)
       items.push(one.holds_for === undefined ? { address: itemAddress, element: one.element } : { address: itemAddress, element: one.element, holds_for: one.holds_for })
     }
-    return { items, next: page.next, previous: page.previous }
+    return { items, next: page.next, previous: page.previous, missed: page.missed === true, behind: page.behind === true }
   }
 
   /** Evaluates the part that holds the list or content at an address, to take its context (DS-23.30). */
@@ -589,7 +593,7 @@ export class Elements {
     const found: Json[] = []
     let chain: readonly string[]
     if (thing.kind === 'neuron') {
-      const isDefinition = idForm(thing.id) !== 'data'
+      const isDefinition = idForm(thing.id) !== 'data' && parseRowKey(thing.id) === undefined
       const own = thing.stored['@to']
       if (!isDefinition && isObject(own) && Object.hasOwn(own, key)) found.push(own[key] as Json)
       chain = isDefinition ? ['core:def', 'core:neuron'] : thing.judged.chain
@@ -898,7 +902,7 @@ export class Elements {
     const each = (element.attributes['@each'] as string | null) ?? null
     const reports = element.left_out as Refusal[]
     for (const report of this.childReports(layers, element.ui as string, context, (child) => child === itemsUi)) reports.push(report)
-    const isListThing = (thing.kind === 'neuron' && Lists.isList(thing)) || (thing.kind === 'value' && Array.isArray(thing.value))
+    const isListThing = (thing.kind === 'neuron' && Lists.isList(thing)) || (thing.kind === 'value' && (Array.isArray(thing.value) || thing.type === 'core:query'))
     if (!isListThing) return { element: generic(element.key, refOf(thing), [refusal('not_valid', 'DS-23.20', [...context.path], { reason: 'not a list' })]) }
     const itemLayers = this.childLayers(layers, itemsUi, false).layers
     let columns: Column[] | undefined
@@ -1048,7 +1052,14 @@ export class Elements {
   private async of(layer: Layer, context: Context): Promise<{ thing: Thing | null } | { element: Element }> {
     this.ui.count(context.budget)
     const key = context.path.at(-1) ?? null
-    const path = sourcePath(layer.attributes['@of'] as Json)
+    const source = layer.attributes['@of'] as Json
+    if (isQueryValue(source)) {
+      // a query goes wherever a list does, bound where it is written (DS-25.14, DS-25.7)
+      const bound = await bindQuery(this.ui, source, layer.start, layer.scope, context.budget)
+      if (!bound.ok) return { element: generic(key, refOf(layer.start), bound.refusals.map((one) => ({ ...one, at: [...context.path, '@of', ...one.at] }))) }
+      return { thing: { kind: 'value', value: bound.value as unknown as Json, type: 'core:query', declaration: { '@extends': 'core:query' } } }
+    }
+    const path = sourcePath(source)
     if (path === undefined) return { element: generic(key, refOf(layer.start), [refusal('not_valid', 'DS-23.25', [...context.path, '@of'], { type: 'core:source' })]) }
     const reached = await this.ui.reach(layer.start, path, context.budget, layer.scope)
     if (!reached.ok) return { element: generic(key, refOf(layer.start), reached.refusals.map((one) => ({ ...one, at: [...context.path, '@of', ...one.at] }))) }
@@ -1136,8 +1147,24 @@ export class Elements {
   }
 
   /** The ids of a page of items: neurons of a list (DS-22.15), indexes of an inline list. */
-  private async itemPage(list: Thing, request: PageRequest): Promise<{ ids: string[]; next: string | null; previous: string | null }> {
+  private async itemPage(list: Thing, request: PageRequest): Promise<{ ids: string[]; next: string | null; previous: string | null; missed?: boolean; behind?: boolean } | { refusals: readonly Refusal[] }> {
     const limit = Math.max(1, Math.min(request.limit ?? 50, 1000))
+    if (list.kind === 'value' && list.type === 'core:query') {
+      // a query's result, a page at a time, from an offset (DS-25.14)
+      const after = request.after !== undefined ? Number(request.after) + 1 : undefined
+      const before = request.before !== undefined ? Number(request.before) : undefined
+      const offset = after ?? (before !== undefined ? Math.max(0, before - limit) : 0)
+      const page = await runQuery(this.ui, this.ui.lookups, list.value as unknown as BoundQuery, { offset, limit: before !== undefined ? before - offset : limit })
+      if (!page.ok) return { refusals: page.refusals }
+      const ids = page.value.ids
+      return {
+        ids: [...ids],
+        next: page.value.more && ids.length > 0 ? String(offset + ids.length - 1) : null,
+        previous: offset > 0 ? String(offset) : null,
+        missed: page.value.missed,
+        behind: page.value.behind,
+      }
+    }
     if (list.kind === 'neuron') {
       if (this.ui.lists === undefined) return { ids: [], next: null, previous: null }
       const page = await this.ui.lists.items(list, { ...request, limit })
@@ -1152,7 +1179,7 @@ export class Elements {
   }
 
   private async itemThing(list: Thing, id: string): Promise<Thing | null> {
-    if (list.kind === 'neuron') return (await this.ui.neuron(id)) ?? null
+    if (list.kind === 'neuron' || list.type === 'core:query') return (await this.ui.neuron(id)) ?? null
     const items = list.value as readonly Json[]
     const index = Number(id)
     if (!Number.isInteger(index) || index < 0 || index >= items.length) return null

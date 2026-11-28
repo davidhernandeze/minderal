@@ -614,6 +614,25 @@ of them.
   - A holder seeds its index from another holder's. It keeps the entries whose revision matches,
     emits again those that do not, and ends up with an index equal to one built from scratch. A
     tampered entry in the source does not survive.
+- **Notes**, choices made while building it, each within the rules:
+  - the records of decision 3 hold, with these besides `i/`, `c/`, `r/` and `n/`: `e/<extends>/<neuron>`, so a definition
+    write emits again every neuron below it; `x/<definition>/<neuron>`, the neurons of a definition in order of their
+    ids; `k/<composed>`, the composed definitions; `w/<composed>/<reached>/<first>`, what the rows of a first-part neuron
+    reached; `t/<composed>/<first>`, rows left out after 1,000; `m/<definition>/<path>/<neuron>`, values read through
+    another neuron, which emit nothing; and `q/<composed>/<first>`, rows waiting to be emitted again, which are the
+    rows' own progress;
+  - values are encoded so keys sort as DS-25.8 orders: booleans, JSON, numbers (decimals as numbers), texts by their
+    search form. A query reads the index for one condition on an indexed path, or in the order of an indexed path, and
+    meets the rest of its condition and orders ties in memory;
+  - a query is bound where it is written (DS-25.7) and then run anywhere: in a UI's `@of`, a step's `@of`, `@find`, a
+    live list or `core:to-total`. A UI reads its result a page at a time by offset;
+  - a row of a composed definition is read as a data neuron keyed `<composed>+<part ids>`, never stored. Its rows are
+    emitted with its first part's neuron; a write elsewhere queues the rows it concerns, which are emitted in the
+    background while queries say they may be behind, and a part that read them is asked for again when they are;
+  - a client core computes the index on each lookup from the copy it reads through (decision 2);
+  - `core.dataset.lookup`, `core.dataset.indexed` and `core.dataset.query` read the index; tests seed an index with
+    `seedIndex` from `@minderal/core/testing`;
+  - the 300,000-neuron milestone takes about two minutes in Node.js.
 
 ### Phase 14 · Definers
 
@@ -821,10 +840,22 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 17. **A declaration that names a custom function** (§24 example). It was written as the bare id,
     `{ "mark": "def:…47" }`, while a step's function path is always called (DS-24.6, DS-24.8).
 
-    *Decided:* the example calls it, and a declaration without the call is refused (DS-24.8).
+    *Decided:* the example calls it, and a declaration without the call is refused (DS-24.8). The stored form of
+    `core:neuron` in §20 declares the core's functions the same way, `"@set": "core:function-set()"`, and the
+    orphanator of §25 calls `found.orphan()` and `total_orphaned.@increment()`.
 
     ```json
     { "@functions": { "mark": "def:…47()" } }
+    ```
+
+18. **Ids in `@indexed_by`** (DS-20.26, §20 examples). They were written without a call, `"core:string"`, to mean the
+    key of `@to`, while an id without a call reads the field it keys (DS-16.16).
+
+    *Decided:* an indexed path is a member path like any other: `core:string()` indexes the text, and an id without a
+    call the field it keys. DS-20.26 and the §20 examples were changed to match.
+
+    ```json
+    { "_id": "def:…person", "@indexed_by": ["core:string()", "last_name", "tags", "mother"] }
     ```
 
 ## Ledger
@@ -843,6 +874,6 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 10 Instances, editing, saving | done | 16 | 56eb8c4 |
 | 11 Conversions, drafts, changing types | done | 17 | de83763 |
 | 12 Functions and events | done | 18 | ac36f3c |
-| 13 Indexes and queries | | | |
+| 13 Indexes and queries | done | 19 | 6e12ffc |
 | 14 Definers | | | |
 | 15 Safety and conformance | | | |

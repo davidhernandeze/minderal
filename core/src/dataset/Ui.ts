@@ -24,6 +24,9 @@ export interface UiPage {
   readonly items: readonly Part[]
   readonly next: string | null
   readonly previous: string | null
+  /** For a query: whether it may have missed neurons (DS-25.13) or be behind (DS-25.24), which a core UI shows (DS-25.14). */
+  readonly missed: boolean
+  readonly behind: boolean
   readonly reads: Reads
   /** Set when the list could not be reached again, such as when its neuron was deleted. */
   readonly error: Element | null
@@ -84,7 +87,7 @@ export class Ui {
     this.guard()
     const { elements, reads } = await this.start(options.overlay)
     const page = await elements.items(address, request, size)
-    if ('error' in page) return { items: [], next: null, previous: null, reads: reads.done(), error: page.error }
+    if ('error' in page) return { items: [], next: null, previous: null, missed: false, behind: false, reads: reads.done(), error: page.error }
     return { ...page, reads: reads.done(), error: null }
   }
 
@@ -133,8 +136,12 @@ export class Ui {
   watch(reads: Reads, listener: () => void): () => void {
     const neurons = new Set(reads.neurons)
     const parents = new Set(reads.parents)
-    return this.watchChanges((change) => {
-      if (neurons.has(change.id)) return listener()
+    // a part that read a query: any change may change its result, so any one asks for it again, and so do rows
+    // that waited and are emitted (DS-25.24)
+    const queried = (reads.definitions?.length ?? 0) > 0
+    const stopRows = queried ? this.lookups().watchRows?.(listener) : undefined
+    const stopChanges = this.watchChanges((change) => {
+      if (neurons.has(change.id) || queried) return listener()
       if (parents.size === 0 || change.deleted) return
       void this.store()
         .get(change.id, false)
@@ -144,6 +151,10 @@ export class Ui {
         })
         .catch(() => undefined)
     })
+    return () => {
+      stopChanges()
+      stopRows?.()
+    }
   }
 
   /** A reading that records what it reads. The app neuron reads as its defaults until it is written (DS-2.9). */
@@ -151,6 +162,7 @@ export class Ui {
     const store = this.store()
     const neurons = new Set<string>()
     const parents = new Set<string>()
+    const definitions = new Set<string>()
     const read = async (id: string): Promise<StoredDocument | undefined> => {
       neurons.add(id)
       return store.get(id, false)
@@ -162,6 +174,17 @@ export class Ui {
         return lookups.children(parent, range)
       },
       holders: async (target) => lookups.holders(target),
+      entries: async (definition, path, range) => {
+        definitions.add(definition)
+        return lookups.entries(definition, path, range)
+      },
+      members: async (definition, range) => {
+        definitions.add(definition)
+        return lookups.members(definition, range)
+      },
+      behind: async (definition) => lookups.behind(definition),
+      cut: async (definition) => lookups.cut(definition),
+      unemitted: async (definition, path) => lookups.unemitted(definition, path),
     }
     const app = this.appId
     const own = overlay as unknown as StoredDocument[]
@@ -172,7 +195,7 @@ export class Ui {
     return {
       elements: new Elements(reading),
       reading,
-      reads: { done: () => ({ neurons: [...neurons].sort(), parents: [...parents].sort() }) },
+      reads: { done: () => (definitions.size === 0 ? { neurons: [...neurons].sort(), parents: [...parents].sort() } : { neurons: [...neurons].sort(), parents: [...parents].sort(), definitions: [...definitions].sort() }) },
     }
   }
 }

@@ -2,7 +2,9 @@
  * Unchecked access for tests and development tools. Not for apps: a raw write skips every rule of the
  * dataset (dataset.md DS-3.8). Apps write through `core.dataset`.
  */
-import type { Core } from './Core.js'
+import { systemIndex, type Core } from './Core.js'
+
+export { systemIndex } from './Core.js'
 import { rawDocuments as raw, readStats } from './dataset/Dataset.js'
 import type { Documents } from './dataset/Documents.js'
 
@@ -20,4 +22,20 @@ export function rawDocuments(core: Core): Documents {
 export function readCounts(core: Core): { readonly documents: number; readonly records: number } {
   const stats = core.dataset[readStats]
   return { documents: stats.documents, records: stats.records }
+}
+
+/**
+ * Seeds a core's index from another holder's (decision 3 of docs/implementation.md): how many neurons it kept, and
+ * how many it emitted again. Both hold a copy of the same dataset.
+ */
+export async function seedIndex(target: Core, source: Core): Promise<{ readonly kept: number; readonly emitted: number }> {
+  const into = target[systemIndex]
+  const from = source[systemIndex]
+  if (into === undefined || from === undefined) throw new Error('Both cores hold a copy')
+  return into.seed(from.recordsDatabase)
+}
+
+/** Waits until a core's index has emitted the rows of composed definitions that wait (DS-25.24). */
+export async function settleRows(core: Core): Promise<void> {
+  await core[systemIndex]?.settled()
 }

@@ -1,5 +1,6 @@
 import type { DocumentStore } from './DocumentStore.js'
 import type { DocumentChange, NewDocument, StoredDocument } from './Documents.js'
+import { entryBounds, entryRow, keysIn, memberBounds, valueRecords, type EntryRange, type EntryRow } from './IndexRecords.js'
 import { childBounds, childRow, inRange, recordsOf, type ChildRange, type ChildRow, type HolderRow, type Lookups } from './Lookups.js'
 
 /**
@@ -97,5 +98,38 @@ export function stagedLookups(copy: Lookups, store: StagedStore): Lookups {
       }
       return rows
     },
+    // the index read through what the run wrote, as a step after a write reads it (DS-24.15)
+    async entries(definition: string, path: string, range: EntryRange): Promise<EntryRow[]> {
+      const written = store.written
+      const ids = new Set(written.map((document) => document._id))
+      const base = (await copy.entries(definition, path, { ...range, limit: range.limit + written.length })).filter((row) => !ids.has(row.id))
+      const { first, end } = entryBounds(definition, path, range)
+      const added = await stagedKeys(written, first, end)
+      return keysIn([...base.map((row) => row.key), ...added].sort(), first, end, range.after, range.descending === true, range.limit).map(entryRow)
+    },
+    async members(definition: string, range: { readonly after?: string; readonly limit: number }): Promise<string[]> {
+      const written = store.written
+      const ids = new Set(written.map((document) => document._id))
+      const { first, end } = memberBounds(definition)
+      const base = (await copy.members(definition, { ...range, limit: range.limit + written.length })).filter((id) => !ids.has(id)).map((id) => `${first}${id}`)
+      const added = await stagedKeys(written, first, end)
+      return keysIn([...base, ...added].sort(), first, end, range.after === undefined ? undefined : `${first}${range.after}`, false, range.limit).map((key) => key.slice(first.length))
+    },
+    async behind(definition: string): Promise<boolean> {
+      return copy.behind(definition)
+    },
+    async cut(definition: string): Promise<boolean> {
+      return copy.cut(definition)
+    },
+    async unemitted(definition: string, path: string): Promise<boolean> {
+      return copy.unemitted(definition, path)
+    },
+  }
+
+  async function stagedKeys(written: readonly StoredDocument[], first: string, end: string): Promise<string[]> {
+    const values = await valueRecords(async (id) => store.get(id, false), written)
+    const keys: string[] = []
+    for (const one of values.values()) for (const key of one.records.keys()) if (key >= first && key < end) keys.push(key)
+    return keys
   }
 }

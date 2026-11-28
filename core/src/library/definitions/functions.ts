@@ -78,4 +78,6 @@ export const functionDeclarations: ReadonlyMap<string, JsonObject> = new Map<str
 export const ANYWHERE: ReadonlyMap<string, string> = new Map([
   ['@check', 'core:function-check'],
   ['@return', 'core:function-return'],
+  // DS-25.15
+  ['@find', 'core:function-find'],
 ])

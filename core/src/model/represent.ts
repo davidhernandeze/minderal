@@ -1,7 +1,8 @@
 import type { StoredDocument } from '../dataset/Documents.js'
 import type { Lookups } from '../dataset/Lookups.js'
 import type { Json, JsonObject, StoredNeuron } from '../neurons/format.js'
-import { idForm } from '../neurons/ids.js'
+import { idForm, parseRowKey } from '../neurons/ids.js'
+import { partsOf } from './composed.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import type { RepresentationCode } from '../parsing/code.js'
 import { canonicalJson } from '../util/canonicalJson.js'
@@ -9,6 +10,9 @@ import { Judge, type Judgment, type ReadValue } from './judge.js'
 import { conditionHolds } from './conditions.js'
 import { Lists } from './lists.js'
 import { Draft, Parser } from './parse.js'
+import { bindQuery, runQuery } from './queries.js'
+import { isQueryValue, sourcePath } from '../library/code/ui.js'
+import { decimalOf, divideDecimal, formatDecimal, parseDecimal, sumDecimals } from '../util/decimal.js'
 import { parseInputPath, parseMemberPath, parseTemplate, type Argument } from './paths.js'
 import { chainOf, type Field } from './resolve.js'
 import { Snapshot } from './Snapshot.js'
@@ -86,7 +90,11 @@ export class Reading {
   /** The theoretical neuron each outdated relation reads, by neuron and field (DS-14.19). */
   private readonly outdatedThings = new Map<string, NeuronThing>()
 
+  /** What the reading looks up without reading the whole copy: children, holders and the index. */
+  readonly lookups: Lookups | undefined
+
   private constructor(read: ReadStored, snapshot: Snapshot, lookups: Lookups | undefined) {
+    this.lookups = lookups
     this.read = read
     this.snapshot = snapshot
     this.judge = new Judge(snapshot)
@@ -127,8 +135,16 @@ export class Reading {
     return (await this.load(id))?.stored
   }
 
+  /** Called with each id the reading is asked for, read before or not: how the index tells what a path reads (DS-20.29). */
+  watcher: ((id: string) => void) | undefined
+
   private async load(id: string): Promise<NeuronThing | undefined> {
+    this.watcher?.(id)
     let known = this.neurons.get(id)
+    if (known === undefined && parseRowKey(id) !== undefined) {
+      known = this.row(id)
+      this.neurons.set(id, known)
+    }
     if (known === undefined) {
       known = (async () => {
         const document = await this.read(id)
@@ -139,6 +155,28 @@ export class Reading {
       this.neurons.set(id, known)
     }
     return known
+  }
+
+  /**
+   * A row of a composed definition (DS-25.21), read as a data neuron of it whose only fields are its parts. Undefined
+   * when a part is missing, deleted, invalid or unresolved, or the definition's parts do not hold.
+   */
+  private async row(key: string): Promise<NeuronThing | undefined> {
+    const parsed = parseRowKey(key) as NonNullable<ReturnType<typeof parseRowKey>>
+    const definition = await this.stored(parsed.composed)
+    if (definition === undefined) return undefined
+    const parts = partsOf(this.snapshot, (id) => this.judge.resolve(id), definition['@parts'] ?? null)
+    if (!('parts' in parts) || parts.parts.length !== parsed.parts.length) return undefined
+    const document: Record<string, Json> = { _id: key, _rev: '', '@extends': parsed.composed }
+    for (const [index, part] of parts.parts.entries()) {
+      const id = parsed.parts[index] as string
+      const thing = await this.neuron(id)
+      if (thing === undefined || thing.judged.state !== 'valid') return undefined
+      if (index === 0) document['@created_at'] = (thing.stored['@created_at'] as Json | undefined) ?? null
+      document[part.name] = id
+    }
+    const stored = document as unknown as StoredNeuron
+    return { kind: 'neuron', id: key, stored, judged: this.judge.judge(stored, { row: true }) }
   }
 
   /** A stored neuron, deleted or not, as a thing, judged without settling what may be outdated: see `settled`. */
@@ -165,7 +203,10 @@ export class Reading {
         // DS-14.20: its input is the instance of the neuron it names; the state never depends on it
         const named = await this.neuron(candidate.stored as string)
         const parsed = named === undefined || named.judged.state !== 'valid' ? undefined : await this.parser.field(named, candidate.field)
-        const read: ReadValue = parsed?.ok === true && !(parsed.value instanceof Draft) ? { value: parsed.value, from: 'outdated', stored: candidate.stored } : { value: null, from: 'outdated', stored: candidate.stored, dangling: true }
+        const read: ReadValue =
+          parsed?.ok === true && !(parsed.value instanceof Draft)
+            ? { value: parsed.value, from: 'outdated', stored: candidate.stored, readsNeuron: true }
+            : { value: null, from: 'outdated', stored: candidate.stored, dangling: true, readsNeuron: true }
         values.set(name, read)
         continue
       }
@@ -437,6 +478,12 @@ export class Reading {
         // a list counts its items from the records, reading no more than it must (DS-22.15)
         if (this.lists === undefined) return failed(refusal('not_valid', 'DS-22.15', [], { key, reason: 'no records to count from' }))
         raw = { json: await this.lists.count(thing) }
+      } else if (entry.kind === 'code' && entry.owner === 'core:composed' && key === 'core:string') {
+        // a row's text is the texts of its parts, joined: the template the code gives, evaluated on the row (DS-25.21)
+        const expression = entry.code.give({ kind: thing.kind, value: thing.kind === 'neuron' ? (thing.stored as unknown as Json) : thing.value, definition: (id) => this.snapshot.storedForm(id) })
+        const rendered = await this.template(input, String(expression), budget)
+        if (!rendered.ok) return rendered
+        raw = { json: rendered.value }
       } else if (entry.kind === 'code') {
         raw = { json: entry.code.give({ kind: thing.kind, value: thing.kind === 'neuron' ? (thing.stored as unknown as Json) : thing.value, definition: (id) => this.snapshot.storedForm(id) }) }
       } else if (typeof entry.value === 'string') {
@@ -465,11 +512,89 @@ export class Reading {
       return rendered.ok ? { json: rendered.value } : { refusals: rendered.refusals }
     }
     if (kind === 'core:to-choice') return this.choice(input, entry, budget, scope)
+    if (kind === 'core:to-total') return this.total(input, entry, budget, scope)
     if (typeof kind === 'string' && kind.startsWith('core:parse-') && kind !== 'core:parse-switch') {
       // the kinds of DS-17.14–17.21 serve @to too (DS-17.10); a result that fits nothing is the evaluation's error
       return this.parser.kindOn(entry, input, budget, key)
     }
     return { refusals: [refusal('not_valid', 'DS-16.2', [], { kind: typeof kind === 'string' ? kind : null, reason: 'a conversion kind this library does not evaluate' })] }
+  }
+
+  /**
+   * DS-25.17: the sum, least, greatest or average of a path read from each item of a list, an inline list or a query's
+   * result, at most 10,000 of them. Values that are `null` or no numbers are left out; no items gives `null`. A sum of
+   * decimals is exact, and an average a decimal with up to 20 decimals, rounded half to even.
+   */
+  private async total(input: Thing, entry: JsonObject, budget: Budget, scope?: Scope): Promise<Raw | { readonly refusals: readonly Refusal[] }> {
+    const source = entry['@of'] as Json
+    const path = entry['@path']
+    const operation = entry['@operation']
+    if (typeof path !== 'string' || typeof operation !== 'string') return { refusals: [refusal('required', 'DS-25.17', [], { field: typeof path !== 'string' ? '@path' : '@operation' })] }
+    const items: Thing[] = []
+    const tooMany = { refusals: [refusal('too_long', 'DS-25.17', ['@of'], { limit: 10_000 })] }
+    if (isQueryValue(source)) {
+      const bound = await bindQuery(this, source, input, scope ?? new Map(), budget)
+      if (!bound.ok) return { refusals: bound.refusals }
+      const found = await runQuery(this, this.lookups, bound.value, { offset: 0, limit: 10_001 })
+      if (!found.ok) return { refusals: found.refusals }
+      if (found.value.ids.length > 10_000) return tooMany
+      for (const id of found.value.ids) {
+        const thing = await this.neuron(id)
+        if (thing !== undefined) items.push(thing)
+      }
+    } else {
+      const sole = sourcePath(source)
+      if (sole === undefined) return { refusals: [refusal('not_valid', 'DS-25.17', ['@of'], { type: 'core:source' })] }
+      const reached = await this.reach(input, sole, budget, scope)
+      if (!reached.ok) return { refusals: reached.refusals }
+      const list = reached.value
+      if (list?.kind === 'neuron' && Lists.isList(list) && this.lists !== undefined) {
+        let after: string | undefined
+        while (true) {
+          const page = await this.lists.items(list, after === undefined ? { limit: 1000 } : { limit: 1000, after })
+          for (const item of page.items) {
+            const thing = await this.neuron(item.id)
+            if (thing !== undefined) items.push(thing)
+          }
+          if (items.length > 10_000) return tooMany
+          if (page.next === null) break
+          after = page.next
+        }
+      } else if (list?.kind === 'value' && Array.isArray(list.value)) {
+        if (list.value.length > 10_000) return tooMany
+        const type = typeof list.declaration['@items_extend'] === 'string' ? (list.declaration['@items_extend'] as string) : 'core:primitive'
+        for (const value of list.value as Json[]) items.push({ kind: 'value', value, type, declaration: { '@extends': type } })
+      }
+    }
+    const numbers: number[] = []
+    const decimals: { text: string; scaled: NonNullable<ReturnType<typeof parseDecimal>> }[] = []
+    for (const item of items) {
+      this.step(budget)
+      const reached = await this.reach(item, path, budget, scope)
+      if (!reached.ok || reached.value === null || reached.value.kind !== 'value') continue
+      const value = reached.value.value
+      const chain = chainOf(this.snapshot, reached.value.type)
+      if (typeof value === 'string' && chain.ok && chain.chain.includes('core:decimal')) {
+        const scaled = parseDecimal(value)
+        if (scaled !== undefined) decimals.push({ text: value, scaled })
+      } else if (typeof value === 'number' && Number.isFinite(value)) numbers.push(value)
+    }
+    if (numbers.length + decimals.length === 0) return { json: null }
+    const exact = [...decimals.map((one) => one.scaled), ...numbers.map((one) => decimalOf(one)).filter((one) => one !== undefined)]
+    switch (operation) {
+      case 'sum':
+        return { json: decimals.length === 0 ? numbers.reduce((total, one) => total + one, 0) : formatDecimal(sumDecimals(exact)) }
+      case 'average':
+        return { json: formatDecimal(divideDecimal(sumDecimals(exact), exact.length)) }
+      case 'min':
+      case 'max': {
+        const all = [...decimals.map((one) => ({ value: one.text as Json, number: Number(one.text) })), ...numbers.map((one) => ({ value: one as Json, number: one }))]
+        const pick = all.reduce((best, one) => ((operation === 'min' ? one.number < best.number : one.number > best.number) ? one : best))
+        return { json: pick.value }
+      }
+      default:
+        return { refusals: [refusal('not_an_option', 'DS-25.17', ['@operation'], { options: ['sum', 'min', 'max', 'average'] })] }
+    }
   }
 
   /** DS-17.22: the `@then` of the first case whose `@if` holds, or `@else`; each a value or a conversion on the same input. */
@@ -529,7 +654,7 @@ export class Reading {
     if (thing.kind === 'neuron') {
       if (thing.judged.state === 'unresolved') return undefined
       const own = thing.stored['@to']
-      const isDefinition = idForm(thing.id) !== 'data'
+      const isDefinition = idForm(thing.id) !== 'data' && parseRowKey(thing.id) === undefined
       if (!isDefinition && isObject(own) && Object.hasOwn(own, key)) return { kind: 'stored', value: own[key] as Json, owner: thing.id }
       chain = isDefinition ? ['core:def', 'core:neuron'] : thing.judged.chain
     } else {

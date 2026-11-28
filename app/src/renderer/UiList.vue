@@ -19,6 +19,10 @@ const { page, failure, turn } = useItems(toRef(props, 'element'))
       </li>
     </ul>
     <p v-else-if="page" class="empty">No items.</p>
+    <p v-if="page && (page.behind || page.missed)" class="query-marks" role="status">
+      <span v-if="page.behind" class="behind" title="Its rows are being emitted again after a write (dataset.md DS-25.24)">May be behind</span>
+      <span v-if="page.missed" class="missed" title="Some values could not be indexed, or rows were left out (dataset.md DS-25.13, DS-25.20)">May have missed some</span>
+    </p>
     <p v-if="page && (page.next || page.previous)" class="pager">
       <button class="quiet" :disabled="!page.previous" @click="turn({ before: page.previous as string })">← previous</button>
       <button class="quiet" :disabled="!page.next" @click="turn({ after: page.next as string })">next →</button>
@@ -28,6 +32,13 @@ const { page, failure, turn } = useItems(toRef(props, 'element'))
 </template>
 
 <style scoped>
+.query-marks {
+  display: flex;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  margin: 0.25rem 0 0;
+  color: var(--warn);
+}
 .list {
   display: flex;
   flex-direction: column;

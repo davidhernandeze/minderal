@@ -6,6 +6,8 @@ import { canonicalJson } from '../util/canonicalJson.js'
 import { parseInputPath, parseMemberPath } from './paths.js'
 import { BOUNDS, boundsOf } from './area.js'
 import { conversionProblems, fromProblems, type ConversionContext } from './conversions.js'
+import { indexedPathProblems } from './emission.js'
+import { partFields, partsOf } from './composed.js'
 import { applyLayer, chainOf, type Field, type Missing, type Resolved } from './resolve.js'
 import type { Snapshot } from './Snapshot.js'
 
@@ -27,6 +29,8 @@ export interface ReadValue {
   readonly draft?: unknown
   /** For an outdated value in an inline field whose `@was` is not inline, read as null: the neuron it names is missing, not valid or refused (DS-14.20). */
   readonly dangling?: boolean
+  /** For an outdated value read through the neuron it names (DS-14.20): the index cannot emit it (DS-25.13). */
+  readonly readsNeuron?: boolean
 }
 
 /**
@@ -77,6 +81,8 @@ export class Judge {
   private readonly resolvedDefinitions: Map<string, { resolved: Resolved; broken: readonly Refusal[]; declared: readonly string[] } | undefined>
   private readonly judgedDefinitions: Map<string, Judgment>
   private readonly knownCoreKeys: ReadonlySet<string>
+  /** The rows of composed definitions being judged: data neurons that no write makes (DS-25.21). */
+  private readonly rows = new WeakSet<object>()
 
   constructor(snapshot: Snapshot) {
     this.snapshot = snapshot
@@ -92,19 +98,21 @@ export class Judge {
   }
 
   /** Judges a stored neuron: its state, what it breaks or misses, and its values with their defaults. */
-  judge(document: StoredNeuron): Judgment {
+  judge(document: StoredNeuron, options: { readonly row?: boolean } = {}): Judgment {
+    if (options.row === true) this.rows.add(document)
     const id = document._id
     const broken: Refusal[] = [...checkStoredNeuron(document)]
     const missing: Missing[] = []
     const extended = typeof document['@extends'] === 'string' ? document['@extends'] : 'core:neuron'
     const empty = (): Judgment => ({ state: 'unresolved', broken: [], missing, extends: extended, chain: [], values: new Map(), fields: new Map() })
 
-    // the id says the role (DS-8.2); a dataset stores def: and data: neurons only (DS-8.4)
-    const form = idForm(id)
+    // the id says the role (DS-8.2); a dataset stores def: and data: neurons only (DS-8.4); a row's key is no id (DS-25.21)
+    const row = this.rows.has(document)
+    const form = row ? 'data' : idForm(id)
     if (form === undefined && !isMalformed(id)) return { ...empty(), missing: [{ id, reason: 'core' }] }
     if (form === undefined) broken.push(refusal('not_valid', 'DS-11.1', ['_id'], { type: id.startsWith('def:') ? 'core:def-neuron-id' : 'core:data-neuron-id' }))
     if (form === 'core') broken.push(refusal('not_allowed', 'DS-8.4', ['_id'], { rule: 'DS-8.4' }))
-    const definition = form === 'def' || form === 'core' || id.startsWith('def:')
+    const definition = !row && (form === 'def' || form === 'core' || id.startsWith('def:'))
 
     // a core-reserved key at any depth that this library does not define (DS-3.9, DS-5.8)
     for (const key of coreKeysIn(document)) if (!this.knownCoreKeys.has(key)) missing.push({ id: key, reason: 'core' })
@@ -164,6 +172,11 @@ export class Judge {
         const chain = chainOf(this.snapshot, id)
         const parent = chain.ok ? this.layer(chain.chain[1] ?? 'core:neuron') : undefined
         if (parent !== undefined) result = applyLayer(this.snapshot, parent.resolved, stored, false)
+        // a composed definition's rows have its parts as their fields, each a relation (DS-25.21)
+        if (result !== undefined && chain.ok && chain.chain[1] === 'core:composed') {
+          const parts = partsOf(this.snapshot, (wanted) => (wanted === id ? undefined : this.resolve(wanted)), stored['@parts'] ?? null)
+          if ('parts' in parts) result = { ...result, resolved: { ...result.resolved, fields: new Map([...result.resolved.fields, ...partFields(id, parts.parts)]) } }
+        }
       }
     }
     this.resolvedDefinitions.set(id, result)
@@ -190,10 +203,17 @@ export class Judge {
     const grid = ui && chain.includes('core:ui-grid')
     const threshold = chain.includes('core:area-threshold')
     const fn = chain.includes('core:function')
-    if ((primitive || ui || threshold || fn) && parent !== undefined) {
+    const query = chain.includes('core:query')
+    const composed = chain.includes('core:composed')
+    if ((primitive || ui || threshold || fn || query || composed) && parent !== undefined) {
       // a custom primitive sets parameters of its chain and @default at its root (DS-14.6), a custom UI its attributes
       // (DS-23.3), a custom function the @ parameters of its chain (DS-24.3)
       for (const [name, field] of parent.resolved.fields) if (name.startsWith('@') && !allowed.has(name)) allowed.set(name, field)
+      // the @from of a custom query is its source, never conversions (DS-25.1, DS-17.7)
+      if (query) {
+        const source = parent.resolved.fields.get('@from')
+        if (source !== undefined) allowed.set('@from', source)
+      }
     }
 
     for (const key of Object.keys(document)) {
@@ -208,15 +228,16 @@ export class Judge {
     }
     for (const field of allowed.values()) {
       // attributes at the root of a custom UI are templates, paths or conversions, judged where they are evaluated (DS-23.9)
-      if (fn && field.declaredBy !== 'core:neuron' && field.declaredBy !== 'core:def' && Object.hasOwn(document, field.name)) {
+      if ((fn || query) && field.declaredBy !== 'core:neuron' && field.declaredBy !== 'core:def' && Object.hasOwn(document, field.name)) {
         // a custom function's parameters are valid for their declarations (DS-24.3, DS-17.4)
         const checked = this.primitives.check(document[field.name] as Json, field.declaration)
         if (!checked.ok) broken.push(...checked.refusals.map((one) => ({ ...one, at: [field.name, ...one.at] })))
         continue
       }
-      if ((primitive || ui || threshold || fn) && field.declaredBy !== 'core:neuron' && field.declaredBy !== 'core:def') continue
+      if ((primitive || ui || threshold || fn || query || composed) && field.declaredBy !== 'core:neuron' && field.declaredBy !== 'core:def') continue
       this.readField(document, field, broken, missing, values)
     }
+    if (composed && idForm(document._id) === 'def') this.checkComposed(document, chain, broken)
     if (fn && idForm(document._id) === 'def') this.checkFunction(document, chain, broken)
 
     if (primitive) {
@@ -258,8 +279,9 @@ export class Judge {
     if (own !== undefined) {
       broken.push(...own.broken)
       for (const name of own.declared) this.checkDeclaration(own.resolved.fields.get(name) as Field, broken, missing)
-      // its conversions and neuron parsers, as written (DS-17.6–17.30)
-      broken.push(...fromProblems(this.conversionContext, document, chain, own.resolved.fields, missing))
+      // its conversions and neuron parsers, as written (DS-17.6–17.30); a query's @from is its source (DS-25.1)
+      if (!query) broken.push(...fromProblems(this.conversionContext, document, chain, own.resolved.fields, missing))
+      if (!composed) this.checkIndexed(document, own.resolved.fields, broken)
     }
     this.checkRepresentations(document, chain, broken, missing)
     return allowed
@@ -274,8 +296,9 @@ export class Judge {
   private judgeData(document: StoredNeuron, chain: readonly string[], broken: Refusal[], missing: Missing[], values: Map<string, ReadValue>, candidates: Candidate[]): ReadonlyMap<string, Field> {
     const parent = this.layer(chain[0] ?? 'core:neuron')
     if (parent === undefined) return new Map()
-    // no data neuron implements an inline definition (DS-8.13)
+    // no data neuron implements an inline definition (DS-8.13), nor extends a composed one but its rows (DS-25.25)
     if (chain.includes('core:inline')) broken.push(refusal('not_allowed', 'DS-8.13', ['@extends'], { rule: 'DS-8.13' }))
+    if (chain.includes('core:composed') && !this.rows.has(document)) broken.push(refusal('not_allowed', 'DS-25.25', ['@extends'], { rule: 'DS-25.25' }))
     // only the singleton neuron extends a singleton definition, and only directly (DS-2.3)
     for (const member of chain.slice(1)) {
       if (this.snapshot.storedForm(member)?.['@unique'] === true) broken.push(refusal('not_allowed', 'DS-2.3', ['@extends'], { rule: 'DS-2.3', singleton: member }))
@@ -292,12 +315,35 @@ export class Judge {
       const rule = owner === 'author' ? 'DS-8.12' : key === '@from' ? 'DS-17.7' : 'DS-8.7'
       broken.push(refusal('not_allowed', rule, [key], { rule }))
     }
+    this.checkIndexed(document, shape, broken)
     for (const field of shape.values()) this.readField(document, field, broken, missing, values, candidates)
     this.checkNeuronParsers(chain, shape, values, candidates, broken)
     this.checkRepresentations(document, chain, broken, missing)
     if (chain.includes('core:list')) this.checkList(values, broken, missing)
+    if (chain.includes('core:live-list')) this.checkLive(values, broken)
     if (chain.includes('core:list-entry')) this.checkEntry(document, broken)
     return shape
+  }
+
+  /**
+   * DS-25.16: a live list's `@query` is a query; a table query's `@from` is its `@items_extend`, or a definition that
+   * extends it, and is not composed.
+   */
+  private checkLive(values: ReadonlyMap<string, ReadValue>, broken: Refusal[]): void {
+    const query = values.get('@query')?.value
+    if (!isObject(query) || typeof query['@extends'] !== 'string') {
+      broken.push(refusal('not_valid', 'DS-25.16', ['@query'], { reason: 'a query' }))
+      return
+    }
+    const kind = chainOf(this.snapshot, query['@extends'])
+    if (!kind.ok || !kind.chain.includes('core:query-table')) return
+    const from = typeof query['@from'] === 'string' ? query['@from'] : this.snapshot.storedForm(query['@extends'])?.['@from']
+    const itemsExtend = values.get('@items_extend')?.value
+    if (typeof from !== 'string' || typeof itemsExtend !== 'string') return
+    const fromChain = chainOf(this.snapshot, from)
+    if (!fromChain.ok) return
+    if (fromChain.chain.includes('core:composed')) broken.push(refusal('not_valid', 'DS-25.16', ['@query', '@from'], { reason: 'a composed definition' }))
+    else if (!fromChain.chain.includes(itemsExtend)) broken.push(refusal('not_valid', 'DS-25.16', ['@items_extend'], { reason: 'the @from of its query, or a definition it extends', from }))
   }
 
   /**
@@ -336,6 +382,54 @@ export class Judge {
    * conversion kind, holds no `@returns`, and sets its parameters to valid values. In a primitive's `@to`
    * a path is an input path (DS-16.6). UI entries come with phase 7.
    */
+  /**
+   * DS-25.19, DS-25.22, DS-25.25: a composed definition extends `core:composed` directly and nothing extends it; its
+   * `@parts` hold; it declares no `@fields`; its `@to` holds only UI definitions and `core:string`; each path of its
+   * `@indexed_by` starts with a part, and the rest reads that part as DS-20.26 says.
+   */
+  private checkComposed(document: StoredNeuron, chain: readonly string[], broken: Refusal[]): void {
+    if (chain[0] !== 'core:composed') {
+      broken.push(refusal('not_allowed', 'DS-25.25', ['@extends'], { rule: 'DS-25.25' }))
+      return
+    }
+    if (document['@fields'] !== undefined && document['@fields'] !== null) broken.push(refusal('not_allowed', 'DS-25.19', ['@fields'], { rule: 'DS-25.19' }))
+    const parts = partsOf(this.snapshot, (id) => this.resolve(id), document['@parts'] ?? null)
+    if ('refusals' in parts) {
+      broken.push(...parts.refusals)
+      return
+    }
+    const to = document['@to']
+    if (isObject(to)) {
+      for (const key of Object.keys(to)) {
+        const keyChain = chainOf(this.snapshot, key)
+        if (key !== 'core:string' && !(keyChain.ok && keyChain.chain.includes('core:ui'))) broken.push(refusal('not_allowed', 'DS-25.19', ['@to', key], { rule: 'DS-25.19' }))
+      }
+    }
+    const paths = document['@indexed_by']
+    if (!Array.isArray(paths)) return
+    for (const [index, path] of paths.entries()) {
+      if (typeof path !== 'string') continue
+      const parsed = parseMemberPath(path)
+      const first = parsed.ok ? parsed.value[0] : undefined
+      const part = parts.parts.find((one) => one.name === first?.name)
+      if (part === undefined || first?.call !== undefined || (first?.indexes.length ?? 0) > 0) {
+        broken.push(refusal('not_valid', 'DS-25.22', ['@indexed_by', index], { reason: 'a path that starts with a part' }))
+        continue
+      }
+      const rest = path.slice((first?.name.length ?? 0) + 1)
+      if (rest === '') continue
+      const shape = this.resolve(part.definition)?.fields ?? new Map<string, Field>()
+      if (indexedPathProblems([rest], shape).length > 0) broken.push(refusal('not_valid', 'DS-20.26', ['@indexed_by', index], { reason: 'a path that reads more than one neuron' }))
+    }
+  }
+
+  /** DS-20.26: each path of `@indexed_by` reads one neuron: a relation only as its last segment, with no index. */
+  private checkIndexed(document: StoredNeuron, shape: ReadonlyMap<string, Field>, broken: Refusal[]): void {
+    const paths = document['@indexed_by']
+    if (!Array.isArray(paths)) return
+    for (const problem of indexedPathProblems(paths as Json[], shape)) broken.push(refusal('not_valid', 'DS-20.26', ['@indexed_by', problem.index], { reason: problem.reason }))
+  }
+
   /**
    * DS-24.3: a custom function that extends `core:function` or `core:async-function` directly holds `@steps`, and
    * declares inputs in `@fields`; one that extends another holds no `@steps`, and its `@fields` only overrides. None

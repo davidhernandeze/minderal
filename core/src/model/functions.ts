@@ -5,6 +5,7 @@ import type { Lookups } from '../dataset/Lookups.js'
 import { DocumentConflictError, NeuronRefusedError } from '../errors.js'
 import { ANYWHERE } from '../library/definitions/functions.js'
 import { functionPathProblem, splitFunctionPath } from '../library/code/functions.js'
+import { isQueryValue } from '../library/code/ui.js'
 import type { Json, JsonObject, StoredNeuron } from '../neurons/format.js'
 import { listEntryId } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
@@ -12,6 +13,7 @@ import { conditionHolds } from './conditions.js'
 import type { NeuronInstance } from './instance.js'
 import { Lists, type Place } from './lists.js'
 import { Draft } from './parse.js'
+import { bindQuery, runQuery } from './queries.js'
 import { parseTemplate } from './paths.js'
 import { Budget, Reading, type Scope, type Thing } from './represent.js'
 import { applyLayer, chainOf, type Field } from './resolve.js'
@@ -213,6 +215,17 @@ export class Runner {
 
   /** The items of `@of` (DS-24.2): of a list neuron, or of an inline list, at most 1,000 (DS-24.19). */
   private async items(source: Json, frame: Frame, label: string): Promise<Bound[]> {
+    if (isQueryValue(source)) {
+      // a query goes wherever a list does, bound where the step stands (DS-25.14)
+      const at = await this.reading()
+      const start = await this.start(at, frame)
+      const bound = await this.guard(label, async () => bindQuery(at, source, start, await this.scope(at, frame), this.budget))
+      if (!bound.ok) throw new Failed(bound.refusals, label)
+      const found = await runQuery(at, this.lookups, bound.value, { offset: 0, limit: MAX_ITEMS + 1 })
+      if (!found.ok) throw new Failed(found.refusals, label)
+      if (found.value.ids.length > MAX_ITEMS) throw new Failed([refusal('too_long', 'DS-24.19', ['@of'], { limit: MAX_ITEMS })], label)
+      return found.value.ids.map((id) => ({ kind: 'neuron', id }))
+    }
     const path = typeof source === 'string' ? soleePath(source) : undefined
     if (path === undefined) throw new Failed([refusal('not_valid', 'DS-23.25', ['@of'], { type: 'core:source' })], label)
     const reading = await this.reading()
@@ -477,7 +490,7 @@ export class Runner {
     await reading.neuron(target.kind === 'neuron' ? target.id : (target.origin?.neuron ?? ''))
     const fields = new Map([...(reading.judge.resolve(id)?.fields ?? [])].filter(([, field]) => field.declaredBy !== 'core:neuron' && field.declaredBy !== 'core:function'))
     const runsOn = String(reading.snapshot.storedForm(id)?.['@runs_on'] ?? 'core:neuron')
-    if (id !== 'core:function-check' && id !== 'core:function-return') await this.runsOn(reading, runsOn, target, label)
+    if (id !== 'core:function-check' && id !== 'core:function-return' && id !== 'core:function-find') await this.runsOn(reading, runsOn, target, label)
     const param = async (name: string): Promise<Bound | null> => this.input(reading, fields.get(name) as Field, entries.get(name), label)
     const string = async (name: string): Promise<string | null> => {
       const value = await param(name)
@@ -573,6 +586,20 @@ export class Runner {
         }
         case 'core:function-return':
           throw new Returned(await param('@value'))
+        case 'core:function-find': {
+          // the first neuron the query gives, bound where the step stands (DS-25.15, DS-25.7)
+          const query = entries.get('@query')
+          if (query === undefined) throw new Failed([refusal('required', 'DS-24.10', ['@query'], { field: '@query' })], label)
+          const at = await this.reading()
+          const start = await this.start(at, query.frame)
+          const bound = await this.guard(label, async () => bindQuery(at, query.raw, start, await this.scope(at, query.frame), this.budget))
+          if (!bound.ok) throw new Failed(bound.refusals, label)
+          const found = await runQuery(at, this.lookups, bound.value, { offset: 0, limit: 1 })
+          if (!found.ok) throw new Failed(found.refusals, label)
+          const first = found.value.ids[0]
+          if (first === undefined) throw new Failed([refusal('nothing_there', 'DS-25.15', [], { reason: 'the query gives nothing' })], label)
+          return { kind: 'neuron', id: first }
+        }
         default:
           throw new Failed([refusal('unknown_function', 'DS-24.12', [], { id })], label)
       }
@@ -705,6 +732,7 @@ const CORE = new Set([
   'core:function-toggle',
   'core:function-check',
   'core:function-return',
+  'core:function-find',
 ])
 
 /** The path of a source: exactly one `${path}` (DS-23.25). */

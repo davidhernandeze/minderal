@@ -36,6 +36,8 @@ export interface NeuronInstance {
   readonly dangling: readonly string[]
   /** The neuron as it is stored, unchanged (DS-3.15, DS-18.4). */
   readonly stored: StoredDocument
+  /** After a local write: each path of `@indexed_by` that emits nothing, and why (DS-20.29). */
+  readonly unindexed?: readonly { readonly path: string; readonly reason: string }[]
 }
 
 export type ReadDocument = (id: string) => Promise<StoredDocument | undefined>

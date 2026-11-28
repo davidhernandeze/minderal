@@ -27,7 +27,23 @@ function base64(text: string): string {
   return btoa(binary)
 }
 
+/** The parts of the composed definition a row extends, in order (DS-25.19). */
+function partNames(input: RepresentationInput): string[] {
+  const composed = stored(input)['@extends']
+  const parts = typeof composed === 'string' ? input.definition(composed)?.['@parts'] : undefined
+  return Array.isArray(parts) ? parts.flatMap((part) => (part !== null && typeof part === 'object' && !Array.isArray(part) && typeof part['@name'] === 'string' ? [part['@name']] : [])) : []
+}
+
 export const representationCode: ReadonlyMap<string, readonly RepresentationCode[]> = new Map([
+  [
+    'core:composed',
+    [
+      // DS-25.21: the texts of its parts, in order, joined by ` · `; a reading evaluates the template this gives
+      entry('core:string', (input) => partNames(input).map((name) => `\${${name}}`).join(' · ')),
+      // DS-23.27: a child for each part, named as it, with the @order of its place in @parts
+      entry('core:ui-table-row', (input) => Object.fromEntries(partNames(input).map((name, order) => [name, { '@extends': 'core:ui-text', '@text': `\${${name}}`, '@order': order }]))),
+    ],
+  ],
   [
     'core:neuron',
     [

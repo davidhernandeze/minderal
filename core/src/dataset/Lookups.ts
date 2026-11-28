@@ -1,6 +1,7 @@
 import { idForm } from '../neurons/ids.js'
 import type { DocumentStore } from './DocumentStore.js'
 import type { StoredDocument } from './Documents.js'
+import { entryBounds, entryRow, keysIn, memberBounds, valueRecords, type EntryRange, type EntryRow } from './IndexRecords.js'
 
 /**
  * One child of a parent (DS-20.12), at its place among the others (DS-20.15). Its key sorts as the
@@ -41,6 +42,18 @@ export interface ReadStats {
 export interface Lookups {
   children(parent: string, range: ChildRange): Promise<ChildRow[]>
   holders(target: string, field?: string): Promise<HolderRow[]>
+  /** The entries of a path under a definition (DS-20.32, DS-25.10), in order of their values and then of their ids. */
+  entries(definition: string, path: string, range: EntryRange): Promise<EntryRow[]>
+  /** The neurons that implement a definition, directly or not, in order of their ids, after one (DS-25.3, DS-25.9). */
+  members(definition: string, range: { readonly after?: string; readonly limit: number }): Promise<string[]>
+  /** Whether the rows of a composed definition may be behind the copy, while they are emitted again (DS-25.24). */
+  behind(definition: string): Promise<boolean>
+  /** Whether a neuron of the first part of a composed definition gave more than 1,000 rows, so some were left out (DS-25.20). */
+  cut(definition: string): Promise<boolean>
+  /** Whether a neuron of a definition emits nothing for a path because its value is read through another neuron (DS-25.13). */
+  unemitted(definition: string, path: string): Promise<boolean>
+  /** Calls the listener each time rows that waited have been emitted (DS-25.24); gives the stop function. */
+  watchRows?(listener: () => void): () => void
 }
 
 /** A character after every one of a key, to end a range of keys that share a prefix. */
@@ -90,6 +103,8 @@ export function recordsOf(document: StoredDocument): Map<string, { readonly dele
     const form = idForm(value)
     if (form === 'data' || form === 'def') records.set(holderKey(value, field, document._id), { deleted })
   }
+  // what it extends directly, so a definition write finds every neuron below it (DS-20.31)
+  records.set(`e/${typeof document['@extends'] === 'string' ? document['@extends'] : 'core:neuron'}/${document._id}`, {})
   return records
 }
 
@@ -128,5 +143,34 @@ export function scanLookups(store: () => DocumentStore): Lookups {
           return { holder: parts[3] as string, field: parts[2] as string, deleted: value.deleted === true }
         })
     },
+    // a client core reads the index by emitting every neuron of the copy it reads through (decision 2)
+    async entries(definition, path, range) {
+      const { first, end } = entryBounds(definition, path, range)
+      return keysIn([...(await values()).keys()].sort(), first, end, range.after, range.descending === true, range.limit).map(entryRow)
+    },
+    async members(definition, range) {
+      const { first, end } = memberBounds(definition)
+      return keysIn([...(await values()).keys()].sort(), first, end, range.after === undefined ? undefined : `${first}${range.after}`, false, range.limit).map((key) => key.slice(first.length))
+    },
+    // emitted on every read, so never behind
+    async behind() {
+      return false
+    },
+    async cut(definition) {
+      const prefix = `t/${definition}/`
+      return [...(await values()).keys()].some((key) => key.startsWith(prefix))
+    },
+    async unemitted(definition, path) {
+      const prefix = `m/${definition}/${encodeURIComponent(path)}/`
+      return [...(await values()).keys()].some((key) => key.startsWith(prefix))
+    },
+  }
+  async function values(): Promise<Set<string>> {
+    const documents = await store().list()
+    const composed = documents.filter((document) => document._id.startsWith('def:') && document['@extends'] === 'core:composed' && (document['@deleted_at'] ?? null) === null).map((document) => document._id)
+    const emitted = await valueRecords(async (id) => store().get(id, false), documents, undefined, composed)
+    const keys = new Set<string>()
+    for (const one of emitted.values()) for (const key of one.records.keys()) keys.add(key)
+    return keys
   }
 }

@@ -1,0 +1,45 @@
+import type { JsonObject, StoredNeuron } from '../../neurons/format.js'
+
+/**
+ * Queries (§25): `core:query` and its two kinds, the order of a query, `@find`, `core:live-list`, `core:to-total` and
+ * composed definitions. Running them is `model/queries.ts`.
+ */
+
+const nullable = (type: string, settings: JsonObject = {}): JsonObject => ({ '@extends': type, '@nullable': true, ...settings })
+
+export const queryDefinitions: readonly StoredNeuron[] = [
+  { _id: 'core:order-list', '@extends': 'core:primitive' },
+  {
+    // DS-25.1, DS-25.2; each kind declares its @from
+    _id: 'core:query',
+    '@extends': 'core:inline',
+    '@fields': {
+      '@where': nullable('core:condition'),
+      '@order_by': nullable('core:order-list'),
+      '@limit': nullable('core:integer', { '@min': 1, '@max': 10000 }),
+      '@offset': { '@extends': 'core:integer', '@min': 0, '@max': 100000, '@default': 0 },
+    },
+  },
+  { _id: 'core:query-list', '@extends': 'core:query', '@fields': { '@from': 'core:source' } },
+  { _id: 'core:query-table', '@extends': 'core:query', '@fields': { '@from': 'core:def-id' } },
+  // DS-25.15: the first neuron, or row, a query gives
+  { _id: 'core:function-find', '@extends': 'core:function', '@fields': { '@query': 'core:source' } },
+  // DS-25.16: a list whose items are the result of its query
+  { _id: 'core:live-list', '@extends': 'core:list', '@fields': { '@query': 'core:source' } },
+  {
+    // DS-25.17
+    _id: 'core:to-total',
+    '@extends': 'core:conversion',
+    '@fields': {
+      '@of': 'core:source',
+      '@path': 'core:member-path',
+      '@operation': { '@extends': 'core:string', '@options': ['sum', 'min', 'max', 'average'] },
+    },
+  },
+  {
+    // DS-25.19: a definition whose rows are neurons of several definitions that relate
+    _id: 'core:composed',
+    '@fields': { '@parts': nullable('core:part-list') },
+  },
+  { _id: 'core:part-list', '@extends': 'core:primitive' },
+]

@@ -16,6 +16,8 @@
  *   tablet up; a countdown whose title shows from a tablet up; and a titled list with a button fixed in
  *   its corner.
  *
+ * - queries (§25): students, courses and teachers, and Courses by student, a composed definition whose index gives each
+ *   student's table of courses;
  * - functions (§24): the staff desk's Mark button marks the employee of its row, adds a notification and logs it;
  * - conversions (§17, §19): a Contact made from a name or from a CRM's JSON; a Staff member whose position and
  *   boss changed type, so Pau's "Eng" reads as an outdated "engineer" and his boss "Ana" as a theoretical neuron.
@@ -355,8 +357,42 @@ export async function seed(core: Core): Promise<void> {
   const retyped = (await data.read(memberKind.id)) ?? memberKind
   await data.update(memberKind.id, retyped.rev, { '@fields': { ...(retyped.stored['@fields'] as JsonObject), position: position.id, boss: { '@extends': memberKind.id, '@nullable': true } } })
 
+  // queries (§25): students hold courses; courses by student is a composed definition, indexed by its parts and the
+  // course title, and a student is shown as a table of their courses, read from that index alone
+  const teacher = await data.create('core:neuron', { '@name': 'Teacher', '@fields': { name: 'core:string' }, '@to': { 'core:string': 'name' } }, definition)
+  const course = await data.create('core:neuron', { '@name': 'Course', '@fields': { title: 'core:string', teacher: { '@extends': teacher.id, '@nullable': true } }, '@to': { 'core:string': 'title' }, '@indexed_by': ['title'] }, definition)
+  const studentDraft = await data.create('core:neuron', { '@name': 'Student', '@fields': { name: 'core:string', courses: { '@extends': 'core:list', '@items_extend': course.id } }, '@to': { 'core:string': 'name' } }, definition)
+  const coursesByStudent = await data.create(
+    'core:composed',
+    { '@name': 'Courses by student', '@parts': [{ '@name': 'student', '@from': studentDraft.id }, { '@name': 'course', '@from': '${student.courses}' }], '@indexed_by': ['student', 'course', 'course.title'] },
+    definition,
+  )
+  await data.update(studentDraft.id, studentDraft.rev, {
+    '@to': {
+      'core:string': 'name',
+      'core:ui': 'core:ui-table()',
+      'core:ui-table': {
+        '@each': 'row',
+        '@page_size': 20,
+        '@of': { '@extends': 'core:query-table', '@from': coursesByStudent.id, '@where': { student: '${core:neuron-id()}' }, '@order_by': ['course.title'] },
+        '@headers': { course: 'Course', teacher: 'Teacher' },
+        'core:ui-table-row': { course: { '@order': 0 }, teacher: { '@extends': 'core:ui-text', '@order': 1, '@text': '${row.course.teacher}' } },
+      },
+    },
+  })
+  const [vidal, soto] = await Promise.all([data.create(teacher.id, { name: 'Vidal' }), data.create(teacher.id, { name: 'Soto' })])
+  const courses: { id: string }[] = []
+  for (const [title, by] of [['Algebra', vidal], ['Biology', soto], ['Chemistry', vidal], ['Drawing', soto]] as const) courses.push(await data.create(course.id, { title, teacher: by.id }))
+  const enrol = async (name: string, titles: number[]) => {
+    const list = await data.create('core:list', { '@items_extend': course.id })
+    for (const index of titles) await data.add(list.id, (courses[index] as { id: string }).id)
+    return data.create(studentDraft.id, { name, courses: list.id })
+  }
+  const lucia = await enrol('Lucía', [2, 0, 3])
+  await enrol('Mateo', [1, 0])
+
   const menu = await data.create('core:list', {})
-  for (const id of [front.id, family.id, today.id, living.id, marta.id, launch.id, errands.id, apollo.id, both.id, pau.id]) await data.add(menu.id, id)
+  for (const id of [front.id, family.id, today.id, living.id, marta.id, launch.id, errands.id, apollo.id, both.id, pau.id, lucia.id]) await data.add(menu.id, id)
   // a custom theme (§7 example): dark, with an orange accent and a variable of its own; the app's dark theme
   const orangeNight = await data.create('core:theme-dark', { '@title': 'Orange night', '@accent': '#FF8A3D', '@fields': { brand: 'core:color' }, brand: '#00b894' })
   const app = await data.read(core.ui.appId)

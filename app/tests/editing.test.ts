@@ -66,7 +66,7 @@ describe('editing in the browser', () => {
     type(input(host, 'First Name'), 'Ana María')
     // read as if stored, by every part: the header shows the edited text (DS-18.7)
     await until(() => title(host) === 'Ana María')
-    expect(host.querySelector('.edits .unsaved')?.textContent).toBe('1 unsaved edit')
+    await until(() => host.querySelector('.edits .unsaved')?.textContent === '1 unsaved edit')
     expect(input(host, 'First Name').closest('.input')?.classList.contains('edited')).toBe(true)
     // nothing is stored yet (DS-18.9)
     expect((await core.dataset.read(ana))?.values['first_name']?.value).toBe('Ana')
@@ -108,7 +108,7 @@ describe('editing in the browser', () => {
     const stored = (await core.dataset.read(ana))!
     await core.dataset.update(ana, stored.rev, { first_name: 'Ana L.' })
     await until(() => host.querySelector('.edits .message')?.textContent?.includes('first_name gave way') === true)
-    expect(host.querySelector('.edits .unsaved')?.textContent).toBe('1 unsaved edit')
+    await until(() => host.querySelector('.edits .unsaved')?.textContent === '1 unsaved edit')
     await until(() => title(host) === 'Ana L.' && input(host, 'Nickname').value === 'Anni')
   })
 })

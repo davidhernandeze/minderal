@@ -7,6 +7,8 @@ import type { ReadValue } from '../model/judge.js'
 import { Lists, type LeftOut, type ListItem, type Page, type PageRequest, type Place } from '../model/lists.js'
 import { Reading, type Evaluated, type NeuronThing } from '../model/represent.js'
 import { applyLayer } from '../model/resolve.js'
+import { decodeValue, emit, encodeIndexed, pathKind, type Unindexed } from '../model/emission.js'
+import { bindQuery, MAX_RESULT, runQuery } from '../model/queries.js'
 import { Runner, type Bound, type RunReport } from '../model/functions.js'
 import { Writer, type CreateOptions, type Impact, type OwnForm as Draft, type ParseReport, type UpdateOptions } from '../model/write.js'
 import type { DocumentStore } from './DocumentStore.js'
@@ -287,6 +289,67 @@ export class Dataset {
   async run(id: string, name: string, inputs: JsonObject = {}): Promise<RunReport> {
     this.guard()
     return new Runner(this.store, this.lookups).run(id, { ...inputs, '@extends': `${name}()` }, { literal: true })
+  }
+
+  /**
+   * The neurons that implement a definition, directly or not, and emitted the search form of a value for a path
+   * (DS-20.32): from the index, in order of their ids. With `core:def`, custom definitions by `@name` (DS-20.25). An
+   * empty search form finds nothing.
+   */
+  async lookup(definition: string, path: string, value: Json): Promise<string[]> {
+    this.guard()
+    const reading = await this.reading()
+    await reading.stored(definition)
+    const encoded = encodeIndexed(value, pathKind(reading, definition, path))
+    if (encoded === undefined) return []
+    const ids: string[] = []
+    let after: string | undefined
+    while (true) {
+      const rows = await this.lookups().entries(definition, path, after === undefined ? { equal: encoded, limit: 500 } : { equal: encoded, limit: 500, after })
+      ids.push(...rows.map((row) => row.id))
+      if (rows.length < 500) return [...new Set(ids)].sort()
+      after = rows.at(-1)?.key
+    }
+  }
+
+  /**
+   * Runs a query (§25), written at a neuron, the app neuron by default (DS-25.7): its values and the source of a list
+   * query are read from there. It gives the neurons in order, a window of them when `offset` or `limit` are given,
+   * whether there are more, and whether it may have missed some (DS-25.13) or be behind (DS-25.24).
+   */
+  async query(query: Json, options: { readonly at?: string; readonly offset?: number; readonly limit?: number } = {}): Promise<{ readonly ids: readonly string[]; readonly more: boolean; readonly missed: boolean; readonly behind: boolean }> {
+    this.guard()
+    const reading = await this.reading()
+    const at = options.at ?? singletonId('core:app')
+    const start = (await reading.neuron(at)) ?? reading.thingOf({ _id: at, _rev: '', '@extends': 'core:app' } as unknown as StoredDocument)
+    const bound = await bindQuery(reading, query, start)
+    if (!bound.ok) throw new NeuronRefusedError('run a query', bound.refusals)
+    const window = options.offset === undefined && options.limit === undefined ? undefined : { offset: options.offset ?? 0, limit: options.limit ?? MAX_RESULT }
+    const result = await runQuery(reading, this.lookups(), bound.value, window)
+    if (!result.ok) throw new NeuronRefusedError('run a query', result.refusals)
+    return result.value
+  }
+
+  /**
+   * What a neuron puts in the index (DS-20.27): each path with the values it emits, as a person reads them, and each
+   * path that emits nothing for a reason a write reports (DS-20.29).
+   */
+  async indexed(id: string): Promise<{ readonly entries: readonly { readonly path: string; readonly value: Json }[]; readonly unindexed: readonly Unindexed[] }> {
+    this.guard()
+    const store = this.store()
+    const document = await store.get(id, false)
+    if (document === undefined) return { entries: [], unindexed: [] }
+    const reading = await this.reading()
+    const emitted = await emit(reading, document)
+    const seen = new Set<string>()
+    const entries: { path: string; value: Json }[] = []
+    for (const entry of emitted.entries) {
+      const key = `${entry.path} ${entry.value}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      entries.push({ path: entry.path, value: decodeValue(entry.value) })
+    }
+    return { entries, unindexed: emitted.unindexed }
   }
 
   /**

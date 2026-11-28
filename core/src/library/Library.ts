@@ -6,6 +6,7 @@ import { appDefinitions } from './definitions/app.js'
 import { baseDefinitions } from './definitions/base.js'
 import { conversionDefinitions } from './definitions/conversions.js'
 import { functionDeclarations, functionDefinitions } from './definitions/functions.js'
+import { queryDefinitions } from './definitions/queries.js'
 import { listDefinitions } from './definitions/lists.js'
 import { primitiveDefinitions } from './definitions/primitives.js'
 import { areaDefinitions, definerDefinitions, uiDefinitions, uiEntries, uiPrimitiveDefinitions } from './definitions/ui.js'
@@ -169,6 +170,7 @@ export const library = new Library(
       ...appDefinitions,
       ...conversionDefinitions,
       ...functionDefinitions,
+      ...queryDefinitions,
       ...uiPrimitiveDefinitions,
       ...uiDefinitions,
       ...areaDefinitions,

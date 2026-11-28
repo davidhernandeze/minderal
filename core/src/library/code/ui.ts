@@ -11,7 +11,7 @@ import { isNumber, isPlainObject, isString, parser } from './helpers.js'
  * icon a boolean is shown as (DS-23.27).
  */
 
-/** A source: exactly one `${path}` and nothing around it (DS-23.25). Queries come with phase 13. */
+/** A source: exactly one `${path}` and nothing around it (DS-23.25), or a query (DS-25.14), whose `sourcePath` is undefined. */
 export function sourcePath(value: Json): string | undefined {
   if (typeof value !== 'string') return undefined
   const parts = parseTemplate(value)
@@ -20,11 +20,64 @@ export function sourcePath(value: Json): string | undefined {
   return part?.kind === 'path' ? part.path : undefined
 }
 
+/** Whether a value is a query as a source holds one: an object with `@extends` (DS-25.1, DS-25.14). */
+export function isQueryValue(value: Json): boolean {
+  return isPlainObject(value) && typeof value['@extends'] === 'string'
+}
+
 const sourceCode: PrimitiveCode = {
-  form: isString,
-  // as long as a template may be (DS-16.9)
-  bound: (value) => ((value as string).length > 100_000 ? refusal('too_long', 'DS-14.3', [], { limit: 100_000 }) : undefined),
-  parsers: [parser('@source', [], 'DS-23.25', ({ input, next, reject }) => (sourcePath(input) === undefined ? reject('not_valid', { type: 'core:source', reason: 'exactly one ${path}' }) : next()))],
+  form: (value) => isString(value) || isPlainObject(value),
+  // as long as a template may be (DS-16.9); a query nests as deep as it needs
+  bound: (value) => (typeof value === 'string' && value.length > 100_000 ? refusal('too_long', 'DS-14.3', [], { limit: 100_000 }) : undefined),
+  parsers: [
+    parser('@source', [], 'DS-23.25', ({ input, next, reject }) => {
+      if (isQueryValue(input)) return next()
+      return sourcePath(input) === undefined ? reject('not_valid', { type: 'core:source', reason: 'exactly one ${path}, or a query' }) : next()
+    }),
+  ],
+}
+
+/**
+ * DS-25.19: 2 to 4 parts, each with `@name`, a member name no other part has, and `@from`. What each `@from` names is
+ * checked against the copy where the composed definition is judged.
+ */
+const partListCode: PrimitiveCode = {
+  form: (value) => Array.isArray(value),
+  bound: (value) => (JSON.stringify(value).length > 10_000 ? refusal('too_long', 'DS-14.3', [], { limit: 10_000 }) : undefined),
+  parsers: [
+    parser('@parts', [], 'DS-25.19', ({ input, next, reject }) => {
+      const parts = input as readonly Json[]
+      if (parts.length < 2 || parts.length > 4) return reject(parts.length < 2 ? 'too_short' : 'too_long', { limit: parts.length < 2 ? 2 : 4 })
+      const names = new Set<string>()
+      for (const part of parts) {
+        if (!isPlainObject(part) || typeof part['@name'] !== 'string' || !isMemberName(part['@name']) || typeof part['@from'] !== 'string' || Object.keys(part).some((key) => key !== '@name' && key !== '@from')) {
+          return reject('not_valid', { type: 'core:part-list', reason: 'each part has @name, a member name, and @from' })
+        }
+        if (names.has(part['@name'])) return reject('not_valid', { type: 'core:part-list', reason: 'two parts with one name', name: part['@name'] })
+        names.add(part['@name'])
+      }
+      next()
+    }),
+  ],
+}
+
+/** DS-25.8: 1 to 8 entries, each a member path, or an object with `@path` and `@descending`. */
+const orderListCode: PrimitiveCode = {
+  form: (value) => Array.isArray(value),
+  bound: (value) => (JSON.stringify(value).length > 10_000 ? refusal('too_long', 'DS-14.3', [], { limit: 10_000 }) : undefined),
+  parsers: [
+    parser('@order_list', [], 'DS-25.8', ({ input, next, reject }) => {
+      const entries = input as readonly Json[]
+      if (entries.length < 1 || entries.length > 8) return reject(entries.length < 1 ? 'too_short' : 'too_long', { limit: entries.length < 1 ? 1 : 8 })
+      for (const entry of entries) {
+        if (typeof entry === 'string') continue
+        if (!isPlainObject(entry) || typeof entry['@path'] !== 'string' || (entry['@descending'] !== undefined && typeof entry['@descending'] !== 'boolean') || Object.keys(entry).some((key) => key !== '@path' && key !== '@descending')) {
+          return reject('not_valid', { type: 'core:order-list', reason: 'a path, or @path and @descending' })
+        }
+      }
+      next()
+    }),
+  ],
 }
 
 /**
@@ -126,6 +179,8 @@ const areaDictionaryCode: PrimitiveCode = {
 export const uiCode: ReadonlyMap<string, PrimitiveCode> = new Map([
   ['core:area-threshold-dictionary', areaDictionaryCode],
   ['core:source', sourceCode],
+  ['core:order-list', orderListCode],
+  ['core:part-list', partListCode],
   ['core:event', eventCode],
   ['core:member-name', memberNameCode],
   ['core:icon', iconCode],

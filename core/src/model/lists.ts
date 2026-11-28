@@ -2,6 +2,7 @@ import { childBounds, childKey, HIGHEST, type ChildRow, type Lookups } from '../
 import type { Json } from '../neurons/format.js'
 import { idForm, listEntryId } from '../neurons/ids.js'
 import { positionBetween } from './positions.js'
+import { bindQuery, runQuery } from './queries.js'
 import type { NeuronThing, Reading } from './represent.js'
 
 /** The most items one page holds (DS-22.15). */
@@ -90,8 +91,9 @@ export class Lists {
     return this.page(parent, request, async (row) => ({ row }), (one) => one.row)
   }
 
-  /** A page of the items of a list, in order (DS-22.14, DS-22.15). */
+  /** A page of the items of a list, in order (DS-22.14, DS-22.15); of a live list, the result of its query (DS-25.16). */
   async items(list: NeuronThing, request: PageRequest = {}): Promise<Page<ListItem>> {
+    if (list.judged.chain.includes('core:live-list')) return this.live(list, request)
     const itemsExtend = Lists.itemsExtend(list)
     return this.page(
       list.id,
@@ -104,8 +106,42 @@ export class Lists {
     )
   }
 
+  /**
+   * DS-25.16: a live list's items are the result of its query, read when the list is, bound at the list, a page at a
+   * time from an offset. A query that fails gives no items.
+   */
+  private async live(list: NeuronThing, request: PageRequest): Promise<Page<ListItem>> {
+    const limit = Math.max(1, Math.min(request.limit ?? 50, 1000))
+    const query = list.judged.values.get('@query')?.value ?? null
+    const bound = await bindQuery(this.reading, query, list)
+    if (!bound.ok) return { items: [], next: null, previous: null }
+    const after = request.after !== undefined ? Number(request.after) + 1 : undefined
+    const before = request.before !== undefined ? Number(request.before) : undefined
+    const offset = Number.isInteger(after) ? (after as number) : Number.isInteger(before) ? Math.max(0, (before as number) - limit) : 0
+    const page = await runQuery(this.reading, this.lookups, bound.value, { offset, limit: Number.isInteger(before) ? (before as number) - offset : limit })
+    if (!page.ok) return { items: [], next: null, previous: null }
+    const items = page.value.ids.map((id) => ({ id, entry: null, position: null }))
+    return { items, next: page.value.more && items.length > 0 ? String(offset + items.length - 1) : null, previous: offset > 0 ? String(offset) : null }
+  }
+
+  /** Every item of a live list, as its query gives them. */
+  private async liveAll(list: NeuronThing): Promise<ListItem[]> {
+    const items: ListItem[] = []
+    let after: string | undefined
+    while (true) {
+      const page = await this.live(list, after === undefined ? { limit: 1000 } : { limit: 1000, after })
+      items.push(...page.items)
+      if (page.next === null || items.length > 10_000) return items
+      after = page.next
+    }
+  }
+
   /** The item at an index: `0` the first, `-1` the last; null when there is none (DS-16.17). */
   async itemAt(list: NeuronThing, index: number): Promise<ListItem | null> {
+    if (list.judged.chain.includes('core:live-list')) {
+      const all = await this.liveAll(list)
+      return all[index < 0 ? all.length + index : index] ?? null
+    }
     const wanted = index < 0 ? -index : index + 1
     let found = 0
     const itemsExtend = Lists.itemsExtend(list)
@@ -120,6 +156,7 @@ export class Lists {
 
   /** How many items a list has, counting up to `stop` when given. */
   async count(list: NeuronThing, stop: number = Number.POSITIVE_INFINITY): Promise<number> {
+    if (list.judged.chain.includes('core:live-list')) return Math.min((await this.liveAll(list)).length, stop)
     let count = 0
     const itemsExtend = Lists.itemsExtend(list)
     for await (const row of this.scan(list.id, false)) {

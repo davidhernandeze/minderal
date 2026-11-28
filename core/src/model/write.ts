@@ -9,6 +9,8 @@ import { canonicalJson } from '../util/canonicalJson.js'
 import { readNeurons, type NeuronInstance } from './instance.js'
 import { conversionProblems, normalizeConversion, unusable } from './conversions.js'
 import { definitionStepsProblems, functionsProblems, namespaceOf } from './functionChecks.js'
+import { emit } from './emission.js'
+import { parseMemberPath } from './paths.js'
 import { Judge } from './judge.js'
 import { fits, Lists, type Place } from './lists.js'
 import { uiWriteRefusals } from './uiCheck.js'
@@ -218,6 +220,11 @@ export class Writer {
       if (Object.hasOwn(given, '@extends')) refuse(action, refusal('not_allowed', 'DS-8.6', ['@extends'], { rule: 'DS-8.6' }))
       if (idForm(definition) !== 'core' && idForm(definition) !== 'def') refuse(action, refusal('not_valid', 'DS-8.5', ['@extends'], { id: definition }))
       if (!asDefinition) await this.notALog(action, definition, false)
+      // no neuron extends a composed definition: its rows are made, never written (DS-25.25)
+      if (!asDefinition) {
+        const composed = chainOf((await this.judgeOver([{ '@extends': definition }])).snapshot, definition)
+        if (composed.ok && composed.chain.includes('core:composed')) refuse(action, refusal('not_allowed', 'DS-25.25', ['@extends'], { rule: 'DS-25.25' }))
+      }
       const reading = await this.readingOver([{ '@extends': definition, ...given }])
       const judge = reading.judge
       const { parsed } = await this.parseValues(reading, definition, values, asDefinition, undefined)
@@ -255,6 +262,7 @@ export class Writer {
       const document: Document = { _id: id, '@extends': definition, '@created_at': createdAt, ...parsed }
       if (asDefinition) await this.usable(action, document)
       await this.functionsWritable(action, document)
+      if (Object.hasOwn(given, '@indexed_by')) await this.indexedWritable(action, document)
       await this.place(action, document, undefined, options.place)
       await this.verify(action, document)
       try {
@@ -263,8 +271,56 @@ export class Writer {
         if (error instanceof DocumentConflictError) refuse(action, refusal('behind', 'DS-18.18', [], { current: null }))
         throw error
       }
-      return this.readOne(id)
+      return this.reported(await this.readOne(id))
     })
+  }
+
+  /**
+   * DS-20.29: a local write reports each path of `@indexed_by` that emits nothing for a reason other than `null` or an
+   * empty text, such as one that reads another data neuron.
+   */
+  private async reported(instance: NeuronInstance): Promise<NeuronInstance> {
+    if (this.run) return instance
+    const reading = await this.readingOver([instance.stored as unknown as Json])
+    const emitted = await emit(reading, instance.stored)
+    return emitted.unindexed.length === 0 ? instance : { ...instance, unindexed: emitted.unindexed }
+  }
+
+  /**
+   * DS-20.26: on a local write that sets `@indexed_by`, each path starts with a member of the shape, or the id of a key
+   * of `@to` that is not a UI definition, and none gives an inline dictionary.
+   */
+  private async indexedWritable(action: string, document: Document): Promise<void> {
+    const paths = document['@indexed_by']
+    if (!Array.isArray(paths)) return
+    const reading = await this.readingOver([document], new Map([[document._id, document]]))
+    const judge = reading.judge
+    const extended = (document['@extends'] as string | undefined) ?? 'core:neuron'
+    const asDefinition = idForm(document._id) === 'def'
+    const base = judge.resolve(asDefinition ? document._id : extended)
+    const shape = asDefinition ? (base?.fields ?? new Map()) : this.dataShape(action, judge, extended, document)
+    const to = new Map([...(base?.to ?? []), ...(isObject(document['@to']) ? Object.entries(document['@to']) : [])])
+    const refusals: Refusal[] = []
+    for (const [index, path] of paths.entries()) {
+      if (typeof path !== 'string') continue
+      const parsed = parseMemberPath(path)
+      const first = parsed.ok ? parsed.value[0] : undefined
+      if (first === undefined) continue
+      // a called id converts: a key of @to that is not a UI; an id without a call reads the field it keys (DS-16.16)
+      if (first.kind === 'id' && first.call !== undefined) {
+        const isUi = chainOf(judge.snapshot, first.name)
+        if (!to.has(first.name) || (isUi.ok && isUi.chain.includes('core:ui'))) refusals.push(refusal('not_valid', 'DS-20.26', ['@indexed_by', index], { path, reason: 'an id that is a key of @to, and no UI' }))
+        continue
+      }
+      const field = shape.get(first.name)
+      if (field === undefined) {
+        refusals.push(refusal('not_valid', 'DS-20.26', ['@indexed_by', index], { path, reason: 'a member that exists' }))
+        continue
+      }
+      const chain = chainOf(judge.snapshot, field.type)
+      if (parsed.ok && parsed.value.length === 1 && chain.ok && chain.chain.includes('core:inline-dictionary')) refusals.push(refusal('not_valid', 'DS-20.26', ['@indexed_by', index], { path, reason: 'an inline dictionary' }))
+    }
+    if (refusals.length > 0) refuse(action, ...refusals)
   }
 
   /**
@@ -291,10 +347,11 @@ export class Writer {
       if (entryChain.ok && entryChain.chain.includes('core:list-entry') && (stored['@parent'] !== merged['@parent'] || stored['@item'] !== merged['@item'])) {
         refuse(action, refusal('not_allowed', 'DS-22.4', [], { rule: 'DS-22.4' }))
       }
+      if (Object.hasOwn(rest, '@indexed_by')) await this.indexedWritable(action, merged)
       await this.place(action, merged, stored, options.place)
       await this.verify(action, merged)
       await this.store().put({ ...merged, _rev: rev } as NewDocument)
-      return this.readOne(id)
+      return this.reported(await this.readOne(id))
     })
   }
 
@@ -426,6 +483,9 @@ export class Writer {
     const from = document['@from']
     if (!isObject(from)) return
     const reading = await this.readingOver([document], new Map([[document._id, document]]))
+    // the @from of a custom query is its source (DS-25.1)
+    const chain = chainOf(reading.snapshot, (document['@extends'] as string | undefined) ?? 'core:neuron')
+    if (chain.ok && chain.chain.includes('core:query')) return
     const refusals: Refusal[] = []
     for (const [key, entry] of Object.entries(from)) {
       if (key === '@self') continue
@@ -812,6 +872,8 @@ export class Writer {
       return
     }
     if (list.judged.state !== 'valid') refuse(action, refusal('not_allowed', 'DS-22.5', ['@parent'], { rule: 'DS-22.5', reason: 'list_not_valid' }))
+    // a live list's items are its query's: none is added, moved or taken out (DS-25.16)
+    if (list.judged.chain.includes('core:live-list')) refuse(action, refusal('not_allowed', 'DS-25.16', ['@parent'], { rule: 'DS-25.16' }))
     const itemId = entry ? document['@item'] : document._id
     if (typeof itemId !== 'string') return
     const item = itemId === document._id ? child : await reading.neuron(itemId)
@@ -841,7 +903,7 @@ export class Writer {
     const action = stored === undefined ? `write a neuron of ${definition}` : `update ${stored._id}`
     let input = given
     const update = stored === undefined || asDefinition ? undefined : await reading.settled(stored as unknown as StoredDocument)
-    if (!asDefinition && !this.inOwnForm(action, judge, definition, input)) {
+    if (!asDefinition && !this.inOwnForm(action, judge, definition, input, stored)) {
       // a data neuron reads any input its definitions read (§19): one not in its own form is converted first
       const outcome = await reading.parser.parse(input, definition, update === undefined ? {} : { update })
       if (!outcome.ok) refuse(action, ...outcome.refusals)
@@ -854,7 +916,8 @@ export class Writer {
     if (broken.length > 0) refuse(action, ...broken)
     const chain = chainOf(judge.snapshot, definition)
     if (!chain.ok) refuse(action, ...chain.broken, ...this.missingRefusals(chain.missing, 'DS-19.21'))
-    const shape = asDefinition ? this.definitionShape(judge, definition) : this.dataShape(action, judge, definition, input)
+    // an update's shape is that of the neuron as it will be: its own @fields, stored or set (DS-8.10)
+    const shape = asDefinition ? this.definitionShape(judge, definition) : this.dataShape(action, judge, definition, stored === undefined ? input : { ...(stored as JsonObject), ...input })
     const ui = chain.ok && chain.chain.includes('core:ui')
     const baseKeys = new Set([...(judge.resolve('core:neuron')?.fields.keys() ?? []), ...(judge.resolve('core:def')?.fields.keys() ?? [])])
 
@@ -900,11 +963,11 @@ export class Writer {
   }
 
   /** Whether an input is in a data neuron's own form (DS-19.4): an object whose every author key is a field of its shape. */
-  private inOwnForm(action: string, judge: Judge, definition: string, input: unknown): boolean {
+  private inOwnForm(action: string, judge: Judge, definition: string, input: unknown, stored?: Document): boolean {
     if (!isObject(input)) return false
     const chain = chainOf(judge.snapshot, definition)
     if (!chain.ok || chain.chain.includes('core:inline')) return true
-    const shape = this.dataShape(action, judge, definition, input)
+    const shape = this.dataShape(action, judge, definition, stored === undefined ? input : { ...(stored as JsonObject), ...input })
     return Object.keys(input).every((key) => key.startsWith('@') || key.startsWith('_') || shape.has(key))
   }
 
@@ -938,8 +1001,11 @@ export class Writer {
   private definitionShape(judge: Judge, definition: string): ReadonlyMap<string, Field> {
     const fields = new Map<string, Field>([...(judge.resolve('core:neuron')?.fields ?? []), ...(judge.resolve('core:def')?.fields ?? [])])
     const chain = chainOf(judge.snapshot, definition)
-    if (chain.ok && (chain.chain.includes('core:primitive') || chain.chain.includes('core:ui') || chain.chain.includes('core:area-threshold') || chain.chain.includes('core:function'))) {
+    if (chain.ok && (chain.chain.includes('core:primitive') || chain.chain.includes('core:ui') || chain.chain.includes('core:area-threshold') || chain.chain.includes('core:function') || chain.chain.includes('core:query') || chain.chain.includes('core:composed'))) {
       for (const [name, field] of judge.resolve(definition)?.fields ?? []) if (name.startsWith('@') && !fields.has(name)) fields.set(name, field)
+      // the @from of a custom query is its source (DS-25.1)
+      const source = judge.resolve(definition)?.fields.get('@from')
+      if (chain.chain.includes('core:query') && source !== undefined) fields.set('@from', source)
     }
     return fields
   }

@@ -67,6 +67,8 @@ export const startCore: unique symbol = Symbol('startCore')
 
 /** Answers a CouchDB API request from the core's own copy; the `database` capability's implementation. */
 export const answerDatabase: unique symbol = Symbol('answerDatabase')
+/** The derived system records of a core that holds a copy, for tests and tools (decision 3 of docs/implementation.md). */
+export const systemIndex: unique symbol = Symbol('systemIndex')
 
 const LIVE_SYNC_MAX_BACKOFF_MS = 30_000
 
@@ -87,6 +89,8 @@ export abstract class Core {
   readonly holdsData: boolean
   protected readonly database: DatabaseHandle
   private readonly index: DatabaseHandle | undefined
+  /** The derived system records of a core that holds a copy (decision 3 of docs/implementation.md). */
+  readonly [systemIndex]: SystemIndex | undefined
   protected readonly presenceTiming: PresenceTiming
   protected readonly platform: Platform
   private readonly clusterState: Cluster
@@ -140,8 +144,8 @@ export abstract class Core {
           },
           this.datasetId,
         )
-    const lookups: Lookups =
-      this.index === undefined ? scanLookups(() => store) : new SystemIndex(this.database.database, this.index.database, this.datasetId, stats)
+    this[systemIndex] = this.index === undefined ? undefined : new SystemIndex(this.database.database, this.index.database, this.datasetId, stats)
+    const lookups: Lookups = this[systemIndex] ?? scanLookups(() => store)
     this.dataset = new Dataset(
       () => store,
       () => this.ensureOpen(),

@@ -68,3 +68,19 @@ export function listEntryId(parent: string, item: string): string {
 export function logListId(neuron: string): string {
   return `data:${uuidV5(LIST_NAMESPACE, `${neuron} @logs`)}`
 }
+
+/**
+ * The key of a row of a composed definition (DS-25.20, DS-25.21): its definition's id and the ids of its parts, one
+ * after another, so rows sort by their parts. It is no neuron's id, and never stored.
+ */
+export function rowKey(composed: string, parts: readonly string[]): string {
+  return [composed, ...parts].join('+')
+}
+
+/** A row key's composed definition and the ids of its parts, or undefined for any other text. */
+export function parseRowKey(key: string): { readonly composed: string; readonly parts: readonly string[] } | undefined {
+  const [composed, ...parts] = key.split('+')
+  if (composed === undefined || !composed.startsWith('def:') || parts.length < 2 || parts.length > 4) return undefined
+  if (!parts.every((part) => part.startsWith('data:'))) return undefined
+  return { composed, parts }
+}

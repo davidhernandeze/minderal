@@ -2901,7 +2901,8 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
   place of their chain's. It is `["@name"]`, so a core MUST be able to find custom definitions by
   name. Several MAY have the same one (DS-20.6). How a core finds core definitions is not specified.
 - **DS-20.26** An indexed path reads one neuron: a relation MAY only be its last segment, with no index. On a local
-  write that sets `@indexed_by`, every name MUST be a member that exists, every id a key of `@to` that is not a UI definition, and a path that gives
+  write that sets `@indexed_by`, every name MUST be a member that exists, every called id a key of `@to` that is not a UI definition (an id
+  without a call reads the field it keys, DS-16.16), and a path that gives
   an inline dictionary is refused. A definition whose list breaks the first sentence is invalid.
 - **DS-20.27** A neuron emits, for each path that applies to it, the search form (DS-20.28) of:
   - each item, when it is a field whose value is an inline list;
@@ -2959,8 +2960,8 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
     "core:ui-form": {}, "core:ui-tree": {}, "core:ui-table-row": {},
     "core:ui-row": { "core:ui-text": { "@text": "${core:string()}" } } },
   "@functions": {
-    "@set": "core:function-set", "@create": "core:function-create", "@delete": "core:function-delete",
-    "@restore": "core:function-restore", "@log": "core:function-log" },
+    "@set": "core:function-set()", "@create": "core:function-create()", "@delete": "core:function-delete()",
+    "@restore": "core:function-restore()", "@log": "core:function-log()" },
   "@indexed_by": ["@created_at"] }
 ```
 `core:neuron` in stored form (DS-5.3). It holds no `@extends`, and extends itself (DS-10.9). Its id under
@@ -3019,17 +3020,17 @@ Refused: `@name` belongs to definitions (DS-8.7). What a person is called comes 
                "tags": { "@extends": "core:inline-list", "@items_extend": "core:string", "@max_items": 10 } },
   "@to": {
     "core:string": { "@extends": "core:to-string-template", "@expression": "${first_name} ${last_name}" } },
-  "@indexed_by": ["core:string", "last_name", "tags", "mother"] }
+  "@indexed_by": ["core:string()", "last_name", "tags", "mother"] }
 ```
 
 | what happens | entries |
 | --- | --- |
-| David Hdz, with tags `VIP`, `vip` and `New York` and mother `data:3c1d…`, is created | `core:string` `david hdz`; `last_name` `hdz`; `tags` `vip` and `new york`; `mother` `data:3c1d…` |
-| his `last_name` becomes `Hernández` | `core:string` `david hernandez`; `last_name` `hernandez`; the old entries are gone |
-| `person` changes its text to `${last_name}, ${first_name}` | every person emits `core:string` again |
-| `@indexed_by` gains `core:email`, a key of `@to` | every person emits the search form of their email |
+| David Hdz, with tags `VIP`, `vip` and `New York` and mother `data:3c1d…`, is created | `core:string()` `david hdz`; `last_name` `hdz`; `tags` `vip` and `new york`; `mother` `data:3c1d…` |
+| his `last_name` becomes `Hernández` | `core:string()` `david hernandez`; `last_name` `hernandez`; the old entries are gone |
+| `person` changes its text to `${last_name}, ${first_name}` | every person emits `core:string()` again |
+| `@indexed_by` gains `core:email()`, a key of `@to` | every person emits the search form of their email |
 | his mother changes her name | nothing: his entries do not read her |
-| David sets his own `core:string` to `${first_name}, ${mother}` | his `core:string` emits nothing, and the write reports it (DS-20.29) |
+| David sets his own `core:string` to `${first_name}, ${mother}` | his `core:string()` emits nothing, and the write reports it (DS-20.29) |
 | `@indexed_by` gains `mother.last_name` | refused (DS-20.26) |
 | `person` itself | `@name` `person` (DS-20.25) |
 
@@ -4546,7 +4547,7 @@ A custom query, used as `{ "@extends": "def:…48", "country": "MX" }`.
 { "orphan_first": [
     { "@extends": "@find()", "@result": "found",
       "@query": { "@extends": "core:query-list", "@from": "${person_list}", "@where": { "mother": { "@not": null } } } },
-    "found.orphan", "total_orphaned.@increment" ] }
+    "found.orphan()", "total_orphaned.@increment()" ] }
 ```
 The orphanator: the first person in the list with a mother, found in memory.
 

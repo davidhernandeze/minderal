@@ -183,6 +183,8 @@ export const uiEntries: ReadonlyMap<string, JsonObject> = new Map<string, JsonOb
     },
   ],
   ['core:inline-list', { 'core:ui-list': {}, 'core:ui-table': {} }],
+  // a query goes wherever a list does (DS-25.14)
+  ['core:query', { 'core:ui-list': {}, 'core:ui-table': {} }],
   ['core:boolean', { 'core:ui': '@.core:ui-icon()', 'core:ui-input': '@.core:ui-checkbox()', 'core:ui-checkbox': { '@value': '${@}' } }],
   ['core:list', { 'core:ui': 'core:ui-list()', 'core:ui-list': {}, 'core:ui-table': {} }],
   [
