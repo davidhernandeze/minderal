@@ -105,7 +105,7 @@ describe('DS-16.16–16.18: a segment reads, unless a call says it computes', ()
     expect(value(await data.evaluate(milk.id, 'core:email'))).toBe('error unknown_key DS-16.17')
     // a conversion that declares no inputs takes no arguments
     expect(value(await data.evaluate(milk.id, 'core:string(width: 3)'))).toBe('error unknown_key DS-16.17 takes no such input')
-    await data.update(note.id, (await data.read(note.id))!.rev, { '@functions': { finish: { '@extends': '@set' } } })
+    await data.update(note.id, (await data.read(note.id))!.rev, { '@functions': { finish: { '@extends': '@set()' } } })
     expect(value(await data.evaluate(milk.id, 'finish()'))).toBe('error not_valid DS-16.18 a function runs in a step')
     expect(value(await data.evaluate(milk.id, 'finish'))).toBe('error not_valid DS-16.18')
     // a string takes no number index, so core:string[0] reads the field core:string[], which the note has not

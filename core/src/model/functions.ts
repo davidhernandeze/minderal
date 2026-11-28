@@ -1,0 +1,731 @@
+import { StagedStore, stagedLookups } from '../dataset/Staged.js'
+import type { DocumentStore } from '../dataset/DocumentStore.js'
+import type { NewDocument, StoredDocument } from '../dataset/Documents.js'
+import type { Lookups } from '../dataset/Lookups.js'
+import { DocumentConflictError, NeuronRefusedError } from '../errors.js'
+import { ANYWHERE } from '../library/definitions/functions.js'
+import { functionPathProblem, splitFunctionPath } from '../library/code/functions.js'
+import type { Json, JsonObject, StoredNeuron } from '../neurons/format.js'
+import { listEntryId } from '../neurons/ids.js'
+import { refusal, type Refusal } from '../neurons/refusals.js'
+import { conditionHolds } from './conditions.js'
+import type { NeuronInstance } from './instance.js'
+import { Lists, type Place } from './lists.js'
+import { Draft } from './parse.js'
+import { parseTemplate } from './paths.js'
+import { Budget, Reading, type Scope, type Thing } from './represent.js'
+import { applyLayer, chainOf, type Field } from './resolve.js'
+import { Writer } from './write.js'
+
+/**
+ * Running functions (dataset.md §24): steps in order, each calling a function of the core or of authors, against a
+ * staged copy that holds the run's writes. At its end every neuron is checked, and they are stored together or not
+ * at all (DS-24.16); a run gives a report (DS-24.21).
+ */
+
+/** What a run gives (DS-24.21). */
+export interface RunReport {
+  readonly ok: boolean
+  /** Its result: a neuron by its id, or a value. */
+  readonly result: Json
+  /** The text of the function's `@report`, when it ended well and has one. */
+  readonly report: string | null
+  /** The neurons it wrote, each once. */
+  readonly written: readonly string[]
+  /** When it did not end well: the step that failed and why. */
+  readonly failed: { readonly step: string; readonly refusals: readonly Refusal[] } | null
+  /** The steps with `@optional` that failed, and were skipped with what they wrote (DS-24.17). */
+  readonly skipped: readonly { readonly step: string; readonly refusals: readonly Refusal[] }[]
+  /** Neurons a later write superseded (DS-24.20): reported when a copy settles them, which this core does not yet. */
+  readonly superseded: readonly string[]
+}
+
+/** The run budget and limits (DS-24.19). */
+export const RUN_BUDGET = 10_000
+export const MAX_CALL_DEPTH = 8
+export const MAX_WRITTEN = 1_000
+export const MAX_ITEMS = 1_000
+
+/** What a function runs on, or a name gives in a step: a neuron, or a value, with the field it was read from. */
+export type Bound = { readonly kind: 'neuron'; readonly id: string } | { readonly kind: 'value'; readonly value: Json; readonly type: string; readonly origin?: { readonly neuron: string; readonly field: string } }
+
+/** Where a step's paths start (DS-24.9): what its function runs on, and the names it sees. */
+interface Frame {
+  readonly on: Bound
+  readonly names: Map<string, Bound | null>
+  /** The name of the function holding the step, for `@log` (DS-24.12). */
+  readonly fn: string | undefined
+  /** Values set from outside, as JSON: never templates. */
+  readonly literal?: boolean
+}
+
+/** A value a step sets, with the frame it is evaluated in. */
+interface Entry {
+  readonly raw: Json
+  readonly frame: Frame
+}
+
+/** What a name in `@functions` or a path's id is. */
+type Callable =
+  | { readonly kind: 'definition'; readonly id: string }
+  | { readonly kind: 'step'; readonly step: JsonObject; readonly holder: string }
+  | { readonly kind: 'inline'; readonly definition: JsonObject; readonly holder: string }
+
+class Failed extends Error {
+  constructor(
+    readonly refusals: readonly Refusal[],
+    readonly step: string,
+  ) {
+    super(`step ${step} failed`)
+  }
+}
+
+class Returned extends Error {
+  constructor(readonly value: Bound | null) {
+    super('returned')
+  }
+}
+
+const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value)
+/** Types whose values are never templates or conversions (DS-24.10). */
+const PLAIN = ['core:source', 'core:condition', 'core:step-list', 'core:def-id']
+/** The parameters a step sets for itself, which the caller reads (DS-24.2). */
+const CONTROL = new Set(['@extends', '@if', '@of', '@each', '@result', '@optional'])
+
+/** Runs one function, or one step, on a copy. */
+export class Runner {
+  private readonly copy: () => DocumentStore
+  private readonly staged: StagedStore
+  private readonly lookups: Lookups
+  private readonly writer: Writer
+  private readonly budget = new Budget(RUN_BUDGET)
+  private readonly now: string
+  private readonly stack: string[] = []
+  /** How many functions with steps are running, one inside another (DS-24.19). */
+  private depth = 0
+  /** For an event: what fills the one input its step does not set (DS-23.24). */
+  private fill: Bound | null | undefined
+  private readonly skipped: { step: string; refusals: readonly Refusal[] }[] = []
+  /** The `@report` of the outermost function, and the frame it is evaluated in at the end (DS-24.21). */
+  private report: { template: string; frame: Frame } | undefined
+
+  constructor(copy: () => DocumentStore, lookups: () => Lookups, clock: () => number = Date.now) {
+    this.copy = copy
+    this.staged = new StagedStore(copy())
+    this.lookups = stagedLookups(lookups(), this.staged)
+    this.writer = new Writer(() => this.staged, () => this.lookups, clock, { run: true })
+    // a run reads the clock once (DS-24.18)
+    this.now = new Date(clock()).toISOString()
+  }
+
+  /**
+   * Runs a step on a neuron (DS-24.14): an author asks for a function by name with the inputs they give, or a person
+   * does what an event says (DS-23.24). `names` are what its paths MAY start with besides its neuron.
+   */
+  async run(
+    on: string | Bound,
+    step: JsonObject,
+    options: { readonly names?: ReadonlyMap<string, Bound | null>; readonly literal?: boolean; readonly fill?: Bound | null } = {},
+  ): Promise<RunReport> {
+    const label = typeof step['@extends'] === 'string' ? step['@extends'] : ''
+    const bound: Bound = typeof on === 'string' ? { kind: 'neuron', id: on } : on
+    const id = bound.kind === 'neuron' ? bound.id : bound.origin?.neuron
+    if (options.fill !== undefined) this.fill = options.fill
+    try {
+      const reading = await this.reading()
+      const neuron = id === undefined ? undefined : await reading.neuron(id)
+      // a function runs on a valid neuron stored in the copy, or on a field of one (DS-24.15)
+      if (neuron === undefined) throw new Failed([refusal('nothing_there', 'DS-24.15', [], { id: id ?? null })], label)
+      if (neuron.judged.state !== 'valid') throw new Failed([refusal('not_valid', 'DS-24.15', [], { id, state: neuron.judged.state })], label)
+      const frame: Frame = { on: bound, names: new Map(options.names ?? []), fn: undefined, ...(options.literal === true ? { literal: true } : {}) }
+      let result: Bound | null
+      try {
+        result = await this.step(step, frame, label)
+      } catch (error) {
+        if (!(error instanceof Returned)) throw error
+        result = error.value
+      }
+      if (this.staged.written.length > MAX_WRITTEN) throw new Failed([refusal('too_long', 'DS-24.19', [], { limit: MAX_WRITTEN, of: 'neurons written' })], label)
+      // every neuron it wrote, checked at its end (DS-24.16)
+      const broken = await this.writer.checkRun()
+      if (broken.length > 0) throw new Failed(broken, 'the end of the run')
+      const written = await this.commit()
+      return { ok: true, result: jsonOf(result), report: await this.reported(), written, failed: null, skipped: this.skipped, superseded: [] }
+    } catch (error) {
+      if (error instanceof Failed) return { ok: false, result: null, report: null, written: [], failed: { step: error.step, refusals: error.refusals }, skipped: this.skipped, superseded: [] }
+      throw error
+    }
+  }
+
+  // ---- steps
+
+  /** Runs a step (DS-24.6): its function on what its path reaches, once or for each item of `@of`, unless `@if` does not hold. */
+  private async step(raw: Json, frame: Frame, label: string, declared?: ReadonlyMap<string, Entry>): Promise<Bound | null> {
+    this.count(label)
+    const step: JsonObject = typeof raw === 'string' ? { '@extends': raw } : isObject(raw) ? raw : {}
+    const path = step['@extends']
+    if (typeof path !== 'string') throw new Failed([refusal('not_valid', 'DS-24.6', [], { reason: 'a step is a function path, or an object with @extends' })], label)
+    const problem = functionPathProblem(path)
+    if (problem !== undefined) throw new Failed([refusal('not_valid', 'DS-24.8', [], { path, reason: problem })], label)
+    // what the step sets, with the frame each value is read in; a declaration's own values come first (DS-24.5)
+    const entries = new Map<string, Entry>()
+    for (const [key, value] of Object.entries(step)) if (!CONTROL.has(key)) entries.set(key, { raw: value as Json, frame })
+    for (const [key, entry] of declared ?? []) entries.set(key, entry)
+
+    const once = async (names: Map<string, Bound | null>): Promise<Bound | null> => {
+      const inner: Frame = { ...frame, names }
+      if (step['@if'] !== undefined && step['@if'] !== null) {
+        const holds = await this.holds(step['@if'] as Json, inner, label)
+        if (!holds) return null
+      }
+      const withEach = new Map([...entries].map(([key, entry]) => [key, entry.frame === frame ? { raw: entry.raw, frame: inner } : entry]))
+      return this.call(path, inner, withEach, label)
+    }
+    const optional = step['@optional'] === true
+    const guarded = async (names: Map<string, Bound | null>): Promise<Bound | null> => {
+      if (!optional) return once(names)
+      const mark = this.staged.mark()
+      try {
+        return await once(names)
+      } catch (error) {
+        if (!(error instanceof Failed)) throw error
+        // skipped, with what it wrote (DS-24.17)
+        this.staged.rollback(mark)
+        this.skipped.push({ step: error.step, refusals: error.refusals })
+        return null
+      }
+    }
+
+    let result: Bound | null
+    if (step['@of'] !== undefined && step['@of'] !== null) {
+      const items = await this.items(step['@of'] as Json, frame, label)
+      const name = typeof step['@each'] === 'string' ? step['@each'] : 'item'
+      result = null
+      for (const item of items) {
+        this.count(label)
+        // each item fails or is skipped by itself; the result is that of the last one (DS-24.17)
+        result = await guarded(new Map([...frame.names, [name, item]]))
+      }
+    } else result = await guarded(frame.names)
+    if (typeof step['@result'] === 'string') frame.names.set(step['@result'], result)
+    return result
+  }
+
+  /** The items of `@of` (DS-24.2): of a list neuron, or of an inline list, at most 1,000 (DS-24.19). */
+  private async items(source: Json, frame: Frame, label: string): Promise<Bound[]> {
+    const path = typeof source === 'string' ? soleePath(source) : undefined
+    if (path === undefined) throw new Failed([refusal('not_valid', 'DS-23.25', ['@of'], { type: 'core:source' })], label)
+    const reading = await this.reading()
+    const reached = await this.reach(reading, frame, path, label)
+    if (reached === null) return []
+    if (reached.kind === 'value') {
+      if (!Array.isArray(reached.value)) throw new Failed([refusal('not_valid', 'DS-24.2', ['@of'], { reason: 'a list or an inline list' })], label)
+      const type = typeof reached.declaration['@items_extend'] === 'string' ? (reached.declaration['@items_extend'] as string) : 'core:primitive'
+      if (reached.value.length > MAX_ITEMS) throw new Failed([refusal('too_long', 'DS-24.19', ['@of'], { limit: MAX_ITEMS })], label)
+      return (reached.value as Json[]).map((value) => ({ kind: 'value', value, type }))
+    }
+    if (!Lists.isList(reached) || reading.lists === undefined) throw new Failed([refusal('not_valid', 'DS-24.2', ['@of'], { reason: 'a list or an inline list' })], label)
+    const items: Bound[] = []
+    let after: string | undefined
+    while (true) {
+      const page = await reading.lists.items(reached, after === undefined ? { limit: 100 } : { limit: 100, after })
+      for (const item of page.items) items.push({ kind: 'neuron', id: item.id })
+      if (items.length > MAX_ITEMS) throw new Failed([refusal('too_long', 'DS-24.19', ['@of'], { limit: MAX_ITEMS })], label)
+      if (page.next === null) return items
+      after = page.next
+    }
+  }
+
+  /** Finds the function a path names on what it reaches (DS-24.8), and calls it. */
+  private async call(path: string, frame: Frame, entries: ReadonlyMap<string, Entry>, label: string): Promise<Bound | null> {
+    const { prefix, name, isId } = splitFunctionPath(path)
+    let target: Bound = frame.on
+    if (prefix !== '') {
+      const reading = await this.reading()
+      const reached = await this.reach(reading, frame, prefix, label)
+      // a path that reaches nothing fails (DS-24.17)
+      if (reached === null) throw new Failed([refusal('nothing_there', 'DS-24.17', [], { path })], label)
+      target = boundOf(reached)
+    }
+    const callable = await this.lookup(name, isId, target)
+    if (callable === undefined) throw new Failed([refusal('unknown_function', 'DS-24.17', [], { path })], label)
+    return this.invoke(callable, name, target, entries, label, frame.fn)
+  }
+
+  /** What a name means on what a step runs on (DS-24.8, DS-9.7): a function of its namespace, `@check` and `@return` anywhere. */
+  private async lookup(name: string, isId: boolean, target: Bound): Promise<Callable | undefined> {
+    const reading = await this.reading()
+    if (isId) {
+      await reading.stored(name)
+      const chain = chainOf(reading.snapshot, name)
+      return chain.ok && chain.chain.includes('core:function') ? { kind: 'definition', id: name } : undefined
+    }
+    const anywhere = ANYWHERE.get(name)
+    if (anywhere !== undefined) return { kind: 'definition', id: anywhere }
+    let declaration: Json | undefined
+    let holder: string
+    if (target.kind === 'neuron') {
+      const thing = await reading.neuron(target.id)
+      if (thing === undefined) return undefined
+      holder = thing.id
+      const base = reading.judge.resolve(thing.judged.extends)
+      // a data neuron's own @functions apply to it alone (DS-24.5)
+      const functions = thing.id.startsWith('data:') ? applyLayer(reading.snapshot, base, thing.stored, true).resolved.functions : base?.functions
+      declaration = functions?.get(name)
+    } else {
+      holder = target.type
+      declaration = reading.judge.resolve(target.type)?.functions.get(name)
+    }
+    if (declaration === undefined) return undefined
+    if (Array.isArray(declaration)) return { kind: 'inline', definition: { '@steps': declaration }, holder }
+    if (isObject(declaration) && Object.hasOwn(declaration, '@steps')) return { kind: 'inline', definition: declaration, holder }
+    if (typeof declaration === 'string') return { kind: 'step', step: { '@extends': declaration }, holder }
+    if (isObject(declaration) && typeof declaration['@extends'] === 'string') return { kind: 'step', step: declaration, holder }
+    return undefined
+  }
+
+  /** Calls a function on what it runs on, with what the step sets. */
+  private async invoke(callable: Callable, name: string, target: Bound, entries: ReadonlyMap<string, Entry>, label: string, callerFn: string | undefined): Promise<Bound | null> {
+    // a function that reaches itself on the same neuron fails, and so does calling more than 8 deep (DS-13.7, DS-24.19)
+    const key = `${callable.kind === 'definition' ? callable.id : `${callable.holder} ${name}`} on ${target.kind === 'neuron' ? target.id : `${target.origin?.neuron ?? ''}.${target.origin?.field ?? ''}`}`
+    if (this.stack.includes(key)) throw new Failed([refusal('not_valid', 'DS-13.7', [], { reason: 'a function that reaches itself', function: name })], label)
+    // a function with steps calls others; the core's, with code, call none (DS-24.19)
+    const steps = callable.kind === 'inline' || (callable.kind === 'definition' && !CORE.has(callable.id))
+    if (steps && this.depth >= MAX_CALL_DEPTH) throw new Failed([refusal('too_deep', 'DS-24.19', [], { limit: MAX_CALL_DEPTH })], label)
+    this.stack.push(key)
+    if (steps) this.depth += 1
+    try {
+      if (callable.kind === 'step') {
+        // a declaration that is a step: the function has the inputs the step does not set (DS-24.5)
+        // a core function's declaration is how it is found, not a function that runs it (DS-24.12)
+        const own: Frame = { on: target, names: new Map(), fn: name.startsWith('@') ? callerFn : name }
+        const caller = new Map([...entries].filter(([key]) => !Object.hasOwn(callable.step, key)))
+        return await this.step(callable.step, own, `${label} › ${name}`, caller)
+      }
+      if (callable.kind === 'definition' && CORE.has(callable.id)) return await this.core(callable.id, target, entries, label, callerFn)
+      return await this.custom(callable, name, target, entries, label)
+    } finally {
+      this.stack.pop()
+      if (steps) this.depth -= 1
+    }
+  }
+
+  /** A custom function (DS-24.3, DS-24.5): its inputs parsed, then its steps in order (DS-24.7). */
+  private async custom(callable: Callable, name: string, target: Bound, entries: ReadonlyMap<string, Entry>, label: string): Promise<Bound | null> {
+    const reading = await this.reading()
+    // the definitions the function and what it runs on name, gathered into the reading
+    await reading.stored(callable.kind === 'definition' ? callable.id : callable.holder)
+    if (target.kind === 'neuron') await reading.neuron(target.id)
+    const { fields, parameters, steps } = this.definitionOf(reading, callable)
+    await this.runsOn(reading, String(parameters.get('@runs_on') ?? 'core:neuron'), target, label)
+    const inputs = [...fields.values()].filter((field) => !field.name.startsWith('@'))
+    // an event's function with exactly one input its step does not set: the item, or the thing the element shows (DS-23.24)
+    const unset = inputs.filter((field) => !entries.has(field.name))
+    const filled = new Map(entries)
+    if (this.fill !== undefined && this.depth === 1 && unset.length === 1) filled.set((unset[0] as Field).name, { raw: jsonOf(this.fill), frame: { on: target, names: new Map(), fn: name, literal: true } })
+    const names = new Map<string, Bound | null>()
+    for (const field of inputs) names.set(field.name, await this.input(reading, field, filled.get(field.name), label))
+    const frame: Frame = { on: target, names, fn: name }
+    // the report is that of the function the run runs, the outermost one (DS-24.21)
+    if (this.depth === 1 && typeof parameters.get('@report') === 'string') this.report = { template: parameters.get('@report') as string, frame }
+    let result: Bound | null = null
+    for (const [index, step] of steps.entries()) {
+      try {
+        result = await this.step(step, frame, `${name} › ${index + 1}`)
+      } catch (error) {
+        // @return ends the function that holds the step, well (DS-24.12)
+        if (error instanceof Returned) return error.value
+        throw error
+      }
+    }
+    return result
+  }
+
+  /** A function's inputs, parameters and steps: in place, or of a custom function and its chain (DS-24.3). */
+  private definitionOf(reading: Reading, callable: Callable): { fields: ReadonlyMap<string, Field>; parameters: ReadonlyMap<string, Json>; steps: readonly Json[] } {
+    if (callable.kind === 'inline') {
+      const base = reading.judge.resolve(typeof callable.definition['@extends'] === 'string' ? callable.definition['@extends'] : 'core:function')
+      const own = { _id: 'def:00000000-0000-7000-8000-000000000000', '@fields': callable.definition['@fields'] ?? null } as unknown as StoredNeuron
+      const fields = applyLayer(reading.snapshot, base, own, false).resolved.fields
+      const parameters = new Map(Object.entries(callable.definition).filter(([key]) => key.startsWith('@')) as [string, Json][])
+      return { fields, parameters, steps: (callable.definition['@steps'] as Json[] | undefined) ?? [] }
+    }
+    const id = (callable as { id: string }).id
+    const chain = chainOf(reading.snapshot, id)
+    const members = chain.ok ? chain.chain : [id]
+    const parameters = new Map<string, Json>()
+    let steps: readonly Json[] = []
+    for (const member of [...members].reverse()) {
+      const stored = reading.snapshot.storedForm(member)
+      if (stored === undefined) continue
+      for (const [key, value] of Object.entries(stored)) if (key.startsWith('@') && key !== '@fields' && key !== '@extends') parameters.set(key, value as Json)
+      if (Array.isArray(stored['@steps'])) steps = stored['@steps'] as Json[]
+    }
+    return { fields: reading.judge.resolve(id)?.fields ?? new Map(), parameters, steps }
+  }
+
+  /** DS-24.17: what a function runs on implements its `@runs_on`. */
+  private async runsOn(reading: Reading, runsOn: string, target: Bound, label: string): Promise<void> {
+    let chain: readonly string[] = []
+    if (target.kind === 'neuron') chain = (await reading.neuron(target.id))?.judged.chain ?? []
+    else {
+      const of = chainOf(reading.snapshot, target.type)
+      chain = of.ok ? of.chain : []
+    }
+    if (runsOn === 'core:neuron' ? target.kind !== 'neuron' : !chain.includes(runsOn)) throw new Failed([refusal('not_valid', 'DS-24.17', [], { reason: 'what it runs on does not implement @runs_on', runs_on: runsOn })], label)
+  }
+
+  /**
+   * An input or a parameter (DS-24.10): what the step sets, evaluated as DS-23.9 says and parsed into its declaration;
+   * or its default; `null` when nullable; and otherwise the step fails.
+   */
+  private async input(reading: Reading, field: Field, entry: Entry | undefined, label: string): Promise<Bound | null> {
+    if (entry === undefined || entry.raw === undefined) {
+      if (field.kind === 'inline') {
+        const configured = reading.judge.primitives.configure(field.declaration)
+        if (configured.ok && configured.value.default !== undefined) return configured.value.default === null ? null : { kind: 'value', value: configured.value.default, type: field.type }
+      }
+      if (field.declaration['@nullable'] === true) return null
+      throw new Failed([refusal('required', 'DS-24.10', [field.name], { field: field.name })], label)
+    }
+    const value = await this.evaluate(reading, entry, field, label)
+    if (value === null) {
+      if (field.declaration['@nullable'] === true) return null
+      if (field.kind === 'inline') {
+        const configured = reading.judge.primitives.configure(field.declaration)
+        if (configured.ok && configured.value.default !== undefined && configured.value.default !== null) return { kind: 'value', value: configured.value.default, type: field.type }
+      }
+      throw new Failed([refusal('required', 'DS-24.10', [field.name], { field: field.name })], label)
+    }
+    if (field.kind === 'relation') {
+      const id = value.kind === 'neuron' ? value.id : typeof value.value === 'string' ? value.value : undefined
+      if (id === undefined) throw new Failed([refusal('wrong_form', 'DS-24.10', [field.name], { type: 'core:data-neuron-id' })], label)
+      const neuron = await reading.neuron(id)
+      if (neuron === undefined || (field.type !== 'core:neuron' && !neuron.judged.chain.includes(field.type))) throw new Failed([refusal('missing_target', 'DS-24.10', [field.name], { id })], label)
+      return { kind: 'neuron', id }
+    }
+    if (value.kind === 'neuron') {
+      // a neuron set where a value goes: its text, when the field takes text (DS-16.10)
+      const text = await reading.text(await reading.neuron(value.id) ?? null)
+      if (!text.ok) throw new Failed(text.refusals.map((one) => ({ ...one, at: [field.name, ...one.at] })), label)
+      return this.parsed(reading, field, text.value, label)
+    }
+    return this.parsed(reading, field, value.value, label)
+  }
+
+  private async parsed(reading: Reading, field: Field, value: Json, label: string): Promise<Bound | null> {
+    const parsed = await reading.parser.field(value, field)
+    if (!parsed.ok) throw new Failed(parsed.refusals.map((one) => ({ ...one, at: [field.name, ...one.at] })), label)
+    if (parsed.value instanceof Draft) throw new Failed([refusal('not_allowed', 'DS-19.20', [field.name], { rule: 'DS-19.20' })], label)
+    return parsed.value === null ? null : { kind: 'value', value: parsed.value, type: field.type }
+  }
+
+  /**
+   * A value a step sets (DS-24.10, DS-23.9): a string is a template, whose single `${path}` gives its result where the
+   * type is no text; an object with `@extends` a conversion; any other JSON as it is. Sources, conditions, step lists and
+   * ids are never templates.
+   */
+  private async evaluate(reading: Reading, entry: Entry, field: { readonly type: string; readonly name: string }, label: string): Promise<Bound | null> {
+    const raw = entry.raw
+    if (raw === null) return null
+    const chain = chainOf(reading.snapshot, field.type)
+    const types = chain.ok ? chain.chain : []
+    if (entry.frame.literal === true || PLAIN.some((type) => types.includes(type))) return { kind: 'value', value: raw, type: field.type }
+    if (typeof raw === 'string') {
+      const parts = parseTemplate(raw)
+      if (!parts.ok) throw new Failed([refusal('not_valid', 'DS-16.19', [field.name], { reason: parts.reason })], label)
+      const [only] = parts.value
+      if (parts.value.length === 1 && only?.kind === 'path' && !types.includes('core:string')) {
+        const reached = await this.reach(reading, entry.frame, only.path, label)
+        return reached === null ? null : boundOf(reached)
+      }
+      const start = await this.start(reading, entry.frame)
+      const rendered = await this.guard(label, async () => reading.template(start, raw, this.budget, await this.scope(reading, entry.frame)))
+      if (!rendered.ok) throw new Failed(rendered.refusals.map((one) => ({ ...one, at: [field.name, ...one.at] })), label)
+      return rendered.value === null ? null : { kind: 'value', value: rendered.value, type: field.type }
+    }
+    if (isObject(raw) && typeof raw['@extends'] === 'string') {
+      const start = await this.start(reading, entry.frame)
+      const converted = await this.guard(label, async () => reading.conversion(start, raw, this.budget, await this.scope(reading, entry.frame)))
+      if ('refusals' in converted) throw new Failed(converted.refusals.map((one) => ({ ...one, at: [field.name, ...one.at] })), label)
+      if ('json' in converted) return converted.json === null ? null : { kind: 'value', value: converted.json, type: field.type }
+      return converted.thing === null ? null : boundOf(converted.thing)
+    }
+    return { kind: 'value', value: raw, type: field.type }
+  }
+
+  /** A value dictionary (DS-24.12): each value evaluated by the field of the shape it goes to, a relation as an id. */
+  private async dictionary(reading: Reading, entry: Entry | undefined, shape: ReadonlyMap<string, Field>, label: string): Promise<JsonObject> {
+    if (entry === undefined || entry.raw === null) return {}
+    if (!isObject(entry.raw)) throw new Failed([refusal('wrong_form', 'DS-24.12', ['@values'], { type: 'core:value-dictionary' })], label)
+    const out: Record<string, Json> = {}
+    for (const [name, raw] of Object.entries(entry.raw)) {
+      const field = shape.get(name)
+      const type = field?.type ?? 'core:primitive'
+      const value = await this.evaluate(reading, { raw: raw as Json, frame: entry.frame }, { type: field?.kind === 'relation' ? 'core:neuron' : type, name }, label)
+      if (value === null) out[name] = null
+      else if (value.kind === 'neuron') out[name] = field === undefined || field.kind === 'relation' || name === '@parent' ? value.id : ((await reading.text(await reading.neuron(value.id) ?? null)) as { value: Json }).value ?? null
+      else out[name] = value.value
+    }
+    return out
+  }
+
+  // ---- the core's functions (DS-24.12)
+
+  private async core(id: string, target: Bound, entries: ReadonlyMap<string, Entry>, label: string, callerFn: string | undefined): Promise<Bound | null> {
+    const reading = await this.reading()
+    await reading.neuron(target.kind === 'neuron' ? target.id : (target.origin?.neuron ?? ''))
+    const fields = new Map([...(reading.judge.resolve(id)?.fields ?? [])].filter(([, field]) => field.declaredBy !== 'core:neuron' && field.declaredBy !== 'core:function'))
+    const runsOn = String(reading.snapshot.storedForm(id)?.['@runs_on'] ?? 'core:neuron')
+    if (id !== 'core:function-check' && id !== 'core:function-return') await this.runsOn(reading, runsOn, target, label)
+    const param = async (name: string): Promise<Bound | null> => this.input(reading, fields.get(name) as Field, entries.get(name), label)
+    const string = async (name: string): Promise<string | null> => {
+      const value = await param(name)
+      return value === null ? null : value.kind === 'neuron' ? value.id : (value.value as string)
+    }
+    const neuronId = (bound: Bound): string => (bound.kind === 'neuron' ? bound.id : (bound.origin?.neuron as string))
+    return this.writing(label, async () => {
+      switch (id) {
+        case 'core:function-set': {
+          const neuron = await this.stored(neuronId(target), label)
+          const values = await this.dictionary(reading, entries.get('@values'), await this.shape(reading, neuron._id), label)
+          return ref(await this.writer.update(neuron._id, neuron._rev, values))
+        }
+        case 'core:function-create': {
+          const definition = (await string('@definition')) as string
+          const values = await this.dictionary(reading, entries.get('@values'), reading.judge.resolve(definition)?.fields ?? new Map(), label)
+          return ref(await this.writer.create(definition, values))
+        }
+        case 'core:function-delete': {
+          const neuron = await this.stored(neuronId(target), label)
+          await this.writer.delete(neuron._id, neuron._rev)
+          return null
+        }
+        case 'core:function-restore': {
+          const neuron = await this.stored((await string('@id')) as string, label, true)
+          return ref(await this.writer.restore(neuron._id, neuron._rev))
+        }
+        case 'core:function-log': {
+          // without @event_type, the name of the function that runs it, or @log (DS-24.12)
+          const eventType = (await string('@event_type')) ?? callerFn ?? '@log'
+          return ref(await this.writer.log(neuronId(target), eventType, (await string('@message')) ?? ''))
+        }
+        case 'core:function-add': {
+          const item = (await string('@item')) as string
+          return ref(await this.writer.create('core:list-entry', { '@parent': neuronId(target), '@item': item }, { place: ((await string('@place')) ?? 'last') as Place }))
+        }
+        case 'core:function-add-new': {
+          const list = neuronId(target)
+          const definition = (await string('@definition')) ?? String((await reading.neuron(list))?.judged.values.get('@items_extend')?.value ?? 'core:neuron')
+          const values = await this.dictionary(reading, entries.get('@values'), reading.judge.resolve(definition)?.fields ?? new Map(), label)
+          const place = ((await string('@place')) ?? 'last') as Place
+          if ((await param('@own'))?.kind === 'value' && ((await param('@own')) as { value: Json }).value === true) return ref(await this.writer.create(definition, { ...values, '@parent': list }, { place }))
+          const made = await this.writer.create(definition, values)
+          await this.writer.create('core:list-entry', { '@parent': list, '@item': made.id }, { place })
+          return { kind: 'neuron', id: made.id }
+        }
+        case 'core:function-remove': {
+          const list = neuronId(target)
+          const item = (await string('@item')) as string
+          const entry = await this.staged.get(listEntryId(list, item), false)
+          if (entry !== undefined && (entry['@deleted_at'] ?? null) === null) await this.writer.delete(entry._id, entry._rev)
+          else {
+            const child = await this.staged.get(item, false)
+            if (child === undefined || child['@parent'] !== list) throw new Failed([refusal('nothing_there', 'DS-22.10', [], { list, item })], label)
+            await this.writer.update(child._id, child._rev, { '@parent': null })
+          }
+          return { kind: 'neuron', id: item }
+        }
+        case 'core:function-move': {
+          const list = neuronId(target)
+          const item = (await string('@item')) as string
+          const placeOf = async (other: string): Promise<string> => ((await this.staged.get(other, false))?.['@parent'] === list ? other : listEntryId(list, other))
+          const before = await string('@before')
+          const after = await string('@after')
+          const place: Place = before !== null ? { before: await placeOf(before) } : after !== null ? { after: await placeOf(after) } : (((await string('@place')) ?? 'last') as 'first' | 'last')
+          const moving = await this.stored(await placeOf(item), label)
+          await this.writer.move(moving._id, moving._rev, place)
+          return { kind: 'neuron', id: item }
+        }
+        case 'core:function-increment':
+        case 'core:function-decrement':
+        case 'core:function-toggle': {
+          // it runs on an inline field of a neuron (DS-24.13), from the value in the copy (DS-24.23)
+          if (target.kind !== 'value' || target.origin === undefined) throw new Failed([refusal('not_valid', 'DS-24.13', [], { reason: 'a path that ends at an inline field of a neuron' })], label)
+          const { neuron: holder, field } = target.origin
+          const neuron = await this.stored(holder, label)
+          const thing = await reading.neuron(holder)
+          const current = thing?.judged.values.get(field)?.value ?? null
+          let next: Json
+          if (id === 'core:function-toggle') next = current !== true
+          else {
+            const by = ((await param('@by')) as { value: Json } | null)?.value ?? 1
+            next = (typeof current === 'number' ? current : 0) + (id === 'core:function-increment' ? (by as number) : -(by as number))
+          }
+          const written = await this.writer.update(neuron._id, neuron._rev, { [field]: next })
+          return { kind: 'value', value: written.stored[field] as Json, type: target.type, origin: target.origin }
+        }
+        case 'core:function-check': {
+          const that = entries.get('@that')
+          if (that === undefined) throw new Failed([refusal('required', 'DS-24.10', ['@that'], { field: '@that' })], label)
+          if (!(await this.holds(that.raw, that.frame, label))) throw new Failed([refusal('check_failed', 'DS-24.12', [], { message: (await string('@message')) ?? '' })], label)
+          return null
+        }
+        case 'core:function-return':
+          throw new Returned(await param('@value'))
+        default:
+          throw new Failed([refusal('unknown_function', 'DS-24.12', [], { id })], label)
+      }
+    })
+  }
+
+  // ---- reading
+
+  private async reading(): Promise<Reading> {
+    return Reading.start(async (id) => this.staged.get(id, false), [], this.lookups)
+  }
+
+  private async start(reading: Reading, frame: Frame): Promise<Thing> {
+    const thing = await this.thing(reading, frame.on)
+    if (thing === null) throw new Failed([refusal('nothing_there', 'DS-24.15', [], {})], '')
+    return thing
+  }
+
+  /** The names a step's paths MAY start with (DS-24.9): `@now`, its inputs, results and items, the last named first. */
+  private async scope(reading: Reading, frame: Frame): Promise<Scope> {
+    const scope = new Map<string, Thing | null>()
+    scope.set('@now', { kind: 'value', value: this.now, type: 'core:timestamp', declaration: { '@extends': 'core:timestamp' } })
+    for (const [name, bound] of frame.names) scope.set(name, bound === null ? null : await this.thing(reading, bound))
+    return scope
+  }
+
+  private async thing(reading: Reading, bound: Bound): Promise<Thing | null> {
+    if (bound.kind === 'neuron') return (await reading.neuron(bound.id)) ?? null
+    return bound.origin === undefined ? { kind: 'value', value: bound.value, type: bound.type, declaration: { '@extends': bound.type } } : { kind: 'value', value: bound.value, type: bound.type, declaration: { '@extends': bound.type }, origin: bound.origin }
+  }
+
+  private async reach(reading: Reading, frame: Frame, path: string, label: string): Promise<Thing | null> {
+    const start = await this.start(reading, frame)
+    const reached = await this.guard(label, async () => reading.reach(start, path, this.budget, await this.scope(reading, frame)))
+    if (!reached.ok) throw new Failed(reached.refusals, label)
+    return reached.value
+  }
+
+  private async holds(condition: Json, frame: Frame, label: string): Promise<boolean> {
+    const reading = await this.reading()
+    const result = await conditionHolds(condition, async (path) => {
+      const start = await this.start(reading, frame)
+      return this.guard(label, async () => reading.reach(start, path, this.budget, await this.scope(reading, frame)))
+    })
+    if ('refusals' in result) throw new Failed(result.refusals, label)
+    return result.value
+  }
+
+  /** The shape a value dictionary for a neuron goes to: its definition's fields and its own (DS-8.10). */
+  private async shape(reading: Reading, id: string): Promise<ReadonlyMap<string, Field>> {
+    return (await reading.neuron(id))?.judged.fields ?? new Map()
+  }
+
+  private async stored(id: string, label: string, deleted = false): Promise<StoredDocument> {
+    const stored = await this.staged.get(id, false)
+    const isDeleted = stored !== undefined && (stored['@deleted_at'] ?? null) !== null
+    if (stored === undefined || isDeleted !== deleted) throw new Failed([refusal('nothing_there', 'DS-24.17', [], { id })], label)
+    return stored
+  }
+
+  // ---- budget, refusals and the end
+
+  private count(label: string): void {
+    this.budget.steps += 1
+    if (this.budget.steps > this.budget.limit) throw new Failed([refusal('too_many_steps', 'DS-24.19', [], { limit: RUN_BUDGET })], label)
+  }
+
+  /** Runs what reads the copy within the run's budget, a step of DS-16.9 counting as one (DS-24.19). */
+  private async guard<T>(label: string, run: () => Promise<T>): Promise<T> {
+    try {
+      return await run()
+    } catch (error) {
+      if (Reading.outOfBudget(error)) throw new Failed([refusal('too_many_steps', 'DS-24.19', [], { limit: RUN_BUDGET })], label)
+      throw error
+    }
+  }
+
+  /** A write a step makes: one the rules refuse fails the step (DS-24.17). */
+  private async writing(label: string, run: () => Promise<Bound | null>): Promise<Bound | null> {
+    try {
+      return await run()
+    } catch (error) {
+      if (error instanceof NeuronRefusedError) throw new Failed(error.refusals, label)
+      throw error
+    }
+  }
+
+  /** Stores what the run wrote, all or nothing, the neurons it created first (DS-24.16). */
+  private async commit(): Promise<string[]> {
+    const written = [...this.staged.written].sort((a, b) => Number(this.staged.baseRev(a._id) !== null) - Number(this.staged.baseRev(b._id) !== null))
+    if (written.length === 0) return []
+    const documents = written.map((document) => {
+      const { _rev: _staged, ...rest } = document
+      const base = this.staged.baseRev(document._id)
+      return (base === null ? rest : { ...rest, _rev: base }) as unknown as NewDocument
+    })
+    try {
+      await this.copy().bulk(documents)
+    } catch (error) {
+      if (error instanceof DocumentConflictError) throw new Failed([refusal('behind', 'DS-18.18', [], { current: null })], 'the end of the run')
+      throw error
+    }
+    return written.map((document) => document._id)
+  }
+
+  /** The text of `@report`, evaluated at the run's end on the copy as it then is (DS-24.21). */
+  private async reported(): Promise<string | null> {
+    if (this.report === undefined) return null
+    const reading = await Reading.start(async (id) => this.copy().get(id, false), [], this.lookups)
+    const start = await this.thing(reading, this.report.frame.on)
+    if (start === null) return null
+    const rendered = await reading.template(start, this.report.template, new Budget(), await this.scope(reading, this.report.frame))
+    return rendered.ok ? rendered.value : null
+  }
+}
+
+/** The core functions with code, by id (DS-24.12). */
+const CORE = new Set([
+  'core:function-set',
+  'core:function-create',
+  'core:function-delete',
+  'core:function-restore',
+  'core:function-log',
+  'core:function-add',
+  'core:function-add-new',
+  'core:function-remove',
+  'core:function-move',
+  'core:function-increment',
+  'core:function-decrement',
+  'core:function-toggle',
+  'core:function-check',
+  'core:function-return',
+])
+
+/** The path of a source: exactly one `${path}` (DS-23.25). */
+function soleePath(text: string): string | undefined {
+  const parts = parseTemplate(text)
+  if (!parts.ok || parts.value.length !== 1) return undefined
+  const [only] = parts.value
+  return only?.kind === 'path' ? only.path : undefined
+}
+
+function boundOf(thing: Thing): Bound {
+  if (thing.kind === 'neuron') return { kind: 'neuron', id: thing.id }
+  return thing.origin === undefined ? { kind: 'value', value: thing.value, type: thing.type } : { kind: 'value', value: thing.value, type: thing.type, origin: thing.origin }
+}
+
+function jsonOf(bound: Bound | null): Json {
+  if (bound === null) return null
+  return bound.kind === 'neuron' ? bound.id : bound.value
+}
+
+function ref(instance: NeuronInstance): Bound {
+  return { kind: 'neuron', id: instance.id }
+}
+

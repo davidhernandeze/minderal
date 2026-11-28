@@ -4,22 +4,27 @@ import { computed } from 'vue'
 import { useRenderer } from './context'
 import ElementView from './ElementView.vue'
 import { opens } from './events'
+import { runsStep, useRuns } from './runs'
 
 /** Children side by side (dataset.md DS-23.26), every one in its order (core-ui.md UI-4.3); a fluid row wraps. */
 const props = defineProps<{ element: Element; as?: string }>()
 const { openNeuron } = useRenderer()
+const runs = useRuns()
 const target = computed(() => opens(props.element.attributes['@click']))
+const step = computed(() => runsStep(props.element.attributes['@click']))
+const clickable = computed(() => typeof target.value === 'string' || step.value)
 function click(): void {
   if (typeof target.value === 'string') openNeuron(target.value)
+  else if (step.value) runs?.run(props.element.attributes['@click'] ?? null)
 }
 </script>
 
 <template>
   <div
     class="row"
-    :class="{ fluid: as === 'core:ui-row-fluid', options: as === 'core:ui-row-options', clickable: typeof target === 'string' }"
-    :role="typeof target === 'string' ? 'button' : undefined"
-    :tabindex="typeof target === 'string' ? 0 : undefined"
+    :class="{ fluid: as === 'core:ui-row-fluid', options: as === 'core:ui-row-options', clickable }"
+    :role="clickable ? 'button' : undefined"
+    :tabindex="clickable ? 0 : undefined"
     @click="click"
     @keydown.enter="click"
   >

@@ -565,6 +565,27 @@ Buttons run functions. A run writes as a whole, and reports.
   - In the browser, the staff desk's Mark button marks the employee, creates the notification and
     logs it.
   - A run that fails writes nothing.
+- **Deferred:**
+  - asynchronous functions, DS-24.24–24.29, as the phase says: their parts, timeouts and permissions come with
+    `capabilities.md`;
+  - DS-24.20, a run whose neurons a later write supersedes, waits for publishing and superseded writes, as DS-3.5 and
+    DS-18.12 do. A report says `superseded: []` until then.
+- **Notes**, choices made while building it, each within the rules:
+  - a run writes into a staged copy (`dataset/Staged.ts`): a store and lookups that read the copy through what the
+    run wrote. The writer checks nothing until the end (DS-24.16), then every neuron with the others in place, and
+    the run is stored in one `bulk`, the neurons it created first. A step with `@optional` that fails gives back what
+    it wrote;
+  - the core's functions are definitions with code (`core:function-set` …), which `core:neuron`, `core:list`,
+    `core:number` and `core:boolean` declare under their `@` names as steps, such as `"@set": "core:function-set()"`;
+  - only functions with steps count toward the 8 calls deep of DS-24.19; the core's, with code, call none;
+  - a write already refuses an asynchronous step in a synchronous function (DS-24.11), though none runs yet;
+  - `@if` and `@of` are read where the step stands, each item of `@of` with `@each` named, and `@if` for each item;
+  - `core.dataset.run(id, name, inputs)` runs any function of a neuron, its inputs given as JSON, never templates
+    (DS-24.14); `core.dataset.functions(id)` lists them. `core.ui.run(event)` runs what an element's event carries:
+    the core gives a step event as `{ "@run": step, "@on": …, "@names": …, "@fill": … }`, with where its paths
+    start, the names it sees, and what fills its one unset input (DS-23.24);
+  - the renderer asks before it runs an event on a neuron with unsaved edits, and saves them on "Save and run"
+    (UI-4.7). Inspect runs any function of a neuron and shows its report.
 
 ### Phase 13 · Indexes and queries
 
@@ -797,6 +818,15 @@ Places where the spec is silent or contradicts itself, each with the user's deci
       "@from": { "core:string": { "@extends": "core:parse-into-field", "@field": "name" } } }
     ```
 
+17. **A declaration that names a custom function** (§24 example). It was written as the bare id,
+    `{ "mark": "def:…47" }`, while a step's function path is always called (DS-24.6, DS-24.8).
+
+    *Decided:* the example calls it, and a declaration without the call is refused (DS-24.8).
+
+    ```json
+    { "@functions": { "mark": "def:…47()" } }
+    ```
+
 ## Ledger
 
 | phase | status | steps | spec commit |
@@ -812,7 +842,7 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 9 Themes | done | 15 | fb87897 |
 | 10 Instances, editing, saving | done | 16 | 56eb8c4 |
 | 11 Conversions, drafts, changing types | done | 17 | de83763 |
-| 12 Functions and events | | | |
+| 12 Functions and events | done | 18 | ac36f3c |
 | 13 Indexes and queries | | | |
 | 14 Definers | | | |
 | 15 Safety and conformance | | | |

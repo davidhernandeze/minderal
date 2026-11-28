@@ -1,5 +1,6 @@
 import type { Json } from '../../neurons/format.js'
 import { isCoreName, isMemberName } from '../../neurons/names.js'
+import { functionPathProblem, stepPath } from './functions.js'
 import { refusal } from '../../neurons/refusals.js'
 import type { PrimitiveCode, RepresentationCode } from '../../parsing/code.js'
 import { parseInputPath, parseMemberPath, parseTemplate } from '../../model/paths.js'
@@ -27,8 +28,7 @@ const sourceCode: PrimitiveCode = {
 }
 
 /**
- * An event (DS-23.24): `{ "@open": source }`, or a step. Steps are checked against their functions from
- * phase 12 on; until then any string or object that is not `@open` is kept as it is written.
+ * An event (DS-23.24): `{ "@open": source }`, or a step (DS-24.6), whose function path is checked as it is written.
  */
 const eventCode: PrimitiveCode = {
   form: (value) => isString(value) || isPlainObject(value),
@@ -36,7 +36,12 @@ const eventCode: PrimitiveCode = {
     parser('@event', [], 'DS-23.24', ({ input, next, reject }) => {
       if (isPlainObject(input) && Object.hasOwn(input, '@open')) {
         if (Object.keys(input).length !== 1 || sourcePath(input['@open'] as Json) === undefined) return reject('not_valid', { type: 'core:event', reason: '@open takes one source' })
+        return next()
       }
+      // a step (DS-24.6): its function path is checked here, what it sets when it runs
+      const path = stepPath(input)
+      const problem = path === undefined ? 'a step or @open' : functionPathProblem(path)
+      if (problem !== undefined) return reject('not_valid', { type: 'core:event', reason: problem })
       next()
     }),
   ],

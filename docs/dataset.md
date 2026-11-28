@@ -4329,7 +4329,7 @@ written, and what running one does.
   "@steps": [ { "@extends": "employee.@set()", "@values": { "marked": true } } ] }
 ```
 ```json
-{ "@functions": { "mark": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d47" } }
+{ "@functions": { "mark": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d47()" } }
 ```
 The same kind of function as a custom function, and a declaration that uses it (DS-24.5).
 

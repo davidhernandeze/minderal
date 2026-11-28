@@ -1,11 +1,13 @@
 import { NeuronRefusedError } from '../errors.js'
 import type { Json, JsonObject } from '../neurons/format.js'
-import { listEntryId, singletonId } from '../neurons/ids.js'
+import { idForm, listEntryId, singletonId } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { instanceOf, readNeurons, type NeuronInstance } from '../model/instance.js'
 import type { ReadValue } from '../model/judge.js'
 import { Lists, type LeftOut, type ListItem, type Page, type PageRequest, type Place } from '../model/lists.js'
 import { Reading, type Evaluated, type NeuronThing } from '../model/represent.js'
+import { applyLayer } from '../model/resolve.js'
+import { Runner, type Bound, type RunReport } from '../model/functions.js'
 import { Writer, type CreateOptions, type Impact, type OwnForm as Draft, type ParseReport, type UpdateOptions } from '../model/write.js'
 import type { DocumentStore } from './DocumentStore.js'
 import { Editing } from './Editing.js'
@@ -276,6 +278,39 @@ export class Dataset {
   async parseReport(input: unknown, definition: string, options: { readonly kind?: string } = {}): Promise<ParseReport> {
     this.guard()
     return this.writer.parseReport(input, definition, options)
+  }
+
+  /**
+   * Runs a function of a neuron (DS-24.14): by its name, or a core one such as `@set`, with the inputs and parameters
+   * given as JSON. It writes as a whole or not at all (DS-24.16), and gives a report (DS-24.21).
+   */
+  async run(id: string, name: string, inputs: JsonObject = {}): Promise<RunReport> {
+    this.guard()
+    return new Runner(this.store, this.lookups).run(id, { ...inputs, '@extends': `${name}()` }, { literal: true })
+  }
+
+  /**
+   * The names of the functions a neuron offers (DS-24.14): those its definitions and itself declare, the core's
+   * among them (DS-24.12), sorted with authors' first.
+   */
+  async functions(id: string): Promise<string[]> {
+    this.guard()
+    const reading = await this.reading()
+    const thing = await reading.neuron(id)
+    if (thing === undefined || thing.judged.state === 'unresolved') return []
+    const base = reading.judge.resolve(thing.judged.extends)
+    const functions = idForm(id) === 'data' ? applyLayer(reading.snapshot, base, thing.stored, true).resolved.functions : (base?.functions ?? new Map())
+    return [...functions.keys()].sort((a, b) => Number(a.startsWith('@')) - Number(b.startsWith('@')) || (a < b ? -1 : a > b ? 1 : 0))
+  }
+
+  /**
+   * Runs a step on a neuron, as an event does (DS-23.24): its values are templates and paths, which start at the
+   * neuron, or at one of `names`.
+   */
+  async runStep(id: string, step: Json, names: ReadonlyMap<string, Bound | null> = new Map()): Promise<RunReport> {
+    this.guard()
+    const object = typeof step === 'string' ? { '@extends': step } : (step as JsonObject)
+    return new Runner(this.store, this.lookups).run(id, object, { names })
   }
 
   /**

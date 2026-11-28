@@ -1,6 +1,7 @@
 import type { Json } from '../neurons/format.js'
 import { singletonId } from '../neurons/ids.js'
 import type { PageRequest } from '../model/lists.js'
+import { Runner, type Bound, type RunReport } from '../model/functions.js'
 import { Reading } from '../model/represent.js'
 import { chooseTheme, pickableThemes, type Theme, type ThemeChoice } from '../model/themes.js'
 import { Elements, type Address, type Element, type HoldsFor, type Part, type Reads, type Size, type ThingRef } from '../model/ui.js'
@@ -108,6 +109,21 @@ export class Ui {
     const { reading, reads } = await this.start()
     const themes = await pickableThemes(reading, ids)
     return { themes, reads: reads.done() }
+  }
+
+  /**
+   * Runs an event that a person did (DS-23.24, core-ui.md UI-4.7): the step an element's event attribute carries,
+   * where its paths start, with the names it sees. It gives the run's report (DS-24.21). `{ "@open" }` is no run.
+   */
+  async run(event: Json): Promise<RunReport> {
+    this.guard()
+    const object = event !== null && typeof event === 'object' && !Array.isArray(event) ? (event as Record<string, Json>) : {}
+    const step = object['@run']
+    const on = object['@on'] as Bound | null | undefined
+    if (step === undefined || on === null || on === undefined) throw new Error('Not an event that runs a step')
+    const names = new Map(Object.entries((object['@names'] as Record<string, Json> | undefined) ?? {}).map(([name, bound]) => [name, bound as Bound | null]))
+    const runner = new Runner(this.store, this.lookups)
+    return runner.run(on, typeof step === 'string' ? { '@extends': step } : (step as Record<string, Json>), { names, fill: (object['@fill'] as Bound | null | undefined) ?? null })
   }
 
   /**

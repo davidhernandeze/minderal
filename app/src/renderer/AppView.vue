@@ -6,6 +6,7 @@ import ElementView from './ElementView.vue'
 import { baseSize, doesNotFit, measure, sameSize, windowSetting, within } from './sizes'
 import { themeKey, themeStyle } from './theme'
 import { createEditors, editorsKey } from './editing'
+import { createRuns, describeRun, runsKey } from './runs'
 
 /**
  * The App tab: the app neuron drawn from the elements its core works out (dataset.md §23, core-ui.md §4).
@@ -68,6 +69,9 @@ provide(rendererKey, { core: props.core, open, openNeuron })
 const editors = createEditors(props.core)
 provide(editorsKey, editors)
 onBeforeUnmount(() => editors.stop())
+/** Events that run steps, their questions and their reports (DS-23.24, UI-4.7). */
+const runs = createRuns(props.core, editors)
+provide(runsKey, runs)
 const preview = ref<string>()
 async function showPlan(): Promise<void> {
   const plans = await editors.plans()
@@ -226,6 +230,18 @@ onBeforeUnmount(() => observer?.disconnect())
       <span v-for="(message, index) in editors.messages.value" :key="index" class="message mono">{{ message }}</span>
       <pre v-if="preview" class="plan mono">{{ preview }}</pre>
     </div>
+    <div v-if="runs.asking.value !== undefined || runs.last.value !== undefined || runs.running.value" class="runs" role="status">
+      <template v-if="runs.asking.value !== undefined">
+        <span>It runs on a neuron with unsaved edits.</span>
+        <button @click="runs.answer(true)">Save and run</button>
+        <button class="quiet" @click="runs.answer(false)">Cancel</button>
+      </template>
+      <span v-else-if="runs.running.value" class="muted">Running…</span>
+      <template v-else-if="runs.last.value">
+        <span class="report" :class="{ failed: !runs.last.value.ok }">{{ describeRun(runs.last.value) }}</span>
+        <button class="quiet" @click="runs.last.value = undefined">Dismiss</button>
+      </template>
+    </div>
     <div ref="stage" class="stage" :class="{ fixed: fixedWindow }" :style="stageStyle" :data-theme="theme?.id">
       <ElementView v-if="part" :element="part.element" />
       <p v-if="failure" class="failure">{{ failure }}</p>
@@ -286,6 +302,20 @@ onBeforeUnmount(() => observer?.disconnect())
   color: var(--danger);
 }
 /* unsaved edits, what saving would do, and what an adapting gave way (DS-18.11, DS-18.14) */
+.runs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.runs .report {
+  color: var(--ok);
+}
+.runs .report.failed {
+  color: var(--danger);
+}
 .edits {
   display: flex;
   flex-wrap: wrap;

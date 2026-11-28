@@ -16,6 +16,7 @@
  *   tablet up; a countdown whose title shows from a tablet up; and a titled list with a button fixed in
  *   its corner.
  *
+ * - functions (§24): the staff desk's Mark button marks the employee of its row, adds a notification and logs it;
  * - conversions (§17, §19): a Contact made from a name or from a CRM's JSON; a Staff member whose position and
  *   boss changed type, so Pau's "Eng" reads as an outdated "engineer" and his boss "Ana" as a theoretical neuron.
  *
@@ -108,12 +109,31 @@ export async function seed(core: Core): Promise<void> {
   const tasks = ['Water the tomatoes', 'Return library books', 'Sharpen the chisels', 'Book train tickets']
   for (const [index, title] of tasks.entries()) await data.create(task.id, { title, done: index % 2 === 1, '@parent': today.id })
 
-  // the staff desk (§23): each row has the name from Person, the flag from Employee, the options from the desk
+  // the staff desk (§23, §24): each row has the name from Person, the flag from Employee, the options from the desk;
+  // its button marks the employee of the row, adds a notification and logs it, all or nothing
+  const notification = await data.create('core:neuron', { '@name': 'Notification', '@fields': { text: 'core:string', at: 'core:timestamp' }, '@to': { 'core:string': 'text' } }, definition)
   const desk = await data.create(
     'core:neuron',
     {
       '@name': 'Staff desk',
-      '@fields': { title: 'core:string', employees: { '@extends': 'core:list', '@items_extend': employee.id }, notifications: 'core:list' },
+      '@fields': {
+        title: 'core:string',
+        employees: { '@extends': 'core:list', '@items_extend': employee.id },
+        notifications: { '@extends': 'core:list', '@items_extend': notification.id },
+      },
+      '@functions': {
+        mark: {
+          '@fields': { employee: employee.id },
+          '@report': '${employee} was marked',
+          '@steps': [
+            { '@extends': '@check()', '@that': { 'employee.marked': false }, '@message': 'Already marked' },
+            { '@extends': 'employee.@set()', '@values': { marked: true } },
+            { '@extends': 'notifications.@add_new()', '@result': 'note', '@values': { text: '${employee} was marked', at: '${@now}' } },
+            { '@extends': 'employee.@log()', '@message': 'Notified in ${note}' },
+          ],
+        },
+        mark_all: [{ '@extends': 'mark()', '@of': '${employees}', '@each': 'one', employee: '${one}', '@optional': true }],
+      },
       '@to': {
         'core:string': 'title',
         'core:ui': 'core:ui-list()',
@@ -127,7 +147,7 @@ export async function seed(core: Core): Promise<void> {
     definition,
   )
   const staff = await data.create('core:list', { '@items_extend': employee.id })
-  const notifications = await data.create('core:list', {})
+  const notifications = await data.create('core:list', { '@items_extend': notification.id })
   for (const [first_name, last_name, badge, marked] of [
     ['Rosa', 'Ruiz', 'R-007', true],
     ['Tomás', 'Vidal', 'T-311', false],

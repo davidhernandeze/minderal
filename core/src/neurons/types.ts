@@ -9,7 +9,8 @@ export type TypeExpression =
   | { readonly kind: 'list'; readonly of: string }
   | { readonly kind: 'dictionary'; readonly of: string; readonly key: string }
 
-const isDefinitionId = (text: string): boolean => CORE_ID.test(text) || (text.startsWith('def:') && DATASET_ID.test(text))
+/** Whether a text is the id of a definition: a `core:` id, or a well-formed `def:` id. */
+export const isDefinitionId = (text: string): boolean => CORE_ID.test(text) || (text.startsWith('def:') && DATASET_ID.test(text))
 const DICTIONARY = /^([^<>[\]]+)<([^<>[\]]+)>$/
 
 /** Parses a type expression, or gives undefined for any other text. */

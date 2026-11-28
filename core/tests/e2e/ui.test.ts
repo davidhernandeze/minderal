@@ -177,7 +177,7 @@ describe('§23 elements', () => {
     ])
     // the button reads the desk, and shows the employee of its row; its step is kept until functions run (phase 12)
     const button = rows.items[0]?.element.children[2]?.children[0]
-    expect(button?.attributes['@click']).toBe('mark()')
+    expect((button?.attributes['@click'] as Record<string, unknown>)['@run']).toBe('mark()')
     expect(button?.thing).toEqual({ kind: 'neuron', id: ana.id })
     expect(rows.items[1]?.element.thing).toEqual({ kind: 'neuron', id: luis.id })
     // one desk changes one text; everything else still comes from the definitions

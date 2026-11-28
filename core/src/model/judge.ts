@@ -189,8 +189,10 @@ export class Judge {
     const ui = chain.includes('core:ui')
     const grid = ui && chain.includes('core:ui-grid')
     const threshold = chain.includes('core:area-threshold')
-    if ((primitive || ui || threshold) && parent !== undefined) {
-      // a custom primitive sets parameters of its chain and @default at its root (DS-14.6), a custom UI its attributes (DS-23.3)
+    const fn = chain.includes('core:function')
+    if ((primitive || ui || threshold || fn) && parent !== undefined) {
+      // a custom primitive sets parameters of its chain and @default at its root (DS-14.6), a custom UI its attributes
+      // (DS-23.3), a custom function the @ parameters of its chain (DS-24.3)
       for (const [name, field] of parent.resolved.fields) if (name.startsWith('@') && !allowed.has(name)) allowed.set(name, field)
     }
 
@@ -206,9 +208,16 @@ export class Judge {
     }
     for (const field of allowed.values()) {
       // attributes at the root of a custom UI are templates, paths or conversions, judged where they are evaluated (DS-23.9)
-      if ((primitive || ui || threshold) && field.declaredBy !== 'core:neuron' && field.declaredBy !== 'core:def') continue
+      if (fn && field.declaredBy !== 'core:neuron' && field.declaredBy !== 'core:def' && Object.hasOwn(document, field.name)) {
+        // a custom function's parameters are valid for their declarations (DS-24.3, DS-17.4)
+        const checked = this.primitives.check(document[field.name] as Json, field.declaration)
+        if (!checked.ok) broken.push(...checked.refusals.map((one) => ({ ...one, at: [field.name, ...one.at] })))
+        continue
+      }
+      if ((primitive || ui || threshold || fn) && field.declaredBy !== 'core:neuron' && field.declaredBy !== 'core:def') continue
       this.readField(document, field, broken, missing, values)
     }
+    if (fn && idForm(document._id) === 'def') this.checkFunction(document, chain, broken)
 
     if (primitive) {
       // a custom primitive declares no fields or functions (DS-14.6); its @from is checked with the others (DS-17.7)
@@ -327,6 +336,28 @@ export class Judge {
    * conversion kind, holds no `@returns`, and sets its parameters to valid values. In a primitive's `@to`
    * a path is an input path (DS-16.6). UI entries come with phase 7.
    */
+  /**
+   * DS-24.3: a custom function that extends `core:function` or `core:async-function` directly holds `@steps`, and
+   * declares inputs in `@fields`; one that extends another holds no `@steps`, and its `@fields` only overrides. None
+   * holds `@from`, `@to`, `@functions` or `@indexed_by`, or is `@unique`.
+   */
+  private checkFunction(document: StoredNeuron, chain: readonly string[], broken: Refusal[]): void {
+    const direct = chain[0] === 'core:function' || chain[0] === 'core:async-function'
+    const steps = document['@steps'] !== undefined && document['@steps'] !== null
+    if (direct && !steps) broken.push(refusal('required', 'DS-24.3', ['@steps'], { field: '@steps' }))
+    if (!direct && steps) broken.push(refusal('not_allowed', 'DS-24.3', ['@steps'], { rule: 'DS-24.3' }))
+    const fields = document['@fields']
+    if (!direct && isObject(fields)) {
+      for (const [name, declaration] of Object.entries(fields)) {
+        if (!isObject(declaration) || Object.keys(declaration).some((key) => key !== '@default')) broken.push(refusal('not_allowed', 'DS-24.3', ['@fields', name], { rule: 'DS-24.3', reason: 'only overrides' }))
+      }
+    }
+    for (const key of ['@from', '@to', '@functions', '@indexed_by']) {
+      if (document[key] !== undefined && document[key] !== null) broken.push(refusal('not_allowed', 'DS-24.3', [key], { rule: 'DS-24.3' }))
+    }
+    if (document['@unique'] === true) broken.push(refusal('not_allowed', 'DS-24.3', ['@unique'], { rule: 'DS-24.3' }))
+  }
+
   /**
    * DS-23.38: a custom threshold sets its bounds at its root, each a size or null, and the least bound of an axis
    * is below its greatest, as the chain resolves them.

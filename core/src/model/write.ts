@@ -8,6 +8,7 @@ import { refusal, type Refusal } from '../neurons/refusals.js'
 import { canonicalJson } from '../util/canonicalJson.js'
 import { readNeurons, type NeuronInstance } from './instance.js'
 import { conversionProblems, normalizeConversion, unusable } from './conversions.js'
+import { definitionStepsProblems, functionsProblems, namespaceOf } from './functionChecks.js'
 import { Judge } from './judge.js'
 import { fits, Lists, type Place } from './lists.js'
 import { uiWriteRefusals } from './uiCheck.js'
@@ -86,17 +87,91 @@ export interface SaveDraft {
  * leaving the copy unchanged (DS-3.8). Writes run one at a time on each core (decision 4 of
  * docs/implementation.md): everything is parsed and checked before anything is stored.
  */
+/**
+ * How a writer writes: `run` for the writes of a function, whose checks wait for its end (DS-24.16) and which may
+ * write log entries (DS-22.19).
+ */
+export interface WriterOptions {
+  readonly run?: boolean
+}
+
 export class Writer {
   private readonly store: () => DocumentStore
   private readonly lookups: () => Lookups
   private readonly clock: () => number
+  private readonly run: boolean
+  /** In a run: the neurons written, to check at its end (DS-24.16). */
+  private readonly pending = new Set<string>()
   private queue: Promise<void>
 
-  constructor(store: () => DocumentStore, lookups: () => Lookups, clock: () => number = Date.now) {
+  constructor(store: () => DocumentStore, lookups: () => Lookups, clock: () => number = Date.now, options: WriterOptions = {}) {
     this.store = store
     this.lookups = lookups
     this.clock = clock
+    this.run = options.run === true
     this.queue = Promise.resolve()
+  }
+
+  /**
+   * In a run, checks every neuron it wrote, as it is at the end, with all the others in place (DS-24.16, DS-8.15,
+   * DS-12.8): the refusals, each at the id of its neuron.
+   */
+  async checkRun(): Promise<Refusal[]> {
+    const documents: Document[] = []
+    for (const id of this.pending) {
+      const document = (await this.store().get(id, false)) as unknown as Document | undefined
+      if (document !== undefined) documents.push(document)
+    }
+    const overlay = new Map(documents.map((document) => [document._id, document]))
+    const refusals: Refusal[] = []
+    for (const document of documents) {
+      if (isDeleted(document)) continue
+      try {
+        await this.verify(`write ${document._id}`, document, overlay, true)
+      } catch (error) {
+        if (!(error instanceof NeuronRefusedError)) throw error
+        refusals.push(...error.refusals.map((one) => ({ ...one, values: { ...one.values, id: document._id } })))
+      }
+    }
+    return refusals
+  }
+
+  /**
+   * Adds a log entry to a neuron (DS-22.17, DS-22.18), as `@log` does: its log list, created with its derived id and
+   * set in `@logs` in the write that adds the first entry, and the entry, last among its children. Only a run logs
+   * (DS-22.19).
+   */
+  async log(id: string, eventType: string, message: string): Promise<NeuronInstance> {
+    return this.serial(async () => {
+      const action = `log on ${id}`
+      if (!this.run) refuse(action, refusal('not_allowed', 'DS-22.19', [], { rule: 'DS-22.19' }))
+      const neuron = (await this.store().get(id, false)) as unknown as Document | undefined
+      if (neuron === undefined || isDeleted(neuron)) return refuse(action, refusal('nothing_there', 'DS-22.17', [], { id }))
+      const listId = logListId(id)
+      const existing = await this.store().get(listId, false)
+      if (existing === undefined) {
+        const now = new Date(this.clock()).toISOString()
+        await this.store().put({ _id: listId, '@extends': 'core:log-list', '@created_at': now } as unknown as NewDocument)
+        this.pending.add(listId)
+      }
+      if (neuron['@logs'] !== listId) {
+        await this.store().put({ ...neuron, '@logs': listId } as unknown as NewDocument)
+        this.pending.add(id)
+      }
+      const made = generateId('data', this.clock())
+      const entry: Document = { _id: made.id, '@extends': 'core:neuron-log', '@created_at': made.createdAt, '@parent': listId, '@event_type': eventType, '@message': message }
+      await this.place(action, entry, undefined, 'last')
+      await this.store().put(entry as NewDocument)
+      this.pending.add(entry._id)
+      return this.readOne(entry._id)
+    })
+  }
+
+  /** DS-22.19: only functions write log entries, and none is updated; the core makes log lists (DS-22.17). */
+  private async notALog(action: string, definition: string, update: boolean): Promise<void> {
+    const chain = chainOf((await this.judgeOver([{ '@extends': definition }])).snapshot, definition)
+    if (!chain.ok) return
+    if (chain.chain.includes('core:neuron-log') || chain.chain.includes('core:log-list')) refuse(action, refusal('not_allowed', 'DS-22.19', [], { rule: 'DS-22.19', update }))
   }
 
   /** Parses an input into a definition's own form (DS-19.1–19.4, DS-19.10): a draft, or every refusal. Never writes. */
@@ -142,6 +217,7 @@ export class Writer {
       const given = isObject(values) ? values : {}
       if (Object.hasOwn(given, '@extends')) refuse(action, refusal('not_allowed', 'DS-8.6', ['@extends'], { rule: 'DS-8.6' }))
       if (idForm(definition) !== 'core' && idForm(definition) !== 'def') refuse(action, refusal('not_valid', 'DS-8.5', ['@extends'], { id: definition }))
+      if (!asDefinition) await this.notALog(action, definition, false)
       const reading = await this.readingOver([{ '@extends': definition, ...given }])
       const judge = reading.judge
       const { parsed } = await this.parseValues(reading, definition, values, asDefinition, undefined)
@@ -178,6 +254,7 @@ export class Writer {
       }
       const document: Document = { _id: id, '@extends': definition, '@created_at': createdAt, ...parsed }
       if (asDefinition) await this.usable(action, document)
+      await this.functionsWritable(action, document)
       await this.place(action, document, undefined, options.place)
       await this.verify(action, document)
       try {
@@ -204,6 +281,7 @@ export class Writer {
       await this.notUnresolved(action, stored)
 
       const asDefinition = idForm(id) === 'def'
+      if (!asDefinition) await this.notALog(action, (stored['@extends'] as string | undefined) ?? 'core:neuron', true)
       const extended = Object.hasOwn(given, '@extends') ? given['@extends'] : (stored['@extends'] ?? 'core:neuron')
       if (typeof extended !== 'string') refuse(action, refusal('wrong_form', 'DS-8.5', ['@extends'], { type: 'core:def-id' }))
       const { '@extends': _extends, ...rest } = given
@@ -233,6 +311,7 @@ export class Writer {
     const merged: Document = { ...stored, ...parsed, '@extends': extended }
     // a neuron created before @created_at was generated gets it on its next write (DS-14.14)
     if (!Object.hasOwn(merged, '@created_at')) merged['@created_at'] = new Date(this.clock()).toISOString()
+    await this.functionsWritable(action, merged)
     if (asDefinition) {
       await this.checkDefinitionChange(action, stored, merged)
       await this.typeChanges(action, stored, merged)
@@ -322,6 +401,24 @@ export class Writer {
       if (normalized === undefined || unusable(reading.judge.conversionContext, b.type, key, normalized) === undefined) return true
     }
     return !aInline && reading.judge.resolve(a)?.to.has(b.type) === true
+  }
+
+  /**
+   * DS-24.11: a core refuses a local write of a neuron whose own functions, or whose steps as a custom function, name a
+   * parameter or input their function does not declare, set one to a value that is invalid for it, or hold an
+   * asynchronous step in a synchronous function.
+   */
+  private async functionsWritable(action: string, document: Document): Promise<void> {
+    const steps = document['@steps'] !== undefined && document['@steps'] !== null
+    if ((document['@functions'] === undefined || document['@functions'] === null) && !steps) return
+    const reading = await this.readingOver([document], new Map([[document._id, document]]))
+    const judge = reading.judge
+    const problems = [...functionsProblems(judge, document['@functions'] as Json, namespaceOf(judge, document))]
+    if (steps && idForm(document._id) === 'def') {
+      const chain = chainOf(judge.snapshot, (document['@extends'] as string | undefined) ?? 'core:neuron')
+      if (chain.ok && chain.chain.includes('core:function')) problems.push(...definitionStepsProblems(judge, document, chain.chain))
+    }
+    if (problems.length > 0) refuse(action, ...problems)
   }
 
   /** DS-17.24: a core refuses a local write of a definition whose own conversions are unusable. */
@@ -841,7 +938,7 @@ export class Writer {
   private definitionShape(judge: Judge, definition: string): ReadonlyMap<string, Field> {
     const fields = new Map<string, Field>([...(judge.resolve('core:neuron')?.fields ?? []), ...(judge.resolve('core:def')?.fields ?? [])])
     const chain = chainOf(judge.snapshot, definition)
-    if (chain.ok && (chain.chain.includes('core:primitive') || chain.chain.includes('core:ui') || chain.chain.includes('core:area-threshold'))) {
+    if (chain.ok && (chain.chain.includes('core:primitive') || chain.chain.includes('core:ui') || chain.chain.includes('core:area-threshold') || chain.chain.includes('core:function'))) {
       for (const [name, field] of judge.resolve(definition)?.fields ?? []) if (name.startsWith('@') && !fields.has(name)) fields.set(name, field)
     }
     return fields
@@ -888,7 +985,12 @@ export class Writer {
    * The neuron a write leaves must be valid (DS-3.8, DS-8.15), judged with the write in place, and every
    * relation it sets must reach a neuron in the copy that fits its declaration (DS-12.8).
    */
-  private async verify(action: string, document: Document, overlay: ReadonlyMap<string, Document> = new Map()): Promise<void> {
+  private async verify(action: string, document: Document, overlay: ReadonlyMap<string, Document> = new Map(), now = false): Promise<void> {
+    // in a run, every neuron is checked at its end, so a step MAY leave what a rule needs to a later one (DS-24.16)
+    if (this.run && !now) {
+      this.pending.add(document._id)
+      return
+    }
     const withSelf = new Map(overlay)
     withSelf.set(document._id, document)
     const reading = await this.readingOver([document], withSelf)

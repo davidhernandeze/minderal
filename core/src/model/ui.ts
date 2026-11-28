@@ -709,7 +709,7 @@ export class Elements {
       let value: Json
       if (layer !== undefined) {
         this.ui.count(context.budget)
-        const evaluated = await this.attribute(layer.attributes[name] as Json, declaration, layer, context.budget)
+        const evaluated = await this.attribute(layer.attributes[name] as Json, declaration, layer, context.budget, thing)
         // a refused value, or an error in one attribute, shows the generic element in place of this one (DS-23.12)
         if ('refusals' in evaluated) return { element: generic(key, refOf(thing), evaluated.refusals.map((one) => ({ ...one, at: [...context.path, name, ...one.at] }))) }
         value = evaluated.value
@@ -1070,7 +1070,7 @@ export class Elements {
    * is no text; a conversion; or JSON as it is. A source gives what it reaches, an event keeps its step
    * and opens a neuron by its id. The result is parsed into the declaration (DS-23.10).
    */
-  private async attribute(value: Json, declaration: JsonObject, layer: Layer, budget: Budget): Promise<{ value: Json } | { refusals: readonly Refusal[] }> {
+  private async attribute(value: Json, declaration: JsonObject, layer: Layer, budget: Budget, shows?: Thing): Promise<{ value: Json } | { refusals: readonly Refusal[] }> {
     const type = typeof declaration['@extends'] === 'string' ? declaration['@extends'] : 'core:primitive'
     const typeChain = chainOf(this.ui.snapshot, type)
     const chain = typeChain.ok ? typeChain.chain : []
@@ -1084,7 +1084,15 @@ export class Elements {
         // opening a neuron writes nothing (DS-23.24); a value is no neuron to open
         return { value: { '@open': reached.value?.kind === 'neuron' ? reached.value.id : null } }
       }
-      result = value
+      // a step, with where its paths start (DS-23.14), the names it sees (DS-23.22), and what fills the one input it
+      // does not set: the innermost item, or else the thing the element shows (DS-23.24)
+      const names: Record<string, Json> = {}
+      let innermost: Thing | null | undefined
+      for (const [name, item] of layer.scope) {
+        if (innermost === undefined) innermost = item
+        names[name] = boundJson(item)
+      }
+      return { value: { '@run': value, '@on': boundJson(layer.start), '@names': names, '@fill': boundJson(innermost === undefined ? (shows ?? null) : innermost) } }
     } else if (typeof value === 'string') {
       const parts = parseTemplate(value)
       if (!parts.ok) return { refusals: [refusal('not_valid', 'DS-16.19', [], { type: 'core:string-template', reason: parts.reason })] }
@@ -1252,6 +1260,13 @@ function markerOf(thing: Thing): string {
 }
 
 /** A path's result as an attribute takes it: a value as it is, a neuron by its id (DS-17.22). */
+/** A thing as an event carries it to a run: a neuron by its id, a value with the field it was read from. */
+function boundJson(thing: Thing | null): Json {
+  if (thing === null) return null
+  if (thing.kind === 'neuron') return { kind: 'neuron', id: thing.id }
+  return thing.origin === undefined ? { kind: 'value', value: thing.value, type: thing.type } : { kind: 'value', value: thing.value, type: thing.type, origin: { ...thing.origin } }
+}
+
 function jsonOf(thing: Thing | null): Json {
   if (thing === null) return null
   return thing.kind === 'neuron' ? thing.id : thing.value

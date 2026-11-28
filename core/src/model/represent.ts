@@ -288,7 +288,7 @@ export class Reading {
     let current: Thing = start
     for (const [position, segment] of parsed.value.entries()) {
       this.step(budget)
-      if (position === 0 && segment.kind === 'name' && segment.call === undefined && scope?.has(segment.name) === true) {
+      if (position === 0 && (segment.kind === 'name' || segment.kind === 'core-name') && segment.call === undefined && scope?.has(segment.name) === true) {
         // a name that @each gives comes before a member of the same name (DS-23.22)
         const item = scope.get(segment.name) ?? null
         if (item === null) return ok(null)
