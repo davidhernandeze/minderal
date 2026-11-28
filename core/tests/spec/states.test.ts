@@ -19,7 +19,7 @@ const neuron = (fields: JsonObject): StoredNeuron => ({ '@created_at': CREATED, 
 const person = neuron({
   _id: PERSON,
   '@name': 'person',
-  '@fields': { first_name: 'core:string', last_name: 'core:string', mother: { '@extends': PERSON, '@nullable': true } },
+  '@fields': { first_name: 'core:string', last_name: { '@extends': 'core:string', '@default': '' }, mother: { '@extends': PERSON, '@nullable': true } },
 })
 const david = neuron({ _id: DAVID, '@extends': PERSON, first_name: 'David' })
 
@@ -123,7 +123,7 @@ describe('§9 resolved definitions', () => {
     const { '@to': _to, ...employee } = employeeWithText
     const broken = { ...person, '@fields': { ...(person['@fields'] as JsonObject), badge: 'core:string' } } as StoredNeuron
     expect(await rulesOf(EMPLOYEE, [broken, employee])).toContain('DS-8.11')
-    const luis = neuron({ _id: DAVID, '@extends': EMPLOYEE, first_name: 'Luis' })
+    const luis = neuron({ _id: DAVID, '@extends': EMPLOYEE, first_name: 'Luis', badge: 'L-042' })
     expect(await rulesOf(DAVID, [broken, employee, luis])).toEqual(['DS-9.8'])
   })
 

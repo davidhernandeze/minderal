@@ -21,7 +21,7 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   {
     _id: 'core:string',
     '@extends': 'core:primitive',
-    '@default': '',
+    // no default of its own: an optional text says so with @nullable or its own @default (gap 19)
     '@fields': {
       '@multiline': { '@extends': 'core:boolean', '@default': false },
       // provisional @max_items and item type: see the workshop questions in docs/implementation.md
@@ -48,7 +48,6 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   {
     _id: 'core:number',
     '@extends': 'core:primitive',
-    '@default': 0,
     '@fields': { '@min': nullable('core:number'), '@max': nullable('core:number') },
   },
   { _id: 'core:integer', '@extends': 'core:number' },
@@ -60,7 +59,6 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   {
     _id: 'core:decimal',
     '@extends': 'core:primitive',
-    '@default': '0',
     '@fields': {
       '@decimals': nullable('core:integer', { '@min': 0, '@max': 20 }),
       '@min': nullable('core:decimal'),

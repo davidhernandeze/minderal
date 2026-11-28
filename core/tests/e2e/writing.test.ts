@@ -24,7 +24,7 @@ async function fresh(): Promise<Core> {
 
 /** A person definition, and one person. */
 async function people(core: Core): Promise<{ person: NeuronInstance; david: NeuronInstance }> {
-  const person = await core.dataset.create('core:neuron', { '@name': 'person', '@fields': { first_name: 'core:string', last_name: 'core:string' } }, { as: 'definition' })
+  const person = await core.dataset.create('core:neuron', { '@name': 'person', '@fields': { first_name: 'core:string', last_name: { '@extends': 'core:string', '@default': '' } } }, { as: 'definition' })
   const david = await core.dataset.create(person.id, { first_name: ' David ' })
   return { person, david }
 }
@@ -161,12 +161,12 @@ describe('§3, §8, §11 writing through the rules', () => {
   it('DS-3.12, DS-3.13: an invalid neuron is updated only into a valid one, and may be deleted', async () => {
     const core = await fresh()
     const { person, david } = await people(core)
-    await core.dataset.update(person.id, person.rev, { '@fields': { first_name: { '@extends': 'core:string', '@max': 3 }, last_name: 'core:string' } })
+    await core.dataset.update(person.id, person.rev, { '@fields': { first_name: { '@extends': 'core:string', '@max': 3 }, last_name: { '@extends': 'core:string', '@default': '' } } })
     expect((await core.dataset.read(david.id))?.state).toBe('invalid')
     expect(await refused(core.dataset.update(david.id, david.rev, { last_name: 'Hdz' }))).toContain('too_long DS-21.7')
     const fixed = await core.dataset.update(david.id, david.rev, { first_name: 'Dav' })
     expect(fixed.state).toBe('valid')
-    await core.dataset.update(person.id, (await core.dataset.read(person.id))!.rev, { '@fields': { first_name: { '@extends': 'core:string', '@max': 2 }, last_name: 'core:string' } })
+    await core.dataset.update(person.id, (await core.dataset.read(person.id))!.rev, { '@fields': { first_name: { '@extends': 'core:string', '@max': 2 }, last_name: { '@extends': 'core:string', '@default': '' } } })
     expect((await core.dataset.delete(david.id, fixed.rev))?.deleted).toBe(true)
   })
 
@@ -220,13 +220,13 @@ describe('§3, §8, §11 writing through the rules', () => {
     const core = await fresh()
     const { person, david } = await people(core)
     const withMother = await core.dataset.update(person.id, person.rev, {
-      '@fields': { first_name: 'core:string', last_name: 'core:string', mother: { '@extends': person.id, '@nullable': true } },
+      '@fields': { first_name: 'core:string', last_name: { '@extends': 'core:string', '@default': '' }, mother: { '@extends': person.id, '@nullable': true } },
     })
     const ana = await core.dataset.create(person.id, { first_name: 'Ana' })
     expect((await core.dataset.update(david.id, david.rev, { mother: ana.id })).values.mother).toEqual({ value: ana.id, from: 'stored' })
-    expect(await refused(core.dataset.create(person.id, { mother: 'data:0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a' }))).toEqual(['missing_target DS-12.8'])
+    expect(await refused(core.dataset.create(person.id, { first_name: 'Zoe', mother: 'data:0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a' }))).toEqual(['missing_target DS-12.8'])
     const other = await core.dataset.create('core:neuron', { '@fields': { name: 'core:string' }, name: 'Not a person' })
-    expect(await refused(core.dataset.create(person.id, { mother: other.id }))).toEqual(['missing_target DS-12.8'])
+    expect(await refused(core.dataset.create(person.id, { first_name: 'Zoe', mother: other.id }))).toEqual(['missing_target DS-12.8'])
 
     const team = await core.dataset.create('core:neuron', { '@fields': { lead: person.id } }, { as: 'definition' })
     expect(await refused(core.dataset.create(team.id, {}))).toEqual(['required DS-15.5'])

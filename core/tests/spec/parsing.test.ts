@@ -270,8 +270,13 @@ describe('DS-14.8–14.15 declarations and stored values', () => {
   it('DS-14.15, DS-8.16: a field with no default is required; a type default that does not fit the field is no default', () => {
     expect(library.configure('core:timestamp')).toMatchObject({ ok: true, value: { default: undefined } })
     expect(library.configure('core:email')).toMatchObject({ ok: true, value: { default: undefined } })
-    expect(library.configure('core:string')).toMatchObject({ ok: true, value: { default: '' } })
-    expect(library.configure({ '@extends': 'core:string', '@options': ['MX', 'US'] })).toMatchObject({ ok: true, value: { default: undefined } })
+    // text, numbers and decimals have no default of their own: a field of one is required unless it says otherwise (gap 19)
+    for (const type of ['core:string', 'core:number', 'core:integer', 'core:decimal']) expect(library.configure(type), type).toMatchObject({ ok: true, value: { default: undefined } })
+    expect(library.configure({ '@extends': 'core:string', '@default': '' })).toMatchObject({ ok: true, value: { default: '' } })
+    expect(library.configure('core:boolean')).toMatchObject({ ok: true, value: { default: false } })
+    // the color's default does not fit these options, so it is none
+    expect(library.configure('core:color')).toMatchObject({ ok: true, value: { default: '#808080' } })
+    expect(library.configure({ '@extends': 'core:color', '@options': ['#000000'] })).toMatchObject({ ok: true, value: { default: undefined } })
     expect(library.configure({ '@extends': 'core:string', '@nullable': true })).toMatchObject({ ok: true, value: { default: null } })
   })
 })

@@ -32,13 +32,13 @@ describe('§10 the library', () => {
   })
 
   it('DS-10.2: never changes within a version', () => {
-    const form = stored('core:string')
+    const form = stored('core:color')
     expect(Object.isFrozen(form)).toBe(true)
-    expect(Object.isFrozen(form['@fields'])).toBe(true)
+    expect(Object.isFrozen(stored('core:string')['@fields'])).toBe(true)
     expect(() => {
       ;(form as unknown as Record<string, unknown>)['@default'] = 'changed'
     }).toThrow(TypeError)
-    expect(library.storedForm('core:string')?.['@default']).toBe('')
+    expect(library.storedForm('core:color')?.['@default']).toBe('#808080')
   })
 
   it('DS-10.4, DS-10.6: every definition a core definition extends or references is a core definition, named by its id', () => {
@@ -142,17 +142,17 @@ describe('§20 keys of a neuron', () => {
 })
 
 describe('§21 core primitives', () => {
-  it('DS-21.1: the table of primitives, what they extend, and their defaults', () => {
+  it('DS-21.1: the table of primitives, what they extend, and their defaults; text, numbers and decimals have none (gap 19)', () => {
     const table: [string, string, Json | undefined][] = [
       ['core:primitive', 'core:inline', undefined],
-      ['core:string', 'core:primitive', ''],
+      ['core:string', 'core:primitive', undefined],
       ['core:email', 'core:string', undefined],
       ['core:url', 'core:string', undefined],
       ['core:boolean', 'core:primitive', false],
-      ['core:number', 'core:primitive', 0],
+      ['core:number', 'core:primitive', undefined],
       ['core:integer', 'core:number', undefined],
       ['core:small-int', 'core:integer', undefined],
-      ['core:decimal', 'core:primitive', '0'],
+      ['core:decimal', 'core:primitive', undefined],
       ['core:timestamp', 'core:primitive', undefined],
       ['core:date', 'core:primitive', undefined],
       ['core:inline-list', 'core:primitive', []],

@@ -782,7 +782,7 @@ Places where the spec is silent or contradicts itself, each with the user's deci
     { "core:ui-flag": { "@text": "Status" } }
     ```
     The first is left out and reported: its `@text` is required. The second is a flag "Status" with
-    the severity `neutral`.
+    the severity `neutral`. Since gap 19, `core:string` has no default at all, so `@text` is required either way.
 12. **Where a form gives a field's label** (DS-23.28). An element is its UI, attributes, children and
     thing, and neither `core:ui-input` nor `core:ui-row` declares a label.
 
@@ -873,7 +873,11 @@ Places where the spec is silent or contradicts itself, each with the user's deci
     `core:string`'s `""` made it optional under DS-8.16.
 
     *Decided:* text, numbers and decimals have no default of their own: an optional one says so with `@nullable` or
-    its own `@default`. The §26 example then holds as written (the step after Step 20).
+    its own `@default`. The §26 example then holds as written. Booleans keep `false`, and `core:color` keeps
+    `#808080`, which themes need. `dataset.md` DS-21.1 and the §8, §12 and §17 examples were changed to match. Core parameters that lost
+    a default were already required by their rules (ids, `@field`, `@expression`, element `@text`, `@max_items`),
+    except `@message` of `@check` and `@log`, which is now required too. A dataset written before may hold data
+    neurons that leave such a field unset: they read as invalid (DS-8.18) until it is set.
 
 ## Ledger
 

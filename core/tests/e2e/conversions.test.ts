@@ -212,7 +212,8 @@ describe('§17 also to cover: what makes a conversion invalid or unusable', () =
     const data = core.dataset
     const person = await data.create('core:neuron', { '@name': 'person', '@fields': { name: 'core:string', note: { '@extends': 'core:string', '@nullable': true } }, '@from': { 'core:string': { '@extends': 'core:parse-into-field', '@field': 'name' } } }, definition)
     const vip = await data.create(person.id, { '@name': 'vip', '@from': { 'core:string': { '@extends': 'core:parse-into-field', '@field': 'note', '@returns': ['@self'] } } }, definition)
-    expect((await parsed(core, 'Ana', vip.id)).result).toEqual({ note: 'Ana' })
+    // its own key wins (DS-17.8): it fills note alone, and name, which has no default, is required
+    expect((await parsed(core, 'Ana', vip.id)).result).toBe('refused required DS-14.15')
     expect(await refused(data.create('core:neuron', { '@fields': { name: 'core:string' }, '@from': { 'core:string': { '@extends': 'core:parse-into-field', '@field': 'name', '@returns': ['core:email'] } } }, definition))).toEqual(['not_valid DS-17.24 @from.core:string'])
     expect(await refused(data.create('core:neuron', { '@fields': { name: 'core:string' }, '@from': { 'core:string': ['core:string'] } }, definition))).toEqual(['not_valid DS-17.24 @from.core:string'])
     // two keys that return each other: each is usable, and running them is an integrity error

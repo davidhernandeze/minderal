@@ -12,7 +12,7 @@ const person: NewDocument = {
   _id: PERSON,
   '@created_at': CREATED,
   '@name': 'person',
-  '@fields': { first_name: 'core:string', last_name: 'core:string' },
+  '@fields': { first_name: 'core:string', last_name: { '@extends': 'core:string', '@default': '' } },
 }
 const david: NewDocument = { _id: DAVID, '@created_at': CREATED, '@extends': PERSON, first_name: 'David' }
 const quickly = { timeout: 8000 }
@@ -80,7 +80,7 @@ describe('states across copies (DS-3.9, DS-8.18)', () => {
     await rawDocuments(first).put(david)
     await expect.poll(async () => (await second.dataset.read(DAVID))?.state, quickly).toBe('valid')
 
-    await rawDocuments(first).put({ ...person, _rev: rev, '@fields': { first_name: { '@extends': 'core:string', '@max': 3 }, last_name: 'core:string' } })
+    await rawDocuments(first).put({ ...person, _rev: rev, '@fields': { first_name: { '@extends': 'core:string', '@max': 3 }, last_name: { '@extends': 'core:string', '@default': '' } } })
     await expect.poll(async () => (await second.dataset.read(DAVID))?.state, quickly).toBe('invalid')
     expect((await second.dataset.read(DAVID))?.broken).toMatchObject([{ code: 'too_long', at: ['first_name'] }])
   })

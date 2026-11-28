@@ -779,16 +779,17 @@ Valid: a self-evolved data neuron (DS-8.22). `first_name` is declared in its own
 
 ```json
 { "_id": "def:9a1e0c44-2f7b-4d8e-b3a6-61c0e5d9f2b7", "@extends": "core:neuron", "@name": "person",
-  "@fields": { "first_name": "core:string", "last_name": "core:string" } }
+  "@fields": { "first_name": "core:string", "last_name": { "@extends": "core:string", "@default": "" } } }
 ```
-Valid: a custom definition. Its fields apply to the data neurons that implement it, not to it.
+Valid: a custom definition. Its fields apply to the data neurons that implement it, not to it. `first_name` has no
+default, so it is required; `last_name` is optional, with its own default (DS-21.1).
 
 ```json
 { "_id": "data:3f6c2a9e-8b1d-4c57-9e0a-5d2b7f41c8a6",
   "@extends": "def:9a1e0c44-2f7b-4d8e-b3a6-61c0e5d9f2b7", "first_name": "David" }
 ```
 Valid: the self-evolved neuron after adopting `person` (DS-8.23). Its own `@fields` is gone,
-and `last_name` reads as the default of `core:string` (DS-8.16).
+and `last_name` reads as its default, `""` (DS-8.16).
 
 ```json
 { "_id": "data:7b2d…", "@extends": "data:3f6c2a9e-8b1d-4c57-9e0a-5d2b7f41c8a6" }
@@ -1160,7 +1161,7 @@ declared is specified in §15.
 
 ```json
 { "_id": "def:9a1e0c44-…", "@name": "person",
-  "@fields": { "first_name": "core:string", "last_name": "core:string", "mother": "def:9a1e0c44-…" } }
+  "@fields": { "first_name": "core:string", "last_name": { "@extends": "core:string", "@nullable": true }, "mother": "def:9a1e0c44-…" } }
 ```
 A definition declaring the relation `mother`. No `@extends`, so it extends `core:neuron`.
 
@@ -1561,7 +1562,7 @@ Also to cover: `null` written to `first_name` (refused unless a pipeline turns i
 a `person` list holding 100,000 people (a `core:list` data neuron, with a person and an entry for each, never
 one array); a `core:timestamp` field, not nullable and with no `@default`, missing from a new neuron
 (refused, DS-14.15) or added to `person` later (its neurons are invalid until it is set, DS-8.18); a
-field of a string with `@options` and no `@default` of its own (required, since `""` is not an option).
+field of a string with `@options` and no `@default` of its own (required, as every text without one is, DS-21.1).
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d10", "@extends": "core:string", "@name": "position",
@@ -2145,7 +2146,7 @@ their own form. Parsing itself is specified in §19.
 ### Examples
 
 ```json
-{ "_id": "core:string", "@extends": "core:primitive", "@default": "",
+{ "_id": "core:string", "@extends": "core:primitive",
   "@fields": {
     "@slice": { "@extends": "core:integer", "@nullable": true, "@min": 0 },
     "@min": { "@extends": "core:integer", "@nullable": true, "@min": 0 },
@@ -3101,24 +3102,28 @@ Conversions and `@self` run as §17 and §19 say.
   | type | extends | JSON form | `@default` |
   | --- | --- | --- | --- |
   | `core:primitive` | `core:inline` | any value but `null` | none |
-  | `core:string` | `core:primitive` | string | `""` |
-  | `core:email` | `core:string` | string | none that fits |
-  | `core:url` | `core:string` | string | none that fits |
+  | `core:string` | `core:primitive` | string | none |
+  | `core:email` | `core:string` | string | none |
+  | `core:url` | `core:string` | string | none |
   | `core:boolean` | `core:primitive` | `true` or `false` | `false` |
-  | `core:number` | `core:primitive` | number | `0` |
-  | `core:integer` | `core:number` | number | `0` |
-  | `core:small-int` | `core:integer` | number | `0` |
-  | `core:decimal` | `core:primitive` | string | `"0"` |
+  | `core:number` | `core:primitive` | number | none |
+  | `core:integer` | `core:number` | number | none |
+  | `core:small-int` | `core:integer` | number | none |
+  | `core:decimal` | `core:primitive` | string | none |
   | `core:timestamp` | `core:primitive` | string | none |
   | `core:date` | `core:primitive` | string | none |
   | `core:inline-list` | `core:primitive` | array | `[]` |
   | `core:inline-dictionary` | `core:primitive` | object | `{}` |
-  | `core:uppercase`, `core:lowercase`, `core:json`, `core:base64` | `core:string` | string | `""`, none that fits in `core:json` |
-  | `core:time` | `core:string` | string | none that fits |
-  | `core:year`, `core:month`, `core:day` | `core:integer` | number | none that fits |
-  | `core:count` | `core:integer` | number | `0` |
+  | `core:uppercase`, `core:lowercase`, `core:json`, `core:base64` | `core:string` | string | none |
+  | `core:time` | `core:string` | string | none |
+  | `core:year`, `core:month`, `core:day` | `core:integer` | number | none |
+  | `core:count` | `core:integer` | number | none |
   | `core:color` | `core:string` | string | `"#808080"` |
-  | `core:theme-color` | `core:string` | string | none that fits |
+  | `core:theme-color` | `core:string` | string | none |
+
+  Text, numbers and decimals have no default: a field of one is required (DS-14.15) unless its declaration gives
+  a `@default` or makes it nullable. A text, a number or a decimal that nobody wrote would look like one an author
+  did.
 
 - **DS-21.2** A **character** is a Unicode code point, and **white space** is the Unicode property
   White_Space, both of Unicode 16.0.
