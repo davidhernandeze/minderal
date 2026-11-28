@@ -1,5 +1,5 @@
 import { NeuronRefusedError } from '../errors.js'
-import type { Json, JsonObject } from '../neurons/format.js'
+import { checkJson, type Json, type JsonObject } from '../neurons/format.js'
 import { idForm, listEntryId, singletonId } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { instanceOf, readNeurons, type NeuronInstance } from '../model/instance.js'
@@ -21,7 +21,18 @@ import type { Lookups, ReadStats } from './Lookups.js'
 export type Evaluation =
   | {
       readonly ok: true
-      readonly value: { readonly kind: 'neuron'; readonly id: string; readonly text: string | null } | { readonly kind: 'value'; readonly value: Json; readonly type: string } | null
+      readonly value:
+        | { readonly kind: 'neuron'; readonly id: string; readonly text: string | null }
+        | {
+            readonly kind: 'value'
+            readonly value: Json
+            readonly type: string
+            /** The declaration that types it, with the parameters that apply (DS-18.2). */
+            readonly declaration: JsonObject
+            /** The neuron and the field it was read from, when it is a field's value (DS-18.2). */
+            readonly origin?: { readonly neuron: string; readonly field: string }
+          }
+        | null
     }
   | { readonly ok: false; readonly refusals: readonly Refusal[] }
 
@@ -244,7 +255,7 @@ export class Dataset {
     if (!evaluated.ok) return evaluated
     const thing = evaluated.value
     if (thing === null) return { ok: true, value: null }
-    if (thing.kind === 'value') return { ok: true, value: { kind: 'value', value: thing.value, type: thing.type } }
+    if (thing.kind === 'value') return { ok: true, value: { kind: 'value', value: thing.value, type: thing.type, declaration: thing.declaration, ...(thing.origin === undefined ? {} : { origin: thing.origin }) } }
     const text = await reading.text(thing)
     return { ok: true, value: { kind: 'neuron', id: thing.id, text: text.ok ? text.value : null } }
   }
@@ -299,6 +310,8 @@ export class Dataset {
    */
   async lookup(definition: string, path: string, value: Json): Promise<string[]> {
     this.guard()
+    const broken = checkJson(value)
+    if (broken.length > 0) throw new NeuronRefusedError('look up a value', broken)
     const reading = await this.reading()
     await reading.stored(definition)
     const encoded = encodeIndexed(value, pathKind(reading, definition, path))

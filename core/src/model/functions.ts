@@ -6,7 +6,7 @@ import { DocumentConflictError, NeuronRefusedError } from '../errors.js'
 import { ANYWHERE } from '../library/definitions/functions.js'
 import { functionPathProblem, splitFunctionPath } from '../library/code/functions.js'
 import { isQueryValue } from '../library/code/ui.js'
-import type { Json, JsonObject, StoredNeuron } from '../neurons/format.js'
+import { checkJson, type Json, type JsonObject, type StoredNeuron } from '../neurons/format.js'
 import { listEntryId } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { conditionHolds } from './conditions.js'
@@ -134,6 +134,9 @@ export class Runner {
     const id = bound.kind === 'neuron' ? bound.id : bound.origin?.neuron
     if (options.fill !== undefined) this.fill = options.fill
     try {
+      // a step, its names and what an event fills are JSON with no forbidden key at any depth (DS-5.4, DS-5.5)
+      const malformed = checkJson([step, options.fill ?? null, ...[...(options.names ?? new Map()).values()]] as unknown as Json)
+      if (malformed.length > 0) throw new Failed(malformed.map((one) => ({ ...one, at: one.at.slice(1) })), label)
       const reading = await this.reading()
       const neuron = id === undefined ? undefined : await reading.neuron(id)
       // a function runs on a valid neuron stored in the copy, or on a field of one (DS-24.15)

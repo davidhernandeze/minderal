@@ -1,3 +1,4 @@
+import { ReceivedGate, receivable } from '../dataset/received.js'
 import { CouchError } from './CouchError.js'
 
 /**
@@ -150,12 +151,18 @@ async function bulkGet(database: PouchDB.Database, query: Map<string, string>, b
 
 async function bulkDocs(database: PouchDB.Database, body: unknown): Promise<CouchResponse> {
   const { docs, newEdits } = bulkDocsRequest(body)
-  const allowed = docs.filter((doc) => !doc._id.startsWith('_design/'))
+  // a neuron holding a key DS-5.5 forbids is refused before storage copies it, and recorded (DS-13.6)
+  const gate = new ReceivedGate()
+  const allowed = docs.filter((doc) => !doc._id.startsWith('_design/') && gate.filter(doc))
   const forbidden = docs
     .filter((doc) => doc._id.startsWith('_design/'))
     .map((doc) => ({ id: doc._id, error: 'forbidden', reason: CLUSTER_WRITE_FORBIDDEN }))
+  const refused = docs
+    .filter((doc) => !doc._id.startsWith('_design/') && !receivable(doc))
+    .map((doc) => ({ id: doc._id, error: 'forbidden', reason: 'It holds a key DS-5.5 forbids (DS-13.6)' }))
+  await gate.flush(database)
   const written = allowed.length === 0 ? [] : await database.bulkDocs(allowed, { new_edits: newEdits })
-  return { status: 201, json: [...written, ...forbidden] }
+  return { status: 201, json: [...written, ...forbidden, ...refused] }
 }
 
 async function attachment(

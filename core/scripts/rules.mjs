@@ -5,6 +5,8 @@
  *   node scripts/rules.mjs              coverage by section
  *   node scripts/rules.mjs --phase 1    the rules in the scope of a phase of docs/implementation.md, and
  *                                       which of them no test cites yet
+ *   node scripts/rules.mjs --missing    every rule no test cites, but those the ledger defers outside the phases
+ *                                       or leaves to review (add --strict to fail when any is left)
  *
  * A test cites a rule by its id (DS-0.2), alone or in a range such as `DS-21.9–21.13`. A phase's scope is
  * read from the **Spec:** item of its section in the ledger: sections (`§5`, `core-ui.md §3`), rules and
@@ -103,7 +105,26 @@ const rules = await definedRules()
 const cited = await citedRules()
 const phaseIndex = process.argv.indexOf('--phase')
 
-if (phaseIndex !== -1) {
+/** The rules named by the ledger's lists of what waits outside the phases, and of what review checks instead of a test. */
+async function deferredOutside() {
+  const ledger = await readFile(join(root, 'docs/implementation.md'), 'utf8')
+  const named = new Set()
+  for (const title of ['## Deferred, outside these phases', '## Rules checked by review, not by a test']) {
+    const start = ledger.indexOf(title)
+    if (start === -1) continue
+    const list = ledger.slice(start + title.length).split(/^## /m)[0]
+    for (const id of citations(list)) named.add(id)
+  }
+  return named
+}
+
+if (process.argv.includes('--missing')) {
+  const deferred = await deferredOutside()
+  const missing = [...new Set(rules.filter((rule) => !cited.has(rule.id) && !deferred.has(rule.id)).map((rule) => rule.id))]
+  console.log(`not cited, outside the deferred list: ${missing.length}`)
+  if (missing.length > 0) console.log(missing.join(', '))
+  process.exitCode = missing.length > 0 && process.argv.includes('--strict') ? 1 : 0
+} else if (phaseIndex !== -1) {
   const phase = process.argv[phaseIndex + 1]
   const { scope, deferred } = await phaseScope(phase, rules)
   scope.sort(order(rules))

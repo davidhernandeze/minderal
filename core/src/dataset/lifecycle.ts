@@ -1,3 +1,4 @@
+import { ReceivedGate } from './received.js'
 import type { NodeSetup } from '../capabilities/CapabilitySet.js'
 import { DEFAULT_PRESENCE, type PresenceTiming } from '../cluster/channel.js'
 import { callCluster } from '../cluster/clusterClient.js'
@@ -214,11 +215,14 @@ async function announce(platform: Platform, name: string | undefined, setup: Nod
 
 async function copyFrom(platform: Platform, handle: DatabaseHandle, endpoint: string, nodeId: string): Promise<void> {
   const remote = platform.openRemote(endpoint, nodeId)
+  // a neuron holding a key DS-5.5 forbids is refused before storage copies it (DS-13.6)
+  const gate = new ReceivedGate()
   try {
-    await handle.database.replicate.from(remote)
+    await handle.database.replicate.from(remote, { filter: gate.filter })
   } catch (cause) {
     throw new NetworkError(endpoint, cause)
   } finally {
+    await gate.flush(handle.database).catch(() => undefined)
     await remote.close()
   }
 }

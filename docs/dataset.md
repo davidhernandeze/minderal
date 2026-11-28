@@ -1128,7 +1128,8 @@ declared is specified in §15.
 - **DS-12.3** Kebab-case belongs to core definition ids (DS-10.5), never to names.
 - **DS-12.4** Renaming a member means removing it and declaring a new one. A core MUST NOT move
   values stored under the old name (DS-3.11). Implementations that still hold a value under the
-  old name are invalid until an author updates them (DS-8.12, DS-12.6, DS-8.18). How a member is labelled for display →
+  old name are invalid until an author updates them (DS-8.12, DS-12.6, DS-8.18): in an update, `null` for a name the
+  neuron holds and its shape does not declare removes that value. How a member is labelled for display →
   the core UI.
 
 - **DS-12.5** The ids that are keys of `@from` (DS-17.6) and of `@to` (DS-16.2), and the type expressions that are
@@ -1238,9 +1239,10 @@ DS-6.2, and which tests prove it. Rendering safety is specified in `core-ui.md` 
 - **DS-13.5** Objects that library code builds from dataset values have no prototype, or are
   maps. Library code looks members up among an object's own keys only, so no dataset name can
   reach a property the object inherits.
-- **DS-13.6** A neuron received from another copy that holds a key forbidden by DS-5.5 is
-  invalid (DS-3.9). A core MAY return it as data and MAY delete it (DS-3.13), which purges it (DS-20.23). It MUST NOT merge
-  it into any object.
+- **DS-13.6** A core MUST refuse a neuron received from another copy that holds a key forbidden by DS-5.5,
+  where it enters the copy and before anything stores or copies it, and records its id and revision as refused. It
+  MUST NOT merge it into any object. One stored anyway, such as by an older core, is invalid (DS-3.9): a core MAY
+  return it as data and MAY delete it (DS-3.13), which purges it (DS-20.23).
 
 ### Bounded evaluation
 
@@ -1266,7 +1268,7 @@ DS-6.2, and which tests prove it. Rendering safety is specified in `core-ui.md` 
     `<img src=x onerror=x()>` and `javascript:x()`. Passing: a sentinel side effect `x` never
     runs, and every place that shows the value shows its literal text.
   - **T3, prototype pollution.** Each key of DS-5.5 at depths 1, 2 and 10, through every entry
-    point. Passing: local writes are refused, received neurons are invalid, and
+    point. Passing: local writes are refused, received neurons are refused where they enter (or invalid when stored), and
     `Object.prototype` and every library prototype are unchanged afterwards.
   - **T4, member lookup.** References naming `constructor`, `__proto__`, `prototype`,
     `to_string` and `has_own_property` in definitions that do not declare them. Passing: each
@@ -1305,6 +1307,9 @@ element with that error (DS-13.9).
   arbitrary code execution. Walking a grammar keeps the worst bug a wrong result.
 - **DS-13.5** Names are author-chosen. Looking them up only among own keys means a name can never
   reach a function the language put there.
+- **DS-13.6** A storage engine that copies a document key by key turns `__proto__` into the prototype of the copy and
+  drops it, so the copy would hold other content than the sender under the same revision (DS-3.3). Refusing it where it
+  enters keeps every copy that stores a revision holding the same content.
 - **DS-13.7, DS-13.8** A dataset cannot run code, but without limits it could still hang every
   core that opens it. Termination and budgets keep one hostile neuron from stopping an app.
 - **DS-13.10** Rules about code are only as good as the evidence for them. Listing the tests in

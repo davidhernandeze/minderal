@@ -29,7 +29,7 @@ describe('joinDataset()', () => {
     expect((await cluster.nodes()).map((node) => node.id)).toEqual([cluster.nodeId, core.nodeId])
   })
 
-  it('copies the dataset into local storage', async () => {
+  it('DS-3.1: copies the whole dataset into local storage', async () => {
     const cluster = await HarnessCluster.start()
     await cluster.put('neuron:1', { title: 'Written before joining' })
     const core = await joinTracked(cluster.endpoint)
@@ -100,7 +100,7 @@ describe('sync between a member and its orchestrator', () => {
     await expect.poll(async () => cluster.get('live:2'), { timeout: 5000 }).toMatchObject({ value: 'and leaves by itself' })
   })
 
-  it('keeps working offline and catches up when the orchestrator returns', async () => {
+  it('DS-3.2: keeps working offline and catches up when the orchestrator returns', async () => {
     const cluster = await HarnessCluster.start()
     const core = await joinTracked(cluster.endpoint)
     await cluster.stop()

@@ -32,7 +32,7 @@ describe('an orchestrator without a copy of its dataset', () => {
     await expect(first.sync()).rejects.toThrow(CapabilityUnavailableError)
   })
 
-  it("serves a joining member from another member's data, relayed through the orchestrator", async () => {
+  it("DS-3.1: serves a joining member from another member's data, relayed through the orchestrator, which holds none", async () => {
     const cluster = await HarnessCluster.start({ storage: 'none' })
     const first = await joinTracked(cluster.endpoint)
     await rawDocuments(first).put({ _id: 'neuron:1', title: 'Written by the first member' })

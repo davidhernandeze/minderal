@@ -1,3 +1,4 @@
+import { ReceivedGate, refusedReceived, type RefusedReceived } from './dataset/received.js'
 import type { NodeSetup } from './capabilities/CapabilitySet.js'
 import { databaseCapability } from './capabilities/database/contract.js'
 import { fetchCapability, parseHttpUrl, type FetchOptions } from './capabilities/fetch/contract.js'
@@ -192,16 +193,28 @@ export abstract class Core {
     if (upstream === undefined || !this.holdsData) return { pushed: 0, pulled: 0 }
     if (this.announcementPending) await this.announce().catch(() => undefined)
     const remote = this.platform.openRemote(upstream, this.nodeId)
+    const gate = new ReceivedGate()
     try {
-      const result = await this.database.database.sync(remote)
+      const result = await this.database.database.sync(remote, { pull: { filter: gate.filter } })
       return { pushed: result.push?.docs_written ?? 0, pulled: result.pull?.docs_written ?? 0 }
     } catch (cause) {
       // an orchestrator without data answers 503 while no node holding the data is online
       if (statusOf(cause) === 503) throw new CapabilityUnavailableError(databaseCapability.id)
       throw new NetworkError(upstream, cause)
     } finally {
+      await gate.flush(this.database.database).catch(() => undefined)
       await remote.close()
     }
+  }
+
+  /**
+   * The neurons this copy received from another and refused to store, since they hold a key DS-5.5 forbids
+   * (DS-13.6): their ids and revisions, why, and when. A core without a copy refuses nothing.
+   */
+  async refusedReceived(): Promise<RefusedReceived[]> {
+    this.ensureOpen()
+    if (!this.holdsData) return []
+    return refusedReceived(this.database.database)
   }
 
   /**

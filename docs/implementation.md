@@ -664,15 +664,41 @@ of them.
   - every rule in scope is cited by a test;
   - review the deferred list below.
 - **Milestone:** the coverage script reports nothing missing outside the deferred list.
+- **Notes**, choices made while building it, each within the rules:
+  - `core/tests/e2e/safety.test.ts` runs T2 to T5 on every path a value takes, in Node.js and Chromium: an author's
+    write, a received neuron, a definition resolved, parsing, templates, queries, lookups, functions, steps, events and
+    elements. The web renderer's half of T2 and T6 stays in `app/tests`, and T1 in `safety.nodejs.test.ts`;
+  - every public entry that takes JSON and does not write (`query`, `lookup`, `run`, `runStep`, `ui.run`) checks it
+    as a write does (DS-5.4, DS-5.5) before reading it: a step's `@values` with `__proto__` set the prototype of a
+    copy, and a query's condition was copied key by key;
+  - DS-16.7 on writes: an own entry of `@to` for a primitive or a definition that is not inline is refused when a
+    path it reads is no member path, or names a field the neuron has not, or gives a field its key has not. UI entries
+    follow DS-23.5 and definer values DS-26.5;
+  - a name in a query that a candidate has not makes the condition fail for it, as a dangling relation does; one of
+    DS-5.5 is refused as a key of the condition;
+  - a value read by `dataset.evaluate` gives its declaration and, read from a field, the neuron and field (DS-18.2);
+  - `npm run rules -- --missing` lists every rule no test cites, outside the deferred list and the review list.
 
 ## Deferred, outside these phases
 
-- **Publishing and superseded writes** (DS-3.4–3.6, DS-18.12, DS-22.12, DS-24.20) wait for the rules of
+- **Publishing and superseded writes** (DS-3.4–3.6, DS-18.12, DS-20.4, DS-22.12, DS-24.20) wait for the rules of
   `cluster.md`. Until then, copies settle conflicts the CouchDB way. DS-3.3 holds, but DS-3.5 and
   DS-3.6 do not.
 - **Asynchronous functions and permissions** (DS-24.24–24.29) wait for `capabilities.md`.
 - **Formatted text** (UI-3.5–3.6, T7) waits until it is specified.
-- Schedules, identity, dataset references, and runtimes other than the browser.
+- **Binary content** (DS-4.5) waits for the `disk` capability of `capabilities.md`.
+- **Trees** (DS-23.23, and the tree case of T5) wait until a phase is chosen for them (phase 7).
+- Schedules, identity, dataset references, and runtimes other than the browser (UI-5.5).
+
+## Rules checked by review, not by a test
+
+These rules are about the documents, or are design statements that the rest of the specification makes concrete.
+Code cannot follow or break them on its own, so the coverage script leaves them out.
+
+- DS-0.1, DS-0.4, DS-0.5, DS-0.6, DS-0.8: how the documents are read and changed. DS-0.2, DS-0.3 and DS-0.7 are
+  checked on the documents by `core/tests/spec/document.nodejs.test.ts`.
+- DS-1.4, DS-6.3, DS-6.4, DS-6.6, DS-6.7: what a dataset holds and what a core UI decides. Their concrete forms are
+  tested where they are rules: §13, §18, §23, DS-4.6 and `core-ui.md`.
 
 ## Risks
 
@@ -879,6 +905,35 @@ Places where the spec is silent or contradicts itself, each with the user's deci
     except `@message` of `@check` and `@log`, which is now required too. A dataset written before may hold data
     neurons that leave such a field unset: they read as invalid (DS-8.18) until it is set.
 
+20. **A received neuron with a forbidden key** (DS-13.6, T3). Storage (PouchDB) copies a document key by key
+    before it stores it, so `__proto__` becomes the prototype of that copy and is dropped: the neuron is stored
+    without it, under the revision id of the sender. `Object.prototype` never changes, but the copy then holds other
+    content than the sender under the same revision (DS-3.3), and the neuron cannot be judged invalid.
+
+    *Decided:* a core refuses such a neuron where it enters, before storage copies it, and records it as refused:
+    replication pulls through a filter, and a push to a core's CouchDB API is answered `forbidden` for that document.
+    `core.refusedReceived()` gives the record, a local document that never replicates. `dataset.md` DS-13.6 and T3
+    were changed to match.
+
+    ```json
+    { "_id": "data:2b8f…", "@extends": "def:9a1e0c44-…", "first_name": "David", "tags": { "__proto__": { "x": 1 } } }
+    ```
+    Pulled from a peer, it is stored as `{ …, "tags": {} }`.
+
+21. **A value stored under a name the shape no longer declares** (DS-12.4, DS-8.12). After a rename the old value
+    stays, and the neuron is invalid "until an author updates" it, but an update merges values, and `null` for an
+    undeclared key is refused as unknown (DS-19.4). The only ways back are declaring the name in the neuron's own
+    `@fields`, or deleting it.
+
+    *Decided:* in an update, `null` for a key the neuron holds and its shape does not declare removes it. `null` for a
+    declared field is a value, and for a name the neuron does not hold is unknown. `dataset.md` DS-12.4 was changed
+    to match.
+
+    ```json
+    { "full_name": "Ana", "name": null }
+    ```
+    Removes `name` from Ana, now valid with `full_name`.
+
 ## Ledger
 
 | phase | status | steps | spec commit |
@@ -897,4 +952,4 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 12 Functions and events | done | 18 | ac36f3c |
 | 13 Indexes and queries | done | 19 | 6e12ffc |
 | 14 Definers | done | 20 | a174166 |
-| 15 Safety and conformance | | | |
+| 15 Safety and conformance | done | 22 | 0b651ef |

@@ -7,7 +7,7 @@ import { generateId, idForm, listEntryId, logListId, singletonId } from '../neur
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { canonicalJson } from '../util/canonicalJson.js'
 import { readNeurons, type NeuronInstance } from './instance.js'
-import { conversionProblems, normalizeConversion, unusable } from './conversions.js'
+import { conversionProblems, firstName, normalizeConversion, readPaths, templatePaths, unusable } from './conversions.js'
 import { definitionStepsProblems, functionsProblems, namespaceOf } from './functionChecks.js'
 import { emit } from './emission.js'
 import { isDefinerValue, output, readsSpace } from './definers.js'
@@ -271,6 +271,7 @@ export class Writer {
       const document: Document = { _id: id, '@extends': definition, '@created_at': createdAt, ...parsed }
       if (asDefinition) await this.usable(action, document)
       await this.functionsWritable(action, document)
+      await this.entriesUsable(action, document)
       if (Object.hasOwn(given, '@indexed_by')) await this.indexedWritable(action, document)
       await this.place(action, document, undefined, options.place)
       await this.verify(action, document)
@@ -425,11 +426,22 @@ export class Writer {
   private async updated(action: string, stored: Document, values: JsonObject, extended: string, asDefinition: boolean, saving = false): Promise<Document> {
     const candidateOwn = { ...stored, ...values, '@extends': extended } as Document
     const reading = await this.readingOver([candidateOwn], new Map([[stored._id, candidateOwn]]))
-    const { parsed, shape } = await this.parseValues(reading, extended, values, asDefinition, stored)
+    // null for a value the neuron holds under a name its shape no longer declares removes it (DS-12.4, gap 21)
+    const removed: string[] = []
+    if (!asDefinition && reading.judge.resolve(extended) !== undefined) {
+      const shapeAfter = this.dataShape(action, reading.judge, extended, { ...(stored as JsonObject), ...values })
+      for (const [key, value] of Object.entries(values)) {
+        if (value === null && !key.startsWith('@') && !key.startsWith('_') && Object.hasOwn(stored, key) && !shapeAfter.has(key)) removed.push(key)
+      }
+    }
+    const kept = removed.length === 0 ? values : (Object.fromEntries(Object.entries(values).filter(([key]) => !removed.includes(key))) as JsonObject)
+    const { parsed, shape } = await this.parseValues(reading, extended, kept, asDefinition, stored)
     const merged: Document = { ...stored, ...parsed, '@extends': extended }
+    for (const key of removed) delete merged[key]
     // a neuron created before @created_at was generated gets it on its next write (DS-14.14)
     if (!Object.hasOwn(merged, '@created_at')) merged['@created_at'] = new Date(this.clock()).toISOString()
     await this.functionsWritable(action, merged)
+    await this.entriesUsable(action, merged)
     if (asDefinition) {
       await this.checkDefinitionChange(action, stored, merged)
       await this.typeChanges(action, stored, merged)
@@ -537,6 +549,52 @@ export class Writer {
       if (chain.ok && chain.chain.includes('core:function')) problems.push(...definitionStepsProblems(judge, document, chain.chain))
     }
     if (problems.length > 0) refuse(action, ...problems)
+  }
+
+  /**
+   * DS-16.7: a core refuses a local write of a neuron whose own entries of `@to` are unusable: an entry, for a primitive
+   * or a definition that is not inline, that reads a name the neuron does not have, or gives a field its key has not.
+   * UI entries follow DS-23.5, and definer values DS-26.5.
+   */
+  private async entriesUsable(action: string, document: Document): Promise<void> {
+    const to = document['@to']
+    if (!isObject(to)) return
+    const reading = await this.readingOver([document], new Map([[document._id, document]]))
+    const snapshot = reading.snapshot
+    const own = chainOf(snapshot, (document['@extends'] as string | undefined) ?? 'core:neuron')
+    // in a primitive's own @to, paths start at @, the value (DS-17.23)
+    if (!own.ok || own.chain.includes('core:inline')) return
+    const shape: ReadonlyMap<string, Field> | undefined =
+      idForm(document._id) === 'data' ? applyLayer(snapshot, reading.judge.resolve(document['@extends'] as string), document as never, true).resolved.fields : reading.judge.resolve(document._id)?.fields
+    if (shape === undefined) return
+    const refusals: Refusal[] = []
+    for (const [key, entry] of Object.entries(to)) {
+      const keyChain = chainOf(snapshot, key)
+      if (!keyChain.ok || keyChain.chain.includes('core:ui')) continue
+      if (isObject(entry) && isDefinerValue(snapshot, entry)) continue
+      // a string entry that is no member path is refused by DS-16.2 already
+      if (typeof entry === 'string' && !parseMemberPath(entry).ok) continue
+      const of = isObject(entry) && typeof entry['@of'] === 'string' ? entry['@of'] : undefined
+      const paths = typeof entry === 'string' ? [entry] : isObject(entry) ? [...readPaths(entry), ...(of === undefined ? [] : of.includes('${') ? templatePaths(of) : [of])] : []
+      // in a neuron's entry, a path is a member path (DS-16.16); a name such as constructor is none
+      const notPath = paths.find((path) => !path.startsWith('@') && !parseMemberPath(path).ok)
+      if (notPath !== undefined) {
+        refusals.push(refusal('not_valid', 'DS-16.7', ['@to', key], { reason: `it reads ${notPath}, which is not a member path` }))
+        continue
+      }
+      const missing = paths.map((path) => firstName(path)).find((name) => name !== undefined && !shape.has(name))
+      if (missing !== undefined) {
+        refusals.push(refusal('not_valid', 'DS-16.7', ['@to', key], { reason: `it reads ${missing}, which the neuron has not` }))
+        continue
+      }
+      // an object of fields for a definition that is not inline names fields of its shape
+      if (isObject(entry) && isObject(entry['@map']) && !keyChain.chain.includes('core:inline')) {
+        const keyShape = reading.judge.resolve(key)?.fields
+        const unknown = keyShape === undefined ? undefined : Object.keys(entry['@map']).find((name) => !keyShape.has(name))
+        if (unknown !== undefined) refusals.push(refusal('not_valid', 'DS-16.7', ['@to', key, '@map', unknown], { reason: `it gives ${unknown}, which ${key} has not` }))
+      }
+    }
+    if (refusals.length > 0) refuse(action, ...refusals)
   }
 
   /** DS-17.24: a core refuses a local write of a definition whose own conversions are unusable. */

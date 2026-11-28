@@ -1,7 +1,7 @@
 import type { EntryRange, EntryRow } from '../dataset/IndexRecords.js'
 import type { Lookups } from '../dataset/Lookups.js'
 import { isQueryValue, sourcePath } from '../library/code/ui.js'
-import type { Json, JsonObject } from '../neurons/format.js'
+import { checkJson, type Json, type JsonObject } from '../neurons/format.js'
 import { idForm } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { canonicalJson } from '../util/canonicalJson.js'
@@ -62,6 +62,9 @@ const failed = (...refusals: Refusal[]): { ok: false; refusals: readonly Refusal
  */
 export async function bindQuery(reading: Reading, given: Json, start: Thing, scope: Scope = new Map(), budget: Budget = new Budget()): Promise<Queried<BoundQuery>> {
   if (!isQueryValue(given)) return failed(refusal('not_valid', 'DS-25.1', [], { reason: 'a query is an object with @extends' }))
+  // a query is JSON with no forbidden key at any depth (DS-5.4, DS-5.5), whether stored or given
+  const broken = checkJson(given)
+  if (broken.length > 0) return failed(...broken)
   // a definer value means its output, a query (DS-26.3)
   const value = await definedAs(reading, given, 'core:query')
   if ('refusals' in value) return failed(...value.refusals)

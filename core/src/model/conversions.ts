@@ -355,7 +355,7 @@ export function unusable(context: ConversionContext, into: string, key: string, 
 }
 
 /** The paths a conversion reads from its input. */
-function readPaths(entry: JsonObject): string[] {
+export function readPaths(entry: JsonObject): string[] {
   const paths: string[] = []
   if (typeof entry['@value'] === 'string') paths.push(entry['@value'])
   if (isObject(entry['@map'])) {
@@ -368,13 +368,13 @@ function readPaths(entry: JsonObject): string[] {
   return paths
 }
 
-function templatePaths(expression: string): string[] {
+export function templatePaths(expression: string): string[] {
   const parts = parseTemplate(expression)
   return parts.ok ? parts.value.flatMap((part) => (part.kind === 'path' ? [part.path] : [])) : []
 }
 
 /** The field a path starts with, when it starts with a name; undefined for `@`, an id or a core name. */
-function firstName(path: string): string | undefined {
+export function firstName(path: string): string | undefined {
   const parsed = parseMemberPath(path)
   if (!parsed.ok || parsed.value.length === 0) return undefined
   const first = parsed.value[0]
