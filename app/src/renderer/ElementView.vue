@@ -4,6 +4,8 @@ import { computed, ref } from 'vue'
 import { describeRefusal } from '../inspect/classify'
 import GenericElement from './GenericElement.vue'
 import { drawnAs } from './registry'
+import { elementLook, useTheme } from './theme'
+import './renderer.css'
 import UiApp from './UiApp.vue'
 import UiButton from './UiButton.vue'
 import UiContent from './UiContent.vue'
@@ -58,13 +60,16 @@ const component = computed(() => {
   }
 })
 const showLeftOut = ref(false)
+/** The colors it sets, by the name of a theme variable (core-ui.md UI-2.3, UI-2.5). */
+const theme = useTheme()
+const look = computed(() => elementLook(props.element.attributes, theme.value))
 </script>
 
 <template>
   <GenericElement v-if="element.ui === null" :element="element" />
   <GenericElement v-else-if="component === undefined" :element="element" unsupported />
   <span v-else class="element" :data-ui="element.ui" :data-key="element.key ?? undefined">
-    <component :is="component" :element="element" :as="drawn" />
+    <component :is="component" :element="element" :as="drawn" :style="look" />
     <!-- what was left out MAY be shown, and never stops the rest (core-ui.md UI-4.8) -->
     <button v-if="element.left_out.length > 0" class="left-out" :title="`${element.left_out.length} left out`" @click.stop="showLeftOut = !showLeftOut">
       {{ element.left_out.length }}

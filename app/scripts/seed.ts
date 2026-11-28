@@ -179,7 +179,7 @@ export async function seed(core: Core): Promise<void> {
       '@y_slots': 4,
       '@children': {
         title: { '@hidden': true, 'core:ui-text': { '@text': '${title}' } },
-        time: { '@order': 1, 'core:ui-text': { '@text': 'until ${ends_at}' } },
+        time: { '@order': 1, 'core:ui-text': { '@text': 'until ${ends_at}', '@color': '@accent' } },
       },
     },
     definition,
@@ -250,7 +250,7 @@ export async function seed(core: Core): Promise<void> {
       '@to': {
         'core:string': 'name',
         'core:ui': responsive({ 'core:area-threshold': 'core:ui-button()', [line.id]: 'core:ui-row()', [roomy.id]: { '@extends': stacked.id }, [wide.id]: { '@extends': board.id } }),
-        'core:ui-row': { 'core:ui-text': { '@text': '${name}' }, open: { '@extends': 'core:ui-flag', '@order': 1, '@text': '${tasks.core:count()} tasks' } },
+        'core:ui-row': { 'core:ui-text': { '@text': '${name}' }, open: { '@extends': 'core:ui-flag', '@order': 1, '@text': '${tasks.core:count()} tasks', '@color': 'brand' } },
       },
     },
     definition,
@@ -300,11 +300,14 @@ export async function seed(core: Core): Promise<void> {
   const layoutDesktop = await data.create(layoutWide.id, { '@name': 'Showcase layout, desktop', '@gap': 2 }, definition)
   const menu = await data.create('core:list', {})
   for (const id of [front.id, family.id, today.id, living.id, marta.id, launch.id, errands.id, apollo.id, both.id]) await data.add(menu.id, id)
+  // a custom theme (§7 example): dark, with an orange accent and a variable of its own; the app's dark theme
+  const orangeNight = await data.create('core:theme-dark', { '@title': 'Orange night', '@accent': '#FF8A3D', '@fields': { brand: 'core:color' }, brand: '#00b894' })
   const app = await data.read(core.ui.appId)
   if (app !== undefined) {
     await data.update(app.id, app.rev, {
       '@home': front.id,
       '@menu': menu.id,
+      '@dark_theme': orangeNight.id,
       '@to': {
         'core:string': { '@extends': 'core:to-string-template', '@expression': 'Minderal showcase' },
         'core:ui': responsive({ 'core:area-threshold': { '@extends': layout.id }, 'core:area-threshold-md': { '@extends': layoutWide.id }, 'core:area-threshold-lg': { '@extends': layoutDesktop.id } }),

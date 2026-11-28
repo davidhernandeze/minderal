@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { Core, HoldsFor, Size, UiPart } from '@minderal/core'
+import type { Core, HoldsFor, Size, Theme, UiPart } from '@minderal/core'
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { rendererKey, spaceKey, useWatchedReads } from './context'
 import ElementView from './ElementView.vue'
 import { baseSize, doesNotFit, measure, sameSize, windowSetting, within } from './sizes'
+import { themeKey, themeStyle } from './theme'
 
 /**
  * The App tab: the app neuron drawn from the elements its core works out (dataset.md §23, core-ui.md §4).
@@ -19,6 +20,8 @@ interface State {
   history: (string | null)[]
   /** The base size in CSS px a person chose, or null for the browser's default text size (UI-5.1, UI-5.2). */
   base?: number | null
+  /** The theme a person picked on this device, or null for none: then the system setting decides (DS-7.5, UI-2.2). */
+  theme?: string | null
 }
 const storageKey = `minderal-app:ui:${props.core.datasetId}`
 
@@ -74,6 +77,42 @@ watch(
 onBeforeUnmount(() => {
   document.documentElement.style.fontSize = ''
 })
+
+/**
+ * The theme: the one picked on this device, or none, and the system setting (dataset.md DS-7.5). Asked for again
+ * when either changes, or a neuron it read does (UI-2.2, UI-4.4).
+ */
+const picked = ref<string | null>(typeof state.value.theme === 'string' ? state.value.theme : null)
+const dark = window.matchMedia('(prefers-color-scheme: dark)')
+const system = ref<'light' | 'dark'>(dark.matches ? 'dark' : 'light')
+const followSystem = (event: MediaQueryListEvent): void => {
+  system.value = event.matches ? 'dark' : 'light'
+}
+dark.addEventListener('change', followSystem)
+onBeforeUnmount(() => dark.removeEventListener('change', followSystem))
+const theme = ref<Theme>()
+const themes = ref<readonly Omit<Theme, 'picked'>[]>([])
+provide(themeKey, theme)
+const followTheme = useWatchedReads(props.core, () => void loadTheme())
+async function loadTheme(): Promise<void> {
+  const [next, offered] = await Promise.all([props.core.ui.theme({ picked: picked.value, system: system.value }), props.core.ui.themes()])
+  theme.value = next
+  themes.value = offered.themes
+  followTheme({ neurons: [...next.reads.neurons, ...offered.reads.neurons], parents: [...next.reads.parents, ...offered.reads.parents] })
+}
+watch(
+  [picked, system],
+  () => {
+    state.value = { ...state.value, theme: picked.value }
+    save()
+    void loadTheme()
+  },
+  { immediate: true },
+)
+const stageStyle = computed(() => ({
+  ...(theme.value === undefined ? {} : themeStyle(theme.value)),
+  ...(fixedWindow ? { width: `${fixedWindow.width}px`, height: `${fixedWindow.height}px` } : {}),
+}))
 
 /** A window size given at start draws as for that size, whatever the device (UI-5.6). */
 const fixedWindow = windowSetting(location.search)
@@ -135,11 +174,18 @@ onBeforeUnmount(() => observer?.disconnect())
         px
       </label>
       <button class="quiet" :disabled="base === null" @click="base = null">Reset</button>
+      <label class="setting" title="The theme on this device (dataset.md DS-7.5, core-ui.md UI-2.2)">
+        Theme
+        <select v-model="picked" class="theme">
+          <option :value="null">System{{ theme && !theme.picked ? ` (${theme.title})` : '' }}</option>
+          <option v-for="one in themes" :key="one.id" :value="one.id">{{ one.title }}</option>
+        </select>
+      </label>
       <span v-if="size" class="open mono size" :title="fixedWindow ? 'set by ?window= in the address (UI-5.6)' : 'the window, measured'">
         {{ size.width.toFixed(1) }} × {{ size.height.toFixed(1) }} rem{{ fixedWindow ? ' · ?window' : '' }}
       </span>
     </nav>
-    <div ref="stage" class="stage" :class="{ fixed: fixedWindow }" :style="fixedWindow ? { width: `${fixedWindow.width}px`, height: `${fixedWindow.height}px` } : undefined">
+    <div ref="stage" class="stage" :class="{ fixed: fixedWindow }" :style="stageStyle" :data-theme="theme?.id">
       <ElementView v-if="part" :element="part.element" />
       <p v-if="failure" class="failure">{{ failure }}</p>
     </div>

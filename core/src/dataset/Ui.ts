@@ -2,6 +2,7 @@ import type { Json } from '../neurons/format.js'
 import { singletonId } from '../neurons/ids.js'
 import type { PageRequest } from '../model/lists.js'
 import { Reading } from '../model/represent.js'
+import { chooseTheme, pickableThemes, type Theme, type ThemeChoice } from '../model/themes.js'
 import { Elements, type Address, type Element, type HoldsFor, type Part, type Reads, type Size, type ThingRef } from '../model/ui.js'
 import type { DocumentStore } from './DocumentStore.js'
 import type { DocumentChange, StoredDocument } from './Documents.js'
@@ -82,6 +83,29 @@ export class Ui {
   }
 
   /**
+   * The theme a device applies (dataset.md DS-7.5), from the one it picked, or none, and its system setting, with
+   * the value of each variable (DS-7.7, core-ui.md UI-2.4), and what it read.
+   */
+  async theme(choice: ThemeChoice): Promise<Theme & { readonly reads: Reads }> {
+    this.guard()
+    const { reading, reads } = await this.start()
+    const theme = await chooseTheme(reading, this.appId, choice)
+    return { ...theme, reads: reads.done() }
+  }
+
+  /**
+   * The themes a person MAY pick (core-ui.md UI-2.2): light, dark and every custom theme that is valid (DS-7.4).
+   * Until indexes (phase 13), custom themes are found by reading the ids of the copy.
+   */
+  async themes(): Promise<{ readonly themes: readonly Omit<Theme, 'picked'>[]; readonly reads: Reads }> {
+    this.guard()
+    const ids = (await this.store().list()).filter((document) => (document['@deleted_at'] ?? null) === null).map((document) => document._id)
+    const { reading, reads } = await this.start()
+    const themes = await pickableThemes(reading, ids)
+    return { themes, reads: reads.done() }
+  }
+
+  /**
    * Calls the listener when a neuron that a part read changes, or a child is added to a parent whose
    * children it read (core-ui.md UI-4.4). Returns the stop function.
    */
@@ -102,7 +126,7 @@ export class Ui {
   }
 
   /** A reading that records what it reads. The app neuron reads as its defaults until it is written (DS-2.9). */
-  private async start(): Promise<{ elements: Elements; reads: { done: () => Reads } }> {
+  private async start(): Promise<{ elements: Elements; reading: Reading; reads: { done: () => Reads } }> {
     const store = this.store()
     const neurons = new Set<string>()
     const parents = new Set<string>()
@@ -123,6 +147,7 @@ export class Ui {
     const reading = await Reading.start(read, virtual, recorded)
     return {
       elements: new Elements(reading),
+      reading,
       reads: { done: () => ({ neurons: [...neurons].sort(), parents: [...parents].sort() }) },
     }
   }

@@ -1,0 +1,16 @@
+/* severities, each the theme variable of its name (dataset.md DS-23.26, core-ui.md UI-2.7) */
+.severity-neutral {
+  color: var(--muted);
+}
+.severity-info {
+  color: var(--info, #2a7ab0);
+}
+.severity-success {
+  color: var(--ok);
+}
+.severity-warning {
+  color: var(--warn);
+}
+.severity-danger {
+  color: var(--danger);
+}

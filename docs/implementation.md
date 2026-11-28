@@ -445,6 +445,19 @@ Light, dark and custom themes, each device choosing its own.
   - T6 passes.
   - The contrast cases pass.
   - When the app's dark theme is deleted, the core's dark theme is used.
+- **Notes**, choices made while building it, each within the rules:
+  - `core.ui.theme({ picked, system })` gives the theme a device applies, with every variable a parsed
+    `core:color` or `#808080`, and what it read; `core.ui.themes()` gives those a person may pick. Until indexes
+    (phase 13), custom themes are found by reading every neuron of the copy;
+  - the core's themes are read as a neuron of their defaults (DS-7.8), at a data id no neuron has;
+  - `contrastRatio`, `readableOn` and `parseColor` are exported, so every core UI applies UI-2.5 the same way;
+  - the renderer applies the theme to the App stage only: each variable is a custom property, `--tc-<name>` for
+    the core's and `--tv-<name>` for custom ones, and the renderer's own colors map to them (UI-2.7). The dev
+    app's chrome keeps its own colors;
+  - what a person picked is UI state in the browser's storage, beside what is open and the base size;
+  - a severity colors the text and the border of a flag or a button. An element that sets `@background` with no
+    `@color` gets the theme's `@text` or `@background` by contrast (UI-2.5);
+  - the seed adds the §7 example, Orange night, as the app's dark theme.
 
 ### Phase 10 · Instances, editing and saving
 
@@ -735,7 +748,7 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 6 Parents, positions, lists | done | 12 | 8a3e547 |
 | 7 Elements and the first renderer | done | 13 | e5e2bb8 |
 | 8 Grids, sizes, the space-aware UI | done | 14 | 2c4d8b1 |
-| 9 Themes | | | |
+| 9 Themes | done | 15 | fb87897 |
 | 10 Instances, editing, saving | | | |
 | 11 Conversions, drafts, changing types | | | |
 | 12 Functions and events | | | |
