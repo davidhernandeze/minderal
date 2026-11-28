@@ -8,6 +8,8 @@ export const listDefinitions: readonly StoredNeuron[] = [
       '@items_extend': { '@extends': 'core:def-id', '@default': 'core:neuron' },
       '@max_items': { '@extends': 'core:integer', '@nullable': true, '@min': 0 },
     },
+    // DS-22.13: null reads as an empty list, so a neuron that requires one gets its own when it is saved
+    '@from': { 'core:null': { '@extends': 'core:parse-values', '@values': [{ '@equals': null, '@then': {} }] } },
   },
   {
     _id: 'core:list-entry',

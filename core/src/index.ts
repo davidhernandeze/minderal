@@ -29,7 +29,7 @@ export type { Cell, GridOutput } from './model/grid.js'
 export type { LeftOut, LeftOutReason, ListItem, Page, PageRequest, Place } from './model/lists.js'
 export { labelOf } from './model/paths.js'
 export type { DocumentChange, NewDocument, StoredDocument } from './dataset/Documents.js'
-export type { CreateOptions, Draft, UpdateOptions } from './model/write.js'
+export type { CreateOptions, Impact, OwnForm as Draft, ParseReport, UpdateOptions } from './model/write.js'
 export { library, type Library } from './library/Library.js'
 export { checkStoredNeuron, keyOwner, MAX_NEURON_BYTES, type Json, type JsonObject, type KeyOwner, type StoredNeuron } from './neurons/format.js'
 export {

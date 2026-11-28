@@ -39,7 +39,8 @@ interface Context {
   steps: number
 }
 
-type Piped = { readonly kind: 'ok'; readonly value: Json } | { readonly kind: 'null' } | { readonly kind: 'refused'; readonly refusals: Refusal[] }
+/** What a pipeline gives: a value, `null`, which goes to `core:null` (DS-19.24), or refusals. */
+export type Piped = { readonly kind: 'ok'; readonly value: Json } | { readonly kind: 'null' } | { readonly kind: 'refused'; readonly refusals: Refusal[] }
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value })
 const refused = (...refusals: Refusal[]): Result<never> => ({ ok: false, refusals })
@@ -264,6 +265,29 @@ export class Primitives {
     }
     const [key, matched] = this.select(matches)
     return this.convert(key, matched, configured, keysRun, context)
+  }
+
+  /** Runs a declaration's pipeline on a value of its JSON form (DS-19.22), as parsing into it does. */
+  pipeline(value: Json, configured: Configured): Piped {
+    return this.runPipeline(value, configured, { steps: 0 })
+  }
+
+  /** Whether a value has the JSON form of a declaration's primitive (DS-19.28). */
+  hasForm(value: Json, configured: Configured): boolean {
+    return value !== null && checkJson(value).length === 0 && this.form(configured)(value)
+  }
+
+  /**
+   * DS-19.7 for a key that names a primitive: the input as the key's pipeline, configured by its chain alone, gives
+   * it, or refusals; `missing_definition` among them when the key's definition is not in the copy (DS-19.21).
+   */
+  matches(key: string, value: Json): Result<Json> {
+    return this.matchKey(key, value, { steps: 0 })
+  }
+
+  /** The keys of a primitive's `@from` in code, its own and inherited, the nearest one winning (DS-17.8). */
+  codeConversions(configured: Configured): Map<string, ConversionCode> {
+    return this.conversions(configured)
   }
 
   /** The keys of a primitive's `@from` in code, its own and inherited, the nearest one winning (DS-17.8). */

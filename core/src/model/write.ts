@@ -7,10 +7,12 @@ import { generateId, idForm, listEntryId, logListId, singletonId } from '../neur
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { canonicalJson } from '../util/canonicalJson.js'
 import { readNeurons, type NeuronInstance } from './instance.js'
+import { conversionProblems, normalizeConversion, unusable } from './conversions.js'
 import { Judge } from './judge.js'
 import { fits, Lists, type Place } from './lists.js'
 import { uiWriteRefusals } from './uiCheck.js'
-import { Reading } from './represent.js'
+import { Draft } from './parse.js'
+import { Reading, type NeuronThing } from './represent.js'
 import { applyLayer, chainOf, type Field } from './resolve.js'
 import { Snapshot } from './Snapshot.js'
 
@@ -22,9 +24,30 @@ const DECLARATION_KEYS = new Set(['@extends', '@nullable', '@default', '@label',
 type Document = Record<string, Json> & { _id: string; _rev?: string }
 
 const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value)
+/** A neuron instance as a core gives it (DS-18.1), which parsing takes as an input (DS-19.3). */
+const isInstance = (value: unknown): value is { id: string; stored: JsonObject } =>
+  isObject(value) && typeof value['id'] === 'string' && Array.isArray(value['chain']) && isObject(value['stored']) && typeof value['state'] === 'string'
 const isDeleted = (document: { readonly [key: string]: unknown }): boolean => document['@deleted_at'] !== undefined && document['@deleted_at'] !== null
 const refuse = (action: string, ...refusals: Refusal[]): never => {
   throw new NeuronRefusedError(action, refusals)
+}
+
+/** A neuron's content as parsing gives it, in its own form: each draft in a relation as its own form, nested. */
+export type OwnForm = JsonObject
+
+/** How parsing went (DS-19.33): the result in its own form and whether it is a draft, or every refusal; and the keys it went through. */
+export type ParseReport =
+  | { readonly ok: true; readonly value: Json; readonly draft: boolean; readonly holdsDrafts: boolean; readonly passed: readonly string[]; readonly throughNull: boolean }
+  | { readonly ok: false; readonly refusals: readonly Refusal[]; readonly passed: readonly string[] }
+
+/** What an update to a definition would do to the neurons of the copy (DS-14.22). */
+export interface Impact {
+  /** The definition as the update would write it, `@was` included (DS-14.18). */
+  readonly definition: JsonObject
+  /** The neurons with values that would be outdated, and those fields (DS-14.19). */
+  readonly outdated: readonly { readonly id: string; readonly fields: readonly string[] }[]
+  readonly invalid: readonly string[]
+  readonly unresolved: readonly string[]
 }
 
 /** What a neuron is created as: a data neuron by default, or a custom definition (DS-8.2). */
@@ -57,7 +80,6 @@ export interface SaveDraft {
 }
 
 /** A draft: the content of a neuron, with no id or revision (DS-19.1). */
-export type Draft = JsonObject
 
 /**
  * Writes neurons, enforcing every rule on the core's own writes and refusing a write that breaks one,
@@ -78,36 +100,51 @@ export class Writer {
   }
 
   /** Parses an input into a definition's own form (DS-19.1–19.4, DS-19.10): a draft, or every refusal. Never writes. */
-  async parse(input: unknown, definition: string, options: CreateOptions = {}): Promise<Draft> {
-    const judge = await this.judgeOver([{ '@extends': definition, ...(isObject(input) ? input : {}) }])
-    const { parsed, shape } = this.parseValues(judge, definition, input, options.as === 'definition', undefined)
-    if (options.as !== 'definition') {
-      // every required field is set (DS-19.10, DS-14.15, DS-15.5)
-      const missing: Refusal[] = []
-      for (const field of shape.values()) {
-        if (Object.hasOwn(parsed, field.name) || field.name.startsWith('@')) continue
-        if (field.kind === 'relation' && field.declaration['@nullable'] !== true) missing.push(refusal('required', 'DS-15.5', [field.name], { field: field.name }))
-        if (field.kind === 'inline') {
-          const configured = judge.primitives.configure(field.declaration)
-          if (configured.ok && configured.value.default === undefined) missing.push(refusal('required', 'DS-14.15', [field.name], { field: field.name }))
-        }
-      }
-      if (missing.length > 0) refuse(`parse into ${definition}`, ...missing)
-    }
-    return parsed
+  async parse(input: unknown, definition: string, options: CreateOptions & { readonly kind?: string } = {}): Promise<OwnForm> {
+    const reading = await this.readingOver([{ '@extends': definition, ...(isObject(input) ? input : {}) }])
+    if (options.as === 'definition') return (await this.parseValues(reading, definition, input, true, undefined)).parsed
+    const outcome = await this.parsing(reading, input, definition, options.kind)
+    if (!outcome.ok) refuse(`parse into ${definition}`, ...outcome.refusals)
+    const value = (outcome as { value: unknown }).value
+    return value instanceof Draft ? value.ownForm() : (value as OwnForm)
+  }
+
+  /**
+   * Parses an input into a definition (§19) and says how: the result, or every refusal, with the keys it went
+   * through (DS-19.33). Never writes.
+   */
+  async parseReport(input: unknown, definition: string, options: { readonly kind?: string } = {}): Promise<ParseReport> {
+    const reading = await this.readingOver([{ '@extends': definition, ...(isObject(input) ? input : {}) }])
+    const outcome = await this.parsing(reading, input, definition, options.kind)
+    if (!outcome.ok) return { ok: false, refusals: outcome.refusals, passed: outcome.passed }
+    const value = outcome.value
+    return value instanceof Draft
+      ? { ok: true, value: value.ownForm(), draft: true, holdsDrafts: value.holdsDrafts(), passed: outcome.passed, throughNull: outcome.throughNull }
+      : { ok: true, value, draft: false, holdsDrafts: false, passed: outcome.passed, throughNull: outcome.throughNull }
+  }
+
+  private async parsing(reading: Reading, given: unknown, definition: string, kind: string | undefined): Promise<Awaited<ReturnType<Reading['parser']['parse']>>> {
+    // a neuron instance is read at its own revision (DS-19.3, DS-18.5)
+    const input = isInstance(given) ? await reading.settled(given.stored as unknown as StoredDocument) : given
+    const chain = chainOf(reading.snapshot, definition)
+    // a data neuron with fields of its own parses into its own shape (DS-8.10)
+    const shape = chain.ok && !chain.chain.includes('core:inline') && isObject(input) && input['@fields'] !== undefined ? this.dataShape(`parse into ${definition}`, reading.judge, definition, input) : undefined
+    return reading.parser.parse(input, definition, { ...(kind === undefined ? {} : { kind }), ...(shape === undefined ? {} : { shape }) })
   }
 
   /** Creates a neuron from the definition it extends directly (DS-8.6), with a new id and creation time. */
   async create(definition: string, values: unknown, options: CreateOptions = {}): Promise<NeuronInstance> {
     return this.serial(async () => {
       const action = `create a neuron of ${definition}`
-      if (!isObject(values)) refuse(action, refusal('wrong_form', 'DS-19.4', [], { type: definition }))
-      const given = values as JsonObject
+      const asDefinition = options.as === 'definition'
+      // a data neuron is made from any input its definitions read (§19); a definition from its own form
+      if (asDefinition && !isObject(values)) refuse(action, refusal('wrong_form', 'DS-19.4', [], { type: definition }))
+      const given = isObject(values) ? values : {}
       if (Object.hasOwn(given, '@extends')) refuse(action, refusal('not_allowed', 'DS-8.6', ['@extends'], { rule: 'DS-8.6' }))
       if (idForm(definition) !== 'core' && idForm(definition) !== 'def') refuse(action, refusal('not_valid', 'DS-8.5', ['@extends'], { id: definition }))
-      const asDefinition = options.as === 'definition'
-      const judge = await this.judgeOver([{ '@extends': definition, ...given }])
-      const { parsed } = this.parseValues(judge, definition, given, asDefinition, undefined)
+      const reading = await this.readingOver([{ '@extends': definition, ...given }])
+      const judge = reading.judge
+      const { parsed } = await this.parseValues(reading, definition, values, asDefinition, undefined)
 
       const now = this.clock()
       let id: string
@@ -140,6 +177,7 @@ export class Writer {
         createdAt = generated.createdAt
       }
       const document: Document = { _id: id, '@extends': definition, '@created_at': createdAt, ...parsed }
+      if (asDefinition) await this.usable(action, document)
       await this.place(action, document, undefined, options.place)
       await this.verify(action, document)
       try {
@@ -169,17 +207,9 @@ export class Writer {
       const extended = Object.hasOwn(given, '@extends') ? given['@extends'] : (stored['@extends'] ?? 'core:neuron')
       if (typeof extended !== 'string') refuse(action, refusal('wrong_form', 'DS-8.5', ['@extends'], { type: 'core:def-id' }))
       const { '@extends': _extends, ...rest } = given
-      const candidateOwn = { ...stored, ...rest, '@extends': extended as string } as Document
-      const judge = await this.judgeOver([candidateOwn], new Map([[id, candidateOwn]]))
-      const { parsed, shape } = this.parseValues(judge, extended as string, rest, asDefinition, stored)
-
-      const merged: Document = { ...stored, ...parsed, '@extends': extended as string }
-      // a neuron created before @created_at was generated gets it on its next write (DS-14.14)
-      if (!Object.hasOwn(merged, '@created_at')) merged['@created_at'] = new Date(this.clock()).toISOString()
-      if (!asDefinition) this.reparseOwnFields(action, judge, stored, merged, shape, rest)
-      if (asDefinition) await this.checkDefinitionChange(action, stored, merged)
+      const merged = await this.updated(action, stored, rest, extended as string, asDefinition)
       // a list entry keeps the list and the neuron its id was derived from (DS-22.4)
-      const entryChain = chainOf(judge.snapshot, extended as string)
+      const entryChain = chainOf((await this.judgeOver([merged])).snapshot, extended as string)
       if (entryChain.ok && entryChain.chain.includes('core:list-entry') && (stored['@parent'] !== merged['@parent'] || stored['@item'] !== merged['@item'])) {
         refuse(action, refusal('not_allowed', 'DS-22.4', [], { rule: 'DS-22.4' }))
       }
@@ -188,6 +218,156 @@ export class Writer {
       await this.store().put({ ...merged, _rev: rev } as NewDocument)
       return this.readOne(id)
     })
+  }
+
+  /**
+   * What an update leaves, before it is placed and checked: the values parsed (DS-14.10), a data neuron's values
+   * whose type its own `@fields` changes parsed into it (DS-14.23), and its outdated values replaced (DS-14.21); for a
+   * definition, the change of kind checked (DS-8.21), each field whose type changes made to read the old values with
+   * `@was` (DS-14.17, DS-14.18), and its own conversions usable (DS-17.24).
+   */
+  private async updated(action: string, stored: Document, values: JsonObject, extended: string, asDefinition: boolean, saving = false): Promise<Document> {
+    const candidateOwn = { ...stored, ...values, '@extends': extended } as Document
+    const reading = await this.readingOver([candidateOwn], new Map([[stored._id, candidateOwn]]))
+    const { parsed, shape } = await this.parseValues(reading, extended, values, asDefinition, stored)
+    const merged: Document = { ...stored, ...parsed, '@extends': extended }
+    // a neuron created before @created_at was generated gets it on its next write (DS-14.14)
+    if (!Object.hasOwn(merged, '@created_at')) merged['@created_at'] = new Date(this.clock()).toISOString()
+    if (asDefinition) {
+      await this.checkDefinitionChange(action, stored, merged)
+      await this.typeChanges(action, stored, merged)
+      await this.usable(action, merged)
+      return merged
+    }
+    await this.reparseOwnFields(action, reading, stored, merged, shape, parsed)
+    await this.replaceOutdated(stored, merged, values, saving)
+    return merged
+  }
+
+  /**
+   * DS-14.21: on the next write an author makes, an outdated value of an inline field is replaced by its result, unless
+   * it reads null as DS-14.20 says or reading it ran `core:null`. Those, and an outdated relation, are replaced when an
+   * author saves the neuron (DS-18.10). A field the write sets is left to it.
+   */
+  private async replaceOutdated(stored: Document, merged: Document, given: JsonObject, saving: boolean): Promise<void> {
+    const reading = await this.readingOver([stored])
+    const thing = await reading.settled(stored as unknown as StoredDocument)
+    for (const [name, read] of thing.judged.values) {
+      if (read.from !== 'outdated' || Object.hasOwn(given, name) || read.dangling === true) continue
+      const field = thing.judged.fields.get(name)
+      if (field === undefined) continue
+      if (field.kind === 'inline' && (saving || read.throughNull !== true)) merged[name] = read.value
+      else if (field.kind === 'relation' && saving && !(read.draft instanceof Draft)) merged[name] = read.value
+    }
+  }
+
+  /**
+   * DS-14.17, DS-14.18: an update that changes a field's type from A to B, or makes it not nullable or required, reads
+   * the old values or is refused: A and B both relations, A implementing B, a usable conversion of B or its chain keyed
+   * by A or a definition A implements, or `@to` of A with B as a key; `null` parsed into the new declaration when it
+   * is no longer accepted. The same holds for every type left in `@was`. The core adds A, and `core:null`, to `@was`.
+   */
+  private async typeChanges(action: string, stored: Document, merged: Document): Promise<void> {
+    const before = isObject(stored['@fields']) ? stored['@fields'] : {}
+    const after = isObject(merged['@fields']) ? merged['@fields'] : {}
+    if (canonicalJson(before) === canonicalJson(after)) return
+    const old = (await this.readingOver([stored], new Map([[stored._id, stored]]))).judge.resolve(stored._id)?.fields
+    const reading = await this.readingOver([merged], new Map([[merged._id, merged]]))
+    const fresh = reading.judge.resolve(merged._id)?.fields
+    if (old === undefined || fresh === undefined) return
+    const required = (field: Field): boolean => {
+      if (field.kind === 'relation') return field.declaration['@nullable'] !== true
+      if (field.kind !== 'inline') return false
+      const configured = reading.judge.primitives.configure(field.declaration)
+      return configured.ok && configured.value.default === undefined
+    }
+    const fields: Record<string, Json> = { ...after }
+    const refusals: Refusal[] = []
+    for (const [name, declaration] of Object.entries(after)) {
+      if (!Object.hasOwn(before, name)) continue
+      const a = old.get(name)
+      const b = fresh.get(name)
+      if (a === undefined || b === undefined || a.declaredBy !== stored._id) continue
+      const typeChanged = a.type !== b.type
+      const tightened = (a.declaration['@nullable'] === true && b.declaration['@nullable'] !== true) || (!required(a) && required(b))
+      const was = Array.isArray(b.declaration['@was']) ? (b.declaration['@was'] as string[]) : []
+      const added: string[] = []
+      if (typeChanged && !(a.kind === 'relation' && b.kind === 'relation') && !was.includes(a.type)) added.push(a.type)
+      if (tightened && !was.includes('core:null')) added.push('core:null')
+      if (!typeChanged && !tightened && was.length === 0) continue
+      for (const type of [...was, ...added]) {
+        const reads = type === 'core:null' ? (await reading.parser.field(null, b)).ok : this.reads(reading, type, b)
+        if (!reads) refusals.push(refusal('not_allowed', 'DS-14.17', ['@fields', name], { rule: 'DS-14.17', from: type, to: b.type }))
+      }
+      if (added.length === 0) continue
+      const object: JsonObject = typeof declaration === 'string' ? { '@extends': declaration } : (declaration as JsonObject)
+      fields[name] = { ...object, '@was': [...was, ...added] }
+    }
+    if (refusals.length > 0) refuse(action, ...refusals)
+    merged['@fields'] = fields
+  }
+
+  /** Whether a field of declaration B reads the values of type A (DS-14.17). */
+  private reads(reading: Reading, a: string, b: Field): boolean {
+    const chainA = chainOf(reading.snapshot, a)
+    if (!chainA.ok) return false
+    const aInline = chainA.chain.includes('core:inline')
+    if (!aInline && b.kind === 'relation') return true
+    if (chainA.chain.includes(b.type)) return true
+    const conversions = reading.judge.resolve(b.type)?.conversions
+    for (const key of chainA.chain) {
+      const entry = conversions?.get(key)
+      if (entry === undefined) continue
+      const normalized = normalizeConversion(entry)
+      if (normalized === undefined || unusable(reading.judge.conversionContext, b.type, key, normalized) === undefined) return true
+    }
+    return !aInline && reading.judge.resolve(a)?.to.has(b.type) === true
+  }
+
+  /** DS-17.24: a core refuses a local write of a definition whose own conversions are unusable. */
+  private async usable(action: string, document: Document): Promise<void> {
+    const from = document['@from']
+    if (!isObject(from)) return
+    const reading = await this.readingOver([document], new Map([[document._id, document]]))
+    const refusals: Refusal[] = []
+    for (const [key, entry] of Object.entries(from)) {
+      if (key === '@self') continue
+      const normalized = normalizeConversion(entry as Json)
+      if (normalized === undefined || conversionProblems(reading.judge.conversionContext, normalized, ['@from', key], false, []).length > 0) continue
+      const reason = unusable(reading.judge.conversionContext, document._id, key, normalized)
+      if (reason !== undefined) refusals.push(refusal('not_valid', 'DS-17.24', ['@from', key], { reason }))
+    }
+    if (refusals.length > 0) refuse(action, ...refusals)
+  }
+
+  /**
+   * DS-14.22: before an update to a definition, the neurons of the copy whose values would be outdated, invalid or
+   * unresolved after it, with the update as it would be written, `@was` included. Nothing is written.
+   */
+  async impact(id: string, rev: string, values: unknown): Promise<Impact> {
+    const action = `update ${id}`
+    if (!isObject(values)) refuse(action, refusal('wrong_form', 'DS-19.4', [], { type: 'object' }))
+    const stored = await this.current(action, id, rev)
+    const { '@extends': given, ...rest } = values as JsonObject
+    const extended = typeof given === 'string' ? given : ((stored['@extends'] as string | undefined) ?? 'core:neuron')
+    const merged = await this.updated(action, stored, rest, extended, idForm(id) === 'def')
+    const documents = (await this.store().list()).filter((document) => !isDeleted(document) && idForm(document._id) === 'data')
+    const reading = await this.readingOver([merged], new Map([[id, merged]]))
+    const outdated: { id: string; fields: string[] }[] = []
+    const invalid: string[] = []
+    const unresolved: string[] = []
+    for (const document of documents) {
+      const thing = await reading.settled(document)
+      if (!thing.judged.chain.includes(id) && thing.judged.state !== 'unresolved') continue
+      if (thing.judged.state === 'unresolved') {
+        if (chainOf(reading.snapshot, (document['@extends'] as string | undefined) ?? 'core:neuron').ok === false || thing.judged.missing.length > 0) unresolved.push(document._id)
+        continue
+      }
+      if (thing.judged.state === 'invalid') invalid.push(document._id)
+      const fields = [...thing.judged.values].filter(([, read]) => read.from === 'outdated').map(([name]) => name)
+      if (fields.length > 0) outdated.push({ id: document._id, fields })
+    }
+    return { definition: merged as unknown as JsonObject, outdated, invalid, unresolved }
   }
 
   /**
@@ -208,9 +388,9 @@ export class Writer {
       for (const draft of drafts) ids.set(draft.key, generateId('data', this.clock()))
       const swap = (values: JsonObject): JsonObject => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, typeof value === 'string' && ids.has(value) ? (ids.get(value) as { id: string }).id : value]))
       const refusals: Refusal[] = []
-      const collect = (path: readonly string[], run: () => void): void => {
+      const collect = async (path: readonly string[], run: () => Promise<void>): Promise<void> => {
         try {
-          run()
+          await run()
         } catch (error) {
           if (!(error instanceof NeuronRefusedError)) throw error
           refusals.push(...error.refusals.map((one) => ({ ...one, at: [...path, ...one.at] })))
@@ -219,10 +399,10 @@ export class Writer {
       const documents: Document[] = []
       for (const draft of drafts) {
         const values = swap(draft.values)
-        const judge = await this.judgeOver([{ '@extends': draft.definition, ...values }])
+        const reading = await this.readingOver([{ '@extends': draft.definition, ...values }])
         const made = ids.get(draft.key) as { id: string; createdAt: string }
-        collect(draft.path, () => {
-          const { parsed } = this.parseValues(judge, draft.definition, values, false, undefined)
+        await collect(draft.path, async () => {
+          const { parsed } = await this.parseValues(reading, draft.definition, values, false, undefined)
           documents.push({ _id: made.id, '@extends': draft.definition, '@created_at': made.createdAt, ...parsed })
         })
       }
@@ -230,21 +410,15 @@ export class Writer {
       const values = swap(owner.values)
       if (stored === undefined) {
         const made = generateId('data', this.clock())
-        const judge = await this.judgeOver([{ '@extends': owner.definition, ...values }])
-        collect([], () => {
-          const { parsed } = this.parseValues(judge, owner.definition, values, false, undefined)
+        const reading = await this.readingOver([{ '@extends': owner.definition, ...values }])
+        await collect([], async () => {
+          const { parsed } = await this.parseValues(reading, owner.definition, values, false, undefined)
           ownerDocument = { _id: made.id, '@extends': owner.definition, '@created_at': made.createdAt, ...parsed }
         })
       } else {
         const extended = (stored['@extends'] as string | undefined) ?? 'core:neuron'
-        const candidate = { ...stored, ...values, '@extends': extended } as Document
-        const judge = await this.judgeOver([candidate], new Map([[stored._id, candidate]]))
-        collect([], () => {
-          const { parsed, shape } = this.parseValues(judge, extended, values, false, stored)
-          const merged: Document = { ...stored, ...parsed, '@extends': extended }
-          if (!Object.hasOwn(merged, '@created_at')) merged['@created_at'] = new Date(this.clock()).toISOString()
-          this.reparseOwnFields(`save ${stored._id}`, judge, stored, merged, shape, values)
-          ownerDocument = merged
+        await collect([], async () => {
+          ownerDocument = await this.updated(`save ${stored._id}`, stored, values, extended, false, true)
         })
       }
       if (refusals.length > 0 || ownerDocument === undefined) refuse(action, ...refusals)
@@ -431,6 +605,12 @@ export class Writer {
     return run
   }
 
+  /** A reading of the copy with the definitions some documents name gathered, and `overlay` read as if it were stored. */
+  private async readingOver(documents: readonly Json[], overlay: ReadonlyMap<string, Document> = new Map()): Promise<Reading> {
+    const store = this.store()
+    return Reading.start(async (id) => (overlay.get(id) as StoredDocument | undefined) ?? store.get(id, false), [...overlay.values()] as unknown as StoredDocument[], this.lookups(), documents)
+  }
+
   private async judgeOver(documents: readonly Json[], overlay: ReadonlyMap<string, Document> = new Map()): Promise<Judge> {
     const snapshot = await Snapshot.gather(async (id) => (overlay.get(id) ?? (await this.store().get(id, false))) as Json | undefined, documents as Json[])
     return new Judge(snapshot)
@@ -559,8 +739,19 @@ export class Writer {
    * primitive and a relation as an id (DS-19.19). Refuses every key that is not a field, every value a
    * field refuses, and what only the core sets (DS-20.3).
    */
-  private parseValues(judge: Judge, definition: string, input: unknown, asDefinition: boolean, stored: Document | undefined): { parsed: Record<string, Json>; shape: ReadonlyMap<string, Field> } {
+  private async parseValues(reading: Reading, definition: string, given: unknown, asDefinition: boolean, stored: Document | undefined): Promise<{ parsed: Record<string, Json>; shape: ReadonlyMap<string, Field> }> {
+    const judge = reading.judge
     const action = stored === undefined ? `write a neuron of ${definition}` : `update ${stored._id}`
+    let input = given
+    const update = stored === undefined || asDefinition ? undefined : await reading.settled(stored as unknown as StoredDocument)
+    if (!asDefinition && !this.inOwnForm(action, judge, definition, input)) {
+      // a data neuron reads any input its definitions read (§19): one not in its own form is converted first
+      const outcome = await reading.parser.parse(input, definition, update === undefined ? {} : { update })
+      if (!outcome.ok) refuse(action, ...outcome.refusals)
+      const value = (outcome as { value: unknown }).value
+      if (!(value instanceof Draft)) return refuse(action, refusal('wrong_form', 'DS-19.4', [], { type: definition }))
+      input = value.ownForm()
+    }
     if (!isObject(input)) return refuse(action, refusal('no_conversion', 'DS-19.5', [], { form: Array.isArray(input) ? 'array' : typeof input }))
     const broken = checkJson(input)
     if (broken.length > 0) refuse(action, ...broken)
@@ -593,33 +784,48 @@ export class Writer {
       }
       const field = shape.get(key)
       if (field === undefined) {
-        refusals.push(refusal('unknown_key', 'DS-19.4', [key], { key }))
+        // a data neuron holds no @from (DS-17.7)
+        if (!asDefinition && key === '@from') refusals.push(refusal('not_allowed', 'DS-17.7', [key], { rule: 'DS-17.7' }))
+        else refusals.push(refusal('unknown_key', 'DS-19.4', [key], { key }))
         continue
       }
-      const one = this.parseField(judge, field, value as Json)
+      const one = await this.parseField(reading, field, value as Json)
       if (one.ok) parsed[key] = one.value
       else refusals.push(...one.refusals.map((each) => ({ ...each, at: [key, ...each.at] })))
     }
     if (refusals.length > 0) refuse(action, ...refusals)
-    return { parsed, shape }
+    if (asDefinition) return { parsed, shape }
+    // the neuron parsers of its chain (DS-19.30–19.32)
+    const authorFields = Object.fromEntries(Object.entries(parsed).filter(([key]) => !key.startsWith('@')))
+    const run = reading.parser.neuronParsersOn(definition, shape, authorFields, update)
+    if ('refusals' in run) refuse(action, ...run.refusals)
+    return { parsed: { ...parsed, ...(run as { fields: Record<string, Json> }).fields }, shape }
   }
 
-  private parseField(judge: Judge, field: Field, value: Json): { ok: true; value: Json } | { ok: false; refusals: readonly Refusal[] } {
-    const nullable = field.declaration['@nullable'] === true
-    switch (field.kind) {
-      case 'inline':
-        return judge.primitives.parse(value, field.declaration)
-      case 'relation':
-        // DS-19.19: a data: id is itself, null where nullable; a draft is created only by saving (DS-19.20)
-        if (value === null) return nullable ? { ok: true, value: null } : { ok: false, refusals: [refusal('required', 'DS-15.5', [], { field: field.name })] }
-        if (typeof value === 'string' && idForm(value) === 'data') return { ok: true, value }
-        if (isObject(value)) return { ok: false, refusals: [refusal('not_allowed', 'DS-19.20', [], { rule: 'DS-19.20' })] }
-        return { ok: false, refusals: [refusal('wrong_form', 'DS-12.7', [], { type: 'core:data-neuron-id' })] }
-      case 'unknown':
-        return { ok: false, refusals: [refusal('missing_definition', 'DS-19.21', [], { id: field.type })] }
-      default:
-        return { ok: false, refusals: [refusal('integrity', 'DS-14.2', [], { definition: field.declaredBy, key: field.name })] }
+  /** Whether an input is in a data neuron's own form (DS-19.4): an object whose every author key is a field of its shape. */
+  private inOwnForm(action: string, judge: Judge, definition: string, input: unknown): boolean {
+    if (!isObject(input)) return false
+    const chain = chainOf(judge.snapshot, definition)
+    if (!chain.ok || chain.chain.includes('core:inline')) return true
+    const shape = this.dataShape(action, judge, definition, input)
+    return Object.keys(input).every((key) => key.startsWith('@') || key.startsWith('_') || shape.has(key))
+  }
+
+  /**
+   * A value parsed into its field (DS-14.10, DS-19.10): an inline one through its primitive and the conversions of
+   * its chain; a relation as DS-19.19 says, and a draft in it only by saving (DS-19.20).
+   */
+  private async parseField(reading: Reading, field: Field, value: Json): Promise<{ ok: true; value: Json } | { ok: false; refusals: readonly Refusal[] }> {
+    if (field.kind === 'relation' && value === null && field.declaration['@nullable'] !== true) return { ok: false, refusals: [refusal('required', 'DS-15.5', [], { field: field.name })] }
+    if (field.kind === 'relation' && isObject(value)) return { ok: false, refusals: [refusal('not_allowed', 'DS-19.20', [], { rule: 'DS-19.20' })] }
+    const outcome = await reading.parser.field(value, field)
+    if (!outcome.ok) {
+      // a relation holds an id: a value its target reads no conversion of is not one (DS-12.7)
+      if (field.kind === 'relation' && outcome.refusals.every((one) => one.code === 'no_conversion')) return { ok: false, refusals: [refusal('wrong_form', 'DS-12.7', [], { type: 'core:data-neuron-id' })] }
+      return { ok: false, refusals: outcome.refusals }
     }
+    if (outcome.value instanceof Draft) return { ok: false, refusals: [refusal('not_allowed', 'DS-19.20', [], { rule: 'DS-19.20' })] }
+    return { ok: true, value: outcome.value }
   }
 
   /** The shape of a data neuron: its chain's fields and its own declarations (DS-8.10). */
@@ -642,7 +848,7 @@ export class Writer {
   }
 
   /** DS-14.23: a value whose field the same write gives a new type in the neuron's own @fields is parsed into it. */
-  private reparseOwnFields(action: string, judge: Judge, stored: Document, merged: Document, shape: ReadonlyMap<string, Field>, given: JsonObject): void {
+  private async reparseOwnFields(action: string, reading: Reading, stored: Document, merged: Document, shape: ReadonlyMap<string, Field>, given: JsonObject): Promise<void> {
     const before = isObject(stored['@fields']) ? stored['@fields'] : {}
     const after = isObject(merged['@fields']) ? merged['@fields'] : {}
     for (const [name, declaration] of Object.entries(after)) {
@@ -650,9 +856,9 @@ export class Writer {
       if (canonicalJson(before[name] ?? null) === canonicalJson(declaration)) continue
       const field = shape.get(name)
       if (field === undefined) continue
-      const one = this.parseField(judge, field, merged[name] as Json)
+      const one = await this.parseField(reading, field, merged[name] as Json)
       if (!one.ok) refuse(action, ...one.refusals.map((each) => ({ ...each, at: [name, ...each.at] })))
-      else merged[name] = one.value
+      else merged[name] = (one as { value: Json }).value
     }
   }
 
@@ -685,8 +891,9 @@ export class Writer {
   private async verify(action: string, document: Document, overlay: ReadonlyMap<string, Document> = new Map()): Promise<void> {
     const withSelf = new Map(overlay)
     withSelf.set(document._id, document)
-    const judge = await this.judgeOver([document], withSelf)
-    const judged = judge.judge(document as StoredNeuron)
+    const reading = await this.readingOver([document], withSelf)
+    const judge = reading.judge
+    const judged = (await reading.settled(document as unknown as StoredDocument)).judged
     if (judged.state === 'unresolved') refuse(action, ...this.missingRefusals(judged.missing, 'DS-3.8'))
     if (judged.state === 'invalid') refuse(action, ...judged.broken)
     // what an element would leave out is refused on a local write (DS-23.11)

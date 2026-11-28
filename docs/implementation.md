@@ -526,6 +526,25 @@ changes.
     link from an email).
   - The position, job and boss examples of §14 pass.
   - The Luis and Ana tables of §18 pass, the offline device included, as cluster e2e.
+- **Notes**, choices made while building it, each within the rules:
+  - parsing is one engine (`model/parse.ts`), asynchronous because an input neuron's `@to` and a template's paths
+    read through a reading. Primitives in code keep their synchronous pipeline (`parsing/primitives.ts`), which the
+    engine runs; custom primitives' conversions of `@from` run in the engine;
+  - the judge stays synchronous: a value that breaks its field but is valid for a type in `@was` is a candidate, and
+    a reading settles it by parsing (DS-14.19, DS-14.24). Every reading, write check and instance reads settled
+    neurons. An outdated relation that reads a draft is a theoretical neuron of the reading (DS-18.7), and an instance
+    being edited holds it as part of its content, saved with it, but not as an edit (DS-14.21);
+  - `core.dataset.parse(input, definition, { kind })` gives the own form with drafts nested;
+    `core.dataset.parseReport` also gives the keys it went through (DS-19.33); `core.dataset.impact(id, rev, values)`
+    lists what an update to a definition would make outdated, invalid or unresolved (DS-14.22), with the `@was` it
+    would add;
+  - `core.dataset.create` reads any input a data neuron's definitions read, so `create(employee, "Ana")` works; a
+    draft in a relation is still refused (DS-19.20);
+  - the parameters that hold syntaxes (`@cases`, `@values`, `@map`, `@if`, `@then`) are checked by their structure,
+    since `core:primitive` refuses core keys in values (DS-5.8);
+  - a conversion in code keyed by a definition that is not inline reads the neuron as its text, which is how
+    `core:string` reads `core:neuron` (DS-17.19);
+  - an instance being saved creates a list for each required list relation that nothing set (DS-22.13).
 
 ### Phase 12 · Functions and events
 
@@ -754,6 +773,30 @@ Places where the spec is silent or contradicts itself, each with the user's deci
     Asked for at 80 rem, `card` is as wide as what it holds, and takes the screen layers of 80 rem.
 
 
+15. **The `position` example and DS-19.26** (§14). With `"@returns": ["@self", "core:null"]`, a stored `"Boss"` was
+    said to read the default, but `core:null` gives the default only when `@use_default_on_null` is `true`.
+
+    *Decided:* DS-19.26 stays. The example sets `@use_default_on_null`, and says that without it `"Boss"` stays
+    invalid.
+
+    ```json
+    { "_id": "def:…position", "@extends": "core:string", "@options": ["engineer", "designer"],
+      "@default": "engineer", "@use_default_on_null": true,
+      "@from": { "core:string": { "@extends": "core:parse-values",
+        "@values": [{ "@equals": "Eng", "@then": "engineer" }], "@returns": ["@self", "core:null"] } } }
+    ```
+16. **A renamed field and DS-17.24** (§17). Renaming `name` in `person` itself is a local write that makes its own
+    conversion unusable, which DS-17.24 refuses.
+
+    *Decided:* the example renames `name` in a definition `person` extends: `person` stays valid, a string is an
+    integrity error, and the next local write to `person` is refused.
+
+    ```json
+    { "_id": "def:…base", "@fields": { "full_name": "core:string" } }
+    { "_id": "def:…person", "@extends": "def:…base",
+      "@from": { "core:string": { "@extends": "core:parse-into-field", "@field": "name" } } }
+    ```
+
 ## Ledger
 
 | phase | status | steps | spec commit |
@@ -768,7 +811,7 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 8 Grids, sizes, the space-aware UI | done | 14 | 2c4d8b1 |
 | 9 Themes | done | 15 | fb87897 |
 | 10 Instances, editing, saving | done | 16 | 56eb8c4 |
-| 11 Conversions, drafts, changing types | | | |
+| 11 Conversions, drafts, changing types | done | 17 | de83763 |
 | 12 Functions and events | | | |
 | 13 Indexes and queries | | | |
 | 14 Definers | | | |

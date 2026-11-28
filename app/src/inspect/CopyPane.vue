@@ -54,6 +54,8 @@ const names = computed(() => new Map(instances.value.map((instance) => [instance
 const nameOf = (id: string): string => (id.startsWith('core:') ? id : (names.value.get(id) ?? id))
 const values = computed(() => Object.entries(current.value?.values ?? {}).sort(([a], [b]) => Number(a.startsWith('@')) - Number(b.startsWith('@')) || a.localeCompare(b)))
 const json = (value: unknown): string => JSON.stringify(value)
+/** An outdated relation reads a draft: a theoretical neuron, shown by its own form (DS-14.19, DS-18.7). */
+const isDraft = (value: unknown): boolean => value !== null && typeof value === 'object' && !Array.isArray(value)
 /** A value that names a neuron of the copy, which the table shows as a link to it. */
 const linked = (value: unknown): string | undefined => (typeof value === 'string' && names.value.has(value) ? value : undefined)
 const creating = ref(false)
@@ -138,7 +140,12 @@ async function written(id: string | undefined): Promise<void> {
               <button v-if="linked(read.value)" class="link" @click="selected = linked(read.value)">{{ nameOf(read.value as string) }}</button>
               <template v-else>{{ json(read.value) }}</template>
             </td>
-            <td class="from muted">{{ read.from === 'default' ? 'default' : '' }}</td>
+            <td class="from muted">
+              <template v-if="read.from === 'default'">default</template>
+              <span v-else-if="read.from === 'outdated'" class="outdated" :title="`stored as ${json(read.stored)}, which a write replaces (DS-14.21)`">
+                {{ isDraft(read.value) ? 'theoretical' : 'outdated' }}<template v-if="read.throughNull"> · through core:null</template><template v-if="read.dangling"> · dangling</template>
+              </span>
+            </td>
           </tr>
         </table>
         <details>
@@ -152,6 +159,10 @@ async function written(id: string | undefined): Promise<void> {
 </template>
 
 <style scoped>
+.outdated {
+  color: var(--warn);
+  cursor: help;
+}
 .pane {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);

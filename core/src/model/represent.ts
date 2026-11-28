@@ -5,9 +5,10 @@ import { idForm } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import type { RepresentationCode } from '../parsing/code.js'
 import { canonicalJson } from '../util/canonicalJson.js'
-import { Judge, type Judgment } from './judge.js'
+import { Judge, type Judgment, type ReadValue } from './judge.js'
 import { conditionHolds } from './conditions.js'
 import { Lists } from './lists.js'
+import { Draft, Parser } from './parse.js'
 import { parseInputPath, parseMemberPath, parseTemplate, type Argument } from './paths.js'
 import { chainOf, type Field } from './resolve.js'
 import { Snapshot } from './Snapshot.js'
@@ -78,8 +79,12 @@ export class Reading {
   readonly judge: Judge
   /** The lists of the copy, read through its system records; undefined where a reading has none. */
   readonly lists: Lists | undefined
+  /** Parses inputs into the definitions of this reading (§19). */
+  readonly parser: Parser
   private readonly read: ReadStored
   private readonly neurons: Map<string, Promise<NeuronThing | undefined>>
+  /** The theoretical neuron each outdated relation reads, by neuron and field (DS-14.19). */
+  private readonly outdatedThings = new Map<string, NeuronThing>()
 
   private constructor(read: ReadStored, snapshot: Snapshot, lookups: Lookups | undefined) {
     this.read = read
@@ -87,13 +92,28 @@ export class Reading {
     this.judge = new Judge(snapshot)
     this.neurons = new Map()
     this.lists = lookups === undefined ? undefined : new Lists(this, lookups)
+    this.parser = new Parser(this)
   }
 
-  static async start(read: ReadStored, documents: readonly StoredDocument[] = [], lookups?: Lookups): Promise<Reading> {
-    const snapshot = await Snapshot.gather(async (id) => (await read(id)) as unknown as Json | undefined, documents as unknown as Json[])
+  /**
+   * A reading of the copy: `documents` are read as if they were stored, and the definitions `gather` names are
+   * gathered with theirs, such as those of a write that has no id yet.
+   */
+  static async start(read: ReadStored, documents: readonly StoredDocument[] = [], lookups?: Lookups, gather: readonly Json[] = []): Promise<Reading> {
+    const snapshot = await Snapshot.gather(async (id) => (await read(id)) as unknown as Json | undefined, [...(documents as unknown as Json[]), ...gather])
     const reading = new Reading(read, snapshot, lookups)
-    for (const document of documents) reading.neurons.set(document._id, Promise.resolve(reading.thingOf(document)))
+    for (const document of documents) reading.neurons.set(document._id, reading.settled(document))
     return reading
+  }
+
+  /**
+   * A document read as if it were stored, such as a theoretical neuron (DS-18.7), whose definitions the reading
+   * already holds. It is judged as it is: what it holds was parsed to make it.
+   */
+  add(document: JsonObject): NeuronThing {
+    const thing = this.thingOf(document as unknown as StoredDocument)
+    this.neurons.set(thing.id, Promise.resolve(thing))
+    return thing
   }
 
   /** A neuron of the copy, read through its definitions; undefined when it is not stored or deleted (DS-20.18). */
@@ -114,17 +134,66 @@ export class Reading {
         const document = await this.read(id)
         if (document === undefined) return undefined
         await this.snapshot.include(async (wanted) => (await this.read(wanted)) as unknown as Json | undefined, [document as unknown as Json])
-        return this.thingOf(document)
+        return this.settled(document)
       })()
       this.neurons.set(id, known)
     }
     return known
   }
 
-  /** A stored neuron, deleted or not, as a thing. */
+  /** A stored neuron, deleted or not, as a thing, judged without settling what may be outdated: see `settled`. */
   thingOf(document: StoredDocument): NeuronThing {
     const stored = document as unknown as StoredNeuron
     return { kind: 'neuron', id: document._id, stored, judged: this.judge.judge(stored) }
+  }
+
+  /**
+   * A stored neuron, deleted or not, as a thing, its outdated values settled (DS-14.19–14.21, DS-14.24): each value
+   * that breaks its field but is valid for a type in its `@was` reads as what parsing it into the field gives. A
+   * refused one breaks the field, and one refused for a missing definition makes the neuron unresolved.
+   */
+  async settled(document: StoredDocument): Promise<NeuronThing> {
+    const thing = this.thingOf(document)
+    const candidates = thing.judged.candidates
+    if (candidates === undefined) return thing
+    const values = new Map(thing.judged.values)
+    const broken = [...thing.judged.broken]
+    const missing = [...thing.judged.missing]
+    for (const candidate of candidates) {
+      const name = candidate.field.name
+      if (candidate.neuron) {
+        // DS-14.20: its input is the instance of the neuron it names; the state never depends on it
+        const named = await this.neuron(candidate.stored as string)
+        const parsed = named === undefined || named.judged.state !== 'valid' ? undefined : await this.parser.field(named, candidate.field)
+        const read: ReadValue = parsed?.ok === true && !(parsed.value instanceof Draft) ? { value: parsed.value, from: 'outdated', stored: candidate.stored } : { value: null, from: 'outdated', stored: candidate.stored, dangling: true }
+        values.set(name, read)
+        continue
+      }
+      const parsed = await this.parser.field(candidate.stored, candidate.field)
+      if (parsed.ok) {
+        const value = parsed.value
+        values.set(name, value instanceof Draft ? { value: value.ownForm(), from: 'outdated', stored: candidate.stored, throughNull: parsed.throughNull, draft: value } : { value, from: 'outdated', stored: candidate.stored, throughNull: parsed.throughNull })
+        continue
+      }
+      // a value refused for a missing definition makes its neuron unresolved (DS-14.24)
+      const absent = parsed.refusals.filter((one) => one.code === 'missing_definition')
+      if (absent.length > 0) missing.push(...absent.map((one) => ({ id: String(one.values.id ?? ''), reason: this.snapshot.missing(String(one.values.id ?? '')) ?? ('absent' as const) })))
+      else broken.push(...candidate.refusals)
+    }
+    const { candidates: _settled, ...rest } = thing.judged
+    const judged: Judgment =
+      missing.length > 0 ? { ...rest, state: 'unresolved', broken: [], missing, values: new Map(), fields: new Map() } : { ...rest, state: broken.length > 0 ? 'invalid' : 'valid', broken, values }
+    return { ...thing, judged }
+  }
+
+  /** The theoretical neuron an outdated relation reads (DS-14.19), the same one for the reading's life. */
+  private outdatedTarget(holder: string, field: string, draft: Draft): NeuronThing {
+    const marker = `${holder} ${field}`
+    const known = this.outdatedThings.get(marker)
+    if (known !== undefined) return known
+    const made = this.parser.materialize(draft)
+    this.outdatedThings.set(marker, made)
+    return made
   }
 
   /** Evaluates a member path from a neuron (DS-16.17). */
@@ -244,8 +313,12 @@ export class Reading {
           const isFunction = this.judge.resolve(current.judged.extends)?.functions.has(name) === true
           return failed(refusal(isFunction ? 'not_valid' : 'unknown_key', isFunction ? 'DS-16.18' : 'DS-16.17', [], { path, key: name }))
         }
-        const value = current.judged.values.get(name)?.value ?? null
-        if (field.kind === 'relation' || (field.kind === 'unknown' && typeof value === 'string' && idForm(value) === 'data')) {
+        const read = current.judged.values.get(name)
+        const value = read?.value ?? null
+        if (field.kind === 'relation' && read?.draft instanceof Draft) {
+          // an outdated relation reads as the theoretical neuron of its draft (DS-14.19)
+          current = this.outdatedTarget(current.id, name, read.draft)
+        } else if (field.kind === 'relation' || (field.kind === 'unknown' && typeof value === 'string' && idForm(value) === 'data')) {
           // an empty or dangling relation ends the path with null (DS-16.17)
           if (typeof value !== 'string') return ok(null)
           const target = await this.target(field, value)
@@ -334,6 +407,21 @@ export class Reading {
     // a conversion that declares no inputs takes no arguments (DS-16.17)
     const [given] = args.keys()
     if (given !== undefined) return failed(refusal('unknown_key', 'DS-16.17', [], { key, input: given, reason: 'takes no such input' }))
+    return this.entry(thing, key, budget, async (raw) => this.into(raw, key, budget))
+  }
+
+  /**
+   * What the entry under a key gives (DS-16.13), before it becomes the result: what parsing an input neuron through the
+   * `@to` of DS-19.6 reads, configured by the declaration it is parsed into.
+   */
+  async raw(thing: Thing, key: string, budget: Budget): Promise<Raw | { readonly refusals: readonly Refusal[] }> {
+    const evaluated = await this.entry(thing, key, budget, async (raw) => ({ ok: true, value: null, raw }) as Evaluated & { raw: Raw })
+    if (!evaluated.ok) return { refusals: evaluated.refusals }
+    return (evaluated as unknown as { raw: Raw }).raw
+  }
+
+  /** Evaluates the entry under a key on a thing, and hands what it gives on, within the marker that stops a cycle (DS-13.7). */
+  private async entry(thing: Thing, key: string, budget: Budget, then: (raw: Raw) => Promise<Evaluated>): Promise<Evaluated> {
     const marker = `${thing.kind === 'neuron' ? thing.id : `${thing.type} ${canonicalJson(thing.value)}`} → ${key}`
     // a representation that reaches itself again stops with an error (DS-13.7)
     if (budget.converting.includes(marker)) return failed(refusal('not_valid', 'DS-13.7', [], { reason: 'cycle', key }))
@@ -356,11 +444,11 @@ export class Reading {
         if (!reached.ok) return reached
         raw = { thing: reached.value }
       } else if (isObject(entry.value)) {
-        const converted = await this.conversion(input, entry.value, budget)
+        const converted = await this.conversion(input, entry.value, budget, undefined, key)
         if ('refusals' in converted) return failed(...converted.refusals.map((one) => ({ ...one, values: { ...one.values, key } })))
         raw = converted
       } else return failed(refusal('not_valid', 'DS-16.2', [], { key, reason: 'neither a path nor a conversion' }))
-      return await this.into(raw, key, budget)
+      return await then(raw)
     } finally {
       budget.converting.pop()
     }
@@ -370,14 +458,18 @@ export class Reading {
    * Evaluates a conversion in object form (DS-17.11) on an input, with the names of a scope (DS-23.22):
    * `core:to-string-template` and `core:to-choice`. The other kinds come with phase 11.
    */
-  async conversion(input: Thing, entry: JsonObject, budget: Budget, scope?: Scope): Promise<Raw | { readonly refusals: readonly Refusal[] }> {
+  async conversion(input: Thing, entry: JsonObject, budget: Budget, scope?: Scope, key?: string): Promise<Raw | { readonly refusals: readonly Refusal[] }> {
     const kind = entry['@extends']
     if (kind === 'core:to-string-template' && typeof entry['@expression'] === 'string') {
       const rendered = await this.template(input, entry['@expression'], budget, scope)
       return rendered.ok ? { json: rendered.value } : { refusals: rendered.refusals }
     }
     if (kind === 'core:to-choice') return this.choice(input, entry, budget, scope)
-    return { refusals: [refusal('not_valid', 'DS-16.2', [], { kind: typeof kind === 'string' ? kind : null, reason: 'a conversion kind this library does not evaluate yet' })] }
+    if (typeof kind === 'string' && kind.startsWith('core:parse-') && kind !== 'core:parse-switch') {
+      // the kinds of DS-17.14–17.21 serve @to too (DS-17.10); a result that fits nothing is the evaluation's error
+      return this.parser.kindOn(entry, input, budget, key)
+    }
+    return { refusals: [refusal('not_valid', 'DS-16.2', [], { kind: typeof kind === 'string' ? kind : null, reason: 'a conversion kind this library does not evaluate' })] }
   }
 
   /** DS-17.22: the `@then` of the first case whose `@if` holds, or `@else`; each a value or a conversion on the same input. */
@@ -418,12 +510,13 @@ export class Reading {
       } else value = thing.value
     } else value = raw.json
     if (value === null) return ok(null)
-    // drafts of definitions that are not inline come with phase 11
-    if (!inline) return failed(refusal('no_conversion', 'DS-16.13', [], { key, reason: 'drafts are made from phase 11 on' }))
     const declaration = key === 'core:string' ? TEXT : ({ '@extends': key } as JsonObject)
     this.step(budget)
-    const parsed = this.judge.primitives.parse(value, declaration)
+    // anything else is parsed into the key's definition, by its chain alone: a value, or a draft when it is not inline
+    const parsed = await this.parser.parse(value, key, inline ? { declaration } : {})
     if (!parsed.ok) return failed(...parsed.refusals.map((one) => ({ ...one, values: { ...one.values, key } })))
+    if (parsed.value instanceof Draft) return ok(this.parser.materialize(parsed.value))
+    if (parsed.value === null) return ok(null)
     return ok({ kind: 'value', value: parsed.value, type: key, declaration })
   }
 

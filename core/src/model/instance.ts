@@ -43,7 +43,7 @@ export type ReadDocument = (id: string) => Promise<StoredDocument | undefined>
 /** Reads neurons of the copy through their definitions, as one reading of it (DS-9.3). */
 export async function readNeurons(read: ReadDocument, documents: readonly StoredDocument[], lookups?: Lookups): Promise<NeuronInstance[]> {
   const reading = await Reading.start(read, documents, lookups)
-  return Promise.all(documents.map(async (document) => instanceOf(reading, reading.thingOf(document))))
+  return Promise.all(documents.map(async (document) => instanceOf(reading, await reading.settled(document))))
 }
 
 /** A neuron instance, with its text and the relations that dangle. */

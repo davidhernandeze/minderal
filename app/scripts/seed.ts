@@ -16,6 +16,9 @@
  *   tablet up; a countdown whose title shows from a tablet up; and a titled list with a button fixed in
  *   its corner.
  *
+ * - conversions (§17, §19): a Contact made from a name or from a CRM's JSON; a Staff member whose position and
+ *   boss changed type, so Pau's "Eng" reads as an outdated "engineer" and his boss "Ana" as a theoretical neuron.
+ *
  * The app neuron is already there: every dataset gets it when it is created (DS-1.12). The showcase grows
  * with each phase of docs/implementation.md.
  */
@@ -298,8 +301,42 @@ export async function seed(core: Core): Promise<void> {
   )
   const layoutWide = await data.create(layout.id, { '@name': 'Showcase layout, wide', '@x_slots': 12, '@children': { content: { '@x_size': 9, '@y_size': 0 }, menu: { '@x_size': 3 } } }, definition)
   const layoutDesktop = await data.create(layoutWide.id, { '@name': 'Showcase layout, desktop', '@gap': 2 }, definition)
+  // conversions (§17, §19): a contact made from a name, or from a CRM's JSON; and a member of staff whose position was
+  // a string and is now a closed list, and whose boss was a name and is now a relation (§14 examples)
+  const contact = await data.create(
+    'core:neuron',
+    {
+      '@name': 'Contact',
+      '@fields': { name: 'core:string', email: { '@extends': 'core:email', '@nullable': true } },
+      '@to': { 'core:string': 'name' },
+      '@from': {
+        'core:string': { '@extends': 'core:parse-into-field', '@field': 'name' },
+        'core:inline-dictionary': { '@extends': 'core:parse-map', '@map': { name: { '@extends': 'core:to-string-template', '@expression': '${firstName} ${lastName}' }, email: 'contact.mail' } },
+      },
+    },
+    definition,
+  )
+  await data.create(contact.id, 'Nora Vidal')
+  await data.create(contact.id, { firstName: 'Iker', lastName: 'Sanz', contact: { mail: 'iker@example.com' } })
+  const memberDraft = await data.create(
+    'core:neuron',
+    { '@name': 'Staff member', '@fields': { name: 'core:string', position: 'core:string', boss: { '@extends': 'core:string', '@nullable': true } }, '@to': { 'core:string': 'name' } },
+    definition,
+  )
+  const memberKind = await data.update(memberDraft.id, memberDraft.rev, { '@from': { 'core:string': { '@extends': 'core:parse-into-field', '@field': 'name', '@null_when': ['', '-'] }, 'core:null': ['@self'] } })
+  const pau = await data.create(memberKind.id, { name: 'Pau', position: 'Eng', boss: 'Ana' })
+  await data.create(memberKind.id, { name: 'Rosa', position: 'designer', boss: '-' })
+  const position = await data.create(
+    'core:string',
+    { '@name': 'Position', '@options': ['engineer', 'designer'], '@default': 'engineer', '@from': { 'core:string': { '@extends': 'core:parse-values', '@values': [{ '@equals': 'Eng', '@then': 'engineer' }] } } },
+    definition,
+  )
+  // the core keeps the earlier types in @was, and the stored values read as outdated until a write replaces them (DS-14.18, DS-14.19)
+  const retyped = (await data.read(memberKind.id)) ?? memberKind
+  await data.update(memberKind.id, retyped.rev, { '@fields': { ...(retyped.stored['@fields'] as JsonObject), position: position.id, boss: { '@extends': memberKind.id, '@nullable': true } } })
+
   const menu = await data.create('core:list', {})
-  for (const id of [front.id, family.id, today.id, living.id, marta.id, launch.id, errands.id, apollo.id, both.id]) await data.add(menu.id, id)
+  for (const id of [front.id, family.id, today.id, living.id, marta.id, launch.id, errands.id, apollo.id, both.id, pau.id]) await data.add(menu.id, id)
   // a custom theme (§7 example): dark, with an orange accent and a variable of its own; the app's dark theme
   const orangeNight = await data.create('core:theme-dark', { '@title': 'Orange night', '@accent': '#FF8A3D', '@fields': { brand: 'core:color' }, brand: '#00b894' })
   const app = await data.read(core.ui.appId)

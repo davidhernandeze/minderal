@@ -2,6 +2,7 @@
 import type { Core, Json, JsonObject, Refusal } from '@minderal/core'
 import { computed, ref } from 'vue'
 import { describeRefusal } from './classify'
+import ParsePane from './ParsePane.vue'
 
 const props = defineProps<{ core: Core }>()
 
@@ -88,6 +89,7 @@ const lines = (refusals: readonly Refusal[]): string[] => refusals.map(describeR
           <span v-if="step.keys.length > 0" class="mono muted"> · reads {{ step.keys.join(', ') }}</span>
         </li>
       </ol>
+      <ParsePane :core="core" />
     </div>
 
     <div class="detail">

@@ -6,7 +6,7 @@ import { instanceOf, readNeurons, type NeuronInstance } from '../model/instance.
 import type { ReadValue } from '../model/judge.js'
 import { Lists, type LeftOut, type ListItem, type Page, type PageRequest, type Place } from '../model/lists.js'
 import { Reading, type Evaluated, type NeuronThing } from '../model/represent.js'
-import { Writer, type CreateOptions, type Draft, type UpdateOptions } from '../model/write.js'
+import { Writer, type CreateOptions, type Impact, type OwnForm as Draft, type ParseReport, type UpdateOptions } from '../model/write.js'
 import type { DocumentStore } from './DocumentStore.js'
 import { Editing } from './Editing.js'
 import { Documents, type DocumentChange, type StoredDocument } from './Documents.js'
@@ -99,7 +99,7 @@ export class Dataset {
     if (existing !== undefined) return (await this.read(existing._id)) as NeuronInstance
     const virtual = { _id: singletonId(definition), _rev: '', '@extends': definition } as StoredDocument
     const reading = await Reading.start(async (id) => store.get(id, false), [virtual])
-    const instance = await instanceOf(reading, reading.thingOf(virtual))
+    const instance = await instanceOf(reading, await reading.settled(virtual))
     // a required field reads null until the first write (DS-14.15)
     const values: Record<string, ReadValue> = { ...instance.values }
     const broken: Refusal[] = []
@@ -252,7 +252,9 @@ export class Dataset {
     this.guard()
     const stored = await this.store().get(id, false)
     if (stored === undefined) return undefined
-    return new Editing(this.store, this.lookups, () => this.writer, stored, '')
+    const editing = new Editing(this.store, this.lookups, () => this.writer, stored, '')
+    await editing.open()
+    return editing
   }
 
   /** A new neuron of a definition to edit (DS-18.8): it has no id until it is saved, and MAY lack required fields until then. */
@@ -261,10 +263,28 @@ export class Dataset {
     return new Editing(this.store, this.lookups, () => this.writer, undefined, definition)
   }
 
-  /** Parses an input into a definition's own form (§19): a draft, with no id or revision. Never writes (DS-19.2). */
-  async parse(input: unknown, definition: string, options: CreateOptions = {}): Promise<Draft> {
+  /**
+   * Parses an input into a definition's own form (§19): a draft, with no id or revision, each draft its relations
+   * hold nested. `kind` names what the input is (DS-19.9). Never writes (DS-19.2). Throws NeuronRefusedError.
+   */
+  async parse(input: unknown, definition: string, options: CreateOptions & { readonly kind?: string } = {}): Promise<Draft> {
     this.guard()
     return this.writer.parse(input, definition, options)
+  }
+
+  /** Parses an input into a definition (§19) and says how (DS-19.33): the result or every refusal, and the keys it went through. Never writes. */
+  async parseReport(input: unknown, definition: string, options: { readonly kind?: string } = {}): Promise<ParseReport> {
+    this.guard()
+    return this.writer.parseReport(input, definition, options)
+  }
+
+  /**
+   * What an update to a definition would do (DS-14.22): the neurons of the copy whose values would be outdated,
+   * invalid or unresolved after it, and the definition as it would be written. Nothing is written.
+   */
+  async impact(id: string, rev: string, values: unknown): Promise<Impact> {
+    this.guard()
+    return this.writer.impact(id, rev, values)
   }
 
   /**

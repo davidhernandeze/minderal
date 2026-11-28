@@ -2,18 +2,45 @@ import { checkStoredNeuron, FORBIDDEN_KEYS, keyOwner, type Json, type JsonObject
 import { idForm, isMalformed, listEntryId } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { Primitives } from '../parsing/primitives.js'
+import { canonicalJson } from '../util/canonicalJson.js'
 import { parseInputPath, parseMemberPath } from './paths.js'
 import { BOUNDS, boundsOf } from './area.js'
+import { conversionProblems, fromProblems, type ConversionContext } from './conversions.js'
 import { applyLayer, chainOf, type Field, type Missing, type Resolved } from './resolve.js'
 import type { Snapshot } from './Snapshot.js'
 
 /** A neuron's state, judged against the definitions in the copy when it is read (DS-3.9). */
 export type State = 'valid' | 'invalid' | 'unresolved'
 
-/** Where a value an instance reads comes from: stored in the neuron, or its default (DS-8.16). */
+/**
+ * Where a value an instance reads comes from: stored in the neuron, its default (DS-8.16), or an outdated value read
+ * as what parsing it into its field gives (DS-14.19).
+ */
 export interface ReadValue {
   readonly value: Json
-  readonly from: 'stored' | 'default'
+  readonly from: 'stored' | 'default' | 'outdated'
+  /** For an outdated value: what is stored, which stays until a write replaces it (DS-14.21). */
+  readonly stored?: Json
+  /** For an outdated value: whether reading it ran the `core:null` key (DS-14.21). */
+  readonly throughNull?: boolean
+  /** For an outdated relation read as a draft: the theoretical neuron it reads (DS-14.19, DS-18.7). */
+  readonly draft?: unknown
+  /** For an outdated value in an inline field whose `@was` is not inline, read as null: the neuron it names is missing, not valid or refused (DS-14.20). */
+  readonly dangling?: boolean
+}
+
+/**
+ * A stored value that breaks its field, but is valid for a type in its `@was` (DS-14.19, DS-14.20): outdated when
+ * parsing it into the field is accepted, which a reading settles, since parsing may convert through templates.
+ */
+export interface Candidate {
+  readonly field: Field
+  /** The stored value; an absent one counts as null. */
+  readonly stored: Json
+  /** What it breaks, should parsing refuse it. */
+  readonly refusals: readonly Refusal[]
+  /** A `data:` id in an inline field whose `@was` names a type that is not inline: outdated whatever parsing gives (DS-14.20). */
+  readonly neuron: boolean
 }
 
 export interface Judgment {
@@ -29,12 +56,14 @@ export interface Judgment {
   readonly values: ReadonlyMap<string, ReadValue>
   /** The fields its values are read through: a data neuron's shape, or what a definition may hold. Empty when unresolved. */
   readonly fields: ReadonlyMap<string, Field>
+  /** Values that may be outdated (DS-14.19), until a reading settles them; absent once settled. */
+  readonly candidates?: readonly Candidate[]
 }
 
 /** Keys of a declaration that are not parameters or target conditions (DS-14.8). */
 const DECLARATION_KEYS = new Set(['@extends', '@nullable', '@default', '@label', '@was'])
 /** Keys of the syntaxes core definitions read: the children of a custom UI (DS-23.3), the cases of `core:to-choice` (DS-17.22) and `core:condition` (DS-25.6). */
-const SYNTAX_KEYS = ['@children', '@fixed_children', '@if', '@then', '@any', '@none', '@is', '@not', '@one_of', '@under', '@over', '@at_least', '@at_most', '@matches', '@starts_with', '@contains']
+const SYNTAX_KEYS = ['@children', '@fixed_children', '@if', '@then', '@has', '@equals', '@any', '@none', '@is', '@not', '@one_of', '@under', '@over', '@at_least', '@at_most', '@matches', '@starts_with', '@contains']
 
 const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value)
 
@@ -98,12 +127,14 @@ export class Judge {
     if (missing.length > 0) return empty()
 
     const values = new Map<string, ReadValue>()
+    const candidates: Candidate[] = []
     let fields: ReadonlyMap<string, Field> = new Map()
     if (chain.ok) {
-      fields = definition ? this.judgeDefinitionContent(document, lineage, broken, missing, values) : this.judgeData(document, lineage, broken, missing, values)
+      fields = definition ? this.judgeDefinitionContent(document, lineage, broken, missing, values) : this.judgeData(document, lineage, broken, missing, values, candidates)
     }
     if (missing.length > 0) return { ...empty(), missing: dedupe(missing) }
-    return { state: broken.length > 0 ? 'invalid' : 'valid', broken, missing: [], extends: extended, chain: lineage, values, fields }
+    const judged: Judgment = { state: broken.length > 0 ? 'invalid' : 'valid', broken, missing: [], extends: extended, chain: lineage, values, fields }
+    return candidates.length > 0 ? { ...judged, candidates } : judged
   }
 
   /** A definition judged as a neuron, kept for this snapshot (DS-9.8). */
@@ -180,10 +211,9 @@ export class Judge {
     }
 
     if (primitive) {
-      // a custom primitive declares no fields or functions (DS-14.6), and holds @from without @self (DS-17.7)
+      // a custom primitive declares no fields or functions (DS-14.6); its @from is checked with the others (DS-17.7)
       if (document['@fields'] !== undefined && document['@fields'] !== null) broken.push(refusal('not_allowed', 'DS-14.6', ['@fields'], { rule: 'DS-14.6' }))
       if (document['@functions'] !== undefined && document['@functions'] !== null) broken.push(refusal('not_allowed', 'DS-14.6', ['@functions'], { rule: 'DS-14.6' }))
-      if (isObject(document['@from']) && Object.hasOwn(document['@from'], '@self')) broken.push(refusal('not_allowed', 'DS-17.7', ['@from', '@self'], { rule: 'DS-17.7' }))
       // its root settings, as a declaration of the primitive it extends: valid for their parameters (DS-17.4)
       const parameters = new Set([...(parent?.resolved.fields.keys() ?? [])].filter((name) => !neuron.resolved.fields.has(name) && !base.resolved.fields.has(name)))
       const settings: JsonObject = Object.fromEntries(Object.entries(document).filter(([key]) => parameters.has(key) || key === '@default'))
@@ -219,13 +249,20 @@ export class Judge {
     if (own !== undefined) {
       broken.push(...own.broken)
       for (const name of own.declared) this.checkDeclaration(own.resolved.fields.get(name) as Field, broken, missing)
+      // its conversions and neuron parsers, as written (DS-17.6–17.30)
+      broken.push(...fromProblems(this.conversionContext, document, chain, own.resolved.fields, missing))
     }
     this.checkRepresentations(document, chain, broken, missing)
     return allowed
   }
 
+  /** What the checks of conversions read (model/conversions.ts). */
+  get conversionContext(): ConversionContext {
+    return { snapshot: this.snapshot, resolve: (id) => this.resolve(id), primitives: this.primitives }
+  }
+
   /** The rules of a data neuron: its shape, its keys and every value (DS-8.9–8.16, DS-14.11–14.15, DS-15.5). */
-  private judgeData(document: StoredNeuron, chain: readonly string[], broken: Refusal[], missing: Missing[], values: Map<string, ReadValue>): ReadonlyMap<string, Field> {
+  private judgeData(document: StoredNeuron, chain: readonly string[], broken: Refusal[], missing: Missing[], values: Map<string, ReadValue>, candidates: Candidate[]): ReadonlyMap<string, Field> {
     const parent = this.layer(chain[0] ?? 'core:neuron')
     if (parent === undefined) return new Map()
     // no data neuron implements an inline definition (DS-8.13)
@@ -242,10 +279,12 @@ export class Judge {
     for (const key of Object.keys(document)) {
       const owner = keyOwner(key)
       if (owner === 'storage' || shape.has(key)) continue
-      // DS-8.12: every author key is a field of the shape; DS-8.7: a core key this neuron may not hold
-      broken.push(refusal('not_allowed', owner === 'author' ? 'DS-8.12' : 'DS-8.7', [key], { rule: owner === 'author' ? 'DS-8.12' : 'DS-8.7' }))
+      // DS-8.12: every author key is a field of the shape; DS-8.7: a core key this neuron may not hold; DS-17.7: no @from
+      const rule = owner === 'author' ? 'DS-8.12' : key === '@from' ? 'DS-17.7' : 'DS-8.7'
+      broken.push(refusal('not_allowed', rule, [key], { rule }))
     }
-    for (const field of shape.values()) this.readField(document, field, broken, missing, values)
+    for (const field of shape.values()) this.readField(document, field, broken, missing, values, candidates)
+    this.checkNeuronParsers(chain, shape, values, candidates, broken)
     this.checkRepresentations(document, chain, broken, missing)
     if (chain.includes('core:list')) this.checkList(values, broken, missing)
     if (chain.includes('core:list-entry')) this.checkEntry(document, broken)
@@ -355,32 +394,24 @@ export class Judge {
         continue
       }
       // its parameters: declared by the kind's chain, each valid for its declaration (DS-17.4, DS-17.11)
-      // only fields declared from core:inline down are parameters (DS-8.14)
-      const parameters = new Map([...(this.resolve(kind)?.fields ?? new Map<string, Field>())].filter(([, field]) => field.declaredBy !== 'core:neuron'))
-      for (const [name, value] of Object.entries(entry)) {
-        if (name === '@extends') continue
-        const parameter = parameters.get(name)
-        if (parameter === undefined) {
-          broken.push(refusal('unknown_key', 'DS-17.11', [...at, name], { key: name }))
-          continue
-        }
-        const checked = this.primitives.check(value, parameter.declaration)
-        if (!checked.ok) broken.push(...checked.refusals.map((one) => ({ ...one, at: [...at, name, ...one.at] })))
-      }
-      for (const [name, parameter] of parameters) {
-        if (Object.hasOwn(entry, name) || name.startsWith('@') === false) continue
-        const configured = this.primitives.configure(parameter.declaration)
-        if (configured.ok && configured.value.default === undefined) broken.push(refusal('required', 'DS-14.15', [...at, name], { field: name }))
-      }
+      broken.push(...conversionProblems(this.conversionContext, entry, at, true, missing))
     }
   }
 
   /** Reads one field: the stored value judged (DS-14.11, DS-12.7), or its default (DS-8.16), or required (DS-14.15). */
-  private readField(document: StoredNeuron, field: Field, broken: Refusal[], missing: Missing[], values: Map<string, ReadValue>): void {
+  private readField(document: StoredNeuron, field: Field, broken: Refusal[], missing: Missing[], values: Map<string, ReadValue>, candidates?: Candidate[]): void {
     const name = field.name
     const stored = Object.hasOwn(document, name) ? (document[name] as Json) : undefined
     const nullable = field.declaration['@nullable'] === true
     if (field.kind === 'invalid') return
+    // a value that breaks its field is outdated when it is valid for a type in @was and parsing it is accepted (DS-14.19)
+    const outdated = (refusals: readonly Refusal[]): boolean => {
+      if (candidates === undefined) return false
+      const candidate = this.candidate(field, stored === undefined ? null : stored, refusals)
+      if (candidate === undefined) return false
+      candidates.push(candidate)
+      return true
+    }
     if (field.kind === 'unknown') {
       // the type is missing: judged by the form of the value (DS-14.25)
       if (typeof stored === 'string' && idForm(stored) === 'data') values.set(name, { value: stored, from: 'stored' })
@@ -393,9 +424,15 @@ export class Judge {
       // a relation holds one data: id, or null where its declaration allows it (DS-12.7, DS-15.5, DS-15.6)
       if (stored === undefined || stored === null) {
         if (nullable) values.set(name, { value: null, from: stored === undefined ? 'default' : 'stored' })
-        else broken.push(refusal('required', 'DS-15.5', [name], { field: name }))
+        else {
+          const refusals = [refusal('required', 'DS-15.5', [name], { field: name })]
+          if (!outdated(refusals)) broken.push(...refusals)
+        }
       } else if (typeof stored === 'string' && idForm(stored) === 'data') values.set(name, { value: stored, from: 'stored' })
-      else broken.push(refusal('not_valid', 'DS-12.7', [name], { type: 'core:data-neuron-id' }))
+      else {
+        const refusals = [refusal('not_valid', 'DS-12.7', [name], { type: 'core:data-neuron-id' })]
+        if (!outdated(refusals)) broken.push(...refusals)
+      }
       return
     }
     const configured = this.primitives.configure(field.declaration)
@@ -405,8 +442,16 @@ export class Judge {
       return
     }
     if (stored === undefined) {
-      if (configured.value.default === undefined) broken.push(refusal('required', 'DS-14.15', [name], { field: name }))
-      else values.set(name, { value: configured.value.default, from: 'default' })
+      if (configured.value.default !== undefined) values.set(name, { value: configured.value.default, from: 'default' })
+      else {
+        const refusals = [refusal('required', 'DS-14.15', [name], { field: name })]
+        if (!outdated(refusals)) broken.push(...refusals)
+      }
+      return
+    }
+    // DS-14.20: a data: id in an inline field whose @was names a type that is not inline is outdated whatever the type accepts
+    if (candidates !== undefined && typeof stored === 'string' && idForm(stored) === 'data' && this.wasNotInline(field)) {
+      candidates.push({ field, stored, refusals: [], neuron: true })
       return
     }
     const checked = this.primitives.check(stored, field.declaration)
@@ -414,7 +459,66 @@ export class Judge {
     else {
       // DS-18.4: the instance shows the stored value as it is, and reports what it breaks
       values.set(name, { value: stored, from: 'stored' })
-      broken.push(...checked.refusals.map((one) => ({ ...one, at: [name, ...one.at] })))
+      const refusals = checked.refusals.map((one) => ({ ...one, at: [name, ...one.at] }))
+      if (!outdated(refusals)) broken.push(...refusals)
+    }
+  }
+
+  /** Whether a field's `@was` names a type that is not inline (DS-14.20). */
+  private wasNotInline(field: Field): boolean {
+    const was = field.declaration['@was']
+    if (!Array.isArray(was)) return false
+    return was.some((type) => {
+      if (typeof type !== 'string' || type === 'core:null') return false
+      const chain = chainOf(this.snapshot, type)
+      return chain.ok && !chain.chain.includes('core:inline')
+    })
+  }
+
+  /**
+   * DS-14.19, DS-14.20: a value that breaks its field is a candidate to be outdated when it is valid for a type in
+   * the field's `@was`, configured by its chain alone: `null` for `core:null`, a well-formed `data:` id for a type
+   * that is not inline. In an inline field, such an id is outdated whatever the new type accepts.
+   */
+  private candidate(field: Field, value: Json, refusals: readonly Refusal[]): Candidate | undefined {
+    const was = field.declaration['@was']
+    if (!Array.isArray(was)) return undefined
+    for (const type of was) {
+      if (typeof type !== 'string') continue
+      if (type === 'core:null') {
+        if (value === null) return { field, stored: value, refusals, neuron: false }
+        continue
+      }
+      const chain = chainOf(this.snapshot, type)
+      if (!chain.ok) continue
+      if (!chain.chain.includes('core:inline')) {
+        if (typeof value === 'string' && idForm(value) === 'data') return { field, stored: value, refusals, neuron: field.kind === 'inline' }
+        continue
+      }
+      if (value !== null && this.primitives.check(value, type).ok) return { field, stored: value, refusals, neuron: false }
+    }
+    return undefined
+  }
+
+  /**
+   * DS-17.28: a data neuron follows the neuron parsers of its chain when they leave every field value unchanged, as
+   * read. A `core:parse-when` whose `@if` holds runs the fields of its `@then` with its parameters. Values a reading
+   * has yet to settle are not judged by them here.
+   */
+  private checkNeuronParsers(chain: readonly string[], shape: ReadonlyMap<string, Field>, values: ReadonlyMap<string, ReadValue>, candidates: readonly Candidate[], broken: Refusal[]): void {
+    const entries = this.resolve(chain[0] ?? 'core:neuron')?.neuronParsers ?? []
+    const pending = new Set(candidates.map((one) => one.field.name))
+    for (const [index, entry] of entries.entries()) {
+      if (!isObject(entry) || entry['@extends'] !== 'core:parse-when' || !isObject(entry['@if']) || !isObject(entry['@then'])) continue
+      const holds = Object.entries(entry['@if']).every(([name, wanted]) => !pending.has(name) && values.has(name) && canonicalJson(values.get(name)?.value ?? null) === canonicalJson(wanted as Json))
+      if (!holds) continue
+      for (const [name, parameters] of Object.entries(entry['@then'])) {
+        const field = shape.get(name)
+        const read = values.get(name)
+        if (field?.kind !== 'inline' || !isObject(parameters) || read === undefined || read.value === null || pending.has(name)) continue
+        const checked = this.primitives.check(read.value, { ...field.declaration, ...parameters })
+        if (!checked.ok) broken.push(...checked.refusals.map((one) => ({ ...one, at: [name, ...one.at], values: { ...one.values, parser: 'core:parse-when', entry: index } })))
+      }
     }
   }
 

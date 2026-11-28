@@ -1574,9 +1574,10 @@ field of a string with `@options` and no `@default` of its own (required, since 
 ```
 `position` was a string and is now one of a closed list (DS-14.17). A stored `"engineer"` is valid, a
 stored `"Eng"` is outdated and reads `"engineer"`, and a stored `"Boss"` is invalid. With
-`"@returns": ["@self", "core:null"]` in the conversion, `"Boss"` would read the default, `"engineer"`, or `null` if
-the field is nullable (DS-17.13, DS-19.26), and stay stored until `position` is set or the neuron is
-saved (DS-14.21).
+`"@returns": ["@self", "core:null"]` in the conversion and `"@use_default_on_null": true` on `position`, `"Boss"`
+would read the default, `"engineer"`, or `null` if the field is nullable (DS-17.13, DS-19.26), and stay stored until
+`position` is set or the neuron is saved (DS-14.21). Without `@use_default_on_null`, `core:null` gives `null`, which
+the field refuses, and `"Boss"` stays invalid.
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d12", "@extends": "core:string", "@name": "job",
@@ -2249,8 +2250,9 @@ appears from nowhere (DS-17.13, DS-19.13).
 Breaks the entry of its definition: with `b` true, `a` runs with `@max: 100` (DS-17.30). With `b`
 false it is valid.
 
-Also to cover: `person`'s `name` renamed so `@field` names a missing field (the definition stays
-valid, strings are refused, DS-17.24); a sub-definition replacing the `core:string` conversion
+Also to cover: `name` renamed in a definition that `person` extends, so `@field` names a missing field
+(`person` stays valid, strings are refused as an integrity error, and the next local write to `person` is refused,
+DS-17.24); a sub-definition replacing the `core:string` conversion
 (DS-17.8); a conversion returning a definition without a key
 (unusable, DS-17.24); two
 keys returning each other (integrity error, DS-19.15); a key returning itself (unusable,

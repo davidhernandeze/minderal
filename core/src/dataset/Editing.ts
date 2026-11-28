@@ -3,6 +3,7 @@ import { generateId, idForm } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { canonicalJson } from '../util/canonicalJson.js'
 import { instanceOf, type NeuronInstance } from '../model/instance.js'
+import { Draft } from '../model/parse.js'
 import { parseMemberPath } from '../model/paths.js'
 import { Reading, type NeuronThing } from '../model/represent.js'
 import type { Field } from '../model/resolve.js'
@@ -28,6 +29,19 @@ interface DraftEdit {
 
 type Edit = Json | DraftEdit
 
+/** A theoretical neuron as an edit: each draft it holds a theoretical neuron of its own, with a key. */
+function draftEdit(draft: Draft): DraftEdit {
+  const fields = new Map<string, Edit>()
+  for (const [name, value] of Object.entries(draft.fields)) fields.set(name, value instanceof Draft ? draftEdit(value) : value)
+  return { draft: true, definition: draft.definition, key: generateId('data').id, fields }
+}
+
+/** A copy of an edit, with keys of its own. */
+function copyEdit(edit: Edit): Edit {
+  if (!isDraft(edit)) return edit
+  return { draft: true, definition: edit.definition, key: generateId('data').id, fields: new Map([...edit.fields].map(([name, inner]) => [name, copyEdit(inner)])) }
+}
+
 const isDraft = (edit: Edit | undefined): edit is DraftEdit => edit !== null && typeof edit === 'object' && !Array.isArray(edit) && (edit as Partial<DraftEdit>).draft === true
 const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value)
 
@@ -35,8 +49,6 @@ const isObject = (value: unknown): value is JsonObject => value !== null && type
 const CORE_SET = new Set(['@created_at', '@deleted_at', '@position', '@logs'])
 /** Keys of a declaration that are not target conditions (DS-14.8, DS-15.2). */
 const DECLARATION_KEYS = new Set(['@extends', '@nullable', '@default', '@label', '@was'])
-/** How many definitions deep a draft MAY hold others (DS-19.16). */
-const MAX_DRAFT_DEPTH = 8
 
 /** What an edited instance reads: the neuron instance of its content, and what of it is theoretical (DS-18.7). */
 export interface EditedInstance {
@@ -71,6 +83,11 @@ export class Editing {
   private readonly definition: string
   private readonly key: string
   private readonly edits = new Map<string, Edit>()
+  /**
+   * The theoretical neurons its outdated relations read (DS-14.19), by field, as they were when it opened. One is
+   * part of its content, saved with it (DS-14.21), and is not an edit until an author changes it.
+   */
+  private readonly outdated = new Map<string, DraftEdit>()
 
   constructor(
     private readonly store: () => DocumentStore,
@@ -96,7 +113,25 @@ export class Editing {
 
   /** Whether it holds any edit (DS-18.9). */
   get edited(): boolean {
-    return this.edits.size > 0
+    return [...this.edits].some(([name, edit]) => this.outdated.get(name) !== edit)
+  }
+
+  /**
+   * Reads the revision it starts from: each outdated relation that reads a draft holds that theoretical neuron
+   * (DS-14.19, DS-18.7). Called when it opens, and again whenever it starts from another revision.
+   */
+  async open(): Promise<void> {
+    for (const [name, draft] of this.outdated) if (this.edits.get(name) === draft) this.edits.delete(name)
+    this.outdated.clear()
+    if (this.base === undefined) return
+    const reading = await Reading.start(this.reader(), [this.base], this.lookups())
+    const thing = await reading.neuron(this.base._id)
+    for (const [name, read] of thing?.judged.values ?? []) {
+      if (read.from !== 'outdated' || !(read.draft instanceof Draft) || this.edits.has(name)) continue
+      const edit = draftEdit(read.draft)
+      this.outdated.set(name, edit)
+      this.edits.set(name, edit)
+    }
   }
 
   /** The keys of the neurons its content is read as: itself, then its theoretical neurons, for a UI to read it with (DS-18.7). */
@@ -119,8 +154,16 @@ export class Editing {
     const field = shape.get(name)
     if (field === undefined) return failed(refusal('unknown_key', 'DS-19.4', at, { key: name }))
     if (CORE_SET.has(name)) return failed(refusal('not_allowed', 'DS-20.3', at, { rule: 'DS-20.3' }))
-    const parsed = this.parseInto(reading, field, value, at, 1)
+    const parsed = await this.parseInto(reading, field, value, at)
     if ('refusals' in parsed) return parsed
+    // a theoretical neuron of an outdated relation that an author changes becomes an edit (DS-18.9)
+    const top = at[0] as string
+    const implied = this.outdated.get(top)
+    if (implied !== undefined && this.edits.get(top) === implied) {
+      const copy = copyEdit(implied) as DraftEdit
+      this.edits.set(top, copy)
+      if (at.length > 1) return this.set(path, value)
+    }
     fields.set(name, parsed.edit)
     return { ok: true }
   }
@@ -129,6 +172,11 @@ export class Editing {
   discard(path?: string): void {
     if (path === undefined) {
       this.edits.clear()
+      for (const [name, draft] of this.outdated) this.edits.set(name, draft)
+      return
+    }
+    if (!path.includes('.') && this.outdated.has(path)) {
+      this.edits.set(path, this.outdated.get(path) as DraftEdit)
       return
     }
     const parts = path.split('.')
@@ -145,7 +193,7 @@ export class Editing {
   async read(): Promise<EditedInstance> {
     const documents = this.documents()
     const reading = await Reading.start(this.reader(), documents as unknown as StoredDocument[], this.lookups())
-    const things = new Map(documents.map((document) => [document._id, reading.thingOf(document as unknown as StoredDocument)]))
+    const things = new Map(await Promise.all(documents.map(async (document) => [document._id, await reading.settled(document as unknown as StoredDocument)] as const)))
     const instance = await instanceOf(reading, things.get(this.key) as NeuronThing)
     const drafts: Record<string, NeuronInstance> = {}
     for (const one of this.drafts()) drafts[one.path] = await instanceOf(reading, things.get(one.edit.key) as NeuronThing)
@@ -191,15 +239,20 @@ export class Editing {
       const current = await this.store().get(this.base._id, false)
       if (current !== undefined && current._rev === this.base._rev) {
         const reading = await Reading.start(this.reader(), [current], this.lookups())
-        return instanceOf(reading, reading.thingOf(current))
+        // an outdated value of its own is replaced when an author saves it (DS-14.21)
+        const thing = await reading.settled(current)
+        if (![...thing.judged.values.values()].some((read) => read.from === 'outdated' && read.dangling !== true)) return instanceOf(reading, thing)
       }
     }
+    await this.ownLists()
     const drafts: SaveDraft[] = this.drafts()
       .reverse()
       .map((one) => ({ key: one.edit.key, path: one.path.split('.'), definition: one.edit.definition, values: this.ownForm(one.edit.fields) }))
     const saved = await this.writer().save({ id: this.base?._id ?? null, rev: this.base?._rev ?? null, definition: this.definition, values: this.ownForm(this.edits) }, drafts)
     this.base = saved.stored
     this.edits.clear()
+    this.outdated.clear()
+    await this.open()
     return saved
   }
 
@@ -215,11 +268,33 @@ export class Editing {
     const gaveWay: { path: string; value: Json }[] = []
     for (const [field, edit] of [...this.edits]) {
       if (canonicalJson((this.base[field] ?? null) as Json) === canonicalJson((current[field] ?? null) as Json)) continue
-      gaveWay.push({ path: field, value: isDraft(edit) ? this.ownForm(edit.fields, true) : edit })
+      // a theoretical neuron no author changed is read again from the new revision, and gives nothing way
+      if (this.outdated.get(field) !== edit) gaveWay.push({ path: field, value: isDraft(edit) ? this.ownForm(edit.fields, true) : edit })
       this.edits.delete(field)
     }
     this.base = current
+    await this.open()
     return { rev: current._rev, gaveWay }
+  }
+
+  /**
+   * DS-19.10, DS-22.13: a required relation that neither the edits nor the stored neuron set is parsed as null, which
+   * its target reads with its `core:null` key, such as a list, so the neuron saved without one gets one of its own.
+   */
+  private async ownLists(): Promise<void> {
+    const reading = await this.reading()
+    const visit = async (fields: Map<string, Edit>, definition: string, key: string, base: StoredDocument | undefined): Promise<void> => {
+      const thing = this.thing(reading, key, definition, base)
+      for (const field of thing.judged.fields.values()) {
+        if (field.kind !== 'relation' || field.name.startsWith('@') || field.declaration['@nullable'] === true || fields.has(field.name)) continue
+        const held = base?.[field.name]
+        if (held !== undefined && held !== null) continue
+        const parsed = await reading.parser.field(null, field, { partial: true })
+        if (parsed.ok && parsed.value instanceof Draft) fields.set(field.name, draftEdit(parsed.value))
+      }
+      for (const edit of [...fields.values()]) if (isDraft(edit)) await visit(edit.fields, edit.definition, edit.key, undefined)
+    }
+    await visit(this.edits, this.definition, this.key, this.base)
   }
 
   /** The fields and the shape of the neuron a path leads to, through the theoretical neurons it holds. */
@@ -252,44 +327,22 @@ export class Editing {
     return reading.thingOf((base ?? { _id: key, _rev: '', '@extends': definition }) as StoredDocument)
   }
 
-  /** A value parsed into a field (DS-19.5, DS-19.19), as an edit. */
-  private parseInto(reading: Reading, field: Field, value: unknown, at: readonly string[], depth: number): { edit: Edit } | { ok: false; refusals: readonly Refusal[] } {
+  /**
+   * A value parsed into a field (DS-19.5, DS-19.19), as an edit: through the conversions of its definitions, so a
+   * relation set to `"Ana"` holds a theoretical employee named Ana when `employee` reads strings. A theoretical
+   * neuron MAY lack required fields until it is saved (DS-18.8).
+   */
+  private async parseInto(reading: Reading, field: Field, value: unknown, at: readonly string[]): Promise<{ edit: Edit } | { ok: false; refusals: readonly Refusal[] }> {
     const located = (refusals: readonly Refusal[]) => failed(...refusals.map((one) => ({ ...one, at: [...at, ...one.at] })))
-    if (field.kind === 'inline') {
-      const parsed = reading.judge.primitives.parse(value as Json, field.declaration)
-      return parsed.ok ? { edit: parsed.value } : located(parsed.refusals)
-    }
-    if (field.kind !== 'relation') return located([refusal('missing_definition', 'DS-19.21', [], { id: field.type })])
-    // DS-19.19: an id is itself; an instance of the target, its id; null where nullable; anything else a draft
-    if (typeof value === 'string' && idForm(value) === 'data') return { edit: value }
-    if (value === null) return field.declaration['@nullable'] === true ? { edit: null } : located([refusal('required', 'DS-15.5', [], { field: field.name })])
-    if (isObject(value) && typeof value['id'] === 'string' && Array.isArray(value['chain']) && isObject(value['stored'])) {
+    if (field.kind === 'relation' && isObject(value) && typeof value['id'] === 'string' && Array.isArray(value['chain']) && isObject(value['stored'])) {
+      // an instance of the target gives its id (DS-19.19)
       const chain = value['chain'] as Json[]
       return field.type === 'core:neuron' || chain.includes(field.type) ? { edit: value['id'] } : located([refusal('missing_target', 'DS-12.8', [], { id: value['id'], reason: 'does_not_implement' })])
     }
-    // other forms convert to the target through @from, from phase 11 (DS-19.6)
-    if (!isObject(value)) return located([refusal('no_conversion', 'DS-19.5', [], { form: Array.isArray(value) ? 'array' : typeof value })])
-    if (depth > MAX_DRAFT_DEPTH) return located([refusal('too_deep', 'DS-19.16', [], { limit: MAX_DRAFT_DEPTH })])
-    const draft: DraftEdit = { draft: true, definition: field.type, key: generateId('data').id, fields: new Map() }
-    const shape = this.thing(reading, draft.key, draft.definition, undefined).judged.fields
-    const refusals: Refusal[] = []
-    for (const [name, inner] of Object.entries(value)) {
-      const target = shape.get(name)
-      if (target === undefined || CORE_SET.has(name)) {
-        refusals.push(refusal(target === undefined ? 'unknown_key' : 'not_allowed', target === undefined ? 'DS-19.4' : 'DS-20.3', [...at, name], { key: name }))
-        continue
-      }
-      const parsed = this.parseInto(reading, target, inner, [...at, name], depth + 1)
-      if ('refusals' in parsed) refusals.push(...parsed.refusals)
-      else draft.fields.set(name, parsed.edit)
-    }
-    if (refusals.length > 0) return failed(...refusals)
-    // the relation's target conditions are the values of the fields its input does not set (DS-19.19, DS-15.2)
-    for (const [name, condition] of Object.entries(field.declaration)) {
-      if (DECLARATION_KEYS.has(name) || draft.fields.has(name)) continue
-      draft.fields.set(name, condition as Json)
-    }
-    return { edit: draft }
+    if (field.kind === 'relation' && value === null && field.declaration['@nullable'] !== true) return located([refusal('required', 'DS-15.5', [], { field: field.name })])
+    const parsed = await reading.parser.field(value, field, { partial: true })
+    if (!parsed.ok) return located(parsed.refusals)
+    return { edit: parsed.value instanceof Draft ? draftEdit(parsed.value) : parsed.value }
   }
 
   /** The own form of edits: values as they are, and each theoretical neuron by its key, or by its own form when `nested`. */

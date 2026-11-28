@@ -87,6 +87,8 @@ const stringCode: PrimitiveCode = {
     conversion('core:boolean', [], 'DS-21.8', ({ input, next }) => next(input === true ? 'true' : 'false')),
     // the text of a number is what ECMAScript's Number::toString gives in base 10 (DS-21.17)
     conversion('core:number', [], 'DS-21.17', ({ input, next }) => next(String(input))),
+    // a neuron converts to its text (DS-17.19, DS-16.10): a conversion in code reads a neuron as its text
+    conversion('core:neuron', [], 'DS-17.19', ({ input, next }) => next(input)),
   ],
   checkArgs: checkStringArgs,
 }
