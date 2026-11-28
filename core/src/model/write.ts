@@ -10,6 +10,7 @@ import { readNeurons, type NeuronInstance } from './instance.js'
 import { conversionProblems, normalizeConversion, unusable } from './conversions.js'
 import { definitionStepsProblems, functionsProblems, namespaceOf } from './functionChecks.js'
 import { emit } from './emission.js'
+import { isDefinerValue, output, readsSpace } from './definers.js'
 import { parseMemberPath } from './paths.js'
 import { Judge } from './judge.js'
 import { fits, Lists, type Place } from './lists.js'
@@ -58,11 +59,17 @@ export interface CreateOptions {
   readonly as?: 'data' | 'definition'
   /** Where it goes among the children of its `@parent`: the last place when not given (DS-20.14). */
   readonly place?: Place
+  /**
+   * The definer values to copy (DS-26.7), each by its path in the values written, such as `["@to", "core:ui"]`: each
+   * is stored as its output, which the neuron then owns. Those in `@fields` and `@from` are always copied (DS-26.8).
+   */
+  readonly copy?: readonly (readonly string[])[]
 }
 
-/** Options of an update: the place a neuron goes among the children of its `@parent` (DS-20.14). */
+/** Options of an update: the place a neuron goes among the children of its `@parent` (DS-20.14), and definer values to copy. */
 export interface UpdateOptions {
   readonly place?: Place
+  readonly copy?: readonly (readonly string[])[]
 }
 
 /** The neuron a saving writes (DS-18.10): an existing one, from the revision it started from, or a new one. */
@@ -210,12 +217,14 @@ export class Writer {
   }
 
   /** Creates a neuron from the definition it extends directly (DS-8.6), with a new id and creation time. */
-  async create(definition: string, values: unknown, options: CreateOptions = {}): Promise<NeuronInstance> {
+  async create(definition: string, given_: unknown, options: CreateOptions = {}): Promise<NeuronInstance> {
+    let values = given_
     return this.serial(async () => {
       const action = `create a neuron of ${definition}`
       const asDefinition = options.as === 'definition'
       // a data neuron is made from any input its definitions read (§19); a definition from its own form
       if (asDefinition && !isObject(values)) refuse(action, refusal('wrong_form', 'DS-19.4', [], { type: definition }))
+      if (isObject(values)) values = await this.copied(action, values, definition, options.copy)
       const given = isObject(values) ? values : {}
       if (Object.hasOwn(given, '@extends')) refuse(action, refusal('not_allowed', 'DS-8.6', ['@extends'], { rule: 'DS-8.6' }))
       if (idForm(definition) !== 'core' && idForm(definition) !== 'def') refuse(action, refusal('not_valid', 'DS-8.5', ['@extends'], { id: definition }))
@@ -273,6 +282,57 @@ export class Writer {
       }
       return this.reported(await this.readOne(id))
     })
+  }
+
+  /**
+   * DS-26.7, DS-26.8: the values of a write with definer values copied: those in `@fields` and `@from` always, and
+   * those at the paths the author asks for, each replaced by its output, whose `@extends` is the definition it
+   * defines. A definer that reads the space is never copied.
+   */
+  private async copied(action: string, values: JsonObject, definition: string, paths: readonly (readonly string[])[] | undefined): Promise<JsonObject> {
+    const declares = isObject(values['@fields']) && Object.values(values['@fields']).some((one) => isObject(one))
+    const converts = isObject(values['@from'])
+    if (!declares && !converts && (paths === undefined || paths.length === 0)) return values
+    const reading = await this.readingOver([{ '@extends': definition, ...values }])
+    const context = { snapshot: reading.snapshot, resolve: (id: string) => reading.judge.resolve(id), primitives: reading.judge.primitives }
+    const refusals: Refusal[] = []
+    const replace = (value: Json, wanted: string, at: readonly string[]): Json => {
+      if (!isDefinerValue(context.snapshot, value)) return value
+      if (readsSpace(context.snapshot, value['@extends'] as string)) {
+        refusals.push(refusal('not_allowed', 'DS-26.7', [...at], { rule: 'DS-26.7', reason: 'a definer that reads the space is never copied' }))
+        return value
+      }
+      const given = output(context, value, wanted, at)
+      if ('refusals' in given) {
+        refusals.push(...given.refusals)
+        return value
+      }
+      if (isDefinerValue(context.snapshot, given.output)) refusals.push(refusal('not_allowed', 'DS-26.7', [...at], { rule: 'DS-26.7', reason: 'an output that reads the space where it stands' }))
+      return given.output
+    }
+    const out: Record<string, Json> = { ...values }
+    if (isObject(values['@fields'])) out['@fields'] = Object.fromEntries(Object.entries(values['@fields']).map(([name, one]) => [name, replace(one as Json, 'core:primitive', ['@fields', name])]))
+    if (isObject(values['@from'])) out['@from'] = Object.fromEntries(Object.entries(values['@from']).map(([key, one]) => [key, key === '@self' ? (one as Json) : replace(one as Json, 'core:conversion', ['@from', key])]))
+    for (const path of paths ?? []) {
+      if (path.length === 0) continue
+      // what it is copied as: the key it stands under, or a UI for a named child (DS-23.7)
+      const last = path.at(-1) as string
+      const wanted = idForm(last) === 'core' || idForm(last) === 'def' ? last : 'core:ui'
+      let parent: Record<string, Json> = out
+      for (const key of path.slice(0, -1)) {
+        const next = parent[key]
+        if (!isObject(next)) break
+        parent[key] = { ...next }
+        parent = parent[key] as Record<string, Json>
+      }
+      if (!Object.hasOwn(parent, last) || !isDefinerValue(context.snapshot, parent[last])) {
+        refusals.push(refusal('not_valid', 'DS-26.7', [...path], { reason: 'no definer value there' }))
+        continue
+      }
+      parent[last] = replace(parent[last] as Json, wanted, path)
+    }
+    if (refusals.length > 0) refuse(action, ...refusals)
+    return out
   }
 
   /**
@@ -340,7 +400,8 @@ export class Writer {
       if (!asDefinition) await this.notALog(action, (stored['@extends'] as string | undefined) ?? 'core:neuron', true)
       const extended = Object.hasOwn(given, '@extends') ? given['@extends'] : (stored['@extends'] ?? 'core:neuron')
       if (typeof extended !== 'string') refuse(action, refusal('wrong_form', 'DS-8.5', ['@extends'], { type: 'core:def-id' }))
-      const { '@extends': _extends, ...rest } = given
+      const { '@extends': _extends, ...written } = given
+      const rest = await this.copied(action, written, extended as string, options.copy)
       const merged = await this.updated(action, stored, rest, extended as string, asDefinition)
       // a list entry keeps the list and the neuron its id was derived from (DS-22.4)
       const entryChain = chainOf((await this.judgeOver([merged])).snapshot, extended as string)
@@ -1065,7 +1126,7 @@ export class Writer {
     if (judged.state === 'unresolved') refuse(action, ...this.missingRefusals(judged.missing, 'DS-3.8'))
     if (judged.state === 'invalid') refuse(action, ...judged.broken)
     // what an element would leave out is refused on a local write (DS-23.11)
-    const ui = uiWriteRefusals(document as StoredNeuron, judge.snapshot, judge.primitives)
+    const ui = uiWriteRefusals(document as StoredNeuron, judge.snapshot, judge.primitives, (id) => judge.resolve(id))
     if (ui.length > 0) refuse(action, ...ui)
 
     const shape = idForm(document._id) === 'data' ? this.dataShape(action, judge, judged.extends, document) : this.definitionShape(judge, judged.extends)

@@ -7,6 +7,7 @@ import { parseInputPath, parseMemberPath } from './paths.js'
 import { BOUNDS, boundsOf } from './area.js'
 import { conversionProblems, fromProblems, type ConversionContext } from './conversions.js'
 import { indexedPathProblems } from './emission.js'
+import { definedKey, parameterValues } from './definers.js'
 import { partFields, partsOf } from './composed.js'
 import { applyLayer, chainOf, type Field, type Missing, type Resolved } from './resolve.js'
 import type { Snapshot } from './Snapshot.js'
@@ -283,7 +284,10 @@ export class Judge {
       if (!query) broken.push(...fromProblems(this.conversionContext, document, chain, own.resolved.fields, missing))
       if (!composed) this.checkIndexed(document, own.resolved.fields, broken)
     }
-    this.checkRepresentations(document, chain, broken, missing)
+    // a definer's @to holds output templates, read where its outputs stand (DS-26.2, DS-26.5)
+    const definer = chain.includes('core:define')
+    if (definer && idForm(document._id) === 'def') this.checkDefiner(document, chain, broken)
+    else this.checkRepresentations(document, chain, broken, missing)
     return allowed
   }
 
@@ -431,6 +435,27 @@ export class Judge {
   }
 
   /**
+   * DS-26.9: a custom definer that extends `core:define` directly holds `@to`; one that extends another declares new
+   * parameters only when it holds a `@to` of its own, and its `@fields` holds overrides otherwise. None holds `@from`,
+   * `@functions` or `@indexed_by`, or is `@unique`.
+   */
+  private checkDefiner(document: StoredNeuron, chain: readonly string[], broken: Refusal[]): void {
+    const direct = chain[0] === 'core:define'
+    const to = isObject(document['@to'])
+    if (direct && !to) broken.push(refusal('required', 'DS-26.9', ['@to'], { field: '@to' }))
+    const fields = document['@fields']
+    if (!direct && !to && isObject(fields)) {
+      for (const [name, declaration] of Object.entries(fields)) {
+        if (!isObject(declaration) || Object.keys(declaration).some((key) => key !== '@default')) broken.push(refusal('not_allowed', 'DS-26.9', ['@fields', name], { rule: 'DS-26.9', reason: 'only overrides without a @to of its own' }))
+      }
+    }
+    for (const key of ['@from', '@functions', '@indexed_by']) {
+      if (document[key] !== undefined && document[key] !== null) broken.push(refusal('not_allowed', 'DS-26.9', [key], { rule: 'DS-26.9' }))
+    }
+    if (document['@unique'] === true) broken.push(refusal('not_allowed', 'DS-26.9', ['@unique'], { rule: 'DS-26.9' }))
+  }
+
+  /**
    * DS-24.3: a custom function that extends `core:function` or `core:async-function` directly holds `@steps`, and
    * declares inputs in `@fields`; one that extends another holds no `@steps`, and its `@fields` only overrides. None
    * holds `@from`, `@to`, `@functions` or `@indexed_by`, or is `@unique`.
@@ -512,6 +537,16 @@ export class Judge {
       if (!kindChain.ok) {
         if (kindChain.missing.length > 0) missing.push(...kindChain.missing)
         else broken.push(refusal('not_valid', 'DS-16.2', [...at, '@extends'], { id: kind }))
+        continue
+      }
+      // a definer value stands for a conversion: it defines one (DS-26.3); its output is read where it stands
+      if (kindChain.chain.includes('core:define')) {
+        const context = { snapshot: this.snapshot, resolve: (id: string) => this.resolve(id), primitives: this.primitives }
+        if (typeof definedKey(context, kind, 'core:conversion') !== 'string') broken.push(refusal('not_valid', 'DS-26.3', at, { reason: 'it defines no conversion' }))
+        else {
+          const parameters = parameterValues(context, entry, at)
+          if ('refusals' in parameters) broken.push(...parameters.refusals)
+        }
         continue
       }
       if (!kindChain.chain.includes('core:conversion') || kind === 'core:parse-switch' || Object.hasOwn(entry, '@returns')) {
@@ -651,6 +686,12 @@ export class Judge {
   private checkDeclaration(field: Field, broken: Refusal[], missing: Missing[]): void {
     const at = ['@fields', field.name]
     const declaration = field.declaration
+    // a definer value in @fields is always copied: one that is stored there makes the neuron invalid (DS-26.8)
+    const typeChain = chainOf(this.snapshot, field.type)
+    if (typeChain.ok && typeChain.chain.includes('core:define')) {
+      broken.push(refusal('not_allowed', 'DS-26.8', [...at], { rule: 'DS-26.8' }))
+      return
+    }
     if (field.kind === 'invalid') {
       broken.push(refusal('not_valid', field.type === 'core:null' ? 'DS-19.26' : 'DS-14.2', [...at, '@extends'], { type: field.type }))
       return

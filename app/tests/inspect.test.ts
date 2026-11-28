@@ -21,9 +21,9 @@ afterEach(async () => {
   for (const core of cores.splice(0)) await core.close()
 })
 
-async function until(check: () => boolean, timeout = 4000): Promise<void> {
+async function until(check: () => boolean | Promise<boolean>, timeout = 4000): Promise<void> {
   const started = performance.now()
-  while (!check()) {
+  while (!(await check())) {
     if (performance.now() - started > timeout) throw new Error('timed out')
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
@@ -100,5 +100,22 @@ describe('Inspect: parsing and changing types', () => {
     pick(eng.id)
     await until(() => host.querySelector('.values .outdated') !== null)
     expect(host.querySelector('.values .outdated')?.textContent?.trim()).toBe('outdated')
+  })
+})
+
+describe('Inspect: definers (core-ui.md UI-4.9)', () => {
+  it('shows each definer value a neuron keeps with its output, and copies it when asked', async () => {
+    const core = await fresh()
+    const data = core.dataset
+    const titled = await data.create('core:define', { '@name': 'titled grid', '@fields': { heading: 'core:string' }, '@to': { 'core:ui-grid': { '@y_slots': 0, '@children': { heading: { 'core:ui-text': { '@text': '${@params.heading}' } } } } } }, definition)
+    const notice = await data.create('core:neuron', { '@to': { 'core:ui': { '@extends': titled.id, heading: 'Notice' } } })
+    const host = mount(CopyPane, core)
+    await until(() => [...host.querySelectorAll('.list li')].some((item) => item.textContent?.includes(notice.id)))
+    ;([...host.querySelectorAll('.list li')].find((item) => item.textContent?.includes(notice.id)) as HTMLElement).click()
+    await until(() => host.querySelector('.definers pre') !== null)
+    expect(host.querySelector('.definers pre')?.textContent).toContain('"@text": "Notice"')
+    ;([...host.querySelectorAll('.definers button')].find((button) => button.textContent?.includes('Copy')) as HTMLButtonElement).click()
+    await until(async () => ((await data.read(notice.id))?.stored['@to'] as Record<string, Record<string, unknown>> | undefined)?.['core:ui']?.['@extends'] === 'core:ui-grid')
+    expect(((await data.read(notice.id))!.stored['@to'] as Record<string, unknown>)['core:ui']).toEqual({ '@extends': 'core:ui-grid', '@y_slots': 0, '@children': { heading: { 'core:ui-text': { '@text': 'Notice' } } } })
   })
 })

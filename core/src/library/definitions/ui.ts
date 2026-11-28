@@ -147,6 +147,30 @@ export const areaDefinitions: readonly StoredNeuron[] = [
  */
 export const definerDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:define', '@extends': 'core:inline', '@description': 'Makes a definition from a few parameters.' },
+  // DS-26.10: the attributes of a grid besides its slots, and its cells; its output is code
+  { _id: 'core:cell-dictionary', '@extends': 'core:primitive', '@description': 'One to four grids, by name.' },
+  {
+    _id: 'core:define-two-by-two-grid',
+    '@extends': 'core:define',
+    '@description': 'A grid of two by two cells.',
+    '@fields': {
+      '@gap': { '@extends': 'core:size', '@max': 4, '@default': 1 },
+      '@invert_x_direction': flag(),
+      '@invert_y_direction': flag(),
+      '@scroll_x': flag(),
+      '@scroll_y': flag(),
+      '@x_fixed_slots': slots(1, 12),
+      '@y_fixed_slots': slots(1, 12),
+      '@x_size': slots(0, 0),
+      '@y_size': slots(0, 0),
+      '@width': nullable('core:size'),
+      '@height': nullable('core:size'),
+      '@x': { '@extends': 'core:integer', '@min': 0, '@max': 11, '@default': 0 },
+      '@y': { '@extends': 'core:integer', '@min': 0, '@max': 11, '@default': 0 },
+      '@cells': 'core:cell-dictionary',
+    },
+    '@to': { 'core:ui-grid': { '@reads': ['@cells'] } },
+  },
   {
     _id: 'core:define-responsive-ui',
     '@extends': 'core:define',

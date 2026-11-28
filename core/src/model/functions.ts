@@ -13,7 +13,7 @@ import { conditionHolds } from './conditions.js'
 import type { NeuronInstance } from './instance.js'
 import { Lists, type Place } from './lists.js'
 import { Draft } from './parse.js'
-import { bindQuery, runQuery } from './queries.js'
+import { bindQuery, definedAs, runQuery } from './queries.js'
 import { parseTemplate } from './paths.js'
 import { Budget, Reading, type Scope, type Thing } from './represent.js'
 import { applyLayer, chainOf, type Field } from './resolve.js'
@@ -162,8 +162,12 @@ export class Runner {
   // ---- steps
 
   /** Runs a step (DS-24.6): its function on what its path reaches, once or for each item of `@of`, unless `@if` does not hold. */
-  private async step(raw: Json, frame: Frame, label: string, declared?: ReadonlyMap<string, Entry>): Promise<Bound | null> {
+  private async step(given: Json, frame: Frame, label: string, declared?: ReadonlyMap<string, Entry>): Promise<Bound | null> {
     this.count(label)
+    // a definer value means its output, a step (DS-26.3)
+    const defined = await definedAs(await this.reading(), given, 'core:step')
+    if ('refusals' in defined) throw new Failed(defined.refusals, label)
+    const raw = defined.value
     const step: JsonObject = typeof raw === 'string' ? { '@extends': raw } : isObject(raw) ? raw : {}
     const path = step['@extends']
     if (typeof path !== 'string') throw new Failed([refusal('not_valid', 'DS-24.6', [], { reason: 'a step is a function path, or an object with @extends' })], label)

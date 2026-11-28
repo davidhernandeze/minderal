@@ -644,6 +644,17 @@ of them.
 - **Renderer:** when an author sets a definer value, the renderer offers to copy or keep it, and shows
   the output.
 - **Milestones:** the §26 examples and table pass.
+- **Notes**, choices made while building it, each within the rules:
+  - `model/definers.ts` gives the output of any definer value for the inline definition expected where it stands: a
+    UI key or `core:ui` for a named child, `core:step`, `core:query`, `core:conversion`, or a primitive in `@fields`. A
+    definer defines the keys of the `@to` of its chain down to `core:define`, never what `core:neuron` gives every
+    neuron. An output that is an object without `@extends` gets the key it was read from;
+  - code is given only the attributes a value sets, as DS-26.10 says; a template reads defaults too (DS-26.4);
+  - `core:define-responsive-ui` stays with the elements, which know the space; elsewhere its value is an error, and it
+    is never copied;
+  - a write copies with `{ copy: [path] }`, and `@fields` and `@from` always; `core.dataset.definerOutput` and
+    `core.dataset.copyDefiner` are what Inspect offers (UI-4.9);
+  - a step written as a definer value is accepted by `core:step`, and checked against its definer on a write.
 
 ### Phase 15 · Safety and conformance sweep
 
@@ -858,6 +869,12 @@ Places where the spec is silent or contradicts itself, each with the user's deci
     { "_id": "def:…person", "@indexed_by": ["core:string()", "last_name", "tags", "mother"] }
     ```
 
+19. **A text parameter with no default** (§26 table). `heading` is declared `core:string`, said to be required, while
+    `core:string`'s `""` made it optional under DS-8.16.
+
+    *Decided:* text, numbers and decimals have no default of their own: an optional one says so with `@nullable` or
+    its own `@default`. The §26 example then holds as written (the step after Step 20).
+
 ## Ledger
 
 | phase | status | steps | spec commit |
@@ -875,5 +892,5 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 11 Conversions, drafts, changing types | done | 17 | de83763 |
 | 12 Functions and events | done | 18 | ac36f3c |
 | 13 Indexes and queries | done | 19 | 6e12ffc |
-| 14 Definers | | | |
+| 14 Definers | done | 20 | a174166 |
 | 15 Safety and conformance | | | |

@@ -61,6 +61,21 @@ const partListCode: PrimitiveCode = {
   ],
 }
 
+/** DS-26.10: one to four cells, each a grid by its name (DS-23.35), checked as such where the output stands. */
+const cellDictionaryCode: PrimitiveCode = {
+  form: isPlainObject,
+  bound: (value) => (JSON.stringify(value).length > 100_000 ? refusal('too_long', 'DS-14.3', [], { limit: 100_000 }) : undefined),
+  parsers: [
+    parser('@cells', [], 'DS-26.10', ({ input, next, reject }) => {
+      const cells = Object.entries(input as Record<string, Json>)
+      if (cells.length < 1 || cells.length > 4) return reject(cells.length < 1 ? 'too_short' : 'too_long', { limit: cells.length < 1 ? 1 : 4 })
+      const bad = cells.find(([name, cell]) => !isMemberName(name) || !isPlainObject(cell))
+      if (bad !== undefined) return reject('not_valid', { type: 'core:cell-dictionary', key: bad[0], reason: 'a name and a grid' })
+      next()
+    }),
+  ],
+}
+
 /** DS-25.8: 1 to 8 entries, each a member path, or an object with `@path` and `@descending`. */
 const orderListCode: PrimitiveCode = {
   form: (value) => Array.isArray(value),
@@ -180,6 +195,7 @@ export const uiCode: ReadonlyMap<string, PrimitiveCode> = new Map([
   ['core:area-threshold-dictionary', areaDictionaryCode],
   ['core:source', sourceCode],
   ['core:order-list', orderListCode],
+  ['core:cell-dictionary', cellDictionaryCode],
   ['core:part-list', partListCode],
   ['core:event', eventCode],
   ['core:member-name', memberNameCode],

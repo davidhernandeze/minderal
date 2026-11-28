@@ -9,6 +9,7 @@ import { Reading, type Evaluated, type NeuronThing } from '../model/represent.js
 import { applyLayer } from '../model/resolve.js'
 import { decodeValue, emit, encodeIndexed, pathKind, type Unindexed } from '../model/emission.js'
 import { bindQuery, MAX_RESULT, runQuery } from '../model/queries.js'
+import { isDefinerValue, output, readsSpace } from '../model/definers.js'
 import { Runner, type Bound, type RunReport } from '../model/functions.js'
 import { Writer, type CreateOptions, type Impact, type OwnForm as Draft, type ParseReport, type UpdateOptions } from '../model/write.js'
 import type { DocumentStore } from './DocumentStore.js'
@@ -328,6 +329,38 @@ export class Dataset {
     const result = await runQuery(reading, this.lookups(), bound.value, window)
     if (!result.ok) throw new NeuronRefusedError('run a query', result.refusals)
     return result.value
+  }
+
+  /**
+   * The output of a definer value that a neuron holds at a path (DS-26.4), such as `["@to", "core:ui"]`, for the
+   * definition expected there: what a core UI shows before an author keeps or copies it (core-ui.md UI-4.9). A definer
+   * that reads the space has an output only where it is shown, and says so.
+   */
+  async definerOutput(id: string, path: readonly string[]): Promise<{ readonly output: Json } | { readonly space: true } | { readonly refusals: readonly Refusal[] }> {
+    this.guard()
+    const reading = await this.reading()
+    const stored = await reading.stored(id)
+    let value: Json | undefined = stored as unknown as Json
+    for (const key of path) value = value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, Json>)[key] : undefined
+    if (value === undefined || !isDefinerValue(reading.snapshot, value)) return { refusals: [refusal('not_valid', 'DS-26.3', [...path], { reason: 'no definer value there' })] }
+    if (readsSpace(reading.snapshot, value['@extends'] as string)) return { space: true }
+    const last = path.at(-1) ?? ''
+    const wanted = path[0] === '@fields' ? 'core:primitive' : path[0] === '@from' ? 'core:conversion' : idForm(last) === 'core' || idForm(last) === 'def' ? last : 'core:ui'
+    const given = output({ snapshot: reading.snapshot, resolve: (wantedId) => reading.judge.resolve(wantedId), primitives: reading.judge.primitives }, value, wanted, path)
+    if ('refusals' in given) return given
+    return isDefinerValue(reading.snapshot, given.output) ? { space: true } : { output: given.output }
+  }
+
+  /**
+   * Copies a definer value a neuron holds at a path (DS-26.7): its output is stored in its place, which the neuron then
+   * owns, and no later change of the definer touches. A core does so only when an author asks.
+   */
+  async copyDefiner(id: string, rev: string, path: readonly string[]): Promise<NeuronInstance> {
+    this.guard()
+    const stored = await this.store().get(id, false)
+    const top = path[0]
+    if (stored === undefined || top === undefined) throw new NeuronRefusedError(`copy a definer of ${id}`, [refusal('nothing_there', 'DS-26.7', [...path], { id })])
+    return this.writer.update(id, rev, { [top]: stored[top] as Json }, { copy: [path] })
   }
 
   /**

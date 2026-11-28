@@ -2,6 +2,8 @@ import { functionPathProblem, splitFunctionPath, stepPath } from '../library/cod
 import { ANYWHERE } from '../library/definitions/functions.js'
 import type { Json, JsonObject } from '../neurons/format.js'
 import { refusal, type PathStep, type Refusal } from '../neurons/refusals.js'
+import { isDefinitionId } from '../neurons/types.js'
+import { definedKey, parameterValues } from './definers.js'
 import type { Judge } from './judge.js'
 import { applyLayer, chainOf, type Field } from './resolve.js'
 
@@ -67,6 +69,16 @@ function stepsProblems(judge: Judge, steps: readonly Json[], at: readonly PathSt
 function stepProblems(judge: Judge, step: Json, at: readonly PathStep[], namespace: Namespace, async: boolean): Refusal[] {
   const path = stepPath(step)
   if (path === undefined) return [refusal('not_valid', 'DS-24.6', [...at], { reason: 'a function path, or an object with @extends' })]
+  // a definer value stands for a step (DS-26.3): it defines one, and its parameters hold
+  if (isObject(step) && isDefinitionId(path)) {
+    const chain = chainOf(judge.snapshot, path)
+    if (!chain.ok) return []
+    if (!chain.chain.includes('core:define')) return [refusal('not_valid', 'DS-24.8', [...at], { path, reason: 'a function is called with an empty call: name()' })]
+    const context = { snapshot: judge.snapshot, resolve: (id: string) => judge.resolve(id), primitives: judge.primitives }
+    if (typeof definedKey(context, path, 'core:step') !== 'string') return [refusal('not_valid', 'DS-26.3', [...at], { reason: 'it defines no step' })]
+    const parameters = parameterValues(context, step, at)
+    return 'refusals' in parameters ? parameters.refusals : []
+  }
   const problem = functionPathProblem(path)
   if (problem !== undefined) return [refusal('not_valid', 'DS-24.8', [...at], { path, reason: problem })]
   const id = functionOf(judge, path, namespace)

@@ -16,6 +16,7 @@
  *   tablet up; a countdown whose title shows from a tablet up; and a titled list with a button fixed in
  *   its corner.
  *
+ * - definers (§26): Notice keeps the Titled grid definer, so each notice is a grid with its heading and text;
  * - queries (§25): students, courses and teachers, and Courses by student, a composed definition whose index gives each
  *   student's table of courses;
  * - functions (§24): the staff desk's Mark button marks the employee of its row, adds a notification and logs it;
@@ -391,8 +392,27 @@ export async function seed(core: Core): Promise<void> {
   const lucia = await enrol('Lucía', [2, 0, 3])
   await enrol('Mateo', [1, 0])
 
+  // definers (§26): a titled grid made from a heading and a spacing, which every notice keeps and so follows
+  const titledGrid = await data.create(
+    'core:define',
+    {
+      '@name': 'Titled grid',
+      '@fields': { heading: { '@extends': 'core:string', '@min': 1 }, spacing: { '@extends': 'core:size', '@default': 1 } },
+      '@to': {
+        'core:ui-grid': {
+          '@gap': '${@params.spacing}',
+          '@y_slots': 0,
+          '@children': { heading: { 'core:ui-text': { '@text': '${@params.heading}' } }, body: { '@order': 1, 'core:ui-text': { '@text': '${description}' } } },
+        },
+      },
+    },
+    definition,
+  )
+  const notice = await data.create('core:neuron', { '@name': 'Notice', '@fields': { description: 'core:string' }, '@to': { 'core:string': 'description', 'core:ui': { '@extends': titledGrid.id, heading: 'Notice', spacing: 2 } } }, definition)
+  const closed = await data.create(notice.id, { description: 'Closed on Monday' })
+
   const menu = await data.create('core:list', {})
-  for (const id of [front.id, family.id, today.id, living.id, marta.id, launch.id, errands.id, apollo.id, both.id, pau.id, lucia.id]) await data.add(menu.id, id)
+  for (const id of [front.id, family.id, today.id, living.id, marta.id, launch.id, errands.id, apollo.id, both.id, pau.id, lucia.id, closed.id]) await data.add(menu.id, id)
   // a custom theme (§7 example): dark, with an orange accent and a variable of its own; the app's dark theme
   const orangeNight = await data.create('core:theme-dark', { '@title': 'Orange night', '@accent': '#FF8A3D', '@fields': { brand: 'core:color' }, brand: '#00b894' })
   const app = await data.read(core.ui.appId)

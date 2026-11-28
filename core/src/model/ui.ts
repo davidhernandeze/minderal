@@ -13,6 +13,8 @@ import { Budget, Reading, type Scope, type Thing } from './represent.js'
 import { calculate, type FixedChildInput, type GridChildInput, type GridOutput } from './grid.js'
 import { bestFit, dictionaryKeys, steadyRange, type SpaceValue } from './area.js'
 import { chainOf, type Missing } from './resolve.js'
+import { output } from './definers.js'
+import { entryProblems } from './uiCheck.js'
 import type { Snapshot } from './Snapshot.js'
 
 /**
@@ -423,14 +425,26 @@ export class Elements {
    * threshold that fits the space of that place best, or nothing when none fits (DS-23.41, DS-26.11). An output
    * MAY be a definer value again, up to 8 inside one another (DS-26.5). Custom definers come with phase 14.
    */
-  private defined(value: JsonObject, context: Context, at: readonly (string | number)[]): { output: Json } | { leftOut: Refusal } | { error: Refusal } {
+  private defined(value: JsonObject, context: Context, at: readonly (string | number)[], wanted = 'core:ui'): { output: Json } | { leftOut: Refusal } | { error: Refusal } {
     let current: Json = value
     for (let depth = 0; this.isDefinerValue(current); depth += 1) {
       if (depth >= MAX_DEFINERS) return { error: refusal('too_deep', 'DS-26.5', [...at], { limit: MAX_DEFINERS }) }
       this.ui.count(context.budget)
       const definer = current['@extends'] as string
       const chain = chainOf(this.ui.snapshot, definer)
-      if (!chain.ok || !chain.chain.includes('core:define-responsive-ui')) return { error: refusal('not_valid', 'DS-26.2', [...at], { id: definer, reason: 'a definer this core does not evaluate yet' }) }
+      if (!chain.ok) return { error: refusal('missing_definition', 'DS-26.3', [...at], { id: definer }) }
+      if (!chain.chain.includes('core:define-responsive-ui')) {
+        // any other definer: its output for the key where it stands, which is valid there or an integrity error (DS-26.4, DS-26.5)
+        const context = { snapshot: this.ui.snapshot, resolve: (id: string) => this.ui.judge.resolve(id), primitives: this.ui.judge.primitives }
+        const given = output(context, current, wanted, at)
+        if ('refusals' in given) return { error: given.refusals[0] as Refusal }
+        if (isObject(given.output) && !this.isDefinerValue(given.output)) {
+          const problems = entryProblems(given.output, wanted, at, this.ui.snapshot, this.ui.judge.primitives, context.resolve)
+          if (problems.length > 0) return { error: refusal('integrity', 'DS-26.5', [...at], { definer, reason: 'an output that is not valid where it stands', refusals: problems as unknown as Json }) }
+        }
+        current = given.output
+        continue
+      }
       // its one parameter, as the value sets it, or else the nearest default of its chain (DS-26.4, DS-26.9)
       let dictionary: Json | undefined = current[DICTIONARY]
       for (const id of chain.chain) {
@@ -573,7 +587,7 @@ export class Elements {
     for (const raw of this.entriesOf(thing, key)) {
       let entry = raw
       if (this.isDefinerValue(entry)) {
-        const defined = this.defined(entry, context, [...context.path, '@to', key])
+        const defined = this.defined(entry, context, [...context.path, '@to', key], key)
         if (!('output' in defined)) return defined
         entry = defined.output
       }

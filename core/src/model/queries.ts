@@ -8,6 +8,7 @@ import { canonicalJson } from '../util/canonicalJson.js'
 import { searchForm } from '../util/search.js'
 import { compareCodePoints } from '../util/unicode.js'
 import { conditionHolds } from './conditions.js'
+import { isDefinerValue, output } from './definers.js'
 import { encodeIndexed, kindOfType, pathKind } from './emission.js'
 import { Lists } from './lists.js'
 import { parseTemplate } from './paths.js'
@@ -59,9 +60,13 @@ const failed = (...refusals: Refusal[]): { ok: false; refusals: readonly Refusal
  * Binds a query where it is written (DS-25.1, DS-25.7): its kind and parameters, a custom query's root parameters and
  * the inputs set where it is used, and every value of `@where` and the source of a list query evaluated from `start`.
  */
-export async function bindQuery(reading: Reading, value: Json, start: Thing, scope: Scope = new Map(), budget: Budget = new Budget()): Promise<Queried<BoundQuery>> {
-  if (!isQueryValue(value)) return failed(refusal('not_valid', 'DS-25.1', [], { reason: 'a query is an object with @extends' }))
-  const object = value as JsonObject
+export async function bindQuery(reading: Reading, given: Json, start: Thing, scope: Scope = new Map(), budget: Budget = new Budget()): Promise<Queried<BoundQuery>> {
+  if (!isQueryValue(given)) return failed(refusal('not_valid', 'DS-25.1', [], { reason: 'a query is an object with @extends' }))
+  // a definer value means its output, a query (DS-26.3)
+  const value = await definedAs(reading, given, 'core:query')
+  if ('refusals' in value) return failed(...value.refusals)
+  const object = value.value as JsonObject
+  if (!isQueryValue(object)) return failed(refusal('not_valid', 'DS-25.1', [], { reason: 'a query is an object with @extends' }))
   const kindId = object['@extends'] as string
   if (idForm(kindId) === 'def') await reading.stored(kindId)
   const chain = chainOf(reading.snapshot, kindId)
@@ -455,4 +460,18 @@ function compareSortable(a: Sortable, b: Sortable, first: Sortable['kind'] | und
   else if (a.kind === 'text' && b.kind === 'text') compared = compareCodePoints(a.form, b.form) || compareCodePoints(a.value, b.value)
   else if (a.kind === 'other' && b.kind === 'other') compared = compareCodePoints(a.value, b.value)
   return descending ? -compared : compared
+}
+
+/**
+ * A value as an inline definition expects it where it stands: a definer value's output for it (DS-26.3, DS-26.4), and
+ * any other value as it is.
+ */
+export async function definedAs(reading: Reading, value: Json, wanted: string): Promise<{ value: Json } | { refusals: readonly Refusal[] }> {
+  if (!isObject(value) || typeof value['@extends'] !== 'string') return { value }
+  if (idForm(value['@extends']) === 'def') await reading.stored(value['@extends'])
+  if (!isDefinerValue(reading.snapshot, value)) return { value }
+  const given = output({ snapshot: reading.snapshot, resolve: (id) => reading.judge.resolve(id), primitives: reading.judge.primitives }, value, wanted)
+  if ('refusals' in given) return given
+  if (isDefinerValue(reading.snapshot, given.output)) return { refusals: [refusal('not_valid', 'DS-26.11', [], { reason: 'a definer that reads the space, where there is none' })] }
+  return { value: given.output }
 }

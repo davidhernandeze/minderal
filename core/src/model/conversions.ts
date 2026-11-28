@@ -240,6 +240,12 @@ export function fromProblems(context: ConversionContext, document: JsonObject, c
       problems.push(refusal('not_valid', 'DS-17.11', at, { reason: 'a conversion is an object with @extends, a string, an array or {}' }))
       continue
     }
+    // a definer value in @from is always copied: one stored there makes the definition invalid (DS-26.8)
+    const kindChain = chainOf(context.snapshot, normalized['@extends'] as string)
+    if (kindChain.ok && kindChain.chain.includes('core:define')) {
+      problems.push(refusal('not_allowed', 'DS-26.8', at, { rule: 'DS-26.8' }))
+      continue
+    }
     problems.push(...conversionProblems(context, normalized, at, false, missing))
   }
   return problems

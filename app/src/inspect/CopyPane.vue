@@ -8,6 +8,7 @@ import CreateForm from './CreateForm.vue'
 import NeuronActions from './NeuronActions.vue'
 import PathConsole from './PathConsole.vue'
 import RunPanel from './RunPanel.vue'
+import DefinerPanel from './DefinerPanel.vue'
 
 const props = defineProps<{ core: Core }>()
 
@@ -131,6 +132,7 @@ async function written(id: string | undefined): Promise<void> {
         <p v-if="current.textError" class="small error">No text: {{ current.textError.map(describeRefusal).join('; ') }}</p>
         <p v-if="current.dangling.length > 0" class="small warn">Dangling: {{ current.dangling.join(', ') }} (DS-12.9)</p>
         <NeuronActions :core="core" :instance="current" @written="written" />
+        <DefinerPanel v-if="current.state !== 'unresolved' && !current.deleted" :core="core" :instance="current" @written="written" />
         <RunPanel v-if="current.state === 'valid' && !current.deleted" :core="core" :instance="current" @written="written" />
         <PathConsole v-if="current.state !== 'unresolved'" :core="core" :id="current.id" @open="(id) => (selected = id)" />
         <ChildrenPanel v-if="current.state !== 'unresolved'" :core="core" :instance="current" :instances="instances" :name-of="nameOf" @open="(id) => (selected = id)" />

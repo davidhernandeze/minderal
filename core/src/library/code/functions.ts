@@ -55,6 +55,8 @@ const stepCode: PrimitiveCode = {
     parser('@step', [], 'DS-24.6', ({ input, next, reject }) => {
       const path = stepPath(input)
       if (path === undefined) return reject('not_valid', { type: 'core:step', reason: 'a function path, or an object with @extends' })
+      // an object whose @extends is a definition's id is a definer value, whose output is the step (DS-26.3)
+      if (isPlainObject(input) && isDefinitionId(path)) return next()
       const problem = functionPathProblem(path)
       if (problem !== undefined) return reject('not_valid', { type: 'core:step', reason: problem, path })
       next()

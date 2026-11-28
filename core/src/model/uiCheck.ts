@@ -5,7 +5,8 @@ import { isMemberName } from '../neurons/names.js'
 import { refusal, type PathStep, type Refusal } from '../neurons/refusals.js'
 import type { Primitives } from '../parsing/primitives.js'
 import { parseInputPath, parseMemberPath, parseTemplate } from './paths.js'
-import { chainOf } from './resolve.js'
+import { definedKey, parameterValues } from './definers.js'
+import { chainOf, type Resolved } from './resolve.js'
 import type { Snapshot } from './Snapshot.js'
 import { uiAttributes, uiChainOf } from './ui.js'
 
@@ -22,18 +23,24 @@ const STRUCTURE = new Set(['@extends', '@children', '@fixed_children'])
 const DICTIONARY = 'core:area-threshold-dictionary'
 const DEFINITION_KEYS = new Set(['_id', '_rev', '@extends', '@fields', '@to', '@functions', '@indexed_by', '@created_at', '@deleted_at', '@parent', '@position', '@logs', '@name', '@description', '@unique', '@from', '@children', '@fixed_children'])
 
-export function uiWriteRefusals(document: StoredNeuron, snapshot: Snapshot, primitives: Primitives): Refusal[] {
+/** The problems of a UI entry that stands under a key, a definer value included: what a write refuses (DS-23.11, DS-26.3). */
+export function entryProblems(entry: JsonObject, key: string, at: readonly PathStep[], snapshot: Snapshot, primitives: Primitives, resolve?: (id: string) => Resolved | undefined): Refusal[] {
+  const refusals: Refusal[] = []
+  if (isDefiner(entry, snapshot)) checkDefiner(entry, key, at, snapshot, primitives, refusals, resolve)
+  else {
+    const extended = typeof entry['@extends'] === 'string' && uiChainOf(snapshot, entry['@extends']) !== undefined ? entry['@extends'] : key
+    checkObject(entry, extended, at, snapshot, primitives, refusals)
+  }
+  return refusals
+}
+
+export function uiWriteRefusals(document: StoredNeuron, snapshot: Snapshot, primitives: Primitives, resolve?: (id: string) => Resolved | undefined): Refusal[] {
   const refusals: Refusal[] = []
   const own = document['@to']
   if (isObject(own)) {
     for (const [key, entry] of Object.entries(own)) {
       if (uiChainOf(snapshot, key) === undefined || !isObject(entry)) continue
-      if (isDefiner(entry, snapshot)) {
-        checkDefiner(entry, key, ['@to', key], snapshot, primitives, refusals)
-        continue
-      }
-      const extended = typeof entry['@extends'] === 'string' && uiChainOf(snapshot, entry['@extends']) !== undefined ? entry['@extends'] : key
-      checkObject(entry, extended, ['@to', key], snapshot, primitives, refusals)
+      refusals.push(...entryProblems(entry, key, ['@to', key], snapshot, primitives, resolve))
     }
   }
   const extended = typeof document['@extends'] === 'string' ? document['@extends'] : undefined
@@ -127,9 +134,22 @@ function isDefiner(value: JsonObject, snapshot: Snapshot): boolean {
  * whose keys are thresholds and whose values are UI entries of the key where it stands, each checked as one.
  * Other definers come with phase 14.
  */
-function checkDefiner(value: JsonObject, key: string, at: readonly PathStep[], snapshot: Snapshot, primitives: Primitives, refusals: Refusal[]): void {
+function checkDefiner(value: JsonObject, key: string, at: readonly PathStep[], snapshot: Snapshot, primitives: Primitives, refusals: Refusal[], resolve?: (id: string) => Resolved | undefined): void {
   const chain = chainOf(snapshot, value['@extends'] as string)
-  if (!chain.ok || !chain.chain.includes('core:define-responsive-ui')) return
+  if (!chain.ok) return
+  if (!chain.chain.includes('core:define-responsive-ui')) {
+    if (resolve === undefined) return
+    // another definer: it defines the key where it stands, or one that implements it, and its parameters hold (DS-26.3)
+    const context = { snapshot, resolve, primitives }
+    const defined = definedKey(context, value['@extends'] as string, key)
+    if (typeof defined !== 'string') {
+      refusals.push(refusal('not_valid', 'DS-23.5', [...at], { definer: value['@extends'] as string, key, reason: 'it defines nothing that implements the key' }))
+      return
+    }
+    const parameters = parameterValues(context, value, at)
+    if ('refusals' in parameters) refusals.push(...parameters.refusals)
+    return
+  }
   for (const name of Object.keys(value)) {
     if (name !== '@extends' && name !== DICTIONARY) refusals.push(refusal('unknown_key', 'DS-26.3', [...at, name], { key: name, definer: value['@extends'] as string }))
   }

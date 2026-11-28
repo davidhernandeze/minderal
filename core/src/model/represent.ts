@@ -10,7 +10,7 @@ import { Judge, type Judgment, type ReadValue } from './judge.js'
 import { conditionHolds } from './conditions.js'
 import { Lists } from './lists.js'
 import { Draft, Parser } from './parse.js'
-import { bindQuery, runQuery } from './queries.js'
+import { bindQuery, definedAs, runQuery } from './queries.js'
 import { isQueryValue, sourcePath } from '../library/code/ui.js'
 import { decimalOf, divideDecimal, formatDecimal, parseDecimal, sumDecimals } from '../util/decimal.js'
 import { parseInputPath, parseMemberPath, parseTemplate, type Argument } from './paths.js'
@@ -505,7 +505,12 @@ export class Reading {
    * Evaluates a conversion in object form (DS-17.11) on an input, with the names of a scope (DS-23.22):
    * `core:to-string-template` and `core:to-choice`. The other kinds come with phase 11.
    */
-  async conversion(input: Thing, entry: JsonObject, budget: Budget, scope?: Scope, key?: string): Promise<Raw | { readonly refusals: readonly Refusal[] }> {
+  async conversion(input: Thing, given: JsonObject, budget: Budget, scope?: Scope, key?: string): Promise<Raw | { readonly refusals: readonly Refusal[] }> {
+    // a definer value means its output, a conversion (DS-26.3)
+    const defined = await definedAs(this, given, 'core:conversion')
+    if ('refusals' in defined) return { refusals: defined.refusals }
+    if (!isObject(defined.value)) return { refusals: [refusal('not_valid', 'DS-26.5', [], { reason: 'an output that is no conversion' })] }
+    const entry = defined.value
     const kind = entry['@extends']
     if (kind === 'core:to-string-template' && typeof entry['@expression'] === 'string') {
       const rendered = await this.template(input, entry['@expression'], budget, scope)
