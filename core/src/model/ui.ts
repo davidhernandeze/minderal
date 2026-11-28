@@ -95,6 +95,8 @@ export interface Element {
   readonly missing?: readonly Missing[]
   /** The label of a field of a form (DS-23.28, gap 11 of docs/implementation.md). */
   readonly label?: string
+  /** For an input: the neuron and the field it edits (DS-23.19). */
+  readonly edits?: { readonly neuron: string; readonly field: string }
   readonly items?: ItemsOf
   /** For `core:ui-content`: the part that shows what is open, with null for nothing open (DS-23.32). */
   readonly content?: Address
@@ -131,6 +133,8 @@ export const MAX_CHILDREN = 256
 export const MAX_NESTED = 32
 
 const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value)
+/** Fields only the core sets, which no input edits (DS-20.3). */
+const CORE_SET = new Set(['@created_at', '@deleted_at', '@position', '@logs'])
 
 /** Keys of an entry, a child or the root of a UI definition that are neither attributes nor children. */
 const STRUCTURE = new Set(['@extends', '@children', '@fixed_children'])
@@ -643,6 +647,10 @@ export class Elements {
     const takes = uiChain.some((id) => TAKES_CHILDREN.has(id))
     const element: { -readonly [K in keyof Element]: Element[K] } = { key, ui, chain: uiChain, attributes, children: [], thing: refOf(thing), left_out: reports, error: null }
     if (label !== null) element.label = label
+    if (uiChain.includes('core:ui-input')) {
+      const edits = await this.editsOf(layers, context)
+      if (edits !== undefined) element.edits = edits
+    }
 
     if (isGrid) return this.grid(element, layers, thing, context)
     if (isList) return this.list(element, uiChain, layers, thing, context)
@@ -667,6 +675,25 @@ export class Elements {
       context.area = saved
     }
     return { element }
+  }
+
+  /**
+   * What an input edits (DS-23.19): when its `@value` is exactly one `${path}` that ends at an inline field, or `${@}`
+   * on a value that is in one, that field of that neuron. Not a field that only the core sets (DS-20.3), nor one of a
+   * neuron that is not valid, unless all it lacks is what edits may lack on the way (DS-18.9).
+   */
+  private async editsOf(layers: readonly Layer[], context: Context): Promise<{ neuron: string; field: string } | undefined> {
+    const layer = layers.find((one) => Object.hasOwn(one.attributes, '@value'))
+    const value = layer?.attributes['@value']
+    if (layer === undefined || typeof value !== 'string') return undefined
+    const path = sourcePath(value)
+    if (path === undefined) return undefined
+    const reached = await this.ui.reach(layer.start, path, context.budget, layer.scope)
+    const origin = reached.ok && reached.value?.kind === 'value' ? reached.value.origin : undefined
+    if (origin === undefined || CORE_SET.has(origin.field)) return undefined
+    const neuron = await this.ui.neuron(origin.neuron)
+    if (neuron === undefined || neuron.judged.state === 'unresolved' || neuron.judged.broken.some((one) => one.code !== 'required')) return undefined
+    return origin
   }
 
   /**

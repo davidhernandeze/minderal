@@ -108,8 +108,8 @@ describe('DS-16.16–16.18: a segment reads, unless a call says it computes', ()
     await data.update(note.id, (await data.read(note.id))!.rev, { '@functions': { finish: { '@extends': '@set' } } })
     expect(value(await data.evaluate(milk.id, 'finish()'))).toBe('error not_valid DS-16.18 a function runs in a step')
     expect(value(await data.evaluate(milk.id, 'finish'))).toBe('error not_valid DS-16.18')
-    // an index after an id reads the field keyed by it, and indexes it: a string is no list
-    expect(value(await data.evaluate(milk.id, 'core:string[0]'))).toMatch(/^error not_valid DS-16.17/)
+    // a string takes no number index, so core:string[0] reads the field core:string[], which the note has not
+    expect(value(await data.evaluate(milk.id, 'core:string[0]'))).toBe('error unknown_key DS-16.17')
     // @ alone is the thing the path starts at
     expect(value(await data.evaluate(milk.id, '@'))).toBe('neuron buy milk (done: true)')
   })
@@ -144,7 +144,7 @@ describe('DS-14.8, DS-21.23: type expressions, T[] and V<K>, as a field\'s type 
     expect((await refused(data.create(card.id, { tags: ['not an email'] })))[0]).toMatch(/^not_valid DS-21\.\d+ tags\.0$/)
     // @max_items has no default (DS-21.23), so a list written as a type alone is refused
     expect(await refused(data.create('core:neuron', { '@fields': { names: 'core:string[]' } }, definition))).toEqual(['required DS-14.15 @fields.names.@max_items'])
-    // a field keyed by a type is read, never called; core:string[0] still indexes the field core:string
+    // a field keyed by a type is read, never called
     expect(value(await data.evaluate(one.id, 'core:string[]()'))).toMatch(/^error not_valid DS-16.16/)
   })
 
@@ -168,6 +168,49 @@ describe('DS-14.8, DS-21.23: type expressions, T[] and V<K>, as a field\'s type 
       ['crew', 'Crew', 'core:ui-row'],
       [`${person.id}[]`, 'Person[]', 'core:ui-row'],
     ].sort((a, b) => ((a[0] as string) < (b[0] as string) ? -1 : 1)))
+  })
+
+  it('DS-16.17: T[n] reads T[][n] when a T takes no number index, whatever other fields the shape holds', async () => {
+    const { data, person, ana } = await people()
+    const tags = await data.create('core:inline-list', { '@name': 'Tags', '@items_extend': 'core:string', '@max_items': 3 }, definition)
+    const card = await data.create(
+      'core:neuron',
+      {
+        '@fields': {
+          'core:string': {},
+          'core:string[]': { '@max_items': 3 },
+          [person.id]: { '@nullable': true },
+          [`${person.id}[]`]: { '@nullable': true },
+          [tags.id]: {},
+          'core:number<core:string>': { '@max_items': 3 },
+        },
+      },
+      definition,
+    )
+    const list = await data.create('core:list', { '@items_extend': person.id })
+    const bo = await data.create(person.id, { first_name: 'Bo' })
+    await data.add(list.id, ana.id)
+    const one = await data.create(card.id, {
+      'core:string': 'title',
+      'core:string[]': ['a', 'b'],
+      [person.id]: bo.id,
+      [`${person.id}[]`]: list.id,
+      [tags.id]: ['x', 'y'],
+      'core:number<core:string>': { a: 1 },
+    })
+    expect(one.state).toBe('valid')
+    // the single field and the list sit side by side: an index can only mean the list
+    expect(value(await data.evaluate(one.id, 'core:string'))).toBe('title')
+    expect(value(await data.evaluate(one.id, 'core:string[1]'))).toBe('b')
+    expect(value(await data.evaluate(one.id, 'core:string[][1]'))).toBe('b')
+    expect(value(await data.evaluate(one.id, 'core:string[-1].core:uppercase()'))).toBe('B')
+    expect(value(await data.evaluate(one.id, `${person.id}.first_name`))).toBe('Bo')
+    expect(value(await data.evaluate(one.id, `${person.id}[0].first_name`))).toBe('Ana')
+    // a T that takes a number index keeps its own meaning: item 0 of the field T
+    expect(value(await data.evaluate(one.id, `${tags.id}[0]`))).toBe('x')
+    // a key index has no shorthand: which dictionary of V it means would depend on K
+    expect(value(await data.evaluate(one.id, 'core:number<core:string>["a"]'))).toBe(1)
+    expect(value(await data.evaluate(one.id, 'core:number["a"]'))).toBe('error unknown_key DS-16.17')
   })
 
   it('V<K> is an inline dictionary of V, each key a value of K as written; a dictionary of neurons has no form yet', async () => {

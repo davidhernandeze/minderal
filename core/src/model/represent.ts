@@ -29,6 +29,8 @@ export interface ValueThing {
   readonly value: Json
   readonly type: string
   readonly declaration: JsonObject
+  /** The neuron and the inline field it was read from, as a whole: what an input on it edits (DS-23.19). */
+  readonly origin?: { readonly neuron: string; readonly field: string }
 }
 
 /** What a path or a representation reaches: a neuron, a value, or nothing. */
@@ -235,12 +237,14 @@ export class Reading {
       } else {
         // after a value, the next segment is a call (DS-16.17)
         if (current.kind !== 'neuron') return failed(refusal('not_valid', 'DS-16.17', [], { path, segment: segment.name, reason: 'a value has no members: convert it with ()' }))
-        const field = current.judged.fields.get(segment.name)
+        // `T[n]` reads the field `T[]` when a T takes no number index (DS-16.17)
+        const name = segment.kind === 'id' && typeof segment.indexes[0] === 'number' && !this.takesNumberIndex(segment.name) ? `${segment.name}[]` : segment.name
+        const field = current.judged.fields.get(name)
         if (field === undefined) {
-          const isFunction = this.judge.resolve(current.judged.extends)?.functions.has(segment.name) === true
-          return failed(refusal(isFunction ? 'not_valid' : 'unknown_key', isFunction ? 'DS-16.18' : 'DS-16.17', [], { path, key: segment.name }))
+          const isFunction = this.judge.resolve(current.judged.extends)?.functions.has(name) === true
+          return failed(refusal(isFunction ? 'not_valid' : 'unknown_key', isFunction ? 'DS-16.18' : 'DS-16.17', [], { path, key: name }))
         }
-        const value = current.judged.values.get(segment.name)?.value ?? null
+        const value = current.judged.values.get(name)?.value ?? null
         if (field.kind === 'relation' || (field.kind === 'unknown' && typeof value === 'string' && idForm(value) === 'data')) {
           // an empty or dangling relation ends the path with null (DS-16.17)
           if (typeof value !== 'string') return ok(null)
@@ -248,7 +252,7 @@ export class Reading {
           if (target === undefined) return ok(null)
           current = target
         } else if (field.kind === 'inline') {
-          current = { kind: 'value', value, type: field.type, declaration: field.declaration }
+          current = { kind: 'value', value, type: field.type, declaration: field.declaration, origin: { neuron: current.id, field: name } }
         } else return failed(refusal('missing_definition', 'DS-14.25', [], { id: field.type }))
       }
       for (const index of segment.indexes) {
@@ -276,6 +280,17 @@ export class Reading {
       values.set(one.name, thing === null ? null : thing.kind === 'neuron' ? thing.id : thing.value)
     }
     return { ok: true, value: values }
+  }
+
+  /**
+   * Whether a value of a definition can take a number index (DS-16.17): a list neuron, an inline list, or a
+   * value of `core:primitive` itself, which can be any JSON. One whose chain is broken is read as it is written.
+   */
+  private takesNumberIndex(id: string): boolean {
+    const chain = chainOf(this.snapshot, id)
+    if (!chain.ok) return true
+    if (chain.chain.includes('core:list') || chain.chain.includes('core:inline-list')) return true
+    return chain.chain.find((one) => idForm(one) === 'core') === 'core:primitive'
   }
 
   /** Whether an id is that of a function definition, which implements `core:function` (DS-24.1). */

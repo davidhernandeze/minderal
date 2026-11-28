@@ -481,6 +481,24 @@ behind adapts.
   - Saving a relation that holds a draft creates the neuron and links it.
   - Cluster e2e: two devices edit one neuron, one saves, and the other adapts and reports what gave
     way.
+- **Deferred:** DS-18.12 waits for publishing and superseded writes (`cluster.md`), as DS-3.5 does.
+- **Notes**, choices made while building it, each within the rules:
+  - `core.dataset.edit(id)` and `core.dataset.draft(definition)` give an `Editing`: `set(path, value)`, `discard`,
+    `read`, `documents`, `plan`, `save`, `behind` and `adapt`. Edits live in memory only (DS-18.6);
+  - a theoretical neuron holds a `data:` id that no neuron has, as a key, so its content is read as documents by
+    the same readings as stored ones: paths, text and UI elements see it as if it were stored (DS-18.7). On saving,
+    each key becomes a new id, the deepest first;
+  - saving re-parses every value against the definitions as they are then, checks every neuron with the others
+    in place, and writes them in one `bulk`, the created ones first. A saving with no edits writes nothing;
+  - theoretical neurons come from edits in this phase. Those from outdated values (DS-14.19) and from inputs that
+    convert (DS-19.6) come with phase 11;
+  - `core.ui` takes `{ overlay }`, the documents of instances being edited, and an input element says in
+    `edits` which field of which neuron it edits (DS-23.19). A value read from an inline field keeps where it came
+    from for that;
+  - the renderer keeps one instance for each neuron a person edits, reads every part through them, marks unsaved
+    inputs, previews a saving (DS-18.14), saves or discards them together, and adapts an instance when its neuron
+    changes, saying what gave way (DS-18.11). Inputs for relations, and so drafts made in the UI, wait for the
+    inputs of the core UI (§23 Deferred).
 
 ### Phase 11 · Conversions, drafts and changing types
 
@@ -749,7 +767,7 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 7 Elements and the first renderer | done | 13 | e5e2bb8 |
 | 8 Grids, sizes, the space-aware UI | done | 14 | 2c4d8b1 |
 | 9 Themes | done | 15 | fb87897 |
-| 10 Instances, editing, saving | | | |
+| 10 Instances, editing, saving | done | 16 | 56eb8c4 |
 | 11 Conversions, drafts, changing types | | | |
 | 12 Functions and events | | | |
 | 13 Indexes and queries | | | |

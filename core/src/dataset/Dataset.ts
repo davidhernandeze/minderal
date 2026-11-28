@@ -8,6 +8,7 @@ import { Lists, type LeftOut, type ListItem, type Page, type PageRequest, type P
 import { Reading, type Evaluated, type NeuronThing } from '../model/represent.js'
 import { Writer, type CreateOptions, type Draft, type UpdateOptions } from '../model/write.js'
 import type { DocumentStore } from './DocumentStore.js'
+import { Editing } from './Editing.js'
 import { Documents, type DocumentChange, type StoredDocument } from './Documents.js'
 import type { Lookups, ReadStats } from './Lookups.js'
 
@@ -241,6 +242,23 @@ export class Dataset {
     if (thing.kind === 'value') return { ok: true, value: { kind: 'value', value: thing.value, type: thing.type } }
     const text = await reading.text(thing)
     return { ok: true, value: { kind: 'neuron', id: thing.id, text: text.ok ? text.value : null } }
+  }
+
+  /**
+   * An instance of a neuron to edit (DS-18.9): its revision as it is now, to which edits are made in memory and
+   * saved as a whole (DS-18.10). Undefined when the neuron is not stored.
+   */
+  async edit(id: string): Promise<Editing | undefined> {
+    this.guard()
+    const stored = await this.store().get(id, false)
+    if (stored === undefined) return undefined
+    return new Editing(this.store, this.lookups, () => this.writer, stored, '')
+  }
+
+  /** A new neuron of a definition to edit (DS-18.8): it has no id until it is saved, and MAY lack required fields until then. */
+  draft(definition: string): Editing {
+    this.guard()
+    return new Editing(this.store, this.lookups, () => this.writer, undefined, definition)
   }
 
   /** Parses an input into a definition's own form (§19): a draft, with no id or revision. Never writes (DS-19.2). */

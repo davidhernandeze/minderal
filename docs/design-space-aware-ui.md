@@ -127,9 +127,11 @@ of `@fields`, so a list or a dictionary needs no name either:
 | --- | --- |
 | `def:…person[]` | the list neuron |
 | `def:…person[][0]` | its first person |
+| `def:…person[0]` | the same: a person takes no index, so this reads `def:…person[]` (DS-16.16) |
 | `def:…person[].core:count()` | how many |
 | `core:number<core:email>["ana@x.com"]` | one value |
-| `core:string[0]` | the field `core:string`, then an index |
+| `core:string[0]` | item 0 of `core:string[]`: a string takes no index |
+| `def:…tags[0]` | item 0 of the field `def:…tags`, when `def:…tags` is itself an inline list |
 
 ## 3. The space-aware UI
 

@@ -1,6 +1,7 @@
 import type { Element, UiPage } from '@minderal/core'
 import { inject, ref, watch, type Ref } from 'vue'
 import { spaceKey, useRenderer, useWatchedReads } from './context'
+import { useEditors } from './editing'
 import { within } from './sizes'
 
 /** The most items one page shows here; a table asks for its own `@page_size` up to this (dataset.md DS-23.21). */
@@ -20,12 +21,13 @@ export function useItems(element: Ref<Element>): {
   const failure = ref<string>()
   let cursor: { after?: string; before?: string } = {}
   const follow = useWatchedReads(core, () => void load())
+  const editors = useEditors()
 
   async function load(): Promise<void> {
     const items = element.value.items
     if (items === undefined) return
     try {
-      const next = await core.ui.items(items.address, { limit: Math.min(items.page_size, MOST), ...cursor })
+      const next = await core.ui.items(items.address, { limit: Math.min(items.page_size, MOST), ...cursor }, undefined, { overlay: editors?.overlay.value ?? [] })
       page.value = next
       failure.value = undefined
       follow(next.reads)
@@ -40,6 +42,8 @@ export function useItems(element: Ref<Element>): {
     if (size === undefined || page.value === undefined) return
     if (page.value.items.some((item) => item.holds_for !== undefined && !within(size, item.holds_for))) void load()
   })
+
+  if (editors !== undefined) watch(editors.version, () => void load())
 
   watch(
     () => JSON.stringify(element.value.items?.address),

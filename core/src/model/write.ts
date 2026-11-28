@@ -39,6 +39,23 @@ export interface UpdateOptions {
   readonly place?: Place
 }
 
+/** The neuron a saving writes (DS-18.10): an existing one, from the revision it started from, or a new one. */
+export interface SaveOwner {
+  readonly id: string | null
+  readonly rev: string | null
+  readonly definition: string
+  /** What the saving sets: its edits, where a relation MAY hold the key of a draft. */
+  readonly values: JsonObject
+}
+
+/** A draft a saving creates (DS-18.8): its key, which relations hold until the neuron has an id, and where it is. */
+export interface SaveDraft {
+  readonly key: string
+  readonly path: readonly string[]
+  readonly definition: string
+  readonly values: JsonObject
+}
+
 /** A draft: the content of a neuron, with no id or revision (DS-19.1). */
 export type Draft = JsonObject
 
@@ -170,6 +187,87 @@ export class Writer {
       await this.verify(action, merged)
       await this.store().put({ ...merged, _rev: rev } as NewDocument)
       return this.readOne(id)
+    })
+  }
+
+  /**
+   * One saving (DS-18.10): the drafts an instance holds, each a new neuron, the deepest first, and the neuron that
+   * owns them, which a new saving creates and another updates from the revision it started from (DS-18.18). Draft
+   * keys in relations become the new ids. Every neuron is parsed and checked before anything is written, a relation
+   * to a neuron of the same saving counting as existing, and all of it is written in one request: the created ones
+   * before the owner (DS-18.12). Refused, it reports every refusal, at the path of the neuron in the instance.
+   */
+  async save(owner: SaveOwner, drafts: readonly SaveDraft[]): Promise<NeuronInstance> {
+    return this.serial(async () => {
+      const action = owner.id === null ? `save a new neuron of ${owner.definition}` : `save ${owner.id}`
+      const stored = owner.id === null ? undefined : await this.current(action, owner.id, owner.rev ?? '')
+      if (stored !== undefined && isDeleted(stored)) refuse(action, refusal('not_allowed', 'DS-20.19', [], { rule: 'DS-20.19' }))
+      if (stored !== undefined) await this.notUnresolved(action, stored)
+      // new ids, the deepest first, so that their creation times follow (DS-11.3)
+      const ids = new Map<string, { id: string; createdAt: string }>()
+      for (const draft of drafts) ids.set(draft.key, generateId('data', this.clock()))
+      const swap = (values: JsonObject): JsonObject => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, typeof value === 'string' && ids.has(value) ? (ids.get(value) as { id: string }).id : value]))
+      const refusals: Refusal[] = []
+      const collect = (path: readonly string[], run: () => void): void => {
+        try {
+          run()
+        } catch (error) {
+          if (!(error instanceof NeuronRefusedError)) throw error
+          refusals.push(...error.refusals.map((one) => ({ ...one, at: [...path, ...one.at] })))
+        }
+      }
+      const documents: Document[] = []
+      for (const draft of drafts) {
+        const values = swap(draft.values)
+        const judge = await this.judgeOver([{ '@extends': draft.definition, ...values }])
+        const made = ids.get(draft.key) as { id: string; createdAt: string }
+        collect(draft.path, () => {
+          const { parsed } = this.parseValues(judge, draft.definition, values, false, undefined)
+          documents.push({ _id: made.id, '@extends': draft.definition, '@created_at': made.createdAt, ...parsed })
+        })
+      }
+      let ownerDocument: Document | undefined
+      const values = swap(owner.values)
+      if (stored === undefined) {
+        const made = generateId('data', this.clock())
+        const judge = await this.judgeOver([{ '@extends': owner.definition, ...values }])
+        collect([], () => {
+          const { parsed } = this.parseValues(judge, owner.definition, values, false, undefined)
+          ownerDocument = { _id: made.id, '@extends': owner.definition, '@created_at': made.createdAt, ...parsed }
+        })
+      } else {
+        const extended = (stored['@extends'] as string | undefined) ?? 'core:neuron'
+        const candidate = { ...stored, ...values, '@extends': extended } as Document
+        const judge = await this.judgeOver([candidate], new Map([[stored._id, candidate]]))
+        collect([], () => {
+          const { parsed, shape } = this.parseValues(judge, extended, values, false, stored)
+          const merged: Document = { ...stored, ...parsed, '@extends': extended }
+          if (!Object.hasOwn(merged, '@created_at')) merged['@created_at'] = new Date(this.clock()).toISOString()
+          this.reparseOwnFields(`save ${stored._id}`, judge, stored, merged, shape, values)
+          ownerDocument = merged
+        })
+      }
+      if (refusals.length > 0 || ownerDocument === undefined) refuse(action, ...refusals)
+      const overlay = new Map<string, Document>([...documents, ownerDocument as Document].map((document) => [document._id, document]))
+      for (const [index, document] of [...documents, ownerDocument as Document].entries()) {
+        const path = index < documents.length ? (drafts[index] as SaveDraft).path : []
+        try {
+          await this.place(action, document, document === ownerDocument ? stored : undefined, undefined)
+          await this.verify(action, document, overlay)
+        } catch (error) {
+          if (!(error instanceof NeuronRefusedError)) throw error
+          refusals.push(...error.refusals.map((one) => ({ ...one, at: [...path, ...one.at] })))
+        }
+      }
+      if (refusals.length > 0) refuse(action, ...refusals)
+      const owned = ownerDocument as Document
+      try {
+        await this.store().bulk([...documents, stored === undefined ? owned : { ...owned, _rev: owner.rev }] as NewDocument[])
+      } catch (error) {
+        if (error instanceof DocumentConflictError) refuse(action, refusal('behind', 'DS-18.18', [], { current: null }))
+        throw error
+      }
+      return this.readOne(owned._id)
     })
   }
 

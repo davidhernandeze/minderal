@@ -8,6 +8,11 @@ import type { DocumentStore } from './DocumentStore.js'
 import type { DocumentChange, StoredDocument } from './Documents.js'
 import type { Lookups } from './Lookups.js'
 
+/** How a part is asked for: `overlay` holds the documents of instances being edited, read as if they were stored (DS-18.7). */
+export interface UiOptions {
+  readonly overlay?: readonly Json[]
+}
+
 /** A part (dataset.md DS-23.30) with what it read, so a core UI knows when to ask for it again (core-ui.md UI-4.4). */
 export interface UiPart extends Part {
   readonly reads: Reads
@@ -52,31 +57,31 @@ export class Ui {
    * gives, so its lists and content are asked for at the same size, and the part says in `holds_for` the sizes
    * for which it would be the same (core-ui.md UI-4.1).
    */
-  async element(of: string | ThingRef | Address, key: string = 'core:ui', size?: Size): Promise<UiPart> {
+  async element(of: string | ThingRef | Address, key: string = 'core:ui', size?: Size, options: UiOptions = {}): Promise<UiPart> {
     this.guard()
     const given: Address = typeof of === 'string' ? { thing: { kind: 'neuron', id: of }, key, steps: [] } : 'steps' in of ? of : { thing: of, key, steps: [] }
     const address = size === undefined ? given : sized(given, size)
-    const { elements, reads } = await this.start()
+    const { elements, reads } = await this.start(options.overlay)
     const { element, holds_for } = await elements.part(address)
     return holds_for === undefined ? { element, address, reads: reads.done() } : { element, address, holds_for, reads: reads.done() }
   }
 
   /** The app neuron as its frame, or the grid its `core:ui` names, shows it (DS-23.31, DS-23.6), in a window of `size`. */
-  async app(size?: Size): Promise<UiPart> {
-    return this.element(this.appId, 'core:ui', size)
+  async app(size?: Size, options: UiOptions = {}): Promise<UiPart> {
+    return this.element(this.appId, 'core:ui', size, options)
   }
 
   /** The content of an app with a neuron open, or with none (DS-23.32, core-ui.md UI-4.6), filling an area of `size`. */
-  async content(address: Address, open: string | null, size?: Size): Promise<UiPart> {
+  async content(address: Address, open: string | null, size?: Size, options: UiOptions = {}): Promise<UiPart> {
     const steps = address.steps.slice(0, -1)
     const content = open === this.appId ? null : open
-    return this.element({ ...address, steps: [...steps, size === undefined ? { content } : { content, size }] })
+    return this.element({ ...address, steps: [...steps, size === undefined ? { content } : { content, size }] }, 'core:ui', undefined, options)
   }
 
   /** A page of the items of the list or table at an address (DS-23.20, DS-23.21), each evaluated by itself (DS-23.30), filling `size`. */
-  async items(address: Address, request: PageRequest = {}, size?: Size): Promise<UiPage> {
+  async items(address: Address, request: PageRequest = {}, size?: Size, options: UiOptions = {}): Promise<UiPage> {
     this.guard()
-    const { elements, reads } = await this.start()
+    const { elements, reads } = await this.start(options.overlay)
     const page = await elements.items(address, request, size)
     if ('error' in page) return { items: [], next: null, previous: null, reads: reads.done(), error: page.error }
     return { ...page, reads: reads.done(), error: null }
@@ -126,7 +131,7 @@ export class Ui {
   }
 
   /** A reading that records what it reads. The app neuron reads as its defaults until it is written (DS-2.9). */
-  private async start(): Promise<{ elements: Elements; reading: Reading; reads: { done: () => Reads } }> {
+  private async start(overlay: readonly Json[] = []): Promise<{ elements: Elements; reading: Reading; reads: { done: () => Reads } }> {
     const store = this.store()
     const neurons = new Set<string>()
     const parents = new Set<string>()
@@ -143,8 +148,11 @@ export class Ui {
       holders: async (target) => lookups.holders(target),
     }
     const app = this.appId
-    const virtual: StoredDocument[] = (await store.get(app, false)) === undefined ? [{ _id: app, _rev: '', '@extends': 'core:app' } as unknown as StoredDocument] : []
-    const reading = await Reading.start(read, virtual, recorded)
+    const own = overlay as unknown as StoredDocument[]
+    // what an instance reads beyond what is stored, read as if it were (DS-18.7); its neurons are watched as read
+    for (const document of own) neurons.add(document._id)
+    const virtual: StoredDocument[] = own.some((document) => document._id === app) || (await store.get(app, false)) !== undefined ? [] : [{ _id: app, _rev: '', '@extends': 'core:app' } as unknown as StoredDocument]
+    const reading = await Reading.start(read, [...virtual, ...own], recorded)
     return {
       elements: new Elements(reading),
       reading,

@@ -5,6 +5,7 @@ import { rendererKey, spaceKey, useWatchedReads } from './context'
 import ElementView from './ElementView.vue'
 import { baseSize, doesNotFit, measure, sameSize, windowSetting, within } from './sizes'
 import { themeKey, themeStyle } from './theme'
+import { createEditors, editorsKey } from './editing'
 
 /**
  * The App tab: the app neuron drawn from the elements its core works out (dataset.md §23, core-ui.md §4).
@@ -36,6 +37,8 @@ function restoreState(): State {
 }
 
 const state = ref<State>(restoreState())
+/** Why the app, or its theme, could not be asked for. */
+const failure = ref<string>()
 const open = computed(() => state.value.open)
 function save(): void {
   try {
@@ -60,6 +63,31 @@ function back(): void {
 }
 
 provide(rendererKey, { core: props.core, open, openNeuron })
+
+/** The instances a person edits here, read by every part, saved together (DS-18.9, DS-18.10, DS-23.19). */
+const editors = createEditors(props.core)
+provide(editorsKey, editors)
+onBeforeUnmount(() => editors.stop())
+const preview = ref<string>()
+async function showPlan(): Promise<void> {
+  const plans = await editors.plans()
+  preview.value = plans
+    .map(({ id, plan }) => [
+      `${id}:`,
+      ...plan.replace.map((one) => `  ${one.field}: ${JSON.stringify(one.old ?? null)} → ${JSON.stringify(one.value)}`),
+      ...plan.create.map((one) => `  new ${one.definition} at ${one.path}: ${JSON.stringify(one.values)}`),
+    ].join('\n'))
+    .join('\n')
+}
+async function saveEdits(): Promise<void> {
+  preview.value = undefined
+  await editors.save()
+}
+function discardEdits(): void {
+  preview.value = undefined
+  editors.discard()
+}
+const unsavedCount = computed(() => editors.unsaved.value.reduce((count, one) => count + Object.keys(one.edits).length, 0))
 
 /** The base size scales every length the renderer draws, which are all in rem (UI-5.3). */
 const base = ref<number | null>(typeof state.value.base === 'number' ? state.value.base : null)
@@ -95,10 +123,14 @@ const themes = ref<readonly Omit<Theme, 'picked'>[]>([])
 provide(themeKey, theme)
 const followTheme = useWatchedReads(props.core, () => void loadTheme())
 async function loadTheme(): Promise<void> {
-  const [next, offered] = await Promise.all([props.core.ui.theme({ picked: picked.value, system: system.value }), props.core.ui.themes()])
-  theme.value = next
-  themes.value = offered.themes
-  followTheme({ neurons: [...next.reads.neurons, ...offered.reads.neurons], parents: [...next.reads.parents, ...offered.reads.parents] })
+  try {
+    const [next, offered] = await Promise.all([props.core.ui.theme({ picked: picked.value, system: system.value }), props.core.ui.themes()])
+    theme.value = next
+    themes.value = offered.themes
+    followTheme({ neurons: [...next.reads.neurons, ...offered.reads.neurons], parents: [...next.reads.parents, ...offered.reads.parents] })
+  } catch (error) {
+    failure.value = error instanceof Error ? error.message : String(error)
+  }
 }
 watch(
   [picked, system],
@@ -124,14 +156,13 @@ provide(spaceKey, size)
 const part = ref<UiPart>()
 /** The sizes the app holds for: those of the part the core gave, even when it is drawn as its button (UI-4.1). */
 const holds = ref<HoldsFor>()
-const failure = ref<string>()
 const follow = useWatchedReads(props.core, () => void load())
 async function load(): Promise<void> {
   try {
-    let next = await props.core.ui.app(size.value)
+    let next = await props.core.ui.app(size.value, { overlay: editors.overlay.value })
     holds.value = next.holds_for
     // a part no threshold fits is drawn as the thing's button, at the same size (core-ui.md UI-4.10)
-    if (doesNotFit(next.element)) next = await props.core.ui.element(next.element.thing ?? props.core.ui.appId, 'core:ui-button', size.value)
+    if (doesNotFit(next.element)) next = await props.core.ui.element(next.element.thing ?? props.core.ui.appId, 'core:ui-button', size.value, { overlay: editors.overlay.value })
     part.value = next
     failure.value = undefined
     follow(next.reads)
@@ -152,6 +183,8 @@ function resized(): void {
   if (part.value !== undefined && within(next, holds.value)) return
   void load()
 }
+// an edit, a saving or a discard changes what the parts read (DS-18.7)
+watch(editors.version, () => void load())
 let observer: ResizeObserver | undefined
 onMounted(() => {
   observer = new ResizeObserver(() => resized())
@@ -185,6 +218,14 @@ onBeforeUnmount(() => observer?.disconnect())
         {{ size.width.toFixed(1) }} × {{ size.height.toFixed(1) }} rem{{ fixedWindow ? ' · ?window' : '' }}
       </span>
     </nav>
+    <div v-if="unsavedCount > 0 || editors.messages.value.length > 0" class="edits" role="status">
+      <span v-if="unsavedCount > 0" class="unsaved">{{ unsavedCount }} unsaved edit{{ unsavedCount === 1 ? '' : 's' }}</span>
+      <button v-if="unsavedCount > 0" class="quiet" @click="showPlan">Preview</button>
+      <button v-if="unsavedCount > 0" @click="saveEdits">Save</button>
+      <button v-if="unsavedCount > 0" class="quiet" @click="discardEdits">Discard</button>
+      <span v-for="(message, index) in editors.messages.value" :key="index" class="message mono">{{ message }}</span>
+      <pre v-if="preview" class="plan mono">{{ preview }}</pre>
+    </div>
     <div ref="stage" class="stage" :class="{ fixed: fixedWindow }" :style="stageStyle" :data-theme="theme?.id">
       <ElementView v-if="part" :element="part.element" />
       <p v-if="failure" class="failure">{{ failure }}</p>
@@ -243,5 +284,27 @@ onBeforeUnmount(() => observer?.disconnect())
 }
 .failure {
   color: var(--danger);
+}
+/* unsaved edits, what saving would do, and what an adapting gave way (DS-18.11, DS-18.14) */
+.edits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.unsaved {
+  color: var(--warn);
+}
+.message {
+  color: var(--muted);
+  font-size: 11px;
+}
+.plan {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 11px;
+  white-space: pre-wrap;
 }
 </style>

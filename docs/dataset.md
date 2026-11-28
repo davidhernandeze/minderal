@@ -1838,8 +1838,10 @@ representations, and the labels a core UI shows.
   `literal` is a JSON string, a JSON number, `true`, `false` or `null`, `integer` matches
   `^(0|-?[1-9][0-9]*)$` and `string` is a JSON string. Spaces MAY stand around the tokens of a call, and nowhere
   else. A name is given once in a call. A segment without a call **reads** what is stored; one with a call
-  **computes**. `id[]` and `id<id>` name the fields keyed by those types (DS-14.8), are read, and take no call;
-  `core:string[0]` is the field `core:string`, then an index.
+  **computes**. `id[]` and `id<id>` name the fields keyed by those types (DS-14.8), are read, and take no call.
+  `T[n]`, an id followed by an integer index, is `T[][n]` when a value of `T` takes no integer index (DS-16.17), so
+  `core:string[0]` is item 0 of the field `core:string[]`. When a value of `T` takes one, it is the field `T`, then
+  the index. A string index has no such form: `V["k"]` is never `V<K>["k"]`.
 - **DS-16.17** A core evaluates a path from a starting neuron, one segment at a time, looking each name up in
   the current namespace (DS-9.7):
   - a **relation**, named by its name or by the id that keys it (DS-14.8), moves to its target, or to its draft
@@ -1855,7 +1857,10 @@ representations, and the labels a core UI shows.
   - an **index** takes one thing out of what comes before it. An integer gives an item of a list that a
     path reached (DS-22.14), and moves to it, or an item of an inline list: `[0]` is the first and
     `[-1]` the last. A string gives the value of that key of an inline dictionary. When there is
-    nothing there, the path's result is `null` and evaluation stops;
+    nothing there, the path's result is `null` and evaluation stops. A value takes an integer index when its
+    definition implements `core:list` or `core:inline-list`, or is `core:primitive` or extends it with no other
+    `core:` definition between them. That depends on the definition alone, never on the other fields of the
+    namespace;
   - after a value, the next segment MUST be an id with a call, such as `born_at.core:year()`;
   - inside a UI, the first segment MAY be the name of an item (DS-23.22);
   - a field with a call, any other segment or index, including a name that is not in the namespace, makes the
@@ -1979,6 +1984,10 @@ valid, DS-16.2).
   `born_at.core:year()` is worked out. So a field and a representation under one id never meet, and a reader of a
   template sees which parts cost something. Arguments are literals or paths, never expressions, so the grammar stays
   one to walk (DS-13.4).
+- **DS-16.16** `T[n]` is short for `T[][n]` only when `T` itself takes no integer index. A string or a single
+  relation can never be indexed, so the short form has one meaning, and adding a field `T` next to `T[]` never
+  changes what a template reads. Where `T` takes an index, as a list does, the long form stays, and so does it for
+  dictionaries, since `V<core:string>` and `V<core:email>` can both exist.
 - **DS-16.20** Names are keys and never change for display (DS-12.4). A derived label covers most
   members; `@label` covers the rest without renaming anything.
 

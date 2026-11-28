@@ -2,6 +2,7 @@
 import type { Element, HoldsFor, Size, UiPart } from '@minderal/core'
 import { onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { spaceKey, useRenderer, useWatchedReads } from './context'
+import { useEditors } from './editing'
 import ElementView from './ElementView.vue'
 import { baseSize, doesNotFit, measure, sameSize, within } from './sizes'
 
@@ -19,14 +20,16 @@ const size = ref<Size>()
 const holds = ref<HoldsFor>()
 provide(spaceKey, size)
 const follow = useWatchedReads(core, () => void load())
+const editors = useEditors()
 
 async function load(): Promise<void> {
   const address = props.element.content
   if (address === undefined) return
   try {
-    let next = await core.ui.content(address, open.value, size.value)
+    const overlay = editors?.overlay.value ?? []
+    let next = await core.ui.content(address, open.value, size.value, { overlay })
     holds.value = next.holds_for
-    if (doesNotFit(next.element) && next.element.thing !== null) next = await core.ui.element(next.element.thing, 'core:ui-button', size.value)
+    if (doesNotFit(next.element) && next.element.thing !== null) next = await core.ui.element(next.element.thing, 'core:ui-button', size.value, { overlay })
     part.value = next
     failure.value = undefined
     follow(next.reads)
@@ -56,6 +59,9 @@ onMounted(() => {
   if (box.value !== undefined) observer.observe(box.value)
 })
 onBeforeUnmount(() => observer?.disconnect())
+
+// an edit, a saving or a discard changes what the content reads (DS-18.7)
+if (editors !== undefined) watch(editors.version, () => void load())
 
 watch(
   [() => JSON.stringify(props.element.content), open],

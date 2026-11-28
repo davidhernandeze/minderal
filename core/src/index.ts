@@ -18,10 +18,11 @@ export {
   type StorageOptions,
 } from './dataset/lifecycle.js'
 export type { AddOptions, Child, Dataset, Evaluation } from './dataset/Dataset.js'
-export type { Ui, UiPage, UiPart } from './dataset/Ui.js'
+export type { Ui, UiOptions, UiPage, UiPart } from './dataset/Ui.js'
 export type { Address, AddressStep, Column, Element, HoldsFor, ItemsOf, Part, Reads, Size, ThingRef } from './model/ui.js'
 export type { Bounds, SpaceValue } from './model/area.js'
 export type { Theme, ThemeChoice } from './model/themes.js'
+export type { Adapted, EditedInstance, EditResult, Editing, SavePlan } from './dataset/Editing.js'
 export { DEFAULT_COLOR } from './model/themes.js'
 export { contrastRatio, parseColor, readableOn } from './model/contrast.js'
 export type { Cell, GridOutput } from './model/grid.js'
