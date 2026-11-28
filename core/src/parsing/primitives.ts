@@ -176,6 +176,10 @@ export class Primitives {
         if (!of.ok) return 'missing'
         return of.value.includes('core:primitive') ? 'yes' : 'no'
       },
+      implements: (id, of) => {
+        const chain = this.chain(id)
+        return chain.ok && chain.value.includes(of)
+      },
     }
     const argsObject = Object.fromEntries(args) as Record<string, Json>
     for (const id of pipeline) refusals.push(...(this.source.code(id)?.checkArgs?.(argsObject, context) ?? []))

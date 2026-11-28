@@ -101,4 +101,6 @@ export interface ArgsContext {
   readonly chain: readonly string[]
   /** Whether a definition is a primitive: `missing` when it is not in the copy (DS-21.25). */
   primitive(id: string): 'yes' | 'no' | 'missing'
+  /** Whether a definition in the copy implements another: has it in its chain. */
+  implements(id: string, of: string): boolean
 }

@@ -34,9 +34,9 @@ function click(): void {
 .ui-button {
   background: var(--surface);
   border: 1px solid currentColor;
-  border-radius: 7px;
-  font-size: 13px;
-  padding: 3px 10px;
+  border-radius: 0.4375rem;
+  font-size: 0.8125rem;
+  padding: 0.1875rem 0.625rem;
   white-space: pre-wrap;
 }
 </style>

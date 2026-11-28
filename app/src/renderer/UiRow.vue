@@ -31,7 +31,7 @@ function click(): void {
 .row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
   min-width: 0;
 }
 .fluid {
@@ -39,7 +39,7 @@ function click(): void {
 }
 .options {
   margin-left: auto;
-  gap: 4px;
+  gap: 0.25rem;
 }
 .clickable {
   cursor: pointer;

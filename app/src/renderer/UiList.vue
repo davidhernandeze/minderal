@@ -31,7 +31,7 @@ const { page, failure, turn } = useItems(toRef(props, 'element'))
 .list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.25rem;
   min-width: 0;
 }
 .items {
@@ -41,20 +41,20 @@ const { page, failure, turn } = useItems(toRef(props, 'element'))
 }
 .items li {
   border-bottom: 1px solid var(--border);
-  padding: 6px 2px;
+  padding: 0.375rem 0.125rem;
 }
 .empty {
   color: var(--muted);
-  font-size: 13px;
-  margin: 4px 0;
+  font-size: 0.8125rem;
+  margin: 0.25rem 0;
 }
 .pager {
   display: flex;
-  gap: 6px;
-  margin: 4px 0;
+  gap: 0.375rem;
+  margin: 0.25rem 0;
 }
 .failure {
   color: var(--danger);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 </style>

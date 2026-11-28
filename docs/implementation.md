@@ -364,27 +364,67 @@ core works out.
   - `@cases` of `core:to-choice` is an inline list of at most 64 cases, provisional until phase 11;
   - the generic element in place of a child holds no `@order`, so it comes by its key (DS-23.8).
 
-### Phase 8 · Grids, screens and sizes
+### Phase 8 · Grids, sizes and the space-aware UI
 
 Layouts written in the dataset are placed by the core's calculator, and drawn with CSS grid at any
-size.
+size. A UI is worked out for the space that holds it, and chosen by area thresholds. Paths read unless they
+compute with `()`, and a field may be keyed by its type. The design is in `design-space-aware-ui.md`.
 
-- **Spec:** DS-23.34–23.51, `grid-cases.json`, `core-ui.md` §5 and §6.
+- **Spec:** DS-12.5, DS-12.7, DS-14.8, DS-16.16–16.18, DS-16.20, DS-17.23, DS-21.23, DS-23.3, DS-23.5–23.7, DS-23.27, DS-23.34–23.51,
+  DS-26.11, `grid-cases.json`, UI-4.1, UI-4.10, `core-ui.md` §5 and §6.
 - **Core:**
+  - the path grammar with calls and arguments, and fields keyed by type expressions: ids, `T[]` and `V<K>`;
   - the calculator, a pure function;
-  - screen layers, merged by width in rem;
-  - grid elements carry the calculator's output.
+  - the space of each element, from the size of its part, through cells, gaps, shares and visible lengths;
+  - area thresholds, best fit, the dictionary, and `core:define-responsive-ui`, brought forward from phase 14;
+  - `holds_for` on every part asked for at a size;
+  - grid elements carry the calculator's output and their space.
 - **Renderer:**
   - CSS grid as UI-6.5 says, with the overlay for fixed children, and scrolling;
-  - a `ResizeObserver` asks for a grid again when its size changes;
+  - a `ResizeObserver` asks for a part again when its size leaves the range it holds for;
+  - a part left out as `does_not_fit` is drawn as the thing's button (UI-4.10);
   - a base size setting (UI-5.2);
   - the window size can be given in the URL (UI-5.6).
 - **Milestones:**
   - Every case of `grid-cases.json` passes in both runtimes.
   - UI-6.6: a browser test draws each case with children of set lengths, and compares the boxes in
     rem within one device pixel.
-  - The app layout and countdown examples change layout at the tablet width, and give the watch
-    layout when the base size is set large.
+  - The app layout and countdown examples change layout at the `md` width, and give the narrow layout when
+    the base size is set large.
+  - The project example gives a board, a stacked board, a row and a button in four spaces.
+- **Deferred:** UI-5.5, a runtime without lengths, waits for such a runtime, outside these phases.
+- **Gaps decided:** 13 and 14, both superseded by the space (DS-23.40) before this phase was committed.
+- **Notes**, choices made while building it, each within the rules:
+  - a size is given when a part is asked for: `core.ui.element(thing, key, size)`, `app(size)`,
+    `content(address, open, size)` and `items(address, request, size)`, in rem. The address keeps it, at
+    its start or on its last item or content step, so a list or a content inside a grid is asked for at
+    the size its part was evaluated at;
+  - a grid element holds `layout`, the output of the calculator, and `space`, the space it was worked out for.
+    Its `children` are its placed children of `@children` in order, or its content; its fixed children are in
+    `fixed`. A step into a fixed child is `@fixed_children`, then its name;
+  - each length of a space carries how it follows the size of its part, `factor × size + offset`, so a bound
+    of a threshold chosen deep inside maps back to that size for `holds_for`. A length that is clamped to 0 or
+    that does not follow the size sets no bound;
+  - a child whose placement attribute is an error is placed as one that sets nothing, and its cells
+    show the generic element (DS-23.12);
+  - a child left out by the calculator, and an element no threshold fits, are reported as `not_valid` with the
+    reason `does_not_fit`, since refusal codes are a closed set;
+  - definer values are evaluated in entries and in named children, with code output for
+    `core:define-responsive-ui` only. Custom definers with output templates, copying, and
+    `core:define-two-by-two-grid` stay in phase 14, and a definer value of one of them shows the generic element
+    for now;
+  - the renderer draws every length in rem, and the base size is the root font size, set only while
+    the App tab is open; the dev app's own chrome is in px. A window size is given as
+    `?window=WIDTHxHEIGHT` in logical px (UI-5.6);
+  - the content of an app measures its area and is asked for at that size (UI-5.7). A list does not:
+    its items take the width of the list that the core knows (DS-23.40);
+  - a column of an axis that grows is not stretched (`justify-content: start`): it is as long as its
+    longest child (DS-23.44);
+  - function paths end in `()` in the spec from now on; steps are still kept as written until phase 12;
+  - a copy's snapshot reads every `def:` id that a string or a key names, whole or inside a type expression,
+    a call or a template, so the definitions a type names are there when it is resolved;
+  - `@max_items` stays required for `T[]` and `V<K>` of primitives (gap 4), so `"core:string[]": {}` is refused,
+    and a list of neurons, `"def:…person[]": {}`, is not.
 
 ### Phase 9 · Themes
 
@@ -655,6 +695,33 @@ Places where the spec is silent or contradicts itself, each with the user's deci
     ```
     Its form has the children `first_name`, labelled "First Name", and `birth`, labelled "Born on", each
     an element of `core:ui-text-input`.
+13. *Superseded by the space (DS-23.40, `design-space-aware-ui.md`): screens are gone.* **Which width picks the screen layers of a child of `@children`** (DS-23.41). A child's width is the
+    cells it takes, and its own screen layer can change how many it takes, so "the width of the grid"
+    loops.
+
+    *Decided:* the attributes that the holder reads, `@x_size`, `@y_size`, `@x`, `@y`, `@width`,
+    `@height`, `@hidden` and `@order`, take the screen layers of the holder's width. Everything else in
+    the child takes those of its own width, the cells it got. `dataset.md` DS-23.41 was changed to match.
+
+    ```json
+    { "@x_slots": 12, "@children": {
+      "side": { "@x_size": 12,
+        "@to": { "core:screen-tablet": { "@x_size": 3, "@x_slots": 2 } } } } }
+    ```
+    In a grid 50 rem wide, `side` takes 3 columns, since the holder is a tablet. At about 12 rem it is
+    not a tablet, so its `@x_slots` stays 1.
+14. *Superseded by the space (DS-23.40): a length the core cannot know is `null`, no limit.* **The width of a grid that the core cannot measure** (DS-23.42): a part asked for with no size, a
+    column on an axis that grows with `@width` `null`, or a grid inside a row.
+
+    *Decided:* it is the width of the nearest container the core knows: the cells of the grid that
+    holds it, or the size the part was asked with. With no size at all, the width is 0, so only screens
+    with a `@min_width` of 0 apply. `dataset.md` DS-23.42 was changed to match.
+
+    ```json
+    { "@x_slots": 0, "@children": { "card": { "@extends": "def:…64" } } }
+    ```
+    Asked for at 80 rem, `card` is as wide as what it holds, and takes the screen layers of 80 rem.
+
 
 ## Ledger
 
@@ -667,7 +734,7 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 5 Representations, paths, relations | done | 11 | 2fe87b5 |
 | 6 Parents, positions, lists | done | 12 | 8a3e547 |
 | 7 Elements and the first renderer | done | 13 | e5e2bb8 |
-| 8 Grids, screens, sizes | | | |
+| 8 Grids, sizes, the space-aware UI | done | 14 | 2c4d8b1 |
 | 9 Themes | | | |
 | 10 Instances, editing, saving | | | |
 | 11 Conversions, drafts, changing types | | | |

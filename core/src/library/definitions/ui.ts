@@ -4,13 +4,16 @@ import type { JsonObject, StoredNeuron } from '../../neurons/format.js'
  * The core's UI definitions and the primitives of their attributes (DS-23.25, DS-23.26). Attributes are
  * the parameters of a UI definition (DS-23.1, DS-8.14), declared in `@fields`; what nothing sets reads
  * the `@default` its declaration gives, or `null` when nullable, and is otherwise required (DS-23.10,
- * DS-23.13, gap 11). Grids and screens come with phase 8; trees wait (see docs/implementation.md).
+ * DS-23.13, gap 11). Trees wait (see docs/implementation.md).
  */
 
 const nullable = (type: string, settings: JsonObject = {}): JsonObject => ({ '@extends': type, '@nullable': true, ...settings })
 /** Every `@text` is multiline, up to 100,000 characters, and has no default: an element's text is required (DS-23.26). */
 const text: JsonObject = { '@extends': 'core:string', '@multiline': true, '@max': 100000 }
 const severity: JsonObject = { '@extends': 'core:severity', '@default': 'neutral' }
+
+const flag = (): JsonObject => ({ '@extends': 'core:boolean', '@default': false })
+const slots = (min: number, fallback: number): JsonObject => ({ '@extends': 'core:integer', '@min': min, '@max': 12, '@default': fallback })
 
 export const uiPrimitiveDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:source', '@extends': 'core:primitive' },
@@ -89,10 +92,67 @@ export const uiDefinitions: readonly StoredNeuron[] = [
   },
   { _id: 'core:ui-app', '@extends': 'core:ui', '@description': 'The frame of an app.' },
   {
+    _id: 'core:ui-grid',
+    '@extends': 'core:ui',
+    '@description': 'A layout of grids, or one element.',
+    // DS-23.36: the first group is read by the grid itself, the second only by the grid that holds it
+    '@fields': {
+      '@x_slots': slots(0, 1),
+      '@y_slots': slots(0, 1),
+      '@gap': { '@extends': 'core:size', '@max': 4, '@default': 1 },
+      '@invert_x_direction': flag(),
+      '@invert_y_direction': flag(),
+      '@scroll_x': flag(),
+      '@scroll_y': flag(),
+      '@x_fixed_slots': slots(1, 12),
+      '@y_fixed_slots': slots(1, 12),
+      '@x_size': slots(0, 0),
+      '@y_size': slots(0, 0),
+      '@width': nullable('core:size'),
+      '@height': nullable('core:size'),
+      '@x': { '@extends': 'core:integer', '@min': 0, '@max': 11, '@default': 0 },
+      '@y': { '@extends': 'core:integer', '@min': 0, '@max': 11, '@default': 0 },
+    },
+  },
+  {
     _id: 'core:ui-content',
     '@extends': 'core:ui',
     '@description': 'What is open on this device.',
     '@fields': { '@ui': { '@extends': 'core:ui-id', '@default': 'core:ui' } },
+  },
+]
+
+/**
+ * Area thresholds (DS-23.38, DS-23.39): the bounds of a space, in rem, that a UI is for. A threshold is no UI
+ * definition, and nothing converts to it. The core's thresholds are widths only, the usual breakpoints.
+ */
+const bound = (): JsonObject => nullable('core:size')
+export const areaDefinitions: readonly StoredNeuron[] = [
+  {
+    _id: 'core:area-threshold',
+    '@extends': 'core:inline',
+    '@description': 'The bounds of a space, in rem, that a UI is for. Any space fits it.',
+    '@fields': { '@min_width': bound(), '@max_width': bound(), '@min_height': bound(), '@max_height': bound() },
+  },
+  { _id: 'core:area-threshold-sm', '@extends': 'core:area-threshold', '@description': 'At least 320 px wide at a base size of 16.', '@min_width': 20 },
+  { _id: 'core:area-threshold-md', '@extends': 'core:area-threshold', '@description': 'At least 600 px wide at a base size of 16.', '@min_width': 37.5 },
+  { _id: 'core:area-threshold-lg', '@extends': 'core:area-threshold', '@description': 'At least 1,024 px wide at a base size of 16.', '@min_width': 64 },
+  // DS-23.42: UI entries keyed by thresholds, whose code chooses the best fit
+  { _id: 'core:area-threshold-dictionary', '@extends': 'core:primitive', '@description': 'UI entries keyed by area thresholds.' },
+]
+
+/**
+ * Definers (DS-26.1), brought forward from phase 14 for the one the space-aware UI needs (DS-26.11). Its output is
+ * given by code, from its one parameter, keyed by its type (DS-14.8), and the space where it stands.
+ */
+export const definerDefinitions: readonly StoredNeuron[] = [
+  { _id: 'core:define', '@extends': 'core:inline', '@description': 'Makes a definition from a few parameters.' },
+  {
+    _id: 'core:define-responsive-ui',
+    '@extends': 'core:define',
+    '@description': 'The UI entry of the area threshold that fits the space best.',
+    '@fields': { 'core:area-threshold-dictionary': {} },
+    '@to': { 'core:ui': { '@reads': ['core:area-threshold-dictionary'] } },
   },
 ]
 
@@ -104,32 +164,34 @@ export const uiEntries: ReadonlyMap<string, JsonObject> = new Map<string, JsonOb
   [
     'core:primitive',
     {
-      'core:ui': '@.core:ui-text',
-      'core:ui-text': { '@text': '${@.core:string}' },
+      'core:ui': '@.core:ui-text()',
+      'core:ui-text': { '@text': '${@.core:string()}' },
       'core:ui-table-row': {},
-      'core:ui-input': '@.core:ui-text-input',
+      'core:ui-input': '@.core:ui-text-input()',
       'core:ui-text-input': { '@value': '${@}' },
     },
   ],
   [
     'core:neuron',
     {
-      'core:ui': 'core:ui-form',
+      'core:ui': 'core:ui-form()',
       'core:ui-form': {},
-      'core:ui-row': { 'core:ui-text': { '@text': '${core:string}' } },
+      'core:ui-row': { 'core:ui-text': { '@text': '${core:string()}' } },
+      // any neuron reduces to a button that opens it (DS-23.27, core-ui.md UI-4.10)
+      'core:ui-button': { '@text': '${core:string()}', '@click': { '@open': '${@}' } },
       'core:ui-table-row': {},
     },
   ],
   ['core:inline-list', { 'core:ui-list': {}, 'core:ui-table': {} }],
-  ['core:boolean', { 'core:ui': '@.core:ui-icon', 'core:ui-input': '@.core:ui-checkbox', 'core:ui-checkbox': { '@value': '${@}' } }],
-  ['core:list', { 'core:ui': 'core:ui-list', 'core:ui-list': {}, 'core:ui-table': {} }],
+  ['core:boolean', { 'core:ui': '@.core:ui-icon()', 'core:ui-input': '@.core:ui-checkbox()', 'core:ui-checkbox': { '@value': '${@}' } }],
+  ['core:list', { 'core:ui': 'core:ui-list()', 'core:ui-list': {}, 'core:ui-table': {} }],
   [
     'core:app',
     {
-      'core:ui': 'core:ui-app',
+      'core:ui': 'core:ui-app()',
       // DS-23.31
       'core:ui-app': {
-        header: { '@extends': 'core:ui-row', 'core:ui-text': { '@text': '${core:string}' } },
+        header: { '@extends': 'core:ui-row', 'core:ui-text': { '@text': '${core:string()}' } },
         menu: { '@extends': 'core:ui-list', '@order': 1, '@of': '${@menu}', '@each': 'entry', 'core:ui-row': { '@click': { '@open': '${entry}' } } },
         content: { '@extends': 'core:ui-content', '@order': 2, '@of': '${@home}' },
       },

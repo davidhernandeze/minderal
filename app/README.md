@@ -29,7 +29,8 @@ yourself with `npm run cluster`). It runs real cores from `../core/src`:
   and Team (a list with a name), three people, four tasks, the lists Family and Today, and twelve
   self-evolved neurons. For the App tab (§23): rows for persons, a flag for marked employees, the
   staff desk Front desk, a Speaker, two partners who show each other, and the app neuron's home and
-  menu. Ids differ between resets; the content does not. Later runs reopen the same dataset from `.dev-cluster/`,
+  menu. For grids (§23): the app is shown as a layout grid, a countdown (Launch) and a titled list
+  (Errands) with a button fixed in its corner. Ids differ between resets; the content does not. Later runs reopen the same dataset from `.dev-cluster/`,
   so what you do in the app survives restarts.
 - **Reset.** `npm run cluster:reset` wipes `.dev-cluster/` and seeds again. Then press
   **Forget this dataset** in the app, since the browser still holds the old one. Clusters seeded
@@ -57,6 +58,13 @@ yourself with `npm run cluster`). It runs real cores from `../core/src`:
   is kept for the dataset. Front desk's rows come from three definitions; Marta Soler shows her
   spouse, who shows her, and the second time is an error. A small dashed number on an element counts
   what it left out; click it to read why.
+- **Grids and sizes.** The app is chosen by area thresholds (dataset.md DS-26.11): narrow the window
+  and the menu moves below the content; open Launch and its title shows only from the `md` width up
+  (37.5 rem). Open Apollo | Launch: two neurons side by side, each choosing its own form for its half,
+  a board, a row or a button. Set **Base size** to 48 or more and the spaces shrink in rem: Apollo
+  becomes its button, which opens it. Add `?window=198x400` to the address to draw as on a watch
+  whatever the screen. The size the core was asked for shows beside the setting, in rem; within the
+  range a part holds for, resizing asks the core for nothing.
 - **Seq.** Each card holding data shows where its copy's changes feed is and when it last
   moved — the browser's from its own feed, the others' from presence. Add a neuron and watch
   every holder's seq follow. Seqs of different nodes do not compare: each counts its own changes.
@@ -81,8 +89,8 @@ app/
   src/composables/useCore.ts   one browser core: join, reopen, reactive cluster view
   src/components/              ClusterDiagram, NodeCard, DocumentsPanel, ActionsPanel
   src/inspect/                 Inspect: the copy, the core library, the playground
-  src/renderer/                the App tab: one component for each UI definition it draws
-  tests/                       the renderer's tests, in Chromium (`npm test`)
+  src/renderer/                the App tab: one component for each UI definition it draws, grids too
+  tests/                       the renderer's tests and the grid cases drawn, in Chromium (`npm test`)
 ```
 
 The app imports the core's source, so a change in `core/src` reloads the app. `npm run

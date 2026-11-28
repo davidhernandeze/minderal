@@ -1,4 +1,4 @@
-import type { Core, Reads } from '@minderal/core'
+import type { Core, Reads, Size } from '@minderal/core'
 import { inject, onScopeDispose, type InjectionKey, type Ref } from 'vue'
 
 /**
@@ -13,6 +13,12 @@ export interface Renderer {
 }
 
 export const rendererKey: InjectionKey<Renderer> = Symbol('renderer')
+
+/**
+ * The size, in rem, of the container of the nearest part that was asked for at one: the window, or the area of a
+ * content. Lists inside it compare it with the range their items hold for (core-ui.md UI-5.7).
+ */
+export const spaceKey: InjectionKey<Ref<Size | undefined>> = Symbol('space')
 
 export function useRenderer(): Renderer {
   const renderer = inject(rendererKey)

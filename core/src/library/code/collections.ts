@@ -92,12 +92,18 @@ const dictionaryCode: PrimitiveCode = {
   bound: dictionaryBound,
   parsers: [
     maxItems('DS-21.23'),
-    parser('@keys', [], 'DS-21.23', ({ input, next, reject }) => {
+    parser('@keys', ['@keys_extend'], 'DS-21.23', ({ input, args, next, reject, parseInto }) => {
+      const type = args['@keys_extend'] as string
       for (const key of Object.keys(input as object)) {
         if (FORBIDDEN_KEYS.has(key)) return reject('not_allowed', { key, rule: 'DS-5.5' })
         const characters = length(key)
         if (characters < 1) return reject('too_short', { key, limit: 1 })
         if (characters > 128) return reject('too_long', { key, limit: 128 })
+        if (type === 'core:string') continue
+        // each key is a value of @keys_extend as it is written: one that parsing refuses or changes is refused
+        const parsed = parseInto(key, type)
+        if (!parsed.ok) return reject(parsed.refusals[0]?.code ?? 'not_valid', { key, refusals: parsed.refusals })
+        if (parsed.value !== key) return reject('not_valid', { key, type, reason: 'a key that parsing changes' })
       }
       next()
     }),
@@ -110,7 +116,17 @@ const dictionaryCode: PrimitiveCode = {
       pipe.next(result)
     }),
   ],
-  checkArgs: checkItemType('@values_extend'),
+  checkArgs: (args, context) => {
+    const refusals = checkItemType('@values_extend')(args, context)
+    const key = args['@keys_extend']
+    // keys are text in JSON, so their type implements core:string (DS-21.23)
+    if (typeof key === 'string' && key !== 'core:string') {
+      const primitive = context.primitive(key)
+      if (primitive === 'missing') refusals.push(refusal('missing_definition', 'DS-21.25', ['@keys_extend'], { id: key }))
+      else if (!context.implements(key, 'core:string')) refusals.push(refusal('not_valid', 'DS-21.23', ['@keys_extend'], { type: 'core:string', reason: 'a key is text' }))
+    }
+    return refusals
+  },
   required: ['@max_items'],
 }
 

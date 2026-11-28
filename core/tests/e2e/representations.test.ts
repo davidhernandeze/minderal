@@ -19,7 +19,7 @@ async function family(): Promise<{ core: Core; person: NeuronInstance; descripti
     '@to': {
       'core:string': { '@extends': 'core:to-string-template', '@expression': '${first_name} ${last_name}' },
       'core:email': 'mail',
-      [description.id]: { '@extends': 'core:to-string-template', '@expression': '${core:string}, born ${born_at.core:year}, mother: ${mother}' },
+      [description.id]: { '@extends': 'core:to-string-template', '@expression': '${core:string()}, born ${born_at.core:year()}, mother: ${mother}' },
     },
   })
   const rosa = await core.dataset.create(person.id, { first_name: 'Rosa', last_name: 'Ruiz', born_at: '1935-01-01T00:00:00Z' })
@@ -39,13 +39,13 @@ describe('§16 examples', () => {
   it('the §16 table: paths and representations of David', async () => {
     const { core, david, description } = await family()
     const at = async (path: string) => value(await core.dataset.evaluate(david.id, path))
-    expect(await at('core:string')).toBe('David Hdz')
-    expect(await at(description)).toBe('David Hdz, born 1990, mother: Ana López')
-    expect(await at('core:email')).toBe(null)
-    expect(await at('core:url')).toBe('error not_valid DS-16.15')
-    expect(await at('mother.core:email')).toBe('ana@example.com')
-    expect(await at('mother.core:email.core:url')).toBe('mailto:ana@example.com')
-    expect(await at(`mother.mother.${description}`)).toBe('Rosa Ruiz, born 1935, mother: ')
+    expect(await at('core:string()')).toBe('David Hdz')
+    expect(await at(`${description}()`)).toBe('David Hdz, born 1990, mother: Ana López')
+    expect(await at('core:email()')).toBe(null)
+    expect(await at('core:url()')).toBe('error not_valid DS-16.15')
+    expect(await at('mother.core:email()')).toBe('ana@example.com')
+    expect(await at('mother.core:email().core:url()')).toBe('mailto:ana@example.com')
+    expect(await at(`mother.mother.${description}()`)).toBe('Rosa Ruiz, born 1935, mother: ')
   })
 
   it('DS-16.10, DS-18.1: a neuron instance gives its text; one without a text of its own shows its id (DS-16.11)', async () => {
@@ -98,8 +98,8 @@ describe('§16 examples', () => {
     await core.dataset.update(person.id, (await core.dataset.read(person.id))!.rev, {
       '@to': { ...(person.stored['@to'] as JsonObject), 'core:email': 'first_name', 'core:uppercase': 'mother' },
     })
-    expect(value(await core.dataset.evaluate(david.id, 'core:email'))).toBe('error not_valid DS-21.9')
-    expect(value(await core.dataset.evaluate(david.id, 'core:uppercase'))).toBe('ANA LÓPEZ')
+    expect(value(await core.dataset.evaluate(david.id, 'core:email()'))).toBe('error not_valid DS-21.9')
+    expect(value(await core.dataset.evaluate(david.id, 'core:uppercase()'))).toBe('ANA LÓPEZ')
   })
 
   it('DS-16.13: a text of 5,000 characters in three lines is kept as it is', async () => {
@@ -145,20 +145,20 @@ describe('§21 representations of primitives (DS-21.26)', () => {
   it('the §21 path table', async () => {
     const { core, david } = await family()
     const at = async (path: string) => value(await core.dataset.evaluate(david.id, path))
-    expect(await at('born_at.core:year')).toBe(1990)
-    expect(await at('born_at.core:date')).toBe('1990-07-02')
-    expect(await at('born_at.core:time')).toBe('10:00:00')
+    expect(await at('born_at.core:year()')).toBe(1990)
+    expect(await at('born_at.core:date()')).toBe('1990-07-02')
+    expect(await at('born_at.core:time()')).toBe('10:00:00')
     expect(await at('born_at')).toBe('1990-07-02T10:00:00.000Z')
-    expect(await at('tags.core:string')).toBe('a, b')
-    expect(await at('tags[-1].core:uppercase')).toBe('B')
+    expect(await at('tags.core:string()')).toBe('a, b')
+    expect(await at('tags[-1].core:uppercase()')).toBe('B')
     expect(await at('tags[0]')).toBe('a')
     expect(await at('tags[5]')).toBe(null)
-    expect(await at('tags.core:count')).toBe(2)
-    expect(await at('core:def-name')).toBe('person')
-    expect(await at('core:def-id')).toBe(david.extends)
-    expect(await at('core:neuron-id')).toBe(david.id)
-    expect(await at('first_name.core:base64')).toBe('RGF2aWQ=')
-    expect(await at('first_name.core:json')).toBe('"David"')
+    expect(await at('tags.core:count()')).toBe(2)
+    expect(await at('core:def-name()')).toBe('person')
+    expect(await at('core:def-id()')).toBe(david.extends)
+    expect(await at('core:neuron-id()')).toBe(david.id)
+    expect(await at('first_name.core:base64()')).toBe('RGF2aWQ=')
+    expect(await at('first_name.core:json()')).toBe('"David"')
     expect(await at('first_name[0]')).toBe('error not_valid DS-16.17')
   })
 
@@ -175,9 +175,9 @@ describe('§21 representations of primitives (DS-21.26)', () => {
       settings: { b: 1, a: 'x' },
     })
     const at = async (path: string) => value(await core.dataset.evaluate(neuron.id, path))
-    expect(await at('count.core:string')).toBe('1.5')
-    expect(await at('flag.core:string')).toBe('true')
-    expect(await at('settings.core:string')).toBe('{"a":"x","b":1}')
+    expect(await at('count.core:string()')).toBe('1.5')
+    expect(await at('flag.core:string()')).toBe('true')
+    expect(await at('settings.core:string()')).toBe('{"a":"x","b":1}')
     expect(await at('settings["a"]')).toBe('x')
     expect(await at('settings["c"]')).toBe(null)
   })
@@ -244,9 +244,9 @@ describe('§13 code safety in representations', () => {
     const looping = await core.dataset.create('core:neuron', {
       '@fields': { name: 'core:string' },
       '@to': {
-        'core:string': { '@extends': 'core:to-string-template', '@expression': '${core:string}' },
-        'core:uppercase': 'core:lowercase',
-        'core:lowercase': 'core:uppercase',
+        'core:string': { '@extends': 'core:to-string-template', '@expression': '${core:string()}' },
+        'core:uppercase': 'core:lowercase()',
+        'core:lowercase': 'core:uppercase()',
       },
       name: 'x',
     })
@@ -259,7 +259,7 @@ describe('§13 code safety in representations', () => {
   it('T5: a person shown by its description, whose description uses its text, is an error at the second time (§16 example)', async () => {
     const { core, person, description, david } = await family()
     const to = person.stored['@to'] as JsonObject
-    await core.dataset.update(person.id, (await core.dataset.read(person.id))!.rev, { '@to': { ...to, 'core:string': description } })
+    await core.dataset.update(person.id, (await core.dataset.read(person.id))!.rev, { '@to': { ...to, 'core:string': `${description}()` } })
     expect(value(await core.dataset.represent(david.id, 'core:string'))).toBe('error not_valid DS-13.7')
   })
 })

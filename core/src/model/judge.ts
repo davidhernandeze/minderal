@@ -3,6 +3,7 @@ import { idForm, isMalformed, listEntryId } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { Primitives } from '../parsing/primitives.js'
 import { parseInputPath, parseMemberPath } from './paths.js'
+import { BOUNDS, boundsOf } from './area.js'
 import { applyLayer, chainOf, type Field, type Missing, type Resolved } from './resolve.js'
 import type { Snapshot } from './Snapshot.js'
 
@@ -155,7 +156,9 @@ export class Judge {
     const primitive = chain.includes('core:primitive')
     const inline = chain.includes('core:inline')
     const ui = chain.includes('core:ui')
-    if ((primitive || ui) && parent !== undefined) {
+    const grid = ui && chain.includes('core:ui-grid')
+    const threshold = chain.includes('core:area-threshold')
+    if ((primitive || ui || threshold) && parent !== undefined) {
       // a custom primitive sets parameters of its chain and @default at its root (DS-14.6), a custom UI its attributes (DS-23.3)
       for (const [name, field] of parent.resolved.fields) if (name.startsWith('@') && !allowed.has(name)) allowed.set(name, field)
     }
@@ -167,12 +170,12 @@ export class Judge {
         broken.push(refusal('not_allowed', 'DS-8.12', [key], { rule: 'DS-8.12' }))
         continue
       }
-      if (allowed.has(key) || (primitive && key === '@default') || (ui && key === '@children')) continue
+      if (allowed.has(key) || (primitive && key === '@default') || (ui && key === '@children') || (grid && key === '@fixed_children')) continue
       broken.push(refusal('not_allowed', ui && key === '@fixed_children' ? 'DS-23.3' : 'DS-8.7', [key], { rule: ui && key === '@fixed_children' ? 'DS-23.3' : 'DS-8.7' }))
     }
     for (const field of allowed.values()) {
       // attributes at the root of a custom UI are templates, paths or conversions, judged where they are evaluated (DS-23.9)
-      if ((primitive || ui) && field.declaredBy !== 'core:neuron' && field.declaredBy !== 'core:def') continue
+      if ((primitive || ui || threshold) && field.declaredBy !== 'core:neuron' && field.declaredBy !== 'core:def') continue
       this.readField(document, field, broken, missing, values)
     }
 
@@ -188,12 +191,15 @@ export class Judge {
       if (!configured.ok) this.sort(configured.refusals, broken, missing)
     }
     if (ui) {
-      // a custom UI holds no @fields, @functions, @from or @indexed_by, and no @to unless it is a grid (DS-23.3)
-      for (const key of ['@fields', '@functions', '@from', ...(chain.includes('core:ui-grid') ? [] : ['@to'])]) {
+      // a custom UI holds no @fields, @functions, @from, @indexed_by or @to (DS-23.3)
+      for (const key of ['@fields', '@functions', '@from', '@to']) {
         if (document[key] !== undefined && document[key] !== null) broken.push(refusal('not_allowed', 'DS-23.3', [key], { rule: 'DS-23.3' }))
       }
-      if (document['@children'] !== undefined && !isObject(document['@children'])) broken.push(refusal('wrong_form', 'DS-23.3', ['@children'], { type: 'object' }))
+      for (const key of ['@children', ...(grid ? ['@fixed_children'] : [])]) {
+        if (document[key] !== undefined && !isObject(document[key])) broken.push(refusal('wrong_form', key === '@children' ? 'DS-23.3' : 'DS-23.47', [key], { type: 'object' }))
+      }
     }
+    if (threshold && idForm(document._id) === 'def') this.checkThreshold(document, chain, broken)
     // an inline definition is never @unique and indexes nothing (DS-20.8, DS-20.24)
     if (inline && document['@unique'] === true) broken.push(refusal('not_allowed', 'DS-20.8', ['@unique'], { rule: 'DS-20.8' }))
     if (inline && document['@indexed_by'] !== undefined && document['@indexed_by'] !== null) {
@@ -282,6 +288,28 @@ export class Judge {
    * conversion kind, holds no `@returns`, and sets its parameters to valid values. In a primitive's `@to`
    * a path is an input path (DS-16.6). UI entries come with phase 7.
    */
+  /**
+   * DS-23.38: a custom threshold sets its bounds at its root, each a size or null, and the least bound of an axis
+   * is below its greatest, as the chain resolves them.
+   */
+  private checkThreshold(document: StoredNeuron, chain: readonly string[], broken: Refusal[]): void {
+    for (const bound of BOUNDS) {
+      if (!Object.hasOwn(document, bound) || document[bound] === null) continue
+      const checked = this.primitives.check(document[bound] as Json, { '@extends': 'core:size' })
+      if (!checked.ok) {
+        broken.push(...checked.refusals.map((one) => ({ ...one, at: [bound, ...one.at] })))
+        return
+      }
+    }
+    const resolved = { ...boundsOf(this.snapshot, chain[0] ?? 'core:area-threshold') }
+    for (const bound of BOUNDS) if (Object.hasOwn(document, bound)) resolved[bound.slice(1) as keyof typeof resolved] = (document[bound] as number | null) ?? null
+    for (const axis of ['width', 'height'] as const) {
+      const min = resolved[`min_${axis}`]
+      const max = resolved[`max_${axis}`]
+      if (min !== null && max !== null && min >= max) broken.push(refusal('not_valid', 'DS-23.38', [`@min_${axis}`], { reason: 'its least bound is not below its greatest', min, max }))
+    }
+  }
+
   private checkRepresentations(document: StoredNeuron, chain: readonly string[], broken: Refusal[], missing: Missing[]): void {
     const entries = document['@to']
     if (!isObject(entries)) return
@@ -293,6 +321,11 @@ export class Judge {
         continue
       }
       const keyChain = chainOf(this.snapshot, key)
+      // a key is a primitive, a definition that is not inline, or a UI definition; nothing converts to a threshold or a definer (DS-16.2)
+      if (keyChain.ok && keyChain.chain.includes('core:inline') && !keyChain.chain.includes('core:primitive') && !keyChain.chain.includes('core:ui') && !chain.includes('core:define')) {
+        broken.push(refusal('not_allowed', 'DS-16.2', at, { rule: 'DS-16.2', reason: 'nothing converts to it' }))
+        continue
+      }
       if (keyChain.ok && keyChain.chain.includes('core:ui')) {
         // a UI entry: attributes and children, a path to a UI definition, or null (DS-23.5, DS-23.6)
         if (typeof entry === 'string' ? !(primitive ? parseInputPath(entry).ok : parseMemberPath(entry).ok) : entry !== null && !isObject(entry)) {

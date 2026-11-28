@@ -77,7 +77,7 @@ describe('core-ui.md §3 safe rendering', () => {
       'core:neuron',
       {
         '@fields': { name: 'core:string', note: 'core:string', tags: { '@extends': 'core:inline-list', '@items_extend': 'core:string', '@max_items': 10 } },
-        '@to': { 'core:string': 'name', 'core:ui-row': { 'core:ui-text': { '@text': '${name}' }, note: { '@extends': 'core:ui-flag', '@order': 1, '@text': '${note}' }, go: { '@extends': 'core:ui-button', '@order': 2, '@text': '${name}', '@click': 'run' } } },
+        '@to': { 'core:string': 'name', 'core:ui-row': { 'core:ui-text': { '@text': '${name}' }, note: { '@extends': 'core:ui-flag', '@order': 1, '@text': '${note}' }, go: { '@extends': 'core:ui-button', '@order': 2, '@text': '${name}', '@click': 'run()' } } },
       },
       definition,
     )
@@ -113,7 +113,7 @@ describe('core-ui.md §1 and §4 drawing', () => {
   it('UI-1.1–1.4, UI-4.1–4.3: elements of a custom UI are drawn as the nearest supported one, and the rest as the generic element', async () => {
     const core = await fresh()
     const data = core.dataset
-    const card = await data.create('core:ui-row', { '@children': { 'core:ui-text': { '@text': '${core:string}' }, tick: { '@extends': 'core:ui-icon', '@order': 1, '@icon': 'check', '@text': 'checked' }, odd: { '@extends': 'core:ui-icon', '@order': 2, '@icon': 'moon-phase', '@text': 'a moon' } } }, definition)
+    const card = await data.create('core:ui-row', { '@children': { 'core:ui-text': { '@text': '${core:string()}' }, tick: { '@extends': 'core:ui-icon', '@order': 1, '@icon': 'check', '@text': 'checked' }, odd: { '@extends': 'core:ui-icon', '@order': 2, '@icon': 'moon-phase', '@text': 'a moon' } } }, definition)
     const kind = await data.create('core:neuron', { '@fields': { name: 'core:string' }, '@to': { 'core:string': 'name', 'core:ui': {} } }, definition)
     const one = await data.create(kind.id, { name: 'Ada' })
     const element = (await core.ui.element(one.id, card.id)).element

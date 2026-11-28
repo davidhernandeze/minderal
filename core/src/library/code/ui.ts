@@ -101,7 +101,25 @@ const conditionCode: PrimitiveCode = {
   bound: () => undefined,
 }
 
+/** At most this many keys in an area threshold dictionary (DS-23.42). */
+export const MAX_THRESHOLDS = 32
+
+/**
+ * An area threshold dictionary (DS-23.42): an object of 1 to 32 keys, each a `core:` or `def:` id. Whether each
+ * key is a threshold, and each value a UI entry, is checked where it stands, against the copy's definitions.
+ */
+const areaDictionaryCode: PrimitiveCode = {
+  form: isPlainObject,
+  bound: (value) => {
+    const keys = Object.keys(value as Record<string, unknown>)
+    if (keys.length === 0 || keys.length > MAX_THRESHOLDS) return refusal('not_valid', 'DS-23.42', [], { reason: `1 to ${MAX_THRESHOLDS} thresholds`, limit: MAX_THRESHOLDS })
+    const notId = keys.find((key) => !/^(core|def):/.test(key))
+    return notId === undefined ? undefined : refusal('not_valid', 'DS-23.42', [notId], { reason: 'a key is a threshold' })
+  },
+}
+
 export const uiCode: ReadonlyMap<string, PrimitiveCode> = new Map([
+  ['core:area-threshold-dictionary', areaDictionaryCode],
   ['core:source', sourceCode],
   ['core:event', eventCode],
   ['core:member-name', memberNameCode],
@@ -114,5 +132,5 @@ export const uiCode: ReadonlyMap<string, PrimitiveCode> = new Map([
 export const booleanIcon: RepresentationCode = {
   key: 'core:ui-icon',
   reads: [],
-  give: (input) => ({ '@icon': input.value === true ? 'check' : 'times', '@text': '${@.core:string}' }),
+  give: (input) => ({ '@icon': input.value === true ? 'check' : 'times', '@text': '${@.core:string()}' }),
 }

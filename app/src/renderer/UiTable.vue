@@ -51,13 +51,13 @@ const cell = (row: Element, key: string): Element | undefined => row.children.fi
 }
 table {
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 0.8125rem;
   width: 100%;
 }
 th,
 td {
   border-bottom: 1px solid var(--border);
-  padding: 5px 8px;
+  padding: 0.3125rem 0.5rem;
   text-align: left;
 }
 th {
@@ -66,10 +66,10 @@ th {
 }
 .pager {
   display: flex;
-  gap: 6px;
+  gap: 0.375rem;
 }
 .failure {
   color: var(--danger);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 </style>

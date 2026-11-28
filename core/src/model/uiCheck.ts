@@ -4,7 +4,7 @@ import { idForm } from '../neurons/ids.js'
 import { isMemberName } from '../neurons/names.js'
 import { refusal, type PathStep, type Refusal } from '../neurons/refusals.js'
 import type { Primitives } from '../parsing/primitives.js'
-import { parseTemplate } from './paths.js'
+import { parseInputPath, parseMemberPath, parseTemplate } from './paths.js'
 import { chainOf } from './resolve.js'
 import type { Snapshot } from './Snapshot.js'
 import { uiAttributes, uiChainOf } from './ui.js'
@@ -17,7 +17,9 @@ import { uiAttributes, uiChainOf } from './ui.js'
  */
 
 const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value)
-const STRUCTURE = new Set(['@extends', '@children', '@fixed_children', '@to'])
+const STRUCTURE = new Set(['@extends', '@children', '@fixed_children'])
+/** The one parameter of `core:define-responsive-ui`, keyed by its type (DS-26.11). */
+const DICTIONARY = 'core:area-threshold-dictionary'
 const DEFINITION_KEYS = new Set(['_id', '_rev', '@extends', '@fields', '@to', '@functions', '@indexed_by', '@created_at', '@deleted_at', '@parent', '@position', '@logs', '@name', '@description', '@unique', '@from', '@children', '@fixed_children'])
 
 export function uiWriteRefusals(document: StoredNeuron, snapshot: Snapshot, primitives: Primitives): Refusal[] {
@@ -26,6 +28,10 @@ export function uiWriteRefusals(document: StoredNeuron, snapshot: Snapshot, prim
   if (isObject(own)) {
     for (const [key, entry] of Object.entries(own)) {
       if (uiChainOf(snapshot, key) === undefined || !isObject(entry)) continue
+      if (isDefiner(entry, snapshot)) {
+        checkDefiner(entry, key, ['@to', key], snapshot, primitives, refusals)
+        continue
+      }
       const extended = typeof entry['@extends'] === 'string' && uiChainOf(snapshot, entry['@extends']) !== undefined ? entry['@extends'] : key
       checkObject(entry, extended, ['@to', key], snapshot, primitives, refusals)
     }
@@ -35,8 +41,14 @@ export function uiWriteRefusals(document: StoredNeuron, snapshot: Snapshot, prim
     // the root of a custom UI sets attributes of its chain, and holds children in @children (DS-23.3)
     const root: Record<string, Json> = {}
     for (const [key, value] of Object.entries(document)) if (key.startsWith('@') && !DEFINITION_KEYS.has(key)) root[key] = value as Json
-    if (isObject(document['@children'])) for (const [key, value] of Object.entries(document['@children'])) root[key] = value as Json
-    checkObject(root, extended, [], snapshot, primitives, refusals, (key) => (key.startsWith('@') ? [key] : ['@children', key]))
+    if (uiChainOf(snapshot, extended)?.includes('core:ui-grid') === true) {
+      // a custom grid's @children are grids, beside @fixed_children (DS-23.34, DS-23.47)
+      for (const key of ['@children', '@fixed_children']) if (isObject(document[key])) root[key] = document[key] as Json
+      checkObject(root, extended, [], snapshot, primitives, refusals)
+    } else {
+      if (isObject(document['@children'])) for (const [key, value] of Object.entries(document['@children'])) root[key] = value as Json
+      checkObject(root, extended, [], snapshot, primitives, refusals, (key) => (key.startsWith('@') ? [key] : ['@children', key]))
+    }
   }
   return refusals
 }
@@ -53,6 +65,8 @@ function checkObject(
   const uiChain = uiChainOf(snapshot, ui)
   if (uiChain === undefined) return
   const declared = uiAttributes(snapshot, uiChain)
+  if (uiChain.includes('core:ui-grid')) checkGrid(value, at, snapshot, primitives, refusals)
+  const isGrid = uiChain.includes('core:ui-grid')
   const isList = uiChain.includes('core:ui-list') || uiChain.includes('core:ui-table')
   const takes = uiChain.some((id) => TAKES_CHILDREN.has(id))
   const itemsUi = typeof value['@items_ui'] === 'string' && !value['@items_ui'].includes('${') ? value['@items_ui'] : (declared.get('@items_ui')?.['@default'] as string | undefined)
@@ -69,13 +83,90 @@ function checkObject(
       if (problem !== undefined) refusals.push(...problem.map((one) => ({ ...one, at: [...path, ...one.at] })))
       continue
     }
-    if (isList ? key !== itemsUi : !takes) {
+    // a grid takes one content (DS-23.34); whether it holds more is an error in that grid when it is shown
+    if (!isGrid && (isList ? key !== itemsUi : !takes)) {
       refusals.push(refusal('unknown_key', 'DS-23.11', path, { key, ui, reason: 'takes no such child' }))
       continue
     }
     if (!isObject(inner)) continue
-    const childUi = isMemberName(key) ? (typeof inner['@extends'] === 'string' ? inner['@extends'] : undefined) : key
+    // a key that is a name, or the id of no UI definition, names its child, whose @extends says its UI (DS-23.7)
+    const named = isMemberName(key) || uiChainOf(snapshot, key) === undefined
+    if (named && isDefiner(inner, snapshot)) {
+      checkDefiner(inner, 'core:ui', path, snapshot, primitives, refusals)
+      continue
+    }
+    const childUi = named ? (typeof inner['@extends'] === 'string' ? inner['@extends'] : undefined) : key
     if (childUi !== undefined) checkObject(inner, childUi, path, snapshot, primitives, refusals)
+  }
+}
+
+/** The parts of a grid (DS-23.34, DS-23.47): each child of `@children` and `@fixed_children` is a grid. */
+function checkGrid(value: JsonObject, at: readonly PathStep[], snapshot: Snapshot, primitives: Primitives, refusals: Refusal[]): void {
+  for (const key of ['@children', '@fixed_children']) {
+    const children = value[key]
+    if (!isObject(children)) continue
+    for (const [name, child] of Object.entries(children)) {
+      if (!isObject(child)) continue
+      const extended = typeof child['@extends'] === 'string' ? child['@extends'] : 'core:ui-grid'
+      // a child that is not a grid, a definer value included, is left out and reported when it is shown (DS-23.35)
+      if (uiChainOf(snapshot, extended)?.includes('core:ui-grid') !== true) continue
+      checkObject(child, extended, [...at, key, name], snapshot, primitives, refusals)
+    }
+  }
+}
+
+/** Whether a value is a definer value: an object whose `@extends` implements `core:define` (DS-26.3). */
+function isDefiner(value: JsonObject, snapshot: Snapshot): boolean {
+  if (typeof value['@extends'] !== 'string') return false
+  const chain = chainOf(snapshot, value['@extends'])
+  return chain.ok && chain.chain.includes('core:define')
+}
+
+/**
+ * A value of `core:define-responsive-ui` (DS-26.11, DS-23.42): its one parameter, an area threshold dictionary
+ * whose keys are thresholds and whose values are UI entries of the key where it stands, each checked as one.
+ * Other definers come with phase 14.
+ */
+function checkDefiner(value: JsonObject, key: string, at: readonly PathStep[], snapshot: Snapshot, primitives: Primitives, refusals: Refusal[]): void {
+  const chain = chainOf(snapshot, value['@extends'] as string)
+  if (!chain.ok || !chain.chain.includes('core:define-responsive-ui')) return
+  for (const name of Object.keys(value)) {
+    if (name !== '@extends' && name !== DICTIONARY) refusals.push(refusal('unknown_key', 'DS-26.3', [...at, name], { key: name, definer: value['@extends'] as string }))
+  }
+  if (!Object.hasOwn(value, DICTIONARY)) {
+    const inherited = chain.chain.some((id) => {
+      const fields = snapshot.storedForm(id)?.['@fields']
+      const declaration = isObject(fields) ? fields[DICTIONARY] : undefined
+      return isObject(declaration) && Object.hasOwn(declaration, '@default')
+    })
+    if (!inherited) refusals.push(refusal('required', 'DS-26.11', [...at, DICTIONARY], { field: DICTIONARY }))
+    return
+  }
+  const dictionary = value[DICTIONARY] as Json
+  const checked = primitives.check(dictionary, { '@extends': DICTIONARY })
+  if (!checked.ok) {
+    refusals.push(...checked.refusals.map((one) => ({ ...one, at: [...at, DICTIONARY, ...one.at] })))
+    return
+  }
+  for (const [threshold, entry] of Object.entries(dictionary as JsonObject)) {
+    const place = [...at, DICTIONARY, threshold]
+    const keyChain = chainOf(snapshot, threshold)
+    // a threshold not yet in the copy changes nothing; any other key is not a threshold (DS-23.42)
+    if (keyChain.ok && !keyChain.chain.includes('core:area-threshold')) refusals.push(refusal('not_valid', 'DS-23.42', place, { reason: 'a key is a threshold', id: threshold }))
+    if (typeof entry === 'string') {
+      if (!parseMemberPath(entry).ok && !parseInputPath(entry).ok) refusals.push(refusal('not_valid', 'DS-23.6', place, { reason: 'a path whose last segment calls a UI definition' }))
+      continue
+    }
+    if (!isObject(entry)) {
+      refusals.push(refusal('not_valid', 'DS-23.42', place, { reason: 'a UI entry: an object or a path' }))
+      continue
+    }
+    if (isDefiner(entry, snapshot)) {
+      checkDefiner(entry, key, place, snapshot, primitives, refusals)
+      continue
+    }
+    const extended = typeof entry['@extends'] === 'string' && uiChainOf(snapshot, entry['@extends']) !== undefined ? entry['@extends'] : key
+    checkObject(entry, extended, place, snapshot, primitives, refusals)
   }
 }
 

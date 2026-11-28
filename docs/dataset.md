@@ -124,7 +124,9 @@ marked *pending*.
 | grid | an element of `core:ui-grid`: it lays out other grids in cells, or shows one element, its content | §23 |
 | cell | one column of one line of a grid | §23 |
 | fixed child | a grid laid over another, which stays in place when it scrolls | §23 |
-| screen, screen layer | a definition that gives a narrowest width in rem, and what a grid changes from that width up | §23 |
+| space | the width and the height, in rem, that an element is worked out for | §23 |
+| area threshold | a definition that bounds the spaces a UI is for, chosen by best fit | §23 |
+| read, compute | what a path segment does without a call, and with one: `x`, `x()` | §16 |
 | function definition | an inline definition that implements `core:function` | §24 |
 | custom function | a `def:` function definition: steps that authors put together | §24 |
 | input | a field that authors declare on a function: what it is given | §24 |
@@ -686,9 +688,9 @@ is, so a neuron never changes role.
   - a definition: also those `core:def` declares;
   - a data neuron: also those any other definition in its chain declares;
   - a primitive: also `@default` and the parameters of its chain (DS-14.6);
-  - a screen: also `@min_width` (DS-23.38);
+  - a threshold: also its bounds (DS-23.38);
   - a UI definition: also `@children` and the attributes of its chain (DS-23.3), and a grid also
-    `@fixed_children` and `@to` (DS-23.40, DS-23.47);
+    `@fixed_children` (DS-23.47);
   - a function definition: also the `@` parameters of its chain (DS-24.3);
   - a query definition: also the `@` parameters of its chain (DS-25.1);
   - a definer: also `@to` and the `@` parameters of its chain (DS-26.1);
@@ -714,9 +716,9 @@ is, so a neuron never changes role.
 
 - **DS-8.13** A definition that implements `core:inline` is an **inline definition**.
   `core:primitive`, `core:conversion`, `core:neuron-parser`, `core:ui`,
-  `core:function`, `core:query`, `core:screen` and `core:define` extend it. No data neuron implements an inline definition. It is used inside
+  `core:function`, `core:query`, `core:area-threshold` and `core:define` extend it. No data neuron implements an inline definition. It is used inside
   other neurons: in a field declaration (DS-14.8), a conversion of `@from`
-  or `@to` (DS-17.11, DS-16.2), a UI (DS-23.5), a definer value (DS-26.3), a neuron parser entry (DS-17.26), a step (DS-24.6), or a query (DS-25.1), and a screen as a key of the `@to` of a grid (DS-23.40).
+  or `@to` (DS-17.11, DS-16.2), a UI (DS-23.5), a definer value (DS-26.3), a neuron parser entry (DS-17.26), a step (DS-24.6), or a query (DS-25.1), and a threshold as a key of an area threshold dictionary (DS-23.42).
 - **DS-8.14** The `@fields` of an inline definition are its **parameters**: they are set where the
   definition is used, not by data neurons. Only fields declared from `core:inline` down are
   parameters, and they are never relations, besides inputs of functions (DS-24.2). A parameter that is not set reads as its default,
@@ -1128,8 +1130,8 @@ declared is specified in §15.
   old name are invalid until an author updates them (DS-8.12, DS-12.6, DS-8.18). How a member is labelled for display →
   the core UI.
 
-- **DS-12.5** The ids that are keys of `@from` (DS-17.6) and `@to` (DS-16.2) are not names, and DS-12.1 and DS-12.2 do
-  not apply to them.
+- **DS-12.5** The ids that are keys of `@from` (DS-17.6) and of `@to` (DS-16.2), and the type expressions that are
+  keys of `@fields` (DS-14.8), are not names, and DS-12.1 and DS-12.2 do not apply to them.
 
 ### Relations
 
@@ -1138,7 +1140,8 @@ declared is specified in §15.
   relations but those `core:neuron` declares, `@parent` and `@logs`, which are about the definition
   itself.
 - **DS-12.7** A relation holds the `data:` id of exactly one neuron, or null where its
-  declaration allows it (DS-15.6). A relation to many neurons is a relation to a list neuron.
+  declaration allows it (DS-15.6). A relation to many neurons is a relation to a list neuron, which a type
+  such as `def:…person[]` declares (DS-14.8).
 - **DS-12.8** On a local write that sets a relation, the target MUST exist in the copy and
   implement the definition the relation's declaration names, and meet its target conditions
   (DS-15.2).
@@ -1288,7 +1291,7 @@ Valid, and harmless: a string. Every core UI shows the characters as written.
 
 ```json
 { "_id": "def:9a1e0c44-…",
-  "@to": { "core:string": { "@extends": "core:to-string-template", "@expression": "${core:string}" } } }
+  "@to": { "core:string": { "@extends": "core:to-string-template", "@expression": "${core:string()}" } } }
 ```
 Valid to store. Evaluating it returns a cycle error (DS-13.7); the core UI shows the generic
 element with that error (DS-13.9).
@@ -1361,6 +1364,22 @@ specified in §17, parsing in §19, and the core primitives in §21.
     `@default`, a value, and any parameters of the primitives in the `@extends` chain; in a
     relation, target conditions (DS-15.2).
   - an **override**: an object that holds `@default` alone, for a field that the chain declares (DS-14.13).
+
+  A field's type is a **type expression**: the `core:` or `def:` id of a definition, or one of:
+  - `T[]`, a list of T. When T is a primitive, it means `"@extends": "core:inline-list", "@items_extend": T`,
+    whose `@max_items` MUST be set (DS-21.23). When T is a definition that is not inline, it means
+    `"@extends": "core:list", "@items_extend": T`: a relation to one list neuron whose items implement T, never an
+    array of ids (DS-12.7);
+  - `V<K>`, a dictionary of V keyed by K: `"@extends": "core:inline-dictionary", "@values_extend": V,
+    "@keys_extend": K`. V is a primitive: a dictionary of neurons has no form yet.
+  Any other T or V is invalid, and so is `@items_extend`, `@values_extend` or `@keys_extend` written beside one.
+
+  A key of `@fields` MAY be a type expression instead of a name, such as `core:area-threshold-dictionary`,
+  `core:string[]` or `core:number<core:email>`. It declares the field of that type, which needs no other name: its
+  value is an object of the keys above without `@extends`, which the key gives, such as
+  `"core:area-threshold-dictionary": {}`. When the chain already declares that field, the value is an override
+  instead. An `@extends` there that is not the key is invalid. The field's value is stored under the key, and a
+  path reads it by the key, without a call (DS-16.17). A UI definition is never such a key (DS-23.4).
   The first form means the same as the second with `@extends` alone. An object without `@extends` is always an
   override.
 - **DS-14.9** A declaration holding any other key is invalid. A `@default` MUST be valid for the
@@ -1810,29 +1829,41 @@ representations, and the labels a core UI shows.
 
 ### Member paths
 
-- **DS-16.16** A **member path** is one or more segments separated by `.`. A segment is a name (DS-12.1), a core
-  name (DS-12.2) or an id, and MAY have indexes after it:
-  `path = segment *( "." segment )`, `segment = ( [ "@" ] name / id ) *( index )`,
+- **DS-16.16** A **member path** is one or more segments separated by `.`, or `@` alone, which is the thing it
+  starts at. A segment is a name (DS-12.1), a core name (DS-12.2) or an id. It MAY have a **call** after it, and
+  indexes after that:
+  `path = "@" / segment *( "." segment )`, `segment = ( [ "@" ] name / id [ call ] / id "[]" / id "<" id ">" ) *( index )`,
+  `call = "(" [ argument *( "," argument ) ] ")"`, `argument = name ":" ( literal / path )`,
   `index = "[" ( integer / string ) "]"`, where `id` is a `core:` id (DS-10.5) or a `def:` id (DS-11.1),
-  `integer` matches `^(0|-?[1-9][0-9]*)$` and `string` is a JSON string.
+  `literal` is a JSON string, a JSON number, `true`, `false` or `null`, `integer` matches
+  `^(0|-?[1-9][0-9]*)$` and `string` is a JSON string. Spaces MAY stand around the tokens of a call, and nowhere
+  else. A name is given once in a call. A segment without a call **reads** what is stored; one with a call
+  **computes**. `id[]` and `id<id>` name the fields keyed by those types (DS-14.8), are read, and take no call;
+  `core:string[0]` is the field `core:string`, then an index.
 - **DS-16.17** A core evaluates a path from a starting neuron, one segment at a time, looking each name up in
   the current namespace (DS-9.7):
-  - a **relation** moves to its target, or to its draft when it is outdated (DS-14.19). If the
-    relation is empty or dangling, the path's result is `null` and evaluation stops;
-  - an **inline field** gives its value;
-  - an **id** converts what the path has reached to that definition (DS-16.13, and DS-23.4 for a UI). A result that
-    is a neuron or a draft is moved to. A `null` stops evaluation;
+  - a **relation**, named by its name or by the id that keys it (DS-14.8), moves to its target, or to its draft
+    when it is outdated (DS-14.19). If the relation is empty or dangling, the path's result is `null` and
+    evaluation stops;
+  - an **inline field**, named the same way, gives its value;
+  - an **id with a call** converts what the path has reached to that definition (DS-16.13, and DS-23.4 for a UI),
+    with the arguments of the call as its inputs. A result that is a neuron or a draft is moved to. A `null` stops
+    evaluation. A conversion takes no inputs unless this specification gives it some, as DS-23.6 does to a UI,
+    and an argument it does not take is an error;
+  - an **argument** that is a path starts where the path holding it starts, and gives its result: a value as it
+    is, a neuron by its id;
   - an **index** takes one thing out of what comes before it. An integer gives an item of a list that a
     path reached (DS-22.14), and moves to it, or an item of an inline list: `[0]` is the first and
     `[-1]` the last. A string gives the value of that key of an inline dictionary. When there is
     nothing there, the path's result is `null` and evaluation stops;
-  - after a value, the next segment MUST be an id, such as `born_at.core:year`;
+  - after a value, the next segment MUST be an id with a call, such as `born_at.core:year()`;
   - inside a UI, the first segment MAY be the name of an item (DS-23.22);
-  - any other segment or index, including a name that is not in the namespace, makes the evaluation
-    return an error (DS-13.9).
+  - a field with a call, any other segment or index, including a name that is not in the namespace, makes the
+    evaluation return an error (DS-13.9).
   Where text is needed, a path gives the text of its result (DS-16.10).
-- **DS-16.18** The name of a function, or the id of a function definition, is only the last segment of a function path
-  (DS-24.8). In any other path it is an error.
+- **DS-16.18** The name of a function, or the id of a function definition, with an empty call, is only the last
+  segment of a function path (DS-24.8). In any other path it is an error, and so is a function named without a
+  call.
 
 ### String templates
 
@@ -1850,8 +1881,9 @@ representations, and the labels a core UI shows.
 
 - **DS-16.20** Every member has a **label**: the `@label` its declaration gives, or else a label
   derived from its name by removing a leading `@`, splitting at `_`, capitalizing the first letter
-  of each word, and joining the words with single spaces. A shorthand declaration has no
-  `@label`. No core definition declares a member or parameter named `@label`.
+  of each word, and joining the words with single spaces. A field keyed by an id is labelled by the text of
+  its definition instead (DS-16.21). A shorthand declaration has no `@label`. No core definition declares a
+  member or parameter named `@label`.
 - **DS-16.21** The label of a representation is the text of the definition that is its key (DS-16.11).
 
 ### Examples
@@ -1870,27 +1902,27 @@ representations, and the labels a core UI shows.
     "core:string": { "@extends": "core:to-string-template", "@expression": "${first_name} ${last_name}" },
     "core:email": "mail",
     "def:5c10aa7e-2b94-4f0d-8c3e-7d1f60b2a911": { "@extends": "core:to-string-template",
-      "@expression": "${core:string}, born ${born_at.core:year}, mother: ${mother}" } } }
+      "@expression": "${core:string()}, born ${born_at.core:year()}, mother: ${mother}" } } }
 ```
 Description is a type of its own, so a company or an invoice can have one too. With `5c10…` for its id:
 
 | path, for David with mother Ana López | result |
 | --- | --- |
-| `core:string` | `David Hdz` |
-| `def:5c10…` | `David Hdz, born 1990, mother: Ana López`, whose label is `Description` |
-| `core:email` | his `mail`, or `null` |
-| `core:url` | an error: there is no such key (DS-16.15) |
-| `core:email.core:url` | `mailto:…`: an email has that key (DS-21.26) |
-| `mother.core:email` | Ana's email, or `null` with no mother |
-| `mother.mother.def:5c10…` | his grandmother's description |
+| `core:string()` | `David Hdz` |
+| `def:5c10…()` | `David Hdz, born 1990, mother: Ana López`, whose label is `Description` |
+| `core:email()` | his `mail`, or `null` |
+| `core:url()` | an error: there is no such key (DS-16.15) |
+| `core:email().core:url()` | `mailto:…`: an email has that key (DS-21.26) |
+| `mother.core:email()` | Ana's email, or `null` with no mother |
+| `mother.mother.def:5c10…()` | his grandmother's description |
 
 Labels of fields: `first_name` → "First Name", `born_at` → "Birthday".
 
 ```json
-{ "_id": "def:9a1e0c44-…", "@to": { "core:string": "def:5c10aa7e-2b94-4f0d-8c3e-7d1f60b2a911" } }
+{ "_id": "def:9a1e0c44-…", "@to": { "core:string": "def:5c10aa7e-2b94-4f0d-8c3e-7d1f60b2a911()" } }
 ```
 A person is shown by its description: a key may point at another (DS-16.16). That description can then
-not use `${core:string}`, which would reach itself (DS-13.7).
+not use `${core:string()}`, which would reach itself (DS-13.7).
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d07", "@name": "crm_contact",
@@ -1943,6 +1975,10 @@ valid, DS-16.2).
   data, which is the common case with optional relations.
 - **DS-16.19** Templates are the main way authors build text. A grammar this small has nothing in
   it to run (DS-13.4).
+- **DS-16.16, DS-16.17** A path reads unless it says that it computes: `born_at` is what is stored, and
+  `born_at.core:year()` is worked out. So a field and a representation under one id never meet, and a reader of a
+  template sees which parts cost something. Arguments are literals or paths, never expressions, so the grammar stays
+  one to walk (DS-13.4).
 - **DS-16.20** Names are keys and never change for display (DS-12.4). A derived label covers most
   members; `@label` covers the rest without renaming anything.
 
@@ -2056,9 +2092,9 @@ their own form. Parsing itself is specified in §19.
     JSON string and `integer` a non-negative array index. A segment that is not there gives
     `null` and evaluation stops. `@` alone is the whole input. In a template, an object or an
     array is an error, unless the input is a value of a primitive (DS-16.6). There `@` MAY also be
-    followed by ids, as in DS-16.17;
-  - on a neuron or a draft: the name of an inline field, or an id, each optionally followed by ids as in
-    DS-16.17, or the name of a relation, which gives its id.
+    followed by ids, each with a call, as in DS-16.17: `@.core:year()`. A key is never called;
+  - on a neuron or a draft: the name of an inline field, or an id with a call, each optionally followed by ids
+    with calls as in DS-16.17, or the name of a relation, which gives its id.
 - **DS-17.24** A conversion is **unusable** when:
   - it names a field missing from the shape of an entry of `@returns` that is not inline, or from
     the shape of the definition its key names;
@@ -2781,8 +2817,8 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
 
   | type | keys | values |
   | --- | --- | --- |
-  | `core:field-dictionary` | field names (DS-12.1) | `core:field-declaration` (DS-14.8) |
-  | `core:representation-dictionary` | ids (DS-16.2) | `core:representation-declaration`: a member path, a conversion (DS-16.2), an entry of a UI (DS-23.5), a screen layer (DS-23.40) or an output template (DS-26.2) |
+  | `core:field-dictionary` | field names (DS-12.1) and type expressions (DS-14.8) | `core:field-declaration` (DS-14.8) |
+  | `core:representation-dictionary` | ids (DS-16.2) | `core:representation-declaration`: a member path, a conversion (DS-16.2), an entry of a UI (DS-23.5) or an output template (DS-26.2) |
   | `core:from-dictionary` | `@self` and ids (DS-17.6) | `core:from-declaration`: an array of neuron parsers, or a conversion (DS-17.6) |
   | `core:function-dictionary` | function names (DS-12.1) | `core:function-declaration` (DS-24.5) |
 
@@ -2908,9 +2944,9 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
   "@to": {
     "core:string": { "@reads": [] }, "core:neuron-id": { "@reads": [] },
     "core:def-id": { "@reads": [] }, "core:def-name": { "@reads": [] },
-    "core:ui": "core:ui-form",
+    "core:ui": "core:ui-form()",
     "core:ui-form": {}, "core:ui-tree": {}, "core:ui-table-row": {},
-    "core:ui-row": { "core:ui-text": { "@text": "${core:string}" } } },
+    "core:ui-row": { "core:ui-text": { "@text": "${core:string()}" } } },
   "@functions": {
     "@set": "core:function-set", "@create": "core:function-create", "@delete": "core:function-delete",
     "@restore": "core:function-restore", "@log": "core:function-log" },
@@ -3183,7 +3219,10 @@ Conversions and `@self` run as §17 and §19 say.
 - **DS-21.23** `core:inline-list` and `core:inline-dictionary` have these parameters:
   - `@max_items` (`core:integer`, 0 to 1,000), with no default, so it MUST be set (DS-14.4);
   - `@items_extend` in a list and `@values_extend` in a dictionary (`core:def-id`, default
-    `core:primitive`): the primitive each item is parsed into, configured by its chain alone.
+    `core:primitive`): the primitive each item is parsed into, configured by its chain alone;
+  - `@keys_extend` in a dictionary (`core:def-id`, default `core:string`): a primitive that implements
+    `core:string`, which each key is, as written. A key that it refuses, or that parsing would change, refuses
+    the value.
   A key of a dictionary has 1 to 128 characters. An item that is refused, or that becomes `null`,
   refuses the whole value. Order in a list is kept, and items MAY repeat.
 - **DS-21.24** A value is at most 4 levels deep, where a list or an object inside another is one level more,
@@ -3219,12 +3258,12 @@ Conversions and `@self` run as §17 and §19 say.
 
 | path | of | gives |
 | --- | --- | --- |
-| `born_at.core:year` | `"2026-11-13T20:00:00.000Z"` | `2026` |
+| `born_at.core:year()` | `"2026-11-13T20:00:00.000Z"` | `2026` |
 | `born_at` | the same | `2026-11-13T20:00:00.000Z` |
 | `tags`, as text | `["a", "b"]` | `a, b` |
-| `tags[-1].core:uppercase` | `["a", "b"]` | `B` |
-| `email.core:url` | `"ana@example.com"` | `mailto:ana@example.com` |
-| `core:def-name` | a person | `person` |
+| `tags[-1].core:uppercase()` | `["a", "b"]` | `B` |
+| `email.core:url()` | `"ana@example.com"` | `mailto:ana@example.com` |
+| `core:def-name()` | a person | `person` |
 
 | type | input | result |
 | --- | --- | --- |
@@ -3414,9 +3453,9 @@ A log entry: it is in one list only, so it needs no list entry.
 | `person_list[0]` | the first person |
 | `person_list[-1].first_name` | the first name of the last one |
 | `person_list[-1]`, with no persons | `null` |
-| `person_list.core:count` | `2` |
+| `person_list.core:count()` | `2` |
 | `person_list[-1].mother` | the last person's mother |
-| `tags[0].core:uppercase` | the first tag, in capitals |
+| `tags[0].core:uppercase()` | the first tag, in capitals |
 | `settings["color"]` | the value of `color` in an inline dictionary |
 | `person_list["color"]`, `first_name[0]` | an error |
 
@@ -3457,8 +3496,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
   with a value each, its children, and the **thing** it shows, which is a neuron, a draft or a value.
 - **DS-23.3** A `def:` UI definition is a **custom UI**. It sets attributes at its root, as a custom primitive
   sets parameters, and MAY hold `@children`, an object of children (DS-23.7), and a grid `@fixed_children`
-  (DS-23.47). It holds no `@fields`,
-  `@functions`, `@from` or `@indexed_by`, and no `@to` unless it is a grid (DS-23.40). No UI definition is `@unique`, and no attribute
+  (DS-23.47). It holds no `@fields`, `@functions`, `@from`, `@indexed_by` or `@to`. A layout that changes with
+  its space is several UIs, one extending another, chosen by area thresholds (DS-23.42). No UI definition is `@unique`, and no attribute
   is named like a key that `core:neuron` or `core:def` declares, `@children` or `@fixed_children`.
 - **DS-23.4** The id of a UI definition is used only:
   - as a key of `@to`, and as a key or an `@extends` inside its entry (DS-23.5, DS-23.7);
@@ -3470,21 +3509,26 @@ it out, and a core UI draws it (`core-ui.md` §4).
 ### Entries
 
 - **DS-23.5** The value of a key of `@to` that is a UI definition is its **entry**. It is one of:
-  - an object of attributes (DS-23.9) and children (DS-23.7), and for a grid, `@fixed_children` and `@to`
-    (DS-23.40, DS-23.47). It MAY hold `@extends`, a UI definition that implements the key, and then gives an
+  - an object of attributes (DS-23.9) and children (DS-23.7), and for a grid, `@children` or `@fixed_children`
+    (DS-23.34, DS-23.47). It MAY hold `@extends`, a UI definition that implements the key, and then gives an
     element of that one;
   - a path, as a string (DS-23.6);
   - `null`, which removes the entry inherited from the chain;
   - a definer value (DS-26.3), which gives an element of the UI definition it defines, with its output as the
-    entry. That UI definition MUST implement the key.
+    entry. That UI definition MUST implement the key, except for `core:define-responsive-ui`, whose output is an
+    entry of the key where it stands (DS-26.11).
   DS-16.13 does not apply to it: an element is not parsed.
-- **DS-23.6** A string entry is a path (DS-16.6) whose last segment is the id of a UI definition. It gives
-  the element that the path gives, which MUST implement the key. Otherwise the evaluation returns an error.
+- **DS-23.6** A string entry is a path (DS-16.6) whose last segment is the id of a UI definition with a call, such
+  as `"core:ui-row()"` or `"mother.core:ui-row()"`. It gives the element that the path gives, which MUST
+  implement the key. Otherwise the evaluation returns an error. Converting to a UI takes two inputs, `width` and
+  `height`, each a `core:size` or `null`: the space of the element (DS-23.40). A call that sets neither passes on
+  the space where the entry stands, and one that sets one gives that length instead, such as
+  `"core:ui-row(width: 8)"`. Any other argument is an error.
 - **DS-23.7** In an entry, a key that does not start with `@` is a **child**, an element inside the element:
   - the id of a UI definition, when the child is of that UI;
-  - a name (DS-12.1), and the child then holds `@extends`, the id of its UI definition, or is a definer value
-    whose output gives one (DS-26.3). A name is how an
-    element holds several children of one UI.
+  - a name (DS-12.1), or the id of a definition that is no UI definition, which counts as a name, as in a form
+    (DS-14.8, DS-23.28). The child then holds `@extends`, the id of its UI definition, or is a definer value
+    whose output gives one (DS-26.3). A name is how an element holds several children of one UI.
   The value of a child is an object of attributes and children, or `null`, which removes an inherited child
   (DS-23.13). Child names are in no namespace (DS-9.7). In a grid, such a key is its content, and its children
   are in `@children` (DS-23.34).
@@ -3546,7 +3590,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
 - **DS-23.18** A **context** is a UI definition that elements ask for, so that a definition can say how it
   is shown there: `core:ui` anywhere, `core:ui-row` in a row, `core:ui-input` where it is edited. A key
   that is a context MAY hold a path to the element it gives, such as `"core:ui-input":
-  "@.core:ui-checkbox"`. DS-16.15 applies to each key that is asked for.
+  "@.core:ui-checkbox()"`. DS-16.15 applies to each key that is asked for.
 - **DS-23.19** An element whose UI implements `core:ui-input`, and whose `@value` is exactly one
   `${path}` that ends at an inline field, or `${@}` on a value that is in one (DS-18.2), edits that field. What a person
   enters is parsed into the field (DS-18.9). It does not edit a field that only the core sets (DS-20.3), or
@@ -3640,26 +3684,27 @@ it out, and a core UI draws it (`core-ui.md` §4).
 
   | type | key | entry |
   | --- | --- | --- |
-  | `core:primitive` | `core:ui` | `"@.core:ui-text"` |
-  | `core:primitive` | `core:ui-text` | `{ "@text": "${@.core:string}" }` |
+  | `core:primitive` | `core:ui` | `"@.core:ui-text()"` |
+  | `core:primitive` | `core:ui-text` | `{ "@text": "${@.core:string()}" }` |
   | `core:primitive`, `core:neuron` | `core:ui-table-row` | `{}` |
-  | `core:primitive` | `core:ui-input` | `"@.core:ui-text-input"` |
+  | `core:primitive` | `core:ui-input` | `"@.core:ui-text-input()"` |
   | `core:primitive` | `core:ui-text-input` | `{ "@value": "${@}" }` |
   | `core:inline-list` | `core:ui-list`, `core:ui-table` | `{}` |
-  | `core:boolean` | `core:ui` | `"@.core:ui-icon"` |
+  | `core:boolean` | `core:ui` | `"@.core:ui-icon()"` |
   | `core:boolean` | `core:ui-icon` | `check` when it is `true`, else `times`; `@text` is its text |
-  | `core:boolean` | `core:ui-input` | `"@.core:ui-checkbox"` |
+  | `core:boolean` | `core:ui-input` | `"@.core:ui-checkbox()"` |
   | `core:boolean` | `core:ui-checkbox` | `{ "@value": "${@}" }` |
-  | `core:neuron` | `core:ui` | `"core:ui-form"` |
+  | `core:neuron` | `core:ui` | `"core:ui-form()"` |
   | `core:neuron` | `core:ui-form`, `core:ui-tree` | `{}` |
-  | `core:neuron` | `core:ui-row` | `{ "core:ui-text": { "@text": "${core:string}" } }` |
-  | `core:neuron` | `core:ui-tree-row` | the same, and a child `id` with `${core:neuron-id}` |
-  | `core:list` | `core:ui` | `"core:ui-list"` |
+  | `core:neuron` | `core:ui-row` | `{ "core:ui-text": { "@text": "${core:string()}" } }` |
+  | `core:neuron` | `core:ui-button` | `{ "@text": "${core:string()}", "@click": { "@open": "${@}" } }`: any neuron reduces to a button that opens it |
+  | `core:neuron` | `core:ui-tree-row` | the same, and a child `id` with `${core:neuron-id()}` |
+  | `core:list` | `core:ui` | `"core:ui-list()"` |
   | `core:list` | `core:ui-list`, `core:ui-table` | `{}` |
   | `core:composed` | `core:ui-table-row` | a child for each part, named as it, `{ "@extends": "core:ui-text", "@text": "${<part>}" }`, with the `@order` of its position in `@parts` |
   | `core:app` | `core:ui`, `core:ui-app` | DS-23.31 |
 
-  They use `${core:string}` and so follow the text that a definition gives itself.
+  They use `${core:string()}` and so follow the text that a definition gives itself.
 - **DS-23.28** `core:ui-form` has a child for each author field in the shape of the thing, named as the
   field and shown with its label (DS-16.20), which the core gives with the element: an inline one is asked for `core:ui-input`, and the target of a
   relation for `core:ui-row`. These are its farthest layer, so an entry changes or removes each one by its name.
@@ -3678,9 +3723,9 @@ it out, and a core UI draws it (`core-ui.md` §4).
 ### The app
 
 - **DS-23.31** `core:app` declares these nullable relations: `@home`, to `core:neuron`; `@menu`, to `core:list`;
-  `@light_theme` and `@dark_theme`, to `core:theme` (DS-7.5). Its `core:ui` is `"core:ui-app"`, and its `core:ui-app` is:
+  `@light_theme` and `@dark_theme`, to `core:theme` (DS-7.5). Its `core:ui` is `"core:ui-app()"`, and its `core:ui-app` is:
   ```json
-  { "header": { "@extends": "core:ui-row", "core:ui-text": { "@text": "${core:string}" } },
+  { "header": { "@extends": "core:ui-row", "core:ui-text": { "@text": "${core:string()}" } },
     "menu": { "@extends": "core:ui-list", "@order": 1, "@of": "${@menu}", "@each": "entry",
               "core:ui-row": { "@click": { "@open": "${entry}" } } },
     "content": { "@extends": "core:ui-content", "@order": 2, "@of": "${@home}" } }
@@ -3699,11 +3744,13 @@ it out, and a core UI draws it (`core-ui.md` §4).
     which fills the grid. A grid with content is what other layouts call a slot;
   - neither: it shows nothing, and keeps its space.
   This holds in custom grids (DS-23.3) and in entries alike, at every depth. A grid that holds `@children` and
-  content, more than one content, or a grid as its content, is an error in that grid (DS-23.12). A custom grid
-  holds no content: it shows what it shows through `@children`. Any grid MAY also hold `@fixed_children` (DS-23.47).
+  content, or more than one content, is an error in that grid (DS-23.12). The content MAY be a grid, such as the UI
+  of a thing it shows, which is a layout. A custom grid holds no content: it shows what it shows through
+  `@children`. Any grid MAY also hold `@fixed_children` (DS-23.47).
 - **DS-23.35** In `@children` and `@fixed_children`, a child that holds no `@extends` in any layer is a
   `core:ui-grid`, and a child MAY extend a custom grid. A child whose `@extends` is not a grid is left out, and
-  reported. Each grid is one level of DS-23.29.
+  reported, and so is a definer value there: what a grid reads of a child places it, before its space is known.
+  A responsive child holds its definer value as its content. Each grid is one level of DS-23.29.
 - **DS-23.36** `core:ui-grid` declares these attributes, to which the layers of DS-23.13 apply:
 
   | attribute | type | default | what it is |
@@ -3724,39 +3771,54 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `@x`, `@y` | `core:integer`, 0 to 11 | `0` | the first column and line it takes, as a fixed child (DS-23.47) |
 
 - **DS-23.37** Where a child of `@children` is drawn is never stored: no attribute holds its cells, and they are
-  not UI state. The calculator gives them each time the grid is drawn, from its children and the size of its
-  container (DS-23.48). The same children work at every size. Only fixed children have a place, which their
-  author writes.
+  not UI state. The calculator gives them each time the grid is drawn, from its children (DS-23.48). The same
+  children work at every size. Only fixed children have a place, which their author writes.
 
-### Screens
+### The space and area thresholds
 
-- **DS-23.38** `core:screen` is an inline definition (DS-8.13) with one parameter, `@min_width`, a `core:size` from 0
-  to 256: the narrowest width, in rem, that it is for. A **screen** is a definition that implements it, and is not
-  a UI definition. A custom screen is a `def:` that extends a screen and sets `@min_width` at its root, at least that
-  of the screen it extends, for any size. A screen that breaks this is invalid.
-- **DS-23.39** The core's screens start at the watch, and each extends the one before:
+- **DS-23.38** `core:area-threshold` is an inline definition (DS-8.13) with four nullable parameters, each a
+  `core:size` and `null` by default: `@min_width`, `@max_width`, `@min_height` and `@max_height`. A **threshold** is a
+  definition that implements it, and is not a UI definition: nothing converts to it (DS-16.2). A custom threshold
+  is a `def:` that extends a threshold and sets bounds at its root, as a custom primitive sets parameters. Each
+  bound is the nearest that its chain sets. A threshold whose least bound on an axis is not below its greatest one
+  is invalid.
+- **DS-23.39** The core's thresholds are widths only, the usual breakpoints:
 
-  | screen | extends | `@min_width` | at a base size of 16 |
+  | threshold | extends | `@min_width` | at a base size of 16 |
   | --- | --- | --- | --- |
-  | `core:screen-watch` | `core:screen` | `0` | any width |
-  | `core:screen-phone` | `core:screen-watch` | `20` | 320 px |
-  | `core:screen-tablet` | `core:screen-phone` | `37.5` | 600 px |
-  | `core:screen-desktop` | `core:screen-tablet` | `64` | 1,024 px |
+  | `core:area-threshold` | `core:inline` | | any space |
+  | `core:area-threshold-sm` | `core:area-threshold` | `20` | 320 px |
+  | `core:area-threshold-md` | `core:area-threshold` | `37.5` | 600 px |
+  | `core:area-threshold-lg` | `core:area-threshold` | `64` | 1,024 px |
 
-- **DS-23.40** Any grid MAY hold `@to`: at the root of a custom grid, or wherever it is written, a child of
-  `@children` included. Its keys are screens and nothing else. The entry of each is a **screen layer**: what the
-  grid holds where it stands, attributes, `@children`, `@fixed_children` and content, but no `@to`, with paths that
-  start where they start there (DS-23.14). These keys are not representations (§16): nothing converts to a screen.
-- **DS-23.41** A screen layer applies when the width of the grid, in rem (`core-ui.md` UI-5.4), is at least its
-  `@min_width`. Those that apply come just before what holds them, among the layers of DS-23.13: in each value of
-  layers 1 and 2, and in the root of each UI definition of layer 3, its screen layers, the greatest `@min_width`
-  first and then the first id by code point, and then the rest of it. They merge as layers do, so a desktop layer
-  changes only what it sets, and a grid without any is the same at every width.
-- **DS-23.42** The width and the height of a grid are those that its container gives it: the window, the area of
-  the content, or the cells it takes in its parent. A core UI gives both when it asks for a grid (`core-ui.md`
-  UI-4.1), and when either changes, asks for the grid again and keeps the UI state (`core-ui.md` UI-4.4), so a
-  neuron shows its watch layout on a watch, in a narrow window, in a narrow cell, and on a television whose base
-  size is large (`core-ui.md` UI-5.2).
+- **DS-23.40** Every element is worked out for a **space**: a width and a height in rem (`core-ui.md` UI-5.4),
+  each a number or `null`, which is no limit. A core UI gives the space of a part when it asks for one (`core-ui.md`
+  UI-4.1), and a part asked for with none has no limit. Inside a part, each element has the space of where it
+  stands:
+  - a child of `@children`: on a divided axis, the cells it takes, less the gaps between them, of the grid's length,
+    or of the visible length when the grid has no limit there (DS-23.46); on an axis that grows, its `@width` or
+    `@height`, or `null`;
+  - a child of `@fixed_children`: its share of the grid's width and height (DS-23.47);
+  - the content of a grid: the grid's space, with `null` on an axis that scrolls (DS-23.46);
+  - a child of any other element: its width, and a height of `null`;
+  - an item of a list, a table or a tree: the width of the list, and a height of `null`;
+  - an element that a string entry gives: what DS-23.6 says.
+  What a grid holds never changes the cells it was given, so no space depends on itself. When either length of a
+  part changes, a core UI MAY ask for it again, as `core-ui.md` UI-5.7 says.
+- **DS-23.41** A space **fits** a threshold when each bound that it sets holds: `@min_width` is at most the width,
+  and `@min_height` at most the height, which a length of `null` always meets; the width is below `@max_width`, and
+  the height below `@max_height`, which a length of `null` never meets. A greatest bound is so exclusive, and two
+  thresholds such as `"@max_width": 50` and `"@min_width": 50` meet without overlapping. Of the thresholds a space
+  fits, the **best fit** is the one that asks for the most: the greatest sum of `@min_width` and `@min_height`, an
+  unset bound counting as 0, which is the least slack where the space is known; then the one that sets more
+  bounds; then the first id by code point. With least widths only, it is the largest `@min_width` the width
+  reaches.
+- **DS-23.42** `core:area-threshold-dictionary` is a core primitive: an object of 1 to 32 keys, each the id of a
+  threshold, whose values are entries of a UI (DS-23.5), objects or string entries, never `null`. Its code chooses
+  the entry of the best fit for a space. It is the one parameter of `core:define-responsive-ui` (DS-26.11), whose
+  output is that entry, read where the definer value stands. A core MUST refuse a local write of a neuron whose
+  own dictionary holds a key that is not a threshold, when its definition is in the copy, or a value that is no
+  entry.
 
 ### Placement
 
@@ -3791,11 +3853,11 @@ it out, and a core UI draws it (`core-ui.md` §4).
 - **DS-23.48** Each core has a **calculator**: the function that gives where the children of a grid are, in cells.
   A core runs it when it gives a grid element, and gives its output with the element (`core-ui.md` UI-4.1). A core
   UI never places children by itself.
-- **DS-23.49** The input of the calculator is the grid after its layers and screen layers (DS-23.41): its
+- **DS-23.49** The input of the calculator is the grid after its layers (DS-23.13): its
   `@x_slots`, `@y_slots`, `@invert_x_direction`, `@invert_y_direction`, `@x_fixed_slots` and `@y_fixed_slots`, and in
   `@children` and `@fixed_children`, each child that is shown and is a grid, with its `@order`, `@x_size`, `@y_size`,
   `@width`, `@height`, `@x` and `@y`. An attribute that it does not hold reads its default (DS-23.36). It holds
-  nothing else: no length, no content, and no width, which chose the screen layers before.
+  nothing else: no length, no content and no space.
 - **DS-23.50** The output of the calculator is an object of:
   - `x_tracks` and `y_tracks`: for a divided axis, its count; for an axis that grows, an array with one entry for
     each column or line, from the first, which is its least length in rem: the largest `@width` or `@height` that a
@@ -3837,10 +3899,10 @@ of persons, each item shows its own.
     "employees": { "@extends": "core:list", "@items_extend": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d41" },
     "notifications": "core:list" },
   "@to": {
-    "core:ui": "core:ui-list",
+    "core:ui": "core:ui-list()",
     "core:ui-list": { "@of": "${employees}", "@each": "employee",
       "core:ui-row": { "core:ui-row-options": { "@order": 2,
-        "core:ui-danger-button": { "@text": "Mark", "@click": "mark" } } } } } }
+        "core:ui-danger-button": { "@text": "Mark", "@click": "mark()" } } } } } }
 ```
 Each row has three parts: the name from `person`, the flag from `employee`, the options from `staff desk`.
 `mark` is a function of `staff desk` (§24), and receives the employee of the row (DS-23.24). It marks the
@@ -3856,14 +3918,14 @@ One desk changes one text. Everything else still comes from the definitions, and
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d45", "@extends": "core:ui-row", "@name": "person card",
-  "@children": { "core:ui-text": { "@text": "${core:string}" },
-                 "mail": { "@extends": "core:ui-text", "@order": 1, "@text": "${core:email}" } } }
+  "@children": { "core:ui-text": { "@text": "${core:string()}" },
+                 "mail": { "@extends": "core:ui-text", "@order": 1, "@text": "${core:email()}" } } }
 ```
 A custom UI. It reads its data through ids, so it fits any neuron that has them.
 
 ```json
 { "core:ui-tree": { "@of": "${projects}", "@each": "node", "@branches": { "@inverse": "project" },
-    "core:ui-tree-row": { "core:ui-flag": { "@order": 1, "@text": "${node.core:def-name}" } },
+    "core:ui-tree-row": { "core:ui-flag": { "@order": 1, "@text": "${node.core:def-name()}" } },
     "core:ui-expanded": { "members": { "@extends": "core:ui-tree", "@of": "${node.members}" } } } }
 ```
 Part of an `@to`: a tree of any neurons, each with its text, its id and its definition. An open one
@@ -3873,73 +3935,117 @@ shows a tree of its members.
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d63", "@extends": "core:ui-grid", "@name": "app layout",
   "@children": {
     "content": { "@scroll_y": true, "core:ui-content": { "@of": "${@home}" } },
-    "menu": { "@order": 1, "@hidden": true, "@scroll_y": true, "core:ui-list": { "@of": "${@menu}" } } },
-  "@to": {
-    "core:screen-tablet": { "@x_slots": 12,
-      "@children": { "content": { "@x_size": 9 }, "menu": { "@hidden": false, "@x_size": 3 } } },
-    "core:screen-desktop": { "@gap": 2 } } }
+    "menu": { "@order": 1, "@hidden": true, "@scroll_y": true, "core:ui-list": { "@of": "${@menu}" } } } }
+```
+```json
+{ "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d65", "@extends": "def:…63", "@name": "app layout, wide",
+  "@x_slots": 12, "@children": { "content": { "@x_size": 9 }, "menu": { "@hidden": false, "@x_size": 3 } } }
+```
+```json
+{ "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d66", "@extends": "def:…65", "@name": "app layout, desktop", "@gap": 2 }
 ```
 ```json
 { "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d62", "@extends": "core:app", "@home": "data:…61",
-  "@to": { "core:ui": "def:…63" } }
+  "@to": { "core:ui": { "@extends": "core:define-responsive-ui", "core:area-threshold-dictionary": {
+    "core:area-threshold": { "@extends": "def:…63" },
+    "core:area-threshold-md": { "@extends": "def:…65" },
+    "core:area-threshold-lg": { "@extends": "def:…66" } } } } }
 ```
-The app neuron is shown as the grid `def:…63` (DS-23.6). Below a tablet, it is one cell, the content. From a
-tablet up, the content takes 9 columns and the menu the other 3, each scrolling by itself.
+The app neuron is shown by the layout that fits its window best (DS-26.11). Below `md`, it is one cell, the
+content. From `md` up, the content takes 9 columns and the menu the other 3, each scrolling by itself, and from
+`lg` up with a gap of 2. Each wider layout extends the one before, and changes only what it sets.
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d64", "@extends": "core:ui-grid", "@name": "countdown layout",
   "@y_slots": 4,
   "@children": {
     "title": { "@hidden": true, "core:ui-text": { "@text": "${title}" } },
-    "time": { "@order": 1, "core:ui-text": { "@text": "${ends_at}", "@color": "${color}" } } },
-  "@to": { "core:screen-tablet": { "@children": { "title": { "@hidden": false, "@y_size": 1 } } } } }
+    "time": { "@order": 1, "core:ui-text": { "@text": "${ends_at}", "@color": "${color}" } } } }
+```
+```json
+{ "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d67", "@extends": "def:…64", "@name": "countdown layout, wide",
+  "@children": { "title": { "@hidden": false, "@y_size": 1 } } }
 ```
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d60", "@extends": "core:neuron", "@name": "countdown",
   "@fields": { "title": "core:string", "ends_at": "core:timestamp", "color": "core:theme-color" },
-  "@to": { "core:ui": "def:…64" } }
+  "@to": { "core:ui": { "@extends": "core:define-responsive-ui", "core:area-threshold-dictionary": {
+    "core:area-threshold": { "@extends": "def:…64" }, "core:area-threshold-md": { "@extends": "def:…67" } } } } }
 ```
 ```json
 { "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d61", "@extends": "def:…60", "title": "Launch",
   "ends_at": "2026-12-31T23:59:59Z", "color": "danger" }
 ```
-A countdown, shown on its own or as the content of the app. Below a tablet, the time takes the four lines; from a
-tablet up, the title takes one and the time the other three.
+A countdown, shown on its own or as the content of the app. Below `md`, the time takes the four lines; from `md`
+up, the title takes one and the time the other three.
 
-| where | width in rem | the app | the countdown |
+| where | space in rem | the app | the countdown |
 | --- | --- | --- | --- |
-| a watch, 198 px at base 16 | 12.4 | the content alone | the time, in its color |
-| a laptop window, 1,280 px at base 16 | 80 | content in 9 columns, menu in 3, gap 2 | title and time |
-| a 70 inch television, 1,920 px, base set to 120 by a person | 16 | the content alone | the time alone, filling the screen |
-| a grid that extends `def:…64` and sets `"@children": { "title": { "@hidden": true } }` at its root | any | — | no title at any width: its root comes before the screen layers of `def:…64` |
-| `"@to": { "core:ui-row": { "x": 1 } }` in `def:…64` | — | — | refused: a grid's `@to` holds screens only |
+| a watch, 198 px at base 16 | 12.4 wide | the content alone | the time, in its color |
+| a tablet, 800 px at base 16 | 50 wide | content in 9 columns, menu in 3 | title and time |
+| a laptop window, 1,280 px at base 16 | 80 wide | content in 9 columns, menu in 3, gap 2 | title and time |
+| a 70 inch television, 1,920 px, base set to 120 by a person | 16 wide | the content alone | the time alone, filling the screen |
+| asked for with no size | no limit | content, menu, gap 2 | title and time: the fullest form |
+| a grid that extends `def:…64` and sets `"@children": { "title": { "@hidden": true } }` at its root, in place of `def:…64` | any | — | no title at any width |
+| `"@to": { "core:area-threshold-md": {} }` in `def:…64` | — | — | refused: a custom UI holds no `@to` (DS-23.3) |
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d80", "@extends": "core:ui-grid", "@name": "titled list",
   "@y_slots": 12,
   "@children": {
-    "title": { "@y_size": 2, "core:ui-text": { "@text": "${name}" },
-      "@to": { "core:screen-tablet": { "@y_size": 1 } } },
+    "title": { "@y_size": 2, "core:ui-text": { "@text": "${name}" } },
     "items": { "@order": 1, "@scroll_y": true, "core:ui-list": { "@of": "${tasks}" } } },
   "@fixed_children": {
-    "add": { "@x": 11, "@y": 11, "core:ui-button": { "@text": "Add", "@click": "add_task" } } } }
+    "add": { "@x": 11, "@y": 11, "core:ui-button": { "@text": "Add", "@click": "add_task()" } } } }
+```
+```json
+{ "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d83", "@extends": "def:…80", "@name": "titled list, wide",
+  "@children": { "title": { "@y_size": 1 } } }
 ```
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d82", "@extends": "core:neuron", "@name": "task list",
   "@fields": { "name": "core:string", "tasks": "core:list" },
-  "@to": { "core:ui": "def:…80" } }
+  "@to": { "core:ui": { "@extends": "core:define-responsive-ui", "core:area-threshold-dictionary": {
+    "core:area-threshold": { "@extends": "def:…80" }, "core:area-threshold-md": { "@extends": "def:…83" } } } } }
 ```
 ```json
 { "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d81", "@extends": "def:…82", "name": "Groceries", "tasks": "data:…" }
 ```
-A list with its title, filling what holds it. The title takes two twelfths of the height, and one from the width
-of a tablet up, as its own screen layer says; the list takes the rest and scrolls. The button stays in the
-bottom right corner however far the list is scrolled. `add_task` is a function of `task list` (§24).
+A list with its title, filling what holds it. The title takes two twelfths of the height, and one from `md` up;
+the list takes the rest and scrolls. The button stays in the bottom right corner however far the list is
+scrolled. `add_task` is a function of `task list` (§24).
+
+```json
+{ "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d84", "@extends": "core:neuron", "@name": "project",
+  "@fields": { "name": "core:string", "tasks": "core:list", "team": "core:list" },
+  "@to": {
+    "core:string": "name",
+    "core:ui": { "@extends": "core:define-responsive-ui", "core:area-threshold-dictionary": {
+      "core:area-threshold": "core:ui-button()",
+      "def:…85": "core:ui-row()",
+      "def:…86": { "@extends": "def:…88" },
+      "def:…87": { "@extends": "def:…89" } } } } }
+```
+```json
+{ "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d85", "@extends": "core:area-threshold", "@name": "line", "@min_width": 12, "@max_height": 8 }
+{ "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d86", "@extends": "core:area-threshold", "@name": "roomy", "@min_width": 30, "@min_height": 20 }
+{ "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d87", "@extends": "core:area-threshold", "@name": "wide", "@min_width": 50, "@min_height": 20 }
+```
+A project shown wherever it is held: `def:…89` is a board with its tasks beside its team, and `def:…88` extends it
+with one above the other.
+
+| space | best fit | shown |
+| --- | --- | --- |
+| 80 × 45, a laptop window | `def:…87` | the board, tasks beside team |
+| 40 × 45, half of a widget of 1 × 2 | `def:…86` | the board, tasks above team |
+| 40 × 4, a strip | `def:…85` | the project's row |
+| 40 × 8 | `core:area-threshold` | its button: a line is below 8 rem high |
+| 8 × 6, a tile | `core:area-threshold` | its button, which opens it (DS-23.27) |
 
 | case | result |
 | --- | --- |
 | `"@x_slots": 12, "@y_slots": 0`, then `a` with `"@x_size": 0` and `b` with `"@x_size": 3` | `a` takes the 12 columns of the first line, and `b` the first 3 of the next |
-| `"@x_slots": 4`, set by a screen layer, and a child with `"@x_size": 6` | it takes the 4 columns |
+| `"@x_slots": 4`, set by a grid that extends one of 12, and a child with `"@x_size": 6` | it takes the 4 columns |
 | `"@x_slots": 2, "@y_slots": 2` and five children | the fifth is left out, and reported |
 | `"@x_slots": 0, "@y_slots": 3` and seven children | columns of three that grow to the right; the seventh starts the third |
 | `"@y_slots": 0`, a child with `"@height": 12` beside one of text | the line is as tall as the longer of 12 rem and the text |
@@ -3947,6 +4053,8 @@ bottom right corner however far the list is scrolled. `add_task` is a function o
 | a child with `"@hidden": true` | it takes no cell, and the next takes its place |
 | `"@x_slots": 0, "@y_slots": 0` | an error in that grid (DS-23.12) |
 | a grid with `@children` and a `core:ui-text` | an error in that grid |
+| a grid whose content is a thing whose UI is a grid | that grid fills the cell |
+| a definer value in `@children` | left out, and reported: its content holds it (DS-23.35) |
 | `"@children": { "x": { "@extends": "core:ui-text" } }` | `x` is left out, and reported: it is not a grid |
 | `def:…80` as the app's content, in a window 50 rem high | lines a twelfth of 50 rem, less the gaps |
 | a list longer than `items`, with `"@scroll_y": false` | its end is clipped |
@@ -3997,19 +4105,23 @@ of persons by `mother` where copies made a loop (opens as far as a person opens 
 - **DS-23.21** Each definition has a row of its own. Columns that came from the items would change with each one.
 - **DS-23.25** One base size scales a whole UI, as rem does on the web and in Tailwind: a person who needs it
   larger, or a wall screen, changes one number. Steps of a quarter keep spaces in one rhythm.
-- **DS-23.34** One definition lays out everything: a slot is a grid of one cell, so nesting, empty space, reuse and
-  screen layers at any depth need nothing more.
-- **DS-23.37** A stored position would be right for one screen size only.
-- **DS-23.39** Watch first: what fits a watch fits anything, and each larger screen only adds, as `md:` and `lg:`
-  do in Tailwind.
-- **DS-23.40** Responsiveness belongs to the grid: a layout says how it changes, and a renderer asks for it at
-  its width. Other UIs MAY respond in ways of their own, and a screen changes a child in one line instead of
-  repeating the whole UI for each size. A child measured by its own width responds to the cell it is in.
-- **DS-23.41** Measured in rem, a screen follows the base size: a person who makes everything larger gets the
-  layout of a smaller screen, and a television seen from far away becomes a watch.
+- **DS-23.34** One definition lays out everything: a slot is a grid of one cell, so nesting, empty space and reuse
+  at any depth need nothing more. A cell that shows a thing shows it whole, a layout included.
+- **DS-23.37** A stored position would be right for one size only.
+- **DS-23.38, DS-23.39** A UI is shown in whatever holds it: a window, half of a widget, a strip, a tile. So a
+  threshold bounds an area, not a device, and the web's breakpoints are only its widths.
+- **DS-23.40** A UI is a space-aware representation of its neuron: how it shows depends on how it is held, and
+  the same neuron is a board in a window and a button in a tile. The space comes from the cells a grid gives,
+  which nothing inside them changes, so no choice depends on itself.
+- **DS-23.41** Best fit lets authors and agents add a form for a new space without touching the others: the
+  most demanding form that fits wins. Measured in rem, a space follows the base size: a person who makes
+  everything larger gets the form of a smaller space, and a television seen from far away becomes a watch.
+- **DS-23.42** Several whole UIs, one extending another, say what changes in one place each, and any UI can
+  respond, not only grids. A neuron's own forms, such as its row and its button, are designed for it, where a
+  reduced layout could only list its parts.
 - **DS-23.48, DS-23.49** Placement needs no length: a divided axis is in cells, and on an axis that grows each child
   takes one line. So one pure function, the same on every core, gives it, and only drawing depends on the runtime.
-- **DS-23.44** Sizes larger than the count shrink to it, so a screen layer that lowers a count does not break the
+- **DS-23.44** Sizes larger than the count shrink to it, so a layout that lowers a count does not break the
   children set for a larger one. On an axis that grows each child takes one line, so short children stack
   beside a tall one in a grid inside the cell next to it.
 - **DS-23.22** A name chosen by the author is clear at any depth, where a fixed one such as "the item" would
@@ -4025,8 +4137,7 @@ of persons by `mother` where copies made a loop (opens as far as a person opens 
 ### Deferred
 
 - Scrolling to a place, and reading more of a list as one scrolls. With the pages of lists (DS-22.15).
-- Choosing a screen by height as well as width. Not yet specified.
-- Responsive systems of UIs other than grids. On demand (DS-10.7).
+- Inputs of a space other than its width and height, such as how a person points. Not yet specified.
 - An element that shows a `core:color` that is data, such as that of a paint. Until then it is shown as text
   (`core-ui.md` UI-3.3).
 - Reacting to a change that no person made. Not yet specified.
@@ -4075,12 +4186,13 @@ written, and what running one does.
     step calls, so an author MAY move it to one, and the other way around;
   - an array: the `@steps` of one with nothing else;
   - a step (DS-24.6). The function has the inputs that the step does not set.
-- **DS-24.6** A **step** calls a function. It is a function path (DS-24.8), as a string, or an object with
-  `@extends`, a function path, and the parameters and inputs it sets, each under its name.
+- **DS-24.6** A **step** calls a function. It is a function path (DS-24.8), as a string, such as `"mark()"`, or an
+  object with `@extends`, a function path, and the parameters and inputs it sets, each under its name.
 - **DS-24.7** The steps of a function run in order, each when the one before it has ended. The result of a
   function with steps is that of its last step, or what `@return` gives.
 - **DS-24.8** A **function path** is a member path whose last segment is the name of a function or the id of a
-  function definition. What comes before gives what it runs on, and with nothing before, it is what the
+  function definition, with an empty call: `employee.@set()` (DS-16.16, DS-16.18). A function computes, so it is
+  always called, and its inputs are set by key, never as arguments. What comes before gives what it runs on, and with nothing before, it is what the
   function holding the step runs on. The name is looked up in the namespace (DS-9.7) of what it runs on.
   A path that reaches a function anywhere else is an error (DS-13.9).
 - **DS-24.9** In a step, a path MAY start with `@now` (DS-24.18), with an input of the function that holds the
@@ -4135,7 +4247,7 @@ written, and what running one does.
   require each other. A core MUST store all of its writes on its copy or none, each neuron once, and publish them together,
   those that others relate to first. A step that calls a function adds to the writes of the one holding it.
 - **DS-24.17** A step **fails** when its function does, when a value is refused, when what it runs on does not
-  implement `@runs_on`, or when its function path reaches nothing, such as `person_list[-1].orphan` on an
+  implement `@runs_on`, or when its function path reaches nothing, such as `person_list[-1].orphan()` on an
   empty list. A failure ends the function that holds the step, which fails too, and a function that
   fails writes nothing. A step with `@optional` is skipped instead, with what it wrote, and its result is `null`.
   With `@of`, each item fails or is skipped by itself, and the result is that of the last item.
@@ -4155,7 +4267,7 @@ written, and what running one does.
   declares starts with `@`.
 - **DS-24.23** `@increment` starts from the value in the copy. When copies apart both increment a field, one of
   the writes is superseded (DS-3.5). A total that must be exact is counted from neurons, such as
-  `notifications.core:count`.
+  `notifications.core:count()`.
 
 ### Asynchronous functions
 
@@ -4190,12 +4302,12 @@ written, and what running one does.
       "@fields": { "employee": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d41" },
       "@report": "${employee} was marked",
       "@steps": [
-        { "@extends": "@check", "@that": { "employee.marked": false }, "@message": "Already marked" },
-        { "@extends": "employee.@set", "@values": { "marked": true } },
-        { "@extends": "notifications.@add_new", "@result": "note",
+        { "@extends": "@check()", "@that": { "employee.marked": false }, "@message": "Already marked" },
+        { "@extends": "employee.@set()", "@values": { "marked": true } },
+        { "@extends": "notifications.@add_new()", "@result": "note",
           "@values": { "text": "${employee} was marked", "at": "${@now}" } },
-        { "@extends": "employee.@log", "@message": "Notified in ${note}" } ] },
-    "mark_all": [ { "@extends": "mark", "@of": "${employees}", "@each": "one", "employee": "${one}", "@optional": true } ] } }
+        { "@extends": "employee.@log()", "@message": "Notified in ${note}" } ] },
+    "mark_all": [ { "@extends": "mark()", "@of": "${employees}", "@each": "one", "employee": "${one}", "@optional": true } ] } }
 ```
 `mark` stops at an employee who is already marked, and then nothing is written. `mark_all` skips those.
 
@@ -4203,7 +4315,7 @@ written, and what running one does.
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d47", "@extends": "core:function", "@name": "mark an employee",
   "@runs_on": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d43",
   "@fields": { "employee": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d41" },
-  "@steps": [ { "@extends": "employee.@set", "@values": { "marked": true } } ] }
+  "@steps": [ { "@extends": "employee.@set()", "@values": { "marked": true } } ] }
 ```
 ```json
 { "@functions": { "mark": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d47" } }
@@ -4213,10 +4325,10 @@ The same kind of function as a custom function, and a declaration that uses it (
 ```json
 { "_id": "def:9a1e0c44-…", "@name": "person",
   "@fields": { "mother": { "@extends": "def:9a1e0c44-…", "@nullable": true } },
-  "@functions": { "orphan": { "@extends": "@set", "@values": { "mother": null } } } }
+  "@functions": { "orphan": { "@extends": "@set()", "@values": { "mother": null } } } }
 ```
 ```json
-{ "@functions": { "orphan_last": [ "person_list[-1].orphan", "total_orphaned.@increment" ] } }
+{ "@functions": { "orphan_last": [ "person_list[-1].orphan()", "total_orphaned.@increment()" ] } }
 ```
 With an empty list, the first step fails and the total stays.
 
@@ -4421,7 +4533,7 @@ A custom query, used as `{ "@extends": "def:…48", "country": "MX" }`.
 
 ```json
 { "orphan_first": [
-    { "@extends": "@find", "@result": "found",
+    { "@extends": "@find()", "@result": "found",
       "@query": { "@extends": "core:query-list", "@from": "${person_list}", "@where": { "mother": { "@not": null } } } },
     "found.orphan", "total_orphaned.@increment" ] }
 ```
@@ -4436,7 +4548,7 @@ A student holds `courses`, a list of courses. There is a row for each student an
 
 ```json
 { "core:ui-table": { "@each": "row", "@page_size": 20,
-    "@of": { "@extends": "core:query-table", "@from": "def:…50", "@where": { "student": "${core:neuron-id}" },
+    "@of": { "@extends": "core:query-table", "@from": "def:…50", "@where": { "student": "${core:neuron-id()}" },
       "@order_by": [ "course.title" ] },
     "@headers": { "course": "Course", "teacher": "Teacher" },
     "core:ui-table-row": { "course": { "@order": 0 },
@@ -4444,14 +4556,14 @@ A student holds `courses`, a list of courses. There is a row for each student an
 ```
 Part of a student's `@to`: their courses by title, 20 at a time, from the index alone. The `course` column takes its
 text from the row of `core:composed` (DS-23.27). The teacher is read through the course, and is not indexed. From a
-course, `{ "course": "${core:neuron-id}" }` gives its students from the same index.
+course, `{ "course": "${core:neuron-id()}" }` gives its students from the same index.
 
 | case | result |
 | --- | --- |
 | `{ "born_at": { "@at_least": "2000-01-01" } }` | moments from that day on, compared as text (DS-21.19) |
 | `{ "@any": [ { "country": "MX" }, { "country": "US" } ] }` | the same as `{ "country": { "@one_of": ["MX", "US"] } }` |
 | `{ "age": { "@over": "18" } }` on numbers | nothing: a number and a text never compare |
-| `{ "mother": "${core:neuron-id}" }`, from a person | her children, by the reverse lookup (DS-15.8) |
+| `{ "mother": "${core:neuron-id()}" }`, from a person | her children, by the reverse lookup (DS-15.8) |
 | a list of 20,000 people as the `@from` of a list query | an error: a table query from their definition is the way (DS-25.3) |
 | ordering 300,000 persons by `last_name`, not indexed | `needs_index`, naming `last_name` |
 | a course with 50,000 students is renamed | its rows are emitted again, maybe after the write; meanwhile the query says it may be behind |
@@ -4529,7 +4641,8 @@ here is about UI alone.
   edit as any other, and which no later change of the definer touches. Copying is a choice of the author, offered
   by the core UI (`core-ui.md` UI-4.9), and never made by a core by itself. An author who later sets another
   definer value in the same place, such as another `core:define-*` for the grid, has it evaluated again, and its
-  output replaces the stored definition, with the edits made to it.
+  output replaces the stored definition, with the edits made to it. A definer that reads the space (DS-26.11) is
+  never copied: its output holds for one space only.
 - **DS-26.8** In `@fields` and `@from`, a definer value is always copied: a local write that sets one there
   stores its output (DS-26.7), and a neuron that holds one there is invalid. A field declaration and a parser
   say what stored values mean, so nothing changes them but a write to the neuron that holds them, which
@@ -4551,6 +4664,13 @@ here is about UI alone.
   `@children`, each with `@x_size` 1, `@y_size` 1 and `@order` 0 to 3 in the order of DS-23.8, and the attributes it
   was given.
 
+- **DS-26.11** `core:define-responsive-ui` defines `core:ui`, and stands as the entry of any UI key, or as a
+  named child (DS-23.7), its output being an entry of that key or that child. Its one parameter is a
+  `core:area-threshold-dictionary` (DS-23.42), keyed by its type (DS-14.8), and it reads the **space** where it
+  stands (DS-23.40), which no author sets. Its output is the entry of the best fit (DS-23.41), from code. When no
+  threshold of the dictionary fits, it has no output, and the element is left out, and reported as
+  `does_not_fit`. A custom definer that extends it MAY give its dictionary a default (DS-26.9). In
+  `@children` and `@fixed_children` it is no grid (DS-23.35).
 ### Examples
 
 ```json
@@ -4615,6 +4735,6 @@ when it was created (DS-26.7), it is stored as:
 
 - Conditions and repetition in an output template, such as one child for each item of a parameter, maybe as
   `core:to-choice` reading `@params`. Until then, core definers with code.
-- Definers that define responsive behaviour, such as `"core:screen-tablet": { "@extends":
-  "core:define-two-by-two-grid" }` in a grid. Not yet specified.
+- Inputs of definers other than the space (DS-26.11), and calls with arguments in templates beyond it. Not yet
+  specified.
 - More core definers. On demand (DS-10.7).

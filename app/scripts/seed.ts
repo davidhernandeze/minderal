@@ -11,7 +11,10 @@
  *   children (DS-22.3);
  * - UI (§23): a row for persons and a flag for marked employees; the staff desk, whose rows are composed
  *   from Person, Employee and Staff desk; a Speaker; two partners who show each other, which the second
- *   time gives an error (DS-23.30); and the app neuron's home and menu (DS-23.31).
+ *   time gives an error (DS-23.30); and the app neuron's home and menu (DS-23.31);
+ * - grids (DS-23.34–23.51): the app is shown as a layout grid, whose menu moves beside the content from a
+ *   tablet up; a countdown whose title shows from a tablet up; and a titled list with a button fixed in
+ *   its corner.
  *
  * The app neuron is already there: every dataset gets it when it is created (DS-1.12). The showcase grows
  * with each phase of docs/implementation.md.
@@ -53,9 +56,9 @@ export async function seed(core: Core): Promise<void> {
     // its text (DS-16.10), and a description that reads through the relation (DS-16.17)
     '@to': {
       'core:string': { '@extends': 'core:to-string-template', '@expression': '${first_name} ${last_name}' },
-      [description.id]: { '@extends': 'core:to-string-template', '@expression': '${core:string}, born ${born_on.core:year}, mother: ${mother}' },
+      [description.id]: { '@extends': 'core:to-string-template', '@expression': '${core:string()}, born ${born_on.core:year()}, mother: ${mother}' },
       // the row of a person, which employees and partners inherit (DS-23.15)
-      'core:ui-row': { 'core:ui-text': { '@text': '${core:string}' } },
+      'core:ui-row': { 'core:ui-text': { '@text': '${core:string()}' } },
     },
   })
   const employee = await data.create(
@@ -110,11 +113,11 @@ export async function seed(core: Core): Promise<void> {
       '@fields': { title: 'core:string', employees: { '@extends': 'core:list', '@items_extend': employee.id }, notifications: 'core:list' },
       '@to': {
         'core:string': 'title',
-        'core:ui': 'core:ui-list',
+        'core:ui': 'core:ui-list()',
         'core:ui-list': {
           '@of': '${employees}',
           '@each': 'employee',
-          'core:ui-row': { 'core:ui-row-options': { '@order': 2, 'core:ui-danger-button': { '@text': 'Mark', '@click': 'mark' } } },
+          'core:ui-row': { 'core:ui-row-options': { '@order': 2, 'core:ui-danger-button': { '@text': 'Mark', '@click': 'mark()' } } },
         },
       },
     },
@@ -146,7 +149,7 @@ export async function seed(core: Core): Promise<void> {
       '@to': {
         'core:string': { '@extends': 'core:to-string-template', '@expression': 'Speaker, ${room}' },
         'core:ui-row': {
-          'core:ui-text': { '@text': '${core:string}' },
+          'core:ui-text': { '@text': '${core:string()}' },
           playing: { '@extends': 'core:ui-flag', '@order': 1, '@text': '${playing}', '@severity': 'info' },
           volume: { '@extends': 'core:ui-text', '@order': 2, '@text': 'volume ${volume}' },
         },
@@ -165,15 +168,147 @@ export async function seed(core: Core): Promise<void> {
   const jordi = await data.create(withSpouse.id, { first_name: 'Jordi', last_name: 'Pons', spouse: marta.id })
   await data.update(marta.id, marta.rev, { spouse: jordi.id })
 
-  // the app neuron (DS-23.31): its home is the front desk, and its menu a list of what to open
+  // a UI chosen by area thresholds: the entry of the one that fits the space best (dataset.md DS-23.41, DS-26.11)
+  const responsive = (dictionary: JsonObject): JsonObject => ({ '@extends': 'core:define-responsive-ui', 'core:area-threshold-dictionary': dictionary })
+
+  // a countdown: the time alone below md, its title above it from md up (§23 examples)
+  const countdownLayout = await data.create(
+    'core:ui-grid',
+    {
+      '@name': 'Countdown layout',
+      '@y_slots': 4,
+      '@children': {
+        title: { '@hidden': true, 'core:ui-text': { '@text': '${title}' } },
+        time: { '@order': 1, 'core:ui-text': { '@text': 'until ${ends_at}' } },
+      },
+    },
+    definition,
+  )
+  const countdownWide = await data.create(countdownLayout.id, { '@name': 'Countdown layout, wide', '@children': { title: { '@hidden': false, '@y_size': 1 } } }, definition)
+  const countdown = await data.create(
+    'core:neuron',
+    {
+      '@name': 'Countdown',
+      '@fields': { title: 'core:string', ends_at: 'core:timestamp' },
+      '@to': { 'core:string': 'title', 'core:ui': responsive({ 'core:area-threshold': { '@extends': countdownLayout.id }, 'core:area-threshold-md': { '@extends': countdownWide.id } }) },
+    },
+    definition,
+  )
+  const launch = await data.create(countdown.id, { title: 'Launch', ends_at: '2026-12-31T23:59:59Z' })
+
+  // a list with its title, filling what holds it, and a button that stays in the corner however far it scrolls
+  const titledList = await data.create(
+    'core:ui-grid',
+    {
+      '@name': 'Titled list',
+      '@y_slots': 12,
+      '@children': {
+        title: { '@y_size': 2, 'core:ui-text': { '@text': '${name}' } },
+        items: { '@order': 1, '@scroll_y': true, 'core:ui-list': { '@of': '${tasks}' } },
+      },
+      '@fixed_children': { add: { '@x': 10, '@y': 11, '@x_size': 2, 'core:ui-button': { '@text': 'Add', '@click': 'add_task()' } } },
+    },
+    definition,
+  )
+  const titledWide = await data.create(titledList.id, { '@name': 'Titled list, wide', '@children': { title: { '@y_size': 1 } } }, definition)
+  const taskList = await data.create(
+    'core:neuron',
+    {
+      '@name': 'Task list',
+      '@fields': { name: 'core:string', tasks: 'core:list' },
+      '@to': { 'core:string': 'name', 'core:ui': responsive({ 'core:area-threshold': { '@extends': titledList.id }, 'core:area-threshold-md': { '@extends': titledWide.id } }) },
+    },
+    definition,
+  )
+  const errands = await data.create(taskList.id, { name: 'Errands', tasks: today.id })
+
+  // a project shown wherever it is held: a board when there is room, its row in a strip, its button in a tile
+  const line = await data.create('core:area-threshold', { '@name': 'Line', '@min_width': 12, '@max_height': 8 }, definition)
+  const roomy = await data.create('core:area-threshold', { '@name': 'Roomy', '@min_width': 30, '@min_height': 16 }, definition)
+  const wide = await data.create('core:area-threshold', { '@name': 'Wide', '@min_width': 50, '@min_height': 16 }, definition)
+  const board = await data.create(
+    'core:ui-grid',
+    {
+      '@name': 'Board',
+      '@x_slots': 12,
+      '@y_slots': 12,
+      '@children': {
+        heading: { '@y_size': 1, 'core:ui-text': { '@text': '${name}' } },
+        tasks: { '@order': 1, '@x_size': 8, '@scroll_y': true, 'core:ui-list': { '@of': '${tasks}' } },
+        team: { '@order': 2, '@x_size': 4, '@scroll_y': true, 'core:ui-list': { '@of': '${team}' } },
+      },
+    },
+    definition,
+  )
+  const stacked = await data.create(board.id, { '@name': 'Board, stacked', '@children': { tasks: { '@x_size': 12, '@y_size': 7 }, team: { '@x_size': 12 } } }, definition)
+  const project = await data.create(
+    'core:neuron',
+    {
+      '@name': 'Project',
+      // a team of persons: one relation, to a list whose items are persons (DS-14.8)
+      '@fields': { name: 'core:string', tasks: 'core:list', team: `${person.id}[]` },
+      '@to': {
+        'core:string': 'name',
+        'core:ui': responsive({ 'core:area-threshold': 'core:ui-button()', [line.id]: 'core:ui-row()', [roomy.id]: { '@extends': stacked.id }, [wide.id]: { '@extends': board.id } }),
+        'core:ui-row': { 'core:ui-text': { '@text': '${name}' }, open: { '@extends': 'core:ui-flag', '@order': 1, '@text': '${tasks.core:count()} tasks' } },
+      },
+    },
+    definition,
+  )
+  const crew = await data.create('core:list', { '@items_extend': person.id })
+  for (const id of [ana.id, david.id]) await data.add(crew.id, id)
+  const apollo = await data.create(project.id, { name: 'Apollo', tasks: today.id, team: crew.id })
+
+  // two neurons side by side, each in half of a widget, each choosing its own form for its half (DS-23.40)
+  const pair = await data.create(
+    'core:neuron',
+    {
+      '@name': 'Side by side',
+      '@fields': { left: 'core:neuron', right: 'core:neuron' },
+      '@to': {
+        'core:string': { '@extends': 'core:to-string-template', '@expression': '${left} | ${right}' },
+        'core:ui': {
+          '@extends': 'core:ui-grid',
+          '@x_slots': 2,
+          '@children': {
+            left: { '@x_size': 1, show: { '@extends': 'core:ui', '@of': '${left}' } },
+            right: { '@order': 1, '@x_size': 1, show: { '@extends': 'core:ui', '@of': '${right}' } },
+          },
+        },
+      },
+    },
+    definition,
+  )
+  const both = await data.create(pair.id, { left: apollo.id, right: launch.id })
+
+  // the app neuron (DS-23.31): its home is the front desk, its menu a list of what to open; the menu below the
+  // content in a narrow window, beside it from md up, with a wider gap from lg up
+  const layout = await data.create(
+    'core:ui-grid',
+    {
+      '@name': 'Showcase layout',
+      '@y_slots': 12,
+      '@children': {
+        header: { '@y_size': 1, 'core:ui-text': { '@text': '${core:string()}' } },
+        content: { '@order': 1, '@y_size': 8, '@scroll_y': true, 'core:ui-content': { '@of': '${@home}' } },
+        menu: { '@order': 2, '@scroll_y': true, 'core:ui-list': { '@of': '${@menu}', '@each': 'entry', 'core:ui-row': { '@click': { '@open': '${entry}' } } } },
+      },
+    },
+    definition,
+  )
+  const layoutWide = await data.create(layout.id, { '@name': 'Showcase layout, wide', '@x_slots': 12, '@children': { content: { '@x_size': 9, '@y_size': 0 }, menu: { '@x_size': 3 } } }, definition)
+  const layoutDesktop = await data.create(layoutWide.id, { '@name': 'Showcase layout, desktop', '@gap': 2 }, definition)
   const menu = await data.create('core:list', {})
-  for (const id of [front.id, family.id, today.id, living.id, marta.id]) await data.add(menu.id, id)
+  for (const id of [front.id, family.id, today.id, living.id, marta.id, launch.id, errands.id, apollo.id, both.id]) await data.add(menu.id, id)
   const app = await data.read(core.ui.appId)
   if (app !== undefined) {
     await data.update(app.id, app.rev, {
       '@home': front.id,
       '@menu': menu.id,
-      '@to': { 'core:string': { '@extends': 'core:to-string-template', '@expression': 'Minderal showcase' } },
+      '@to': {
+        'core:string': { '@extends': 'core:to-string-template', '@expression': 'Minderal showcase' },
+        'core:ui': responsive({ 'core:area-threshold': { '@extends': layout.id }, 'core:area-threshold-md': { '@extends': layoutWide.id }, 'core:area-threshold-lg': { '@extends': layoutDesktop.id } }),
+      },
     })
   }
 

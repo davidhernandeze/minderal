@@ -7,7 +7,7 @@ import { baseDefinitions } from './definitions/base.js'
 import { conversionDefinitions } from './definitions/conversions.js'
 import { listDefinitions } from './definitions/lists.js'
 import { primitiveDefinitions } from './definitions/primitives.js'
-import { uiDefinitions, uiEntries, uiPrimitiveDefinitions } from './definitions/ui.js'
+import { areaDefinitions, definerDefinitions, uiDefinitions, uiEntries, uiPrimitiveDefinitions } from './definitions/ui.js'
 
 /**
  * The core library: the core definitions of this version, in code form (DS-5.1, DS-10.1). Within one
@@ -151,6 +151,6 @@ function withUiEntries(definitions: readonly StoredNeuron[]): StoredNeuron[] {
 }
 
 export const library = new Library(
-  withUiEntries([...baseDefinitions, ...primitiveDefinitions, ...listDefinitions, ...appDefinitions, ...conversionDefinitions, ...uiPrimitiveDefinitions, ...uiDefinitions]),
+  withUiEntries([...baseDefinitions, ...primitiveDefinitions, ...listDefinitions, ...appDefinitions, ...conversionDefinitions, ...uiPrimitiveDefinitions, ...uiDefinitions, ...areaDefinitions, ...definerDefinitions]),
   libraryCode,
 )

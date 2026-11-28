@@ -44,7 +44,9 @@ describe('§10 the library', () => {
   it('DS-10.4, DS-10.6: every definition a core definition extends or references is a core definition, named by its id', () => {
     for (const id of ids) {
       for (const value of strings(stored(id))) {
-        if (value.startsWith('core:')) expect(library.has(value), `${id} names ${value}`).toBe(true)
+        // a string entry that converts names its UI with a call (DS-23.6)
+        const named = value.endsWith('()') ? value.slice(0, -2) : value
+        if (named.startsWith('core:')) expect(library.has(named), `${id} names ${value}`).toBe(true)
       }
     }
   })

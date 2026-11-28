@@ -13,9 +13,9 @@ defineProps<{ element: Element }>()
 <style scoped>
 .flag {
   border: 1px solid currentColor;
-  border-radius: 9px;
-  font-size: 11px;
-  padding: 0 7px;
+  border-radius: 0.5625rem;
+  font-size: 0.6875rem;
+  padding: 0 0.4375rem;
   white-space: pre-wrap;
 }
 </style>

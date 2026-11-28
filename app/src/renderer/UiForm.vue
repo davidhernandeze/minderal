@@ -19,16 +19,16 @@ defineProps<{ element: Element }>()
 .form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-width: 520px;
+  gap: 0.625rem;
+  max-width: 32.5rem;
 }
 .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.25rem;
 }
 .label {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 </style>

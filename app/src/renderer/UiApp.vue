@@ -17,9 +17,9 @@ defineProps<{ element: Element }>()
 <style scoped>
 .app-frame {
   display: grid;
-  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  grid-template-columns: minmax(11.25rem, 15rem) minmax(0, 1fr);
   grid-template-areas: 'header header' 'menu content';
-  gap: 12px 20px;
+  gap: 0.75rem 1.25rem;
   align-items: start;
 }
 .area {
@@ -29,9 +29,9 @@ defineProps<{ element: Element }>()
 .area-header {
   grid-area: header;
   border-bottom: 1px solid var(--border);
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 600;
-  padding-bottom: 8px;
+  padding-bottom: 0.5rem;
 }
 .area-menu {
   grid-area: menu;
@@ -39,7 +39,7 @@ defineProps<{ element: Element }>()
 .area-content {
   grid-area: content;
 }
-@media (max-width: 700px) {
+@media (max-width: 43.75rem) {
   .app-frame {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'header' 'menu' 'content';

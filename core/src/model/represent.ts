@@ -8,7 +8,7 @@ import { canonicalJson } from '../util/canonicalJson.js'
 import { Judge, type Judgment } from './judge.js'
 import { conditionHolds } from './conditions.js'
 import { Lists } from './lists.js'
-import { parseInputPath, parseMemberPath, parseTemplate } from './paths.js'
+import { parseInputPath, parseMemberPath, parseTemplate, type Argument } from './paths.js'
 import { chainOf, type Field } from './resolve.js'
 import { Snapshot } from './Snapshot.js'
 
@@ -217,18 +217,24 @@ export class Reading {
     let current: Thing = start
     for (const [position, segment] of parsed.value.entries()) {
       this.step(budget)
-      if (position === 0 && segment.kind === 'name' && scope?.has(segment.name) === true) {
+      if (position === 0 && segment.kind === 'name' && segment.call === undefined && scope?.has(segment.name) === true) {
         // a name that @each gives comes before a member of the same name (DS-23.22)
         const item = scope.get(segment.name) ?? null
         if (item === null) return ok(null)
         current = item
-      } else if (segment.kind === 'id') {
-        const converted = await this.convert(current, segment.name, budget)
+      } else if (segment.call !== undefined) {
+        // a call computes: on an id it converts, on a name it is a function, which only a step runs (DS-16.17, DS-16.18)
+        const isFunction = segment.kind === 'id' ? this.isFunctionDefinition(segment.name) : current.kind === 'neuron' && this.judge.resolve(current.judged.extends)?.functions.has(segment.name) === true
+        if (isFunction) return failed(refusal('not_valid', 'DS-16.18', [], { path, key: segment.name, reason: 'a function runs in a step' }))
+        if (segment.kind !== 'id') return failed(refusal('not_valid', 'DS-16.17', [], { path, key: segment.name, reason: 'a field is read without ()' }))
+        const args = await this.args(start, segment.call, budget, scope)
+        if (!args.ok) return args
+        const converted = await this.convert(current, segment.name, budget, args.value)
         if (!converted.ok || converted.value === null) return converted
         current = converted.value
       } else {
-        // after a value, the next segment is an id (DS-16.17)
-        if (current.kind !== 'neuron') return failed(refusal('not_valid', 'DS-16.17', [], { path, segment: segment.name, reason: 'a value has no members' }))
+        // after a value, the next segment is a call (DS-16.17)
+        if (current.kind !== 'neuron') return failed(refusal('not_valid', 'DS-16.17', [], { path, segment: segment.name, reason: 'a value has no members: convert it with ()' }))
         const field = current.judged.fields.get(segment.name)
         if (field === undefined) {
           const isFunction = this.judge.resolve(current.judged.extends)?.functions.has(segment.name) === true
@@ -253,6 +259,29 @@ export class Reading {
       }
     }
     return ok(current)
+  }
+
+  /** The values of a call's arguments: literals as they are, paths from where the path holding them starts (DS-16.16). */
+  async args(start: Thing, call: readonly Argument[], budget: Budget, scope?: Scope): Promise<{ ok: true; value: ReadonlyMap<string, Json> } | { ok: false; refusals: readonly Refusal[] }> {
+    const values = new Map<string, Json>()
+    for (const one of call) {
+      this.step(budget)
+      if (one.value.kind === 'literal') {
+        values.set(one.name, one.value.value)
+        continue
+      }
+      const reached = await this.reach(start, one.value.path, budget, scope)
+      if (!reached.ok) return reached
+      const thing = reached.value
+      values.set(one.name, thing === null ? null : thing.kind === 'neuron' ? thing.id : thing.value)
+    }
+    return { ok: true, value: values }
+  }
+
+  /** Whether an id is that of a function definition, which implements `core:function` (DS-24.1). */
+  private isFunctionDefinition(id: string): boolean {
+    const chain = chainOf(this.snapshot, id)
+    return chain.ok && chain.chain.includes('core:function')
   }
 
   /**
@@ -283,10 +312,13 @@ export class Reading {
   }
 
   /** DS-16.13: the entry under the key, its own or inherited; its result is parsed into the key's definition. */
-  private async convert(thing: Thing, key: string, budget: Budget): Promise<Evaluated> {
+  private async convert(thing: Thing, key: string, budget: Budget, args: ReadonlyMap<string, Json> = new Map()): Promise<Evaluated> {
     this.step(budget)
     // a UI key gives an element, which §23 works out (DS-16.14)
     if (this.isUi(key)) return failed(refusal('not_valid', 'DS-16.14', [], { key, reason: 'a UI key gives an element' }))
+    // a conversion that declares no inputs takes no arguments (DS-16.17)
+    const [given] = args.keys()
+    if (given !== undefined) return failed(refusal('unknown_key', 'DS-16.17', [], { key, input: given, reason: 'takes no such input' }))
     const marker = `${thing.kind === 'neuron' ? thing.id : `${thing.type} ${canonicalJson(thing.value)}`} → ${key}`
     // a representation that reaches itself again stops with an error (DS-13.7)
     if (budget.converting.includes(marker)) return failed(refusal('not_valid', 'DS-13.7', [], { reason: 'cycle', key }))
@@ -465,7 +497,9 @@ export class Reading {
         continue
       }
       if (step.kind === 'id') {
-        const converted = await this.convert(current, step.id, budget)
+        const args = await this.args(thing, step.call, budget, scope)
+        if (!args.ok) return args
+        const converted = await this.convert(current, step.id, budget, args.value)
         if (!converted.ok || converted.value === null) return converted
         current = converted.value
         continue

@@ -78,11 +78,11 @@ async function office(): Promise<Office> {
       '@name': 'staff desk',
       '@fields': { employees: { '@extends': 'core:list', '@items_extend': employee.id }, notifications: 'core:list' },
       '@to': {
-        'core:ui': 'core:ui-list',
+        'core:ui': 'core:ui-list()',
         'core:ui-list': {
           '@of': '${employees}',
           '@each': 'employee',
-          'core:ui-row': { 'core:ui-row-options': { '@order': 2, 'core:ui-danger-button': { '@text': 'Mark', '@click': 'mark' } } },
+          'core:ui-row': { 'core:ui-row-options': { '@order': 2, 'core:ui-danger-button': { '@text': 'Mark', '@click': 'mark()' } } },
         },
       },
     },
@@ -92,7 +92,7 @@ async function office(): Promise<Office> {
     'core:ui-row',
     {
       '@name': 'person card',
-      '@children': { 'core:ui-text': { '@text': '${core:string}' }, mail: { '@extends': 'core:ui-text', '@order': 1, '@text': '${core:email}' } },
+      '@children': { 'core:ui-text': { '@text': '${core:string()}' }, mail: { '@extends': 'core:ui-text', '@order': 1, '@text': '${core:email()}' } },
     },
     definition,
   )
@@ -136,28 +136,28 @@ describe('§23 UI definitions', () => {
     expect([parsed(1.25, 'core:size'), parsed(1.3, 'core:size'), parsed(300, 'core:size')]).toEqual(['ok', 'not_valid', 'out_of_range'])
     expect([parsed('warning', 'core:severity'), parsed('loud', 'core:severity')]).toEqual(['ok', 'not_an_option'])
     expect([parsed('${employees}', 'core:source'), parsed('the ${employees}', 'core:source'), parsed('employees', 'core:source')]).toEqual(['ok', 'not_valid', 'not_valid'])
-    expect([parsed({ '@open': '${entry}' }, 'core:event'), parsed({ '@open': 'entry' }, 'core:event'), parsed('mark', 'core:event')]).toEqual(['ok', 'not_valid', 'ok'])
+    expect([parsed({ '@open': '${entry}' }, 'core:event'), parsed({ '@open': 'entry' }, 'core:event'), parsed('mark()', 'core:event')]).toEqual(['ok', 'not_valid', 'ok'])
     expect([parsed('employee', 'core:member-name'), parsed('Employee', 'core:member-name')]).toEqual(['ok', 'not_valid'])
   })
 
   it('DS-23.27: the entries of @to that core definitions hold', () => {
     const to = (id: string): Record<string, unknown> => library.storedForm(id)?.['@to'] as Record<string, unknown>
     expect(to('core:primitive')).toMatchObject({
-      'core:ui': '@.core:ui-text',
-      'core:ui-text': { '@text': '${@.core:string}' },
+      'core:ui': '@.core:ui-text()',
+      'core:ui-text': { '@text': '${@.core:string()}' },
       'core:ui-table-row': {},
-      'core:ui-input': '@.core:ui-text-input',
+      'core:ui-input': '@.core:ui-text-input()',
       'core:ui-text-input': { '@value': '${@}' },
     })
-    expect(to('core:neuron')).toMatchObject({ 'core:ui': 'core:ui-form', 'core:ui-form': {}, 'core:ui-row': { 'core:ui-text': { '@text': '${core:string}' } }, 'core:ui-table-row': {} })
+    expect(to('core:neuron')).toMatchObject({ 'core:ui': 'core:ui-form()', 'core:ui-form': {}, 'core:ui-row': { 'core:ui-text': { '@text': '${core:string()}' } }, 'core:ui-button': { '@text': '${core:string()}', '@click': { '@open': '${@}' } }, 'core:ui-table-row': {} })
     expect(to('core:inline-list')).toMatchObject({ 'core:ui-list': {}, 'core:ui-table': {} })
     // the icon of a boolean is code, an object with @reads in stored form (DS-16.3)
-    expect(to('core:boolean')).toMatchObject({ 'core:ui': '@.core:ui-icon', 'core:ui-icon': { '@reads': [] }, 'core:ui-input': '@.core:ui-checkbox', 'core:ui-checkbox': { '@value': '${@}' } })
-    expect(to('core:list')).toMatchObject({ 'core:ui': 'core:ui-list', 'core:ui-list': {}, 'core:ui-table': {} })
+    expect(to('core:boolean')).toMatchObject({ 'core:ui': '@.core:ui-icon()', 'core:ui-icon': { '@reads': [] }, 'core:ui-input': '@.core:ui-checkbox()', 'core:ui-checkbox': { '@value': '${@}' } })
+    expect(to('core:list')).toMatchObject({ 'core:ui': 'core:ui-list()', 'core:ui-list': {}, 'core:ui-table': {} })
     expect(to('core:app')).toEqual({
-      'core:ui': 'core:ui-app',
+      'core:ui': 'core:ui-app()',
       'core:ui-app': {
-        header: { '@extends': 'core:ui-row', 'core:ui-text': { '@text': '${core:string}' } },
+        header: { '@extends': 'core:ui-row', 'core:ui-text': { '@text': '${core:string()}' } },
         menu: { '@extends': 'core:ui-list', '@order': 1, '@of': '${@menu}', '@each': 'entry', 'core:ui-row': { '@click': { '@open': '${entry}' } } },
         content: { '@extends': 'core:ui-content', '@order': 2, '@of': '${@home}' },
       },
@@ -177,7 +177,7 @@ describe('§23 elements', () => {
     ])
     // the button reads the desk, and shows the employee of its row; its step is kept until functions run (phase 12)
     const button = rows.items[0]?.element.children[2]?.children[0]
-    expect(button?.attributes['@click']).toBe('mark')
+    expect(button?.attributes['@click']).toBe('mark()')
     expect(button?.thing).toEqual({ kind: 'neuron', id: ana.id })
     expect(rows.items[1]?.element.thing).toEqual({ kind: 'neuron', id: luis.id })
     // one desk changes one text; everything else still comes from the definitions
@@ -306,12 +306,12 @@ describe('§23 elements', () => {
     expect(await refused(data.create('core:ui-row', { '@fixed_children': {} }, definition))).toEqual(['not_allowed DS-23.3'])
     expect(await refused(data.create('core:ui-row', { '@unique': true }, definition))).toEqual(['not_allowed DS-20.8'])
     expect(await refused(data.create('core:ui-text', { '@icon': 'star' }, definition))).toEqual(['unknown_key DS-19.4'])
-    const colored = await data.create('core:ui-text', { '@text': 'Hello ${core:string}', '@color': 'accent' }, definition)
+    const colored = await data.create('core:ui-text', { '@text': 'Hello ${core:string()}', '@color': 'accent' }, definition)
     const hello = (await core.ui.element({ kind: 'neuron', id: carla.id }, colored.id)).element
     expect([hello.ui, hello.attributes['@text'], hello.attributes['@color']]).toEqual([colored.id, 'Hello Carla', 'accent'])
     // the id of a UI definition is no representation (DS-16.14), and a path that reaches one elsewhere is an error
     expect(await data.represent(carla.id, 'core:ui-row')).toMatchObject({ ok: false, refusals: [{ rule: 'DS-16.14' }] })
-    const reaching = await data.create(colored.id, { '@text': '${core:ui-row}' }, definition)
+    const reaching = await data.create(colored.id, { '@text': '${core:ui-row()}' }, definition)
     expect((await core.ui.element(carla.id, reaching.id)).element.error?.[0]?.rule).toBe('DS-16.14')
   })
 
@@ -325,15 +325,21 @@ describe('§23 elements', () => {
     const removed = await data.create(person.id, { first_name: 'Nil', '@to': { 'core:ui-row': null } })
     expect((await core.ui.element(removed.id, 'core:ui-row')).element.ui).toBe('core:ui-form')
     // a path gives the element of its last segment, here the row of the mother
-    const pathed = await data.create(person.id, { first_name: 'Pat', mother: ana.id, '@to': { 'core:ui-row': 'mother.core:ui-row' } })
+    const pathed = await data.create(person.id, { first_name: 'Pat', mother: ana.id, '@to': { 'core:ui-row': 'mother.core:ui-row()' } })
     expect(lines((await core.ui.element(pathed.id, 'core:ui-row')).element)).toEqual(['row', '  text "Ana"', '  flag "Status" danger'])
     // whose UI must implement the key
-    const wrong = await data.create(person.id, { first_name: 'Wes', '@to': { 'core:ui-row': 'core:ui-text' } })
+    const wrong = await data.create(person.id, { first_name: 'Wes', '@to': { 'core:ui-row': 'core:ui-text()' } })
     expect((await core.ui.element(wrong.id, 'core:ui-row')).element.error?.[0]?.rule).toBe('DS-23.6')
-    // a key child that is no UI definition is left out, and reported
+    // a key that is the id of no UI definition counts as a name, so without @extends it is left out, and reported (DS-23.7)
     const odd = await rawDocuments(core).get(carla.id)
     await rawDocuments(core).put({ ...odd, _id: carla.id, '@to': { 'core:ui-row': { 'core:string': { '@text': 'x' } } } })
-    expect(reports((await core.ui.element(carla.id, 'core:ui-row')).element)).toEqual(['not_valid DS-23.7 core:string'])
+    expect(reports((await core.ui.element(carla.id, 'core:ui-row')).element)).toEqual(['required DS-23.13 core:string.@extends'])
+    // with @extends, it is a child like a named one
+    await rawDocuments(core).put({ ...(await rawDocuments(core).get(carla.id)), _id: carla.id, '@to': { 'core:ui-row': { 'core:string': { '@extends': 'core:ui-text', '@text': 'x' } } } })
+    expect(lines((await core.ui.element(carla.id, 'core:ui-row')).element)).toContain('  core:string: text "x"')
+    // neither a name nor an id is left out, and reported
+    await rawDocuments(core).put({ ...(await rawDocuments(core).get(carla.id)), _id: carla.id, '@to': { 'core:ui-row': { 'Odd-Key': { '@extends': 'core:ui-text', '@text': 'x' } } } })
+    expect(reports((await core.ui.element(carla.id, 'core:ui-row')).element)).toEqual(['not_valid DS-23.7 Odd-Key'])
   })
 
   it('DS-23.20: a list shows its items a page at a time, each asked for @items_ui; it takes no other child', async () => {
@@ -347,7 +353,7 @@ describe('§23 elements', () => {
     const next = await core.ui.items(list.items?.address as Address, { limit: 2, after: first.next as string })
     expect(next.items.map((item) => lines(item.element)[1])).toEqual(['  text "Cy"', '  text "Di"'])
     // an inline list: each item is a value, shown as its text
-    const tags = await data.create('core:neuron', { '@fields': { tags: { '@extends': 'core:inline-list', '@items_extend': 'core:string', '@max_items': 5 } }, '@to': { 'core:ui': 'core:ui-list', 'core:ui-list': { '@of': '${tags}' } } }, definition)
+    const tags = await data.create('core:neuron', { '@fields': { tags: { '@extends': 'core:inline-list', '@items_extend': 'core:string', '@max_items': 5 } }, '@to': { 'core:ui': 'core:ui-list()', 'core:ui-list': { '@of': '${tags}' } } }, definition)
     const holder = await data.create(tags.id, { tags: ['red', 'green'] })
     expect((await itemsOf(core, (await core.ui.element(holder.id)).element)).items.map((item) => lines(item.element))).toEqual([['text "red"'], ['text "green"']])
     const inline = await core.ui.element({ kind: 'value', value: ['blue'], type: 'core:inline-list' }, 'core:ui-list')
@@ -372,7 +378,7 @@ describe('§23 elements', () => {
       {
         '@fields': { employees: 'core:list' },
         '@to': {
-          'core:ui': 'core:ui-table',
+          'core:ui': 'core:ui-table()',
           'core:ui-table': {
               '@of': '${employees}',
               '@each': 'employee',
@@ -411,7 +417,7 @@ describe('§23 elements', () => {
     const literal = await data.create('core:list', {})
     const asTable = async (entry: unknown): Promise<Element> => {
       const doc = await rawDocuments(core).get(literal.id)
-      await rawDocuments(core).put({ ...doc, _id: literal.id, '@to': { 'core:ui': 'core:ui-table', 'core:ui-table': entry } })
+      await rawDocuments(core).put({ ...doc, _id: literal.id, '@to': { 'core:ui': 'core:ui-table()', 'core:ui-table': entry } })
       return (await core.ui.element(literal.id)).element
     }
     expect((await asTable({ 'core:ui-table-row': { x: { '@extends': 'core:ui-text', '@order': '${n}' } } })).error?.[0]?.rule).toBe('DS-23.21')
@@ -470,14 +476,14 @@ describe('§23 elements', () => {
     const page = await itemsOf(core, (await core.ui.element(list.id)).element, 40)
     expect(page.items.map((item) => item.element.ui)).toEqual(Array.from({ length: 40 }, () => 'core:ui-row'))
     // a neuron whose UI is a list that holds the neuron itself, each item asked for core:ui
-    const loop = await data.create('core:neuron', { '@fields': { items: 'core:list' }, '@to': { 'core:ui': 'core:ui-list', 'core:ui-list': { '@of': '${items}', '@items_ui': 'core:ui' } } }, definition)
+    const loop = await data.create('core:neuron', { '@fields': { items: 'core:list' }, '@to': { 'core:ui': 'core:ui-list()', 'core:ui-list': { '@of': '${items}', '@items_ui': 'core:ui' } } }, definition)
     const items = await data.create('core:list', {})
     const self = await data.create(loop.id, { items: items.id })
     await data.add(items.id, self.id)
     const again = await itemsOf(core, (await core.ui.element(self.id)).element)
     expect(again.items[0]?.element.error?.[0]).toMatchObject({ rule: 'DS-13.7', values: { reason: 'cycle', key: 'core:ui' } })
     // a UI that shows its own neuron directly
-    const mirror = await data.create('core:neuron', { '@fields': { a: 'core:string' }, '@to': { 'core:ui-row': 'core:ui-row' } }, definition)
+    const mirror = await data.create('core:neuron', { '@fields': { a: 'core:string' }, '@to': { 'core:ui-row': 'core:ui-row()' } }, definition)
     expect((await core.ui.element((await data.create(mirror.id, { a: 'm' })).id, 'core:ui-row')).element.error?.[0]?.rule).toBe('DS-13.7')
     // a chain of relations, each row showing the next: it stops at the depth of DS-23.29, and the core keeps serving
     const link = await data.create('core:neuron', { '@fields': { name: 'core:string' } }, definition)
@@ -494,7 +500,7 @@ describe('§23 elements', () => {
   it('DS-23.30: more than 32 parts inside one another is an error', async () => {
     const core = await fresh()
     const data = core.dataset
-    const box = await data.create('core:neuron', { '@fields': { items: { '@extends': 'core:list', '@nullable': true } }, '@to': { 'core:ui': 'core:ui-list', 'core:ui-list': { '@of': '${items}', '@items_ui': 'core:ui' } } }, definition)
+    const box = await data.create('core:neuron', { '@fields': { items: { '@extends': 'core:list', '@nullable': true } }, '@to': { 'core:ui': 'core:ui-list()', 'core:ui-list': { '@of': '${items}', '@items_ui': 'core:ui' } } }, definition)
     let inner: string | undefined
     let top = ''
     for (let level = 0; level < 34; level += 1) {

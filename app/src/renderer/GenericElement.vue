@@ -46,12 +46,12 @@ const thingName = props.element.thing?.kind === 'neuron' ? props.element.thing.i
 .generic {
   display: inline-flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0.125rem;
   border: 1px dashed var(--danger);
-  border-radius: 6px;
+  border-radius: 0.375rem;
   color: var(--danger);
-  font-size: 12px;
-  padding: 4px 8px;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.5rem;
 }
 .line {
   display: block;

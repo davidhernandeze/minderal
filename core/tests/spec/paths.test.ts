@@ -5,7 +5,7 @@ import { labelOf, parseInputPath, parseMemberPath, parseTemplate } from '../../s
 import { Budget, Reading } from '../../src/model/represent.js'
 
 describe('DS-16.16 member paths, walked by their grammar (DS-13.4)', () => {
-  it('segments of names, core names and ids, each with indexes', () => {
+  it('segments of names, core names and ids, each with a call when it computes, and indexes', () => {
     expect(parseMemberPath('mother.mother.def:5c10aa7e-2b94-4f0d-8c3e-7d1f60b2a911')).toMatchObject({
       ok: true,
       value: [
@@ -14,31 +14,58 @@ describe('DS-16.16 member paths, walked by their grammar (DS-13.4)', () => {
         { kind: 'id', name: 'def:5c10aa7e-2b94-4f0d-8c3e-7d1f60b2a911', indexes: [] },
       ],
     })
+    // an id without a call reads a field keyed by it; with one, it converts (DS-16.17)
+    expect(parseMemberPath('mother.core:email()')).toMatchObject({ ok: true, value: [{ kind: 'name', name: 'mother' }, { kind: 'id', name: 'core:email', call: [] }] })
     expect(parseMemberPath('person_list[-1].first_name')).toMatchObject({ ok: true, value: [{ name: 'person_list', indexes: [-1] }, { name: 'first_name' }] })
-    expect(parseMemberPath('settings["a.b]c"].core:uppercase')).toMatchObject({ ok: true, value: [{ name: 'settings', indexes: ['a.b]c'] }, { kind: 'id', name: 'core:uppercase' }] })
-    expect(parseMemberPath('@created_at.core:year')).toMatchObject({ ok: true, value: [{ kind: 'core-name', name: '@created_at' }, { kind: 'id' }] })
+    expect(parseMemberPath('settings["a.b]c"].core:uppercase()')).toMatchObject({ ok: true, value: [{ name: 'settings', indexes: ['a.b]c'] }, { kind: 'id', name: 'core:uppercase', call: [] }] })
+    expect(parseMemberPath('@created_at.core:year()')).toMatchObject({ ok: true, value: [{ kind: 'core-name', name: '@created_at' }, { kind: 'id', call: [] }] })
+    expect(parseMemberPath('tasks.core:count()[0]')).toMatchObject({ ok: true, value: [{ name: 'tasks' }, { name: 'core:count', call: [], indexes: [0] }] })
+    // @ alone is the thing the path starts at
+    expect(parseMemberPath('@')).toEqual({ ok: true, value: [] })
+  })
+
+  it('a call holds named arguments: JSON literals, or paths from where the path starts', () => {
+    expect(parseMemberPath('core:ui-row(width: 8, height: null)')).toMatchObject({
+      ok: true,
+      value: [{ kind: 'id', name: 'core:ui-row', call: [{ name: 'width', value: { kind: 'literal', value: 8 } }, { name: 'height', value: { kind: 'literal', value: null } }] }],
+    })
+    expect(parseMemberPath('core:x( a:37.5 ,b : "x, y)" , c: true, d: mother.core:email(), e: -2 )')).toMatchObject({
+      ok: true,
+      value: [
+        {
+          call: [
+            { name: 'a', value: { kind: 'literal', value: 37.5 } },
+            { name: 'b', value: { kind: 'literal', value: 'x, y)' } },
+            { name: 'c', value: { kind: 'literal', value: true } },
+            { name: 'd', value: { kind: 'path', path: 'mother.core:email()' } },
+            { name: 'e', value: { kind: 'literal', value: -2 } },
+          ],
+        },
+      ],
+    })
   })
 
   it('refuses anything else', () => {
-    for (const path of ['', 'a..b', 'First', 'a[01]', 'a[1.5]', 'a["x]', 'a[x]', 'constructor', 'core:Neuron', 'a.', 'data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d07']) {
+    for (const path of ['', 'a..b', 'First', 'a[01]', 'a[1.5]', 'a["x]', 'a[x]', 'constructor', 'core:Neuron', 'a.', 'data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d07', 'core:x(', 'core:x(a)', 'core:x(a: 1, a: 2)', 'core:x(a: 1 + 1)', 'core:x(A: 1)', 'core:x(a: 1,)', '@.x', 'a b', 'core:x()()']) {
       expect(parseMemberPath(path).ok, path).toBe(false)
     }
   })
 
   it('DS-20.11: core:member-path takes a member path', () => {
-    expect(library.parse('mother.core:email', 'core:member-path')).toEqual({ ok: true, value: 'mother.core:email' })
+    expect(library.parse('mother.core:email()', 'core:member-path')).toEqual({ ok: true, value: 'mother.core:email()' })
     expect(library.parse('mother..x', 'core:member-path')).toMatchObject({ ok: false, refusals: [{ code: 'not_valid' }] })
   })
 })
 
 describe('DS-17.23 input paths', () => {
-  it('@ alone or with ids, and keys and indexes into a JSON value', () => {
+  it('@ alone or with ids, each called, and keys and indexes into a JSON value', () => {
     expect(parseInputPath('@')).toEqual({ ok: true, value: { input: true, steps: [] } })
-    expect(parseInputPath('@.core:year')).toEqual({ ok: true, value: { input: true, steps: [{ kind: 'id', id: 'core:year' }] } })
+    expect(parseInputPath('@.core:year()')).toEqual({ ok: true, value: { input: true, steps: [{ kind: 'id', id: 'core:year', call: [] }] } })
     expect(parseInputPath('contact.mail')).toEqual({ ok: true, value: { input: false, steps: [{ kind: 'key', key: 'contact' }, { kind: 'key', key: 'mail' }] } })
     expect(parseInputPath('["Content-Type"]')).toMatchObject({ ok: true, value: { steps: [{ kind: 'key', key: 'Content-Type' }] } })
     expect(parseInputPath('items[2].firstName')).toMatchObject({ ok: true, value: { steps: [{ key: 'items' }, { index: 2 }, { key: 'firstName' }] } })
-    for (const path of ['[0]', 'a[-1]', '@.x', '@x', '@input', '@created_at', '1a']) expect(parseInputPath(path).ok, path).toBe(false)
+    // an id converts, so it is always called (DS-16.16)
+    for (const path of ['[0]', 'a[-1]', '@.x', '@x', '@input', '@created_at', '1a', '@.core:year', 'a(x: 1)']) expect(parseInputPath(path).ok, path).toBe(false)
   })
 })
 

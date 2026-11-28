@@ -537,7 +537,7 @@ export class Writer {
   private definitionShape(judge: Judge, definition: string): ReadonlyMap<string, Field> {
     const fields = new Map<string, Field>([...(judge.resolve('core:neuron')?.fields ?? []), ...(judge.resolve('core:def')?.fields ?? [])])
     const chain = chainOf(judge.snapshot, definition)
-    if (chain.ok && (chain.chain.includes('core:primitive') || chain.chain.includes('core:ui'))) {
+    if (chain.ok && (chain.chain.includes('core:primitive') || chain.chain.includes('core:ui') || chain.chain.includes('core:area-threshold'))) {
       for (const [name, field] of judge.resolve(definition)?.fields ?? []) if (name.startsWith('@') && !fields.has(name)) fields.set(name, field)
     }
     return fields

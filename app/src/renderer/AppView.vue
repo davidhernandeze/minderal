@@ -1,19 +1,24 @@
 <script setup lang="ts">
-import type { Core, UiPart } from '@minderal/core'
-import { computed, provide, ref } from 'vue'
-import { rendererKey, useWatchedReads } from './context'
+import type { Core, HoldsFor, Size, UiPart } from '@minderal/core'
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { rendererKey, spaceKey, useWatchedReads } from './context'
 import ElementView from './ElementView.vue'
+import { baseSize, doesNotFit, measure, sameSize, windowSetting, within } from './sizes'
 
 /**
  * The App tab: the app neuron drawn from the elements its core works out (dataset.md §23, core-ui.md §4).
- * What is open, and what was open before it, is UI state for this dataset on this device (DS-4.6,
- * core-ui.md UI-4.5, UI-4.6).
+ * What is open, what was open before it, and the base size are UI state for this dataset on this device
+ * (DS-4.6, core-ui.md UI-4.5, UI-4.6, UI-5.2). The stage below the bar is the window: it holds the app as a
+ * grid with `@scroll_y` does (DS-23.46), and its size in rem is what the app's grid is asked for at
+ * (DS-23.42, UI-5.4, UI-5.7).
  */
 const props = defineProps<{ core: Core }>()
 
 interface State {
   open: string | null
   history: (string | null)[]
+  /** The base size in CSS px a person chose, or null for the browser's default text size (UI-5.1, UI-5.2). */
+  base?: number | null
 }
 const storageKey = `minderal-app:ui:${props.core.datasetId}`
 
@@ -41,24 +46,53 @@ function save(): void {
 function openNeuron(id: string): void {
   const next = id === props.core.ui.appId ? null : id
   if (next === state.value.open) return
-  state.value = { open: next, history: [...state.value.history, state.value.open].slice(-50) }
+  state.value = { ...state.value, open: next, history: [...state.value.history, state.value.open].slice(-50) }
   save()
 }
 function back(): void {
   const history = [...state.value.history]
   const previous = history.pop()
-  state.value = { open: previous ?? null, history }
+  state.value = { ...state.value, open: previous ?? null, history }
   save()
 }
 
 provide(rendererKey, { core: props.core, open, openNeuron })
 
+/** The base size scales every length the renderer draws, which are all in rem (UI-5.3). */
+const base = ref<number | null>(typeof state.value.base === 'number' ? state.value.base : null)
+watch(
+  base,
+  (value) => {
+    const valid = typeof value === 'number' && value >= 4 && value <= 400 ? value : null
+    document.documentElement.style.fontSize = valid === null ? '' : `${valid}px`
+    state.value = { ...state.value, base: valid }
+    save()
+    queueMicrotask(resized)
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => {
+  document.documentElement.style.fontSize = ''
+})
+
+/** A window size given at start draws as for that size, whatever the device (UI-5.6). */
+const fixedWindow = windowSetting(location.search)
+const stage = ref<HTMLElement>()
+const size = ref<Size>()
+
+provide(spaceKey, size)
+
 const part = ref<UiPart>()
+/** The sizes the app holds for: those of the part the core gave, even when it is drawn as its button (UI-4.1). */
+const holds = ref<HoldsFor>()
 const failure = ref<string>()
 const follow = useWatchedReads(props.core, () => void load())
 async function load(): Promise<void> {
   try {
-    const next = await props.core.ui.app()
+    let next = await props.core.ui.app(size.value)
+    holds.value = next.holds_for
+    // a part no threshold fits is drawn as the thing's button, at the same size (core-ui.md UI-4.10)
+    if (doesNotFit(next.element)) next = await props.core.ui.element(next.element.thing ?? props.core.ui.appId, 'core:ui-button', size.value)
     part.value = next
     failure.value = undefined
     follow(next.reads)
@@ -66,7 +100,26 @@ async function load(): Promise<void> {
     failure.value = error instanceof Error ? error.message : String(error)
   }
 }
-void load()
+
+/**
+ * When the window changes size, or the base size does, the app is asked for again, keeping the UI state, unless
+ * the new size is within the range the app holds for (UI-5.7).
+ */
+function resized(): void {
+  if (stage.value === undefined) return
+  const next = measure(stage.value, baseSize())
+  if (size.value !== undefined && sameSize(size.value, next)) return
+  size.value = next
+  if (part.value !== undefined && within(next, holds.value)) return
+  void load()
+}
+let observer: ResizeObserver | undefined
+onMounted(() => {
+  observer = new ResizeObserver(() => resized())
+  if (stage.value !== undefined) observer.observe(stage.value)
+  resized()
+})
+onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
@@ -75,21 +128,51 @@ void load()
       <button class="quiet" :disabled="state.history.length === 0" @click="back">← Back</button>
       <button class="quiet" :disabled="open === null" @click="openNeuron(core.ui.appId)">Home</button>
       <span v-if="open" class="open mono">{{ open }}</span>
+      <span class="spacer" />
+      <label class="setting" title="The base size: 1 rem, in CSS pixels (core-ui.md UI-5.2)">
+        Base size
+        <input v-model.number="base" class="base" type="number" min="4" max="400" step="1" placeholder="default" />
+        px
+      </label>
+      <button class="quiet" :disabled="base === null" @click="base = null">Reset</button>
+      <span v-if="size" class="open mono size" :title="fixedWindow ? 'set by ?window= in the address (UI-5.6)' : 'the window, measured'">
+        {{ size.width.toFixed(1) }} × {{ size.height.toFixed(1) }} rem{{ fixedWindow ? ' · ?window' : '' }}
+      </span>
     </nav>
-    <ElementView v-if="part" :element="part.element" />
-    <p v-if="failure" class="failure">{{ failure }}</p>
+    <div ref="stage" class="stage" :class="{ fixed: fixedWindow }" :style="fixedWindow ? { width: `${fixedWindow.width}px`, height: `${fixedWindow.height}px` } : undefined">
+      <ElementView v-if="part" :element="part.element" />
+      <p v-if="failure" class="failure">{{ failure }}</p>
+    </div>
   </main>
 </template>
 
 <style scoped>
 .app-view {
-  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 58px);
+  padding: 12px 20px 16px;
+  box-sizing: border-box;
 }
 .bar {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.spacer {
+  flex: 1;
+}
+.setting {
+  color: var(--muted);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.base {
+  width: 78px;
 }
 .open {
   color: var(--muted);
@@ -97,6 +180,20 @@ void load()
 }
 .mono {
   font-family: var(--mono);
+}
+/* the window: it scrolls down as a grid with @scroll_y does (dataset.md DS-23.46) */
+.stage {
+  flex: 1;
+  min-height: 0;
+  /* text is a multiple of the base size too (core-ui.md UI-5.3); 0.875 rem is the dev app's 14 px at 16 */
+  font-size: 0.875rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  position: relative;
+}
+.stage.fixed {
+  flex: none;
+  outline: 1px dashed var(--border);
 }
 .failure {
   color: var(--danger);

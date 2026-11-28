@@ -6,6 +6,7 @@ import type { Element } from '@minderal/core'
  */
 export const SUPPORTED = [
   'core:ui-app',
+  'core:ui-grid',
   'core:ui-content',
   'core:ui-form',
   'core:ui-list',

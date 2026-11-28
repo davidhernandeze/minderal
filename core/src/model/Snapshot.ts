@@ -92,20 +92,30 @@ export class Snapshot implements DefinitionSource {
   }
 }
 
-/** Every well-formed `def:` id among the strings of a value. */
+/** A well-formed `def:` id anywhere in a text. */
+const DEFINITION_IN = /def:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?![0-9a-f-])/g
+
+/**
+ * Every well-formed `def:` id that the strings and keys of a value name: whole, as a type, or inside one, such as
+ * `def:…[]` and `V<K>` (DS-14.8), a call such as `def:…()` (DS-23.6), or a path of a template.
+ */
 function namedIds(value: Json): string[] {
   const ids: string[] = []
+  const add = (text: string): void => {
+    if (text.startsWith('def:') && DEFINITION_ID.test(text)) ids.push(text)
+    else if (text.includes('def:')) for (const match of text.matchAll(DEFINITION_IN)) ids.push(match[0])
+  }
   const stack: Json[] = [value]
   while (stack.length > 0) {
     const current = stack.pop() as Json
     if (typeof current === 'string') {
-      if (current.startsWith('def:') && DEFINITION_ID.test(current)) ids.push(current)
+      add(current)
       continue
     }
     if (current === null || typeof current !== 'object') continue
     for (const [key, child] of Object.entries(current)) {
-      // keys of @from and @to are ids too (DS-17.6, DS-16.2)
-      if (key.startsWith('def:') && DEFINITION_ID.test(key)) ids.push(key)
+      // keys of @from, @to and @fields are ids and types too (DS-17.6, DS-16.2, DS-14.8)
+      add(key)
       stack.push(child as Json)
     }
   }

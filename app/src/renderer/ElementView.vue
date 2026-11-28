@@ -9,6 +9,7 @@ import UiButton from './UiButton.vue'
 import UiContent from './UiContent.vue'
 import UiFlag from './UiFlag.vue'
 import UiForm from './UiForm.vue'
+import UiGrid from './UiGrid.vue'
 import UiIcon from './UiIcon.vue'
 import UiInput from './UiInput.vue'
 import UiList from './UiList.vue'
@@ -24,6 +25,8 @@ const component = computed(() => {
   switch (drawn.value) {
     case 'core:ui-app':
       return UiApp
+    case 'core:ui-grid':
+      return UiGrid
     case 'core:ui-content':
       return UiContent
     case 'core:ui-form':
@@ -80,17 +83,17 @@ const showLeftOut = ref(false)
   align-self: center;
   background: none;
   border: 1px dashed var(--warn);
-  border-radius: 9px;
+  border-radius: 0.5625rem;
   color: var(--warn);
-  font-size: 10px;
+  font-size: 0.625rem;
   line-height: 1;
-  padding: 2px 5px;
+  padding: 0.125rem 0.3125rem;
 }
 .left-out-list {
   color: var(--warn);
   font-family: var(--mono);
-  font-size: 11px;
-  margin: 2px 0;
-  padding-left: 16px;
+  font-size: 0.6875rem;
+  margin: 0.125rem 0;
+  padding-left: 1rem;
 }
 </style>

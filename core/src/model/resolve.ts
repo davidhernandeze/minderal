@@ -1,5 +1,6 @@
 import type { Json, JsonObject, StoredNeuron } from '../neurons/format.js'
 import { idForm } from '../neurons/ids.js'
+import { parseTypeExpression } from '../neurons/types.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import type { MissingReason, Snapshot } from './Snapshot.js'
 
@@ -106,10 +107,28 @@ export function applyLayer(snapshot: Snapshot, base: Resolved | undefined, own: 
   const declarations = own['@fields']
   if (isObject(declarations)) {
     for (const [name, entry] of Object.entries(declarations)) {
-      const declaration: JsonObject | undefined = typeof entry === 'string' ? { '@extends': entry } : isObject(entry) ? entry : undefined
-      if (declaration === undefined) continue // its form is refused by core:field-declaration
-      const override = !Object.hasOwn(declaration, '@extends')
+      const given: JsonObject | undefined = typeof entry === 'string' ? { '@extends': entry } : isObject(entry) ? entry : undefined
+      if (given === undefined) continue // its form is refused by core:field-declaration
       const inherited = fields.get(name)
+      // a key that is a type expression declares the field of that type, which needs no @extends (DS-14.8)
+      const byType = parseTypeExpression(name) !== undefined
+      if (byType && Object.hasOwn(given, '@extends') && given['@extends'] !== name) {
+        broken.push(refusal('not_valid', 'DS-14.8', ['@fields', name, '@extends'], { reason: 'a field keyed by a type is of that type', id: name }))
+        continue
+      }
+      const written: JsonObject = byType && inherited === undefined ? { ...given, '@extends': name } : given
+      // T[] and V<K> are lists and dictionaries of their types (DS-14.8)
+      const expanded = expandCollection(snapshot, written)
+      if ('refusal' in expanded) {
+        broken.push({ ...expanded.refusal, at: ['@fields', name, ...expanded.refusal.at] })
+        continue
+      }
+      const declaration = expanded.declaration
+      const override = !Object.hasOwn(declaration, '@extends')
+      if (override && inherited === undefined) {
+        broken.push(refusal('not_valid', 'DS-14.13', ['@fields', name], { reason: 'override_of_no_field' }))
+        continue
+      }
       if (inherited !== undefined) {
         // the one entry a layer may hold for an inherited field is @default alone (DS-8.11)
         if (!override || Object.keys(declaration).some((key) => key !== '@default')) {
@@ -126,10 +145,6 @@ export function applyLayer(snapshot: Snapshot, base: Resolved | undefined, own: 
         }
         fields.set(name, { ...inherited, declaration: { ...inherited.declaration, '@default': declaration['@default'] as Json }, overriddenBy: own._id })
         declared.push(name)
-        continue
-      }
-      if (override) {
-        broken.push(refusal('not_valid', 'DS-14.13', ['@fields', name], { reason: 'override_of_no_field' }))
         continue
       }
       // authors never define a key starting with @ (DS-5.8): only core definitions declare core-reserved fields
@@ -176,4 +191,28 @@ export function applyLayer(snapshot: Snapshot, base: Resolved | undefined, own: 
 
   const chain = asData ? (base?.chain ?? []) : [own._id, ...(base?.chain ?? [])]
   return { resolved: { id: own._id, chain, fields, to, functions, conversions, neuronParsers, indexedBy }, broken, declared }
+}
+
+/**
+ * A declaration whose type is `T[]` or `V<K>`, as the declaration it means (DS-14.8): `T[]` is an inline list of
+ * T when T is inline, and else a relation to a list whose items implement T (DS-12.7, §22); `V<K>` is an inline
+ * dictionary of V keyed by K, where V is inline. Any other declaration is given back as it is.
+ */
+export function expandCollection(snapshot: Snapshot, declaration: JsonObject): { declaration: JsonObject } | { refusal: Refusal } {
+  const type = declaration['@extends']
+  const parsed = typeof type === 'string' ? parseTypeExpression(type) : undefined
+  if (parsed === undefined || parsed.kind === 'type') return { declaration }
+  for (const key of ['@items_extend', '@values_extend', '@keys_extend']) {
+    if (Object.hasOwn(declaration, key)) return { refusal: refusal('not_valid', 'DS-14.8', ['@extends'], { reason: `${type as string} says its items; ${key} is not written beside it` }) }
+  }
+  const chain = chainOf(snapshot, parsed.of)
+  // an item type not in the copy is checked where the items are parsed (DS-21.25)
+  const inline = !chain.ok || chain.chain.includes('core:primitive')
+  if (chain.ok && chain.chain.includes('core:inline') && !inline) return { refusal: refusal('not_valid', 'DS-14.8', ['@extends'], { reason: 'neither a primitive nor a definition that is not inline', id: parsed.of }) }
+  if (parsed.kind === 'list') {
+    return { declaration: { ...declaration, '@extends': inline ? 'core:inline-list' : 'core:list', '@items_extend': parsed.of } }
+  }
+  // a dictionary of neurons has no form yet (design-space-aware-ui.md)
+  if (!inline) return { refusal: refusal('not_valid', 'DS-14.8', ['@extends'], { reason: 'a dictionary holds inline values', id: parsed.of }) }
+  return { declaration: { ...declaration, '@extends': 'core:inline-dictionary', '@values_extend': parsed.of, '@keys_extend': parsed.key } }
 }

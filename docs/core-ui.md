@@ -106,7 +106,7 @@ up the guarantee that a dataset never runs code.
 The core works out elements (`dataset.md` §23). A core UI draws them.
 
 - **UI-4.1** A core UI gets elements from its core: their UI definition, attributes, children in order,
-  thing, what was left out, the label of a field in a form (`dataset.md` DS-23.28), and for a grid, the output of the calculator (`dataset.md` DS-23.48). It gives the width and the height of the container when it asks for a grid (`dataset.md` DS-23.42). It MUST NOT read entries of `@to` by itself.
+  thing, what was left out, the label of a field in a form (`dataset.md` DS-23.28), and for a grid, the output of the calculator (`dataset.md` DS-23.48). It gives the width and the height of the container when it asks for a part: its space (`dataset.md` DS-23.40). A part asked for at a size says the sizes for which it would be the same, `holds_for`: a least and a greatest width and height, each in rem or `null`, the greatest ones exclusive, from the bounds of every area threshold the core chose by (`dataset.md` DS-23.41), mapped back through the cells and gaps that lie between. It MUST NOT read entries of `@to` by itself.
 - **UI-4.2** A core UI draws each element in its own way on its runtime, following the meaning of its
   definition (`dataset.md` DS-23.26). Every core UI shows what an icon is read as (`@text`) when it cannot draw
   the icon, and gives it to assistive technology.
@@ -127,10 +127,14 @@ The core works out elements (`dataset.md` §23). A core UI draws them.
   (`dataset.md` DS-26.7) or keep it, and shows what its output is. In `@fields` and `@from` it only copies
   (`dataset.md` DS-26.8). Before a copy replaces a definition that was
   edited, it says so.
+- **UI-4.10** A core UI MAY ask for any representation of a thing at any time, such as its `core:ui-button` for a
+  place too small for what it got. When a part is left out as `does_not_fit` (`dataset.md` DS-26.11), it asks the
+  same thing for `core:ui-button`, which every neuron has (`dataset.md` DS-23.27), at the same size.
 
 ### Rationale
 
 - **UI-4.1** Layers, paths and limits are the same on every runtime when one place works them out.
+- **UI-4.10** A neuron held in less room than its UI needs still shows, as the smallest form it has, and opens.
 - **UI-4.2** A core UI for a screen reader, a terminal or a phone each need another abstraction. What an
   element means is fixed, and how it is drawn is theirs.
 
@@ -151,14 +155,15 @@ The core works out elements (`dataset.md` §23). A core UI draws them.
 - **UI-5.3** Every length a core UI draws is a multiple of the base size: text, spaces, icons, controls and the
   settings of a grid. Changing it scales the whole UI, up to one button that fills a screen. Only a line of one
   device pixel, such as a border, MAY stay as it is.
-- **UI-5.4** A core UI measures a container in rem, its length divided by the base size. Screen layers apply
-  that way (`dataset.md` DS-23.41), so a larger base size gives the layout of a smaller screen.
+- **UI-5.4** A core UI measures a container in rem, its length divided by the base size. Area thresholds apply
+  that way (`dataset.md` DS-23.41), so a larger base size gives the form of a smaller space.
 - **UI-5.5** A runtime without lengths, such as a terminal, maps rem to what it has, such as characters and lines.
 - **UI-5.6** A core UI takes the size of its window from its runtime, or from a setting it is started with, such as
   an environment variable, that gives the intended width and height in logical pixels. It then draws as for that
   size, whatever the device.
-- **UI-5.7** A core UI follows the size of its window and of the area of its content, and asks for the grids in them
-  again when either changes (`dataset.md` DS-23.42). In a desktop app, a person MAY resize a window freely.
+- **UI-5.7** A core UI follows the size of its window and of the area of its content. When either leaves the range
+  that the part in it holds for (UI-4.1), it asks for that part again, and keeps the UI state (UI-4.4); within that
+  range it need not. In a desktop app, a person MAY resize a window freely.
 
 ### Rationale
 
@@ -168,6 +173,8 @@ The core works out elements (`dataset.md` §23). A core UI draws them.
 - **UI-5.6** A setting at start lets one test or preview a watch layout on a desktop.
 - **UI-5.4** Text twice as large on the same screen leaves room for half as much, so the layout must see half
   the width.
+- **UI-5.7** A part says how long it holds, so a core UI resized by a pixel asks for nothing, and one that crosses
+  a threshold asks at once.
 
 ### Deferred
 

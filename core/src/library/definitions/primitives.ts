@@ -97,6 +97,8 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
     '@fields': {
       '@max_items': { '@extends': 'core:integer', '@min': 0, '@max': 1000 },
       '@values_extend': { '@extends': 'core:def-id', '@default': 'core:primitive' },
+      // the primitive each key is parsed into, which implements core:string (DS-21.23)
+      '@keys_extend': { '@extends': 'core:def-id', '@default': 'core:string' },
     },
   },
 
