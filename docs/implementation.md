@@ -337,7 +337,7 @@ core works out.
   the examples of §23 use them for `@severity` and `@text`.
 - **Deferred:**
   - trees (DS-23.23, `core:ui-tree`, `core:ui-tree-row`, `core:ui-expanded`, `core:branches`), by the
-    user's choice, until a phase is chosen for them;
+    user's choice, until a phase is chosen for them: built after phase 15 (Step 23);
   - grids and screens go to phase 8, as planned;
   - events other than `@open` are kept in the element as written, and run from phase 12;
   - tables of a query and the rows of `core:composed` go to phase 13;
@@ -679,6 +679,25 @@ of them.
   - a value read by `dataset.evaluate` gives its declaration and, read from a field, the neuron and field (DS-18.2);
   - `npm run rules -- --missing` lists every rule no test cites, outside the deferred list and the review list.
 
+### Trees, after phase 15
+
+Deferred in phase 7, and built after phase 15, when T5 needed them.
+
+- **Spec:** DS-23.23, the tree rows of DS-23.26 and DS-23.27, DS-23.30 for nodes, and the tree case of T5.
+- **Notes**, choices made while building it, each within the rules:
+  - a tree's first nodes are a page of items, as a list's are. Each node is a part (DS-23.30), whose element carries
+    `node`: the address of its branches, read a page at a time as items are, whether it has none, and, when the tree
+    shows `core:ui-expanded`, the address of what it shows open. Those are two steps an address MAY end with,
+    `{ "branches": true }` and `{ "expanded": true }`; the first is no part, so it does not count towards the 32;
+  - opening a node starts the cycle check again from it, as DS-23.30 says ("up to the nearest node that a person
+    opened"): a loop of relations opens as far as a person opens it, and a node that is its own branch, or an open
+    node that shows a tree of itself, is a cycle (DS-13.7);
+  - a node with no branches still opens when the tree shows `core:ui-expanded`;
+  - `{ "@inverse": name }` reads the holders of the node in that relation from the index, deleted ones left out;
+    a holder added later changes the tree when the node is read again, not by itself (UI-4.4 tracks children);
+  - the renderer keeps which nodes are open in the component, as UI state (UI-4.5);
+  - the seed has Topics, a tree of topics under topics.
+
 ## Deferred, outside these phases
 
 - **Publishing and superseded writes** (DS-3.4–3.6, DS-18.12, DS-20.4, DS-22.12, DS-24.20) wait for the rules of
@@ -687,7 +706,6 @@ of them.
 - **Asynchronous functions and permissions** (DS-24.24–24.29) wait for `capabilities.md`.
 - **Formatted text** (UI-3.5–3.6, T7) waits until it is specified.
 - **Binary content** (DS-4.5) waits for the `disk` capability of `capabilities.md`.
-- **Trees** (DS-23.23, and the tree case of T5) wait until a phase is chosen for them (phase 7).
 - Schedules, identity, dataset references, and runtimes other than the browser (UI-5.5).
 
 ## Rules checked by review, not by a test
@@ -953,3 +971,4 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 13 Indexes and queries | done | 19 | 6e12ffc |
 | 14 Definers | done | 20 | a174166 |
 | 15 Safety and conformance | done | 22 | 0b651ef |
+| Trees, after phase 15 | done | 23 | d825f04 |

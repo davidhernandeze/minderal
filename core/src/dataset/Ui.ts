@@ -173,7 +173,7 @@ export class Ui {
         parents.add(parent)
         return lookups.children(parent, range)
       },
-      holders: async (target) => lookups.holders(target),
+      holders: async (target, field) => lookups.holders(target, field),
       entries: async (definition, path, range) => {
         definitions.add(definition)
         return lookups.entries(definition, path, range)

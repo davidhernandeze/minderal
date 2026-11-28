@@ -4,7 +4,7 @@ import type { JsonObject, StoredNeuron } from '../../neurons/format.js'
  * The core's UI definitions and the primitives of their attributes (DS-23.25, DS-23.26). Attributes are
  * the parameters of a UI definition (DS-23.1, DS-8.14), declared in `@fields`; what nothing sets reads
  * the `@default` its declaration gives, or `null` when nullable, and is otherwise required (DS-23.10,
- * DS-23.13, gap 11). Trees wait (see docs/implementation.md).
+ * DS-23.13, gap 11).
  */
 
 const nullable = (type: string, settings: JsonObject = {}): JsonObject => ({ '@extends': type, '@nullable': true, ...settings })
@@ -18,6 +18,8 @@ const slots = (min: number, fallback: number): JsonObject => ({ '@extends': 'cor
 export const uiPrimitiveDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:source', '@extends': 'core:primitive' },
   { _id: 'core:event', '@extends': 'core:primitive' },
+  // DS-23.23: null, a source, or { "@inverse": name }
+  { _id: 'core:branches', '@extends': 'core:primitive' },
   { _id: 'core:member-name', '@extends': 'core:string' },
   { _id: 'core:ui-id', '@extends': 'core:def-id' },
   { _id: 'core:icon', '@extends': 'core:string', '@max': 64 },
@@ -47,7 +49,9 @@ export const uiDefinitions: readonly StoredNeuron[] = [
   },
   { _id: 'core:ui-row', '@extends': 'core:ui', '@description': 'Children side by side.', '@fields': { '@click': nullable('core:event') } },
   { _id: 'core:ui-row-fluid', '@extends': 'core:ui-row', '@description': 'A row that continues on another line.' },
+  { _id: 'core:ui-tree-row', '@extends': 'core:ui-row', '@description': 'A node of a tree.' },
   { _id: 'core:ui-row-options', '@extends': 'core:ui', '@description': 'What a person can do with a row.' },
+  { _id: 'core:ui-expanded', '@extends': 'core:ui', '@description': 'The inside of an open node.' },
   { _id: 'core:ui-text', '@extends': 'core:ui', '@description': 'Text.', '@fields': { '@text': text } },
   {
     _id: 'core:ui-icon',
@@ -88,6 +92,16 @@ export const uiDefinitions: readonly StoredNeuron[] = [
       '@items_ui': { '@extends': 'core:ui-id', '@default': 'core:ui-table-row' },
       '@headers': nullable('core:inline-dictionary', { '@values_extend': 'core:string', '@max_items': 64 }),
       '@page_size': { '@extends': 'core:integer', '@min': 1, '@max': 1000, '@default': 50 },
+    },
+  },
+  {
+    _id: 'core:ui-tree',
+    '@extends': 'core:ui',
+    '@description': 'Nodes that open.',
+    '@fields': {
+      '@each': nullable('core:member-name'),
+      '@items_ui': { '@extends': 'core:ui-id', '@default': 'core:ui-tree-row' },
+      '@branches': nullable('core:branches'),
     },
   },
   { _id: 'core:ui-app', '@extends': 'core:ui', '@description': 'The frame of an app.' },
@@ -181,7 +195,7 @@ export const definerDefinitions: readonly StoredNeuron[] = [
 ]
 
 /** The UI definitions whose elements hold children (DS-23.26); a list and a table take only their items' child (DS-23.20). */
-export const TAKES_CHILDREN: ReadonlySet<string> = new Set(['core:ui-row', 'core:ui-row-options', 'core:ui-form', 'core:ui-app'])
+export const TAKES_CHILDREN: ReadonlySet<string> = new Set(['core:ui-row', 'core:ui-row-options', 'core:ui-expanded', 'core:ui-form', 'core:ui-app'])
 
 /** The entries of `@to` that core definitions hold as data (DS-23.27). The boolean's icon is code. */
 export const uiEntries: ReadonlyMap<string, JsonObject> = new Map<string, JsonObject>([
@@ -204,6 +218,9 @@ export const uiEntries: ReadonlyMap<string, JsonObject> = new Map<string, JsonOb
       // any neuron reduces to a button that opens it (DS-23.27, core-ui.md UI-4.10)
       'core:ui-button': { '@text': '${core:string()}', '@click': { '@open': '${@}' } },
       'core:ui-table-row': {},
+      'core:ui-tree': {},
+      // the row, and a child id (DS-23.27)
+      'core:ui-tree-row': { 'core:ui-text': { '@text': '${core:string()}' }, id: { '@extends': 'core:ui-text', '@text': '${core:neuron-id()}' } },
     },
   ],
   ['core:inline-list', { 'core:ui-list': {}, 'core:ui-table': {} }],

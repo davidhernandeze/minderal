@@ -37,6 +37,23 @@ const sourceCode: PrimitiveCode = {
   ],
 }
 
+/** DS-23.23: which nodes a node holds: a source, or `{ "@inverse": name }`, a relation's name or `@parent`. */
+const branchesCode: PrimitiveCode = {
+  form: (value) => isString(value) || isPlainObject(value),
+  bound: (value) => (typeof value === 'string' && value.length > 100_000 ? refusal('too_long', 'DS-14.3', [], { limit: 100_000 }) : undefined),
+  parsers: [
+    parser('@branches', [], 'DS-23.23', ({ input, next, reject }) => {
+      if (isPlainObject(input) && Object.hasOwn(input, '@inverse')) {
+        const name = input['@inverse']
+        if (Object.keys(input).length !== 1 || typeof name !== 'string' || (name !== '@parent' && !isMemberName(name))) return reject('not_valid', { type: 'core:branches', reason: '@inverse takes the name of a relation, or @parent' })
+        return next()
+      }
+      if (isQueryValue(input)) return next()
+      return sourcePath(input) === undefined ? reject('not_valid', { type: 'core:branches', reason: 'a source, or { "@inverse": name }' }) : next()
+    }),
+  ],
+}
+
 /**
  * DS-25.19: 2 to 4 parts, each with `@name`, a member name no other part has, and `@from`. What each `@from` names is
  * checked against the copy where the composed definition is judged.
@@ -198,6 +215,7 @@ export const uiCode: ReadonlyMap<string, PrimitiveCode> = new Map([
   ['core:cell-dictionary', cellDictionaryCode],
   ['core:part-list', partListCode],
   ['core:event', eventCode],
+  ['core:branches', branchesCode],
   ['core:member-name', memberNameCode],
   ['core:icon', iconCode],
   ['core:size', sizeCode],

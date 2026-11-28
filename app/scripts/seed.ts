@@ -17,6 +17,7 @@
  *   its corner.
  *
  * - definers (§26): Notice keeps the Titled grid definer, so each notice is a grid with its heading and text;
+ * - trees (DS-23.23): Topics, a tree of topics under topics, each showing what it is about when open;
  * - queries (§25): students, courses and teachers, and Courses by student, a composed definition whose index gives each
  *   student's table of courses;
  * - functions (§24): the staff desk's Mark button marks the employee of its row, adds a notification and logs it;
@@ -411,8 +412,25 @@ export async function seed(core: Core): Promise<void> {
   const notice = await data.create('core:neuron', { '@name': 'Notice', '@fields': { description: 'core:string' }, '@to': { 'core:string': 'description', 'core:ui': { '@extends': titledGrid.id, heading: 'Notice', spacing: 2 } } }, definition)
   const closed = await data.create(notice.id, { description: 'Closed on Monday' })
 
+  // trees (DS-23.23): topics under topics, opened by their inverse relation, each showing what it is about when open
+  const topicDraft = await data.create('core:neuron', { '@name': 'Topic', '@fields': { name: 'core:string', about: { '@extends': 'core:string', '@nullable': true } }, '@to': { 'core:string': 'name' } }, definition)
+  const topic = await data.update(topicDraft.id, topicDraft.rev, { '@fields': { name: 'core:string', about: { '@extends': 'core:string', '@nullable': true }, under: { '@extends': topicDraft.id, '@nullable': true } } })
+  const science = await data.create(topic.id, { name: 'Science', about: 'What we know, and how' })
+  const physics = await data.create(topic.id, { name: 'Physics', about: 'Matter and motion', under: science.id })
+  await data.create(topic.id, { name: 'Optics', about: 'Light', under: physics.id })
+  await data.create(topic.id, { name: 'Biology', about: 'Living things', under: science.id })
+  const topicTree = await data.create('core:neuron', {
+    '@fields': { title: 'core:string', top: topic.id },
+    title: 'Topics',
+    top: science.id,
+    '@to': {
+      'core:string': 'title',
+      'core:ui': { '@extends': 'core:ui-tree', '@of': '${top}', '@each': 'node', '@branches': { '@inverse': 'under' }, 'core:ui-expanded': { 'core:ui-text': { '@text': '${node.about}' } } },
+    },
+  })
+
   const menu = await data.create('core:list', {})
-  for (const id of [front.id, family.id, today.id, living.id, marta.id, launch.id, errands.id, apollo.id, both.id, pau.id, lucia.id, closed.id]) await data.add(menu.id, id)
+  for (const id of [front.id, family.id, today.id, living.id, marta.id, launch.id, errands.id, apollo.id, both.id, pau.id, lucia.id, closed.id, topicTree.id]) await data.add(menu.id, id)
   // a custom theme (§7 example): dark, with an orange accent and a variable of its own; the app's dark theme
   const orangeNight = await data.create('core:theme-dark', { '@title': 'Orange night', '@accent': '#FF8A3D', '@fields': { brand: 'core:color' }, brand: '#00b894' })
   const app = await data.read(core.ui.appId)

@@ -18,6 +18,8 @@ import UiList from './UiList.vue'
 import UiRow from './UiRow.vue'
 import UiTable from './UiTable.vue'
 import UiText from './UiText.vue'
+import UiTree from './UiTree.vue'
+import UiExpanded from './UiExpanded.vue'
 
 /** One element, drawn by the component of the nearest UI definition this core UI supports (core-ui.md UI-1.3, UI-4.2). */
 const props = defineProps<{ element: Element }>()
@@ -37,6 +39,11 @@ const component = computed(() => {
       return UiList
     case 'core:ui-table':
       return UiTable
+    case 'core:ui-tree':
+      return UiTree
+    case 'core:ui-expanded':
+      return UiExpanded
+    case 'core:ui-tree-row':
     case 'core:ui-table-row':
     case 'core:ui-row-options':
     case 'core:ui-row-fluid':

@@ -49,11 +49,16 @@ export interface HoldsFor {
 }
 
 /**
- * One step of an address: a child by its key, an item of a list, or the content of an app with what is open.
- * A fixed child of a grid is the step `@fixed_children`, then its name. An item and a content MAY carry the
- * size of the container they fill.
+ * One step of an address: a child by its key, an item of a list or a node of a tree, the content of an app with what
+ * is open, and, after a node, its branches or what it shows open (DS-23.23). A fixed child of a grid is the step
+ * `@fixed_children`, then its name. An item, a content and an open node MAY carry the size of the container they fill.
  */
-export type AddressStep = { readonly child: string } | { readonly item: string; readonly size?: Size } | { readonly content: string | null; readonly size?: Size }
+export type AddressStep =
+  | { readonly child: string }
+  | { readonly item: string; readonly size?: Size }
+  | { readonly content: string | null; readonly size?: Size }
+  | { readonly branches: true }
+  | { readonly expanded: true; readonly size?: Size }
 
 /** Where a part starts: a thing converted to a UI key, then the steps that lead to the part, and the size it fills. */
 export interface Address {
@@ -101,6 +106,11 @@ export interface Element {
   /** For an input: the neuron and the field it edits (DS-23.19). */
   readonly edits?: { readonly neuron: string; readonly field: string }
   readonly items?: ItemsOf
+  /**
+   * For a node of a tree (DS-23.23): where its branches are, a page at a time as items are, whether it has none, and,
+   * when the tree shows `core:ui-expanded`, the part that shows it open.
+   */
+  readonly node?: { readonly branches: Address; readonly leaf: boolean; readonly expanded?: Address }
   /** For `core:ui-content`: the part that shows what is open, with null for nothing open (DS-23.32). */
   readonly content?: Address
   /**
@@ -222,7 +232,29 @@ interface ContentContext {
   readonly asking: readonly string[]
 }
 
-type Captured = ListContext | ContentContext
+/**
+ * What a tree needs to give its nodes later (DS-23.23, DS-23.30): its first nodes come from its thing, and the
+ * branches of a node from that node, by `@branches` as written where it was.
+ */
+interface TreeContext {
+  readonly kind: 'tree'
+  readonly area: Area
+  readonly sized: boolean
+  /** The tree's thing, for its first nodes. */
+  readonly thing: Thing
+  /** The node whose branches these nodes are, or null for the first nodes. */
+  readonly node: Thing | null
+  readonly itemsUi: string
+  readonly each: string | null
+  readonly itemLayers: readonly Layer[]
+  readonly expandedLayers: readonly Layer[]
+  readonly branches: Json
+  /** The layer that set `@branches`: where its paths start, and the names they see. */
+  readonly branchesLayer: Layer | null
+  readonly asking: readonly string[]
+}
+
+type Captured = ListContext | ContentContext | TreeContext
 
 interface Context {
   readonly budget: Budget
@@ -272,10 +304,18 @@ export class Elements {
       })
     }
     const step = address.steps[boundary] as AddressStep
+    if ('expanded' in step) {
+      // what an open node shows: a part of its own, from the node's level of the tree (DS-23.23, DS-23.30)
+      const level = await this.capture(address, boundary - 1)
+      if ('error' in level) return { element: level.error }
+      const node = address.steps[boundary - 1]
+      if (level.context.kind !== 'tree' || node === undefined || !('item' in node)) return { element: generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'no node there' })]) }
+      return this.expanded(level.context, node.item, address)
+    }
     const captured = await this.capture(address, boundary)
     if ('error' in captured) return { element: captured.error }
     if ('item' in step) {
-      if (captured.context.kind !== 'list') return { element: generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'no list there' })]) }
+      if (captured.context.kind === 'content') return { element: generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'no list there' })]) }
       return this.item(captured.context, step.item, address)
     }
     if ('content' in step) {
@@ -285,14 +325,14 @@ export class Elements {
     return { element: generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'an address ends at a part' })]) }
   }
 
-  /** A page of the items of the list or table at an address (DS-23.20, DS-23.21), each a part (DS-23.30). */
+  /** A page of the items of the list or table, or of the nodes of a tree, at an address (DS-23.20, DS-23.21, DS-23.23), each a part (DS-23.30). */
   async items(address: Address, request: PageRequest, size?: Size): Promise<{ items: Part[]; next: string | null; previous: string | null; missed: boolean; behind: boolean } | { error: Element }> {
     if (idForm(address.key) === 'def') await this.ui.stored(address.key)
     const captured = await this.capture(address, address.steps.length)
     if ('error' in captured) return captured
     const context = captured.context
-    if (context.kind !== 'list') return { error: generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'no list there' })]) }
-    const page = await this.itemPage(context.thing, request)
+    if (context.kind === 'content') return { error: generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'no list there' })]) }
+    const page = context.kind === 'list' ? await this.itemPage(context.thing, request) : await this.nodePage(context, request, address)
     if ('refusals' in page) return { error: generic(null, null, page.refusals) }
     const items: Part[] = []
     for (const id of page.ids) {
@@ -306,12 +346,23 @@ export class Elements {
   /** Evaluates the part that holds the list or content at an address, to take its context (DS-23.30). */
   private async capture(address: Address, end: number): Promise<{ context: Captured } | { error: Element }> {
     const start = lastBoundary(address.steps.slice(0, end))
+    if (nestedParts(address.steps) > MAX_NESTED) return { error: generic(null, null, [refusal('too_deep', 'DS-23.30', [], { limit: MAX_NESTED })]) }
+    const opened = address.steps[start]
+    if (opened !== undefined && 'branches' in opened) {
+      // the branches of the node before it: its level of the tree, with that node as where the nodes come from
+      const node = address.steps[start - 1]
+      if (start !== end - 1 || node === undefined || !('item' in node)) return { error: generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'an address ends at a part' })]) }
+      const level = await this.capture(address, start - 1)
+      if ('error' in level) return level
+      if (level.context.kind !== 'tree') return { error: generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'no tree there' })]) }
+      const thing = await this.nodeThing(level.context, node.item, address)
+      if (thing === null) return { error: generic(null, null, [refusal('nothing_there', 'DS-23.23', [], { node: node.item })]) }
+      // a person opened it: what is inside starts again from it (DS-23.30)
+      return { context: { ...level.context, node: thing, asking: [`${markerOf(thing)} → ${level.context.itemsUi}`] } }
+    }
     const holder: Address = { ...address, steps: address.steps.slice(0, start + 1) }
     const target = address.steps.slice(start + 1, end)
     if (!target.every((step) => 'child' in step)) return { error: generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'an address ends at a part' })]) }
-    if (address.steps.filter((step) => !('child' in step)).length > MAX_NESTED) {
-      return { error: generic(null, null, [refusal('too_deep', 'DS-23.30', [], { limit: MAX_NESTED })]) }
-    }
     const path = target.map((step) => (step as { child: string }).child).join('/')
     let captured: Captured | undefined
     if (start === -1) {
@@ -323,16 +374,19 @@ export class Elements {
       if (captured === undefined) return { error: element.error === null ? generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'nothing at that address' })]) : element }
       return { context: captured }
     }
-    // the holder is an item or a content: evaluate it again, capturing inside it
+    // the holder is an item, a node, a content or an open node: evaluate it again, capturing inside it
     const step = address.steps[start] as AddressStep
-    const outer = await this.capture(address, start)
+    const outer = await this.capture(address, 'expanded' in step ? start - 1 : start)
     if ('error' in outer) return outer
     const size = 'size' in step ? step.size : undefined
     const area = size !== undefined ? rootArea(size) : outer.context.area
     const sized = size !== undefined || outer.context.sized
+    const node = address.steps[start - 1]
     const { element } = await this.run(holder, outer.context.asking, area, sized, async (context) => {
       if ('item' in step && outer.context.kind === 'list') return this.itemElement(outer.context, step.item, context)
+      if ('item' in step && outer.context.kind === 'tree') return this.nodeElement(outer.context, step.item, context)
       if ('content' in step && outer.context.kind === 'content') return this.contentElement(outer.context, step.content, context)
+      if ('expanded' in step && outer.context.kind === 'tree' && node !== undefined && 'item' in node) return this.expandedElement(outer.context, node.item, context)
       return generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'an address ends at a part' })])
     }, path, (found) => (captured = found))
     if (captured === undefined) return { error: element.error === null ? generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'nothing at that address' })]) : element }
@@ -340,10 +394,12 @@ export class Elements {
   }
 
   /** One item of a list, as a part with a budget of its own (DS-23.30), in the space of the list or the size it was asked at. */
-  private async item(context: ListContext, id: string, address: Address): Promise<{ element: Element; holds_for?: HoldsFor }> {
+  private async item(context: ListContext | TreeContext, id: string, address: Address): Promise<{ element: Element; holds_for?: HoldsFor }> {
     const step = address.steps.at(-1)
     const size = step !== undefined && 'size' in step ? step.size : undefined
-    return this.run(address, context.asking, size !== undefined ? rootArea(size) : context.area, size !== undefined || context.sized, async (inner) => this.itemElement(context, id, inner))
+    return this.run(address, context.asking, size !== undefined ? rootArea(size) : context.area, size !== undefined || context.sized, async (inner) =>
+      context.kind === 'list' ? this.itemElement(context, id, inner) : this.nodeElement(context, id, inner),
+    )
   }
 
   private async itemElement(context: ListContext, id: string, inner: Context): Promise<Element> {
@@ -382,7 +438,7 @@ export class Elements {
     const holds = { min_width: null, max_width: null, min_height: null, max_height: null }
     const context: Context = { budget: new Budget(UI_BUDGET), asking: [...asking], path: [], address, area, visible: area, sized, holds, target, captured: undefined }
     // more than 32 parts inside one another is an error (DS-23.30)
-    if (address.steps.filter((step) => !('child' in step)).length > MAX_NESTED) return { element: generic(null, address.thing, [refusal('too_deep', 'DS-23.30', [], { limit: MAX_NESTED })]) }
+    if (nestedParts(address.steps) > MAX_NESTED) return { element: generic(null, address.thing, [refusal('too_deep', 'DS-23.30', [], { limit: MAX_NESTED })]) }
     try {
       const element = await evaluate(context)
       if (context.captured !== undefined) found?.(context.captured)
@@ -671,6 +727,7 @@ export class Elements {
     }
 
     if (isGrid) return this.grid(element, layers, thing, context)
+    if (uiChain.includes('core:ui-tree')) return this.tree(element, layers, thing, context)
     if (isList) return this.list(element, uiChain, layers, thing, context)
     if (uiChain.includes('core:ui-content')) {
       // the content is a part of its own (DS-23.30); with nothing open it shows the thing of @of (DS-23.32)
@@ -945,6 +1002,135 @@ export class Elements {
     return { element }
   }
 
+  /**
+   * A tree (DS-23.23): its first nodes, a page at a time as items are, each a part (DS-23.30). It takes the child its
+   * nodes take as layer 1, and `core:ui-expanded`.
+   */
+  private async tree(element: { -readonly [K in keyof Element]: Element[K] }, layers: readonly Layer[], thing: Thing, context: Context): Promise<Built> {
+    const itemsUi = element.attributes['@items_ui'] as string
+    const each = (element.attributes['@each'] as string | null) ?? null
+    const reports = element.left_out as Refusal[]
+    for (const report of this.childReports(layers, element.ui as string, context, (child) => child === itemsUi || child === EXPANDED)) reports.push(report)
+    const branchesLayer = layers.find((layer) => Object.hasOwn(layer.attributes, '@branches')) ?? null
+    const branches = (element.attributes['@branches'] as Json | undefined) ?? null
+    const itemLayers = this.childLayers(layers, itemsUi, false).layers
+    const expandedLayers = this.childLayers(layers, EXPANDED, false).layers
+    // each node has the width of the tree, and no limit down (DS-23.40)
+    if (context.target === context.path.join('/')) {
+      context.captured = { kind: 'tree', area: { width: context.area.width, height: NO_LIMIT }, sized: context.sized, thing, node: null, itemsUi, each, itemLayers, expandedLayers, branches, branchesLayer, asking: [...context.asking] }
+    }
+    element.items = { address: { ...context.address, steps: [...context.address.steps, ...context.path.map((child) => ({ child }))] }, page_size: 50 }
+    return { element }
+  }
+
+  /**
+   * Where the nodes of a level come from (DS-23.23): the first nodes are the items of the tree's thing when it is a list,
+   * or else the thing itself; a node's branches follow `@branches`.
+   */
+  private async level(context: TreeContext, use: Context): Promise<Level | { refusals: readonly Refusal[] }> {
+    const node = context.node
+    if (node === null) return isListThing(context.thing) ? { kind: 'list', of: context.thing } : { kind: 'ids', ids: [context.thing.kind === 'neuron' ? context.thing.id : SELF] }
+    const branches = context.branches
+    // null: its items when it is a list, and otherwise its children (DS-20.12)
+    if (branches === null) return isListThing(node) ? { kind: 'list', of: node } : node.kind === 'neuron' ? { kind: 'children', parent: node.id } : { kind: 'ids', ids: [] }
+    if (isObject(branches) && typeof branches['@inverse'] === 'string') {
+      if (node.kind !== 'neuron') return { kind: 'ids', ids: [] }
+      const name = branches['@inverse']
+      // by @position under @parent (DS-20.15), and otherwise by _id
+      if (name === '@parent') return { kind: 'children', parent: node.id }
+      const rows = (await this.ui.lookups?.holders(node.id, name)) ?? []
+      return { kind: 'ids', ids: [...new Set(rows.filter((row) => !row.deleted).map((row) => row.holder))].sort(byCodePoint) }
+    }
+    // a source, read where @branches was written, with the node under the name of @each
+    const written = context.branchesLayer
+    const scope = new Map(written?.scope ?? [])
+    if (context.each !== null) scope.set(context.each, node)
+    const source: Layer = { attributes: { '@of': branches }, children: {}, grid: {}, fixed: {}, start: written?.start ?? node, scope, quiet: false }
+    const reached = await this.of(source, use)
+    if ('element' in reached) return { refusals: reached.element.error ?? [] }
+    const thing = reached.thing
+    if (thing === null) return { kind: 'ids', ids: [] }
+    if (isListThing(thing)) return { kind: 'list', of: thing }
+    return { kind: 'ids', ids: thing.kind === 'neuron' ? [thing.id] : [] }
+  }
+
+  /** A page of the nodes of a level, by their ids. */
+  private async nodePage(context: TreeContext, request: PageRequest, address: Address): Promise<{ ids: string[]; next: string | null; previous: string | null; missed?: boolean; behind?: boolean } | { refusals: readonly Refusal[] }> {
+    const level = await this.level(context, scratch(address))
+    if ('refusals' in level) return level
+    if (level.kind === 'list') return this.itemPage(level.of, request)
+    const limit = Math.max(1, Math.min(request.limit ?? 50, 1000))
+    if (level.kind === 'children') {
+      if (this.ui.lists === undefined) return { ids: [], next: null, previous: null }
+      const page = await this.ui.lists.children(level.parent, { ...request, limit })
+      return { ids: page.items.map((row) => row.child), next: page.next, previous: page.previous }
+    }
+    const ids = level.ids
+    let start = request.after !== undefined ? Number(request.after) + 1 : request.before !== undefined ? Math.max(0, Number(request.before) - limit) : request.from === 'end' ? Math.max(0, ids.length - limit) : 0
+    if (!Number.isInteger(start) || start < 0) start = 0
+    const end = Math.min(ids.length, request.before !== undefined ? Number(request.before) : start + limit)
+    return { ids: ids.slice(start, end), next: end < ids.length && end > start ? String(end - 1) : null, previous: start > 0 && end > start ? String(start) : null }
+  }
+
+  /** The thing of a node of a level, by the id its page gave. */
+  private async nodeThing(context: TreeContext, id: string, address: Address): Promise<Thing | null> {
+    const level = await this.level(context, scratch(address))
+    if ('refusals' in level) return null
+    if (level.kind === 'list') return this.itemThing(level.of, id)
+    if (id === SELF) return context.node === null && context.thing.kind !== 'neuron' ? context.thing : null
+    if (level.kind === 'ids' && !level.ids.includes(id)) return null
+    return (await this.ui.neuron(id)) ?? null
+  }
+
+  /** One node: the item it is asked for (DS-23.23), and where its branches and what it shows open are. */
+  private async nodeElement(context: TreeContext, id: string, inner: Context): Promise<Element> {
+    const thing = await this.nodeThing(context, id, inner.address)
+    if (thing === null) return generic(null, null, [refusal('nothing_there', 'DS-23.23', [], { node: id })])
+    const scope = (layer: Layer): Scope => (context.each === null ? layer.scope : new Map([...layer.scope, [context.each, thing]]))
+    const built = await this.ask(thing, context.itemsUi, context.itemLayers.map((layer) => ({ ...layer, scope: scope(layer) })), inner, null)
+    if ('leftOut' in built) return generic(null, refOf(thing), built.leftOut === null ? [] : [built.leftOut])
+    // a node in error opens nothing
+    if (built.element.error !== null || built.element.ui === null) return built.element
+    const address = inner.address
+    const branches = await this.level({ ...context, node: thing }, inner)
+    const leaf = 'refusals' in branches || (await this.levelEmpty(branches))
+    const node = {
+      branches: { ...address, steps: [...address.steps, { branches: true as const }] },
+      leaf,
+      ...(context.expandedLayers.length > 0 ? { expanded: { ...address, steps: [...address.steps, { expanded: true as const }] } } : {}),
+    }
+    return { ...built.element, node }
+  }
+
+  private async levelEmpty(level: Level): Promise<boolean> {
+    if (level.kind === 'ids') return level.ids.length === 0
+    if (level.kind === 'children') return this.ui.lists === undefined || (await this.ui.lists.children(level.parent, { limit: 1 })).items.length === 0
+    const page = await this.itemPage(level.of, { limit: 1 })
+    return 'refusals' in page || page.ids.length === 0
+  }
+
+  /** What an open node shows, as a part of its own (DS-23.23, DS-23.30), in the space of the tree or the size it was asked at. */
+  private async expanded(context: TreeContext, id: string, address: Address): Promise<{ element: Element; holds_for?: HoldsFor }> {
+    const step = address.steps.at(-1)
+    const size = step !== undefined && 'size' in step ? step.size : undefined
+    return this.run(address, [], size !== undefined ? rootArea(size) : context.area, size !== undefined || context.sized, async (inner) => this.expandedElement(context, id, inner))
+  }
+
+  /** The node's own `core:ui-expanded` with the tree's child as its layer 1, or the child alone when it has none. */
+  private async expandedElement(context: TreeContext, id: string, inner: Context): Promise<Element> {
+    const thing = await this.nodeThing(context, id, inner.address)
+    if (thing === null) return generic(null, null, [refusal('nothing_there', 'DS-23.23', [], { node: id })])
+    if (context.expandedLayers.length === 0) return generic(null, refOf(thing), [refusal('not_valid', 'DS-23.23', [], { reason: 'the tree shows no core:ui-expanded' })])
+    // a person opened it: inside, what counts is from it on, and the node under its key again is a cycle (DS-23.30)
+    inner.asking.splice(0, inner.asking.length, `${markerOf(thing)} → ${context.itemsUi}`)
+    const scope = (layer: Layer): Scope => (context.each === null ? layer.scope : new Map([...layer.scope, [context.each, thing]]))
+    const layers = context.expandedLayers.map((layer) => ({ ...layer, scope: scope(layer) }))
+    const own = await this.entries(thing, EXPANDED, inner)
+    const built = own !== undefined ? await this.ask(thing, EXPANDED, layers, inner, null) : await this.build(EXPANDED, layers, [], thing, inner, null)
+    if ('element' in built) return built.element
+    return generic(null, refOf(thing), built.leftOut === null ? [] : [built.leftOut])
+  }
+
   /** The farthest layer of a form: a child for each author field, named as the field (DS-23.28). */
   private formLayer(thing: Thing & { kind: 'neuron' }): Layer {
     const children: Record<string, Json> = {}
@@ -1118,6 +1304,9 @@ export class Elements {
         names[name] = boundJson(item)
       }
       return { value: { '@run': value, '@on': boundJson(layer.start), '@names': names, '@fill': boundJson(innermost === undefined ? (shows ?? null) : innermost) } }
+    } else if (chain.includes('core:branches')) {
+      // never a template: kept as written, and read at each node (DS-23.23, DS-23.9)
+      result = value
     } else if (typeof value === 'string') {
       const parts = parseTemplate(value)
       if (!parts.ok) return { refusals: [refusal('not_valid', 'DS-16.19', [], { type: 'core:string-template', reason: parts.reason })] }
@@ -1223,6 +1412,29 @@ export function uiChainOf(snapshot: Snapshot, id: string): string[] | undefined 
   const chain = chainOf(snapshot, id)
   if (!chain.ok || !chain.chain.includes('core:ui')) return undefined
   return chain.chain.slice(0, chain.chain.indexOf('core:inline'))
+}
+
+/** The key of what an open node shows (DS-23.23). */
+const EXPANDED = 'core:ui-expanded'
+/** The id of a first node that is the tree's thing itself, when that is a value. */
+const SELF = '@'
+
+/** Where the nodes of a level come from: the items of a list, the children of a parent, or ids. */
+type Level = { readonly kind: 'list'; readonly of: Thing } | { readonly kind: 'children'; readonly parent: string } | { readonly kind: 'ids'; readonly ids: readonly string[] }
+
+function isListThing(thing: Thing): boolean {
+  return (thing.kind === 'neuron' && Lists.isList(thing)) || (thing.kind === 'value' && (Array.isArray(thing.value) || thing.type === 'core:query'))
+}
+
+/** A context to evaluate a source with, outside an element, with a budget of its own. */
+function scratch(address: Address): Context {
+  const area = rootArea(undefined)
+  return { budget: new Budget(UI_BUDGET), asking: [], path: [], address, area, visible: area, sized: false, holds: { min_width: null, max_width: null, min_height: null, max_height: null }, target: undefined, captured: undefined }
+}
+
+/** How many parts an address goes through: items, nodes, contents and open nodes (DS-23.30); branches are none. */
+function nestedParts(steps: readonly AddressStep[]): number {
+  return steps.filter((step) => !('child' in step) && !('branches' in step)).length
 }
 
 function lastBoundary(steps: readonly AddressStep[]): number {

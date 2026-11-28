@@ -215,3 +215,30 @@ describe('core-ui.md §1 and §4 drawing', () => {
     expect(inject('runtime')).toBe('browser')
   })
 })
+
+describe('trees (dataset.md DS-23.23)', () => {
+  it('draws the first nodes; opening one shows its branches and what it shows open, and closing hides them', async () => {
+    const core = await fresh()
+    const data = core.dataset
+    const draft = await data.create('core:neuron', { '@name': 'topic', '@fields': { name: 'core:string' }, '@to': { 'core:string': 'name' } }, definition)
+    const topic = await data.update(draft.id, draft.rev, { '@fields': { name: 'core:string', under: { '@extends': draft.id, '@nullable': true } } })
+    const root = await data.create(topic.id, { name: 'Science' })
+    await data.create(topic.id, { name: 'Physics', under: root.id })
+    await data.create(topic.id, { name: 'Biology', under: root.id })
+    const map = await data.create('core:neuron', {
+      '@fields': { top: topic.id },
+      top: root.id,
+      '@to': { 'core:ui': { '@extends': 'core:ui-tree', '@of': '${top}', '@each': 'node', '@branches': { '@inverse': 'under' }, 'core:ui-expanded': { 'core:ui-text': { '@text': 'about ${node}' } } } },
+    })
+    const host = draw(core, (await core.ui.element(map.id)).element)
+    await until(() => host.querySelectorAll('[role=treeitem]').length === 1)
+    expect(host.querySelector('[role=treeitem]')?.textContent).toContain('Science')
+    expect(host.textContent).not.toContain('Physics')
+    ;(host.querySelector('.toggle') as HTMLButtonElement).click()
+    await until(() => host.textContent?.includes('Physics') === true && host.textContent.includes('about Science'))
+    expect([...host.querySelectorAll('[role=group] [role=treeitem]')].map((one) => one.textContent?.includes('Physics') || one.textContent?.includes('Biology'))).toEqual([true, true])
+    expect(host.querySelector('[role=treeitem]')?.getAttribute('aria-expanded')).toBe('true')
+    ;(host.querySelector('.toggle') as HTMLButtonElement).click()
+    await until(() => host.textContent?.includes('Physics') === false)
+  })
+})

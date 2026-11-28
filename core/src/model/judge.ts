@@ -67,8 +67,11 @@ export interface Judgment {
 
 /** Keys of a declaration that are not parameters or target conditions (DS-14.8). */
 const DECLARATION_KEYS = new Set(['@extends', '@nullable', '@default', '@label', '@was'])
-/** Keys of the syntaxes core definitions read: the children of a custom UI (DS-23.3), the cases of `core:to-choice` (DS-17.22) and `core:condition` (DS-25.6). */
-const SYNTAX_KEYS = ['@children', '@fixed_children', '@if', '@then', '@has', '@equals', '@any', '@none', '@is', '@not', '@one_of', '@under', '@over', '@at_least', '@at_most', '@matches', '@starts_with', '@contains']
+/**
+ * Keys of the syntaxes core definitions read: the children of a custom UI (DS-23.3), the cases of `core:to-choice`
+ * (DS-17.22), `core:condition` (DS-25.6) and `core:branches` (DS-23.23).
+ */
+const SYNTAX_KEYS = ['@inverse', '@children', '@fixed_children', '@if', '@then', '@has', '@equals', '@any', '@none', '@is', '@not', '@one_of', '@under', '@over', '@at_least', '@at_most', '@matches', '@starts_with', '@contains']
 
 const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value)
 

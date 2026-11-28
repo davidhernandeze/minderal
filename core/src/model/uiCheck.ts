@@ -74,7 +74,9 @@ function checkObject(
   const declared = uiAttributes(snapshot, uiChain)
   if (uiChain.includes('core:ui-grid')) checkGrid(value, at, snapshot, primitives, refusals)
   const isGrid = uiChain.includes('core:ui-grid')
-  const isList = uiChain.includes('core:ui-list') || uiChain.includes('core:ui-table')
+  // a tree takes the child its nodes take, and what an open node shows (DS-23.20, DS-23.23)
+  const isTree = uiChain.includes('core:ui-tree')
+  const isList = isTree || uiChain.includes('core:ui-list') || uiChain.includes('core:ui-table')
   const takes = uiChain.some((id) => TAKES_CHILDREN.has(id))
   const itemsUi = typeof value['@items_ui'] === 'string' && !value['@items_ui'].includes('${') ? value['@items_ui'] : (declared.get('@items_ui')?.['@default'] as string | undefined)
   for (const [key, inner] of Object.entries(value)) {
@@ -91,7 +93,7 @@ function checkObject(
       continue
     }
     // a grid takes one content (DS-23.34); whether it holds more is an error in that grid when it is shown
-    if (!isGrid && (isList ? key !== itemsUi : !takes)) {
+    if (!isGrid && (isList ? key !== itemsUi && !(isTree && key === 'core:ui-expanded') : !takes)) {
       refusals.push(refusal('unknown_key', 'DS-23.11', path, { key, ui, reason: 'takes no such child' }))
       continue
     }
@@ -194,7 +196,7 @@ function checkDefiner(value: JsonObject, key: string, at: readonly PathStep[], s
 function literalProblem(value: Json, declaration: JsonObject, snapshot: Snapshot, primitives: Primitives): readonly Refusal[] | undefined {
   const type = typeof declaration['@extends'] === 'string' ? declaration['@extends'] : 'core:primitive'
   const chain = chainOf(snapshot, type)
-  const never = chain.ok && (chain.chain.includes('core:source') || chain.chain.includes('core:event'))
+  const never = chain.ok && (chain.chain.includes('core:source') || chain.chain.includes('core:event') || chain.chain.includes('core:branches'))
   if (!never) {
     if (typeof value === 'string') {
       const parts = parseTemplate(value)
