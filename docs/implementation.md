@@ -698,11 +698,38 @@ Deferred in phase 7, and built after phase 15, when T5 needed them.
   - the renderer keeps which nodes are open in the component, as UI state (UI-4.5);
   - the seed has Topics, a tree of topics under topics.
 
+### Phase 16 · Revisions, publishing and superseded writes
+
+- **Spec:** `cluster.md` §5, §6 and §7; DS-3.4–3.6, DS-20.4, DS-24.20.
+- **Work:**
+  - the core makes its own revision ids, with the time of the write (CL-5.1, CL-5.2), and stores every write with
+    them; a neuron instance gives that time (DS-20.4);
+  - the publisher is recorded in the cluster document (CL-6.1); it ends the branches it receives that compete with a
+    published revision, or the newer of several unpublished ones (CL-6.3, CL-6.4);
+  - every copy reads the current revision of a neuron by CL-6.5, not by CouchDB's own choice of winner;
+  - a core learns that its writes are superseded, keeps them as local system records, reports them, lists them, and
+    gives what a merge needs (CL-7.1–7.4); a run reports what of it was superseded (DS-24.20).
+- **Milestones:** the lamp of the `cluster.md` examples, written offline on a phone while the desk publishes; two
+  phones that meet away from the desk.
+
+### Phase 17 · Groups, purges and received writes
+
+- **Spec:** `cluster.md` §8, §9 and §10; DS-18.12, DS-20.21, DS-20.22, DS-22.12.
+- **Work:** group records written with a saving and with a deletion and its entries, published whole or superseded
+  whole; purge records that reach every copy and refuse what comes after; the gate of gap 20 cited by its rules.
+- **Milestones:** a saving whose owner is superseded on another copy; a tablet away for a long time that pulls a
+  purge.
+
+### Phase 18 · Nodes, joining and presence
+
+- **Spec:** `cluster.md` §1–§4 and §11.
+- **Work:** most of it is built (joining, channels, relays, notices, client mode, presence). Tests cite its rules,
+  and fill what is missing: copying from the publisher on joining (CL-2.2), and the publisher first in client mode
+  (CL-3.4).
+- **Milestone:** `npm run rules -- --missing` reports nothing outside the deferred and review lists.
+
 ## Deferred, outside these phases
 
-- **Publishing and superseded writes** (DS-3.4–3.6, DS-18.12, DS-20.4, DS-22.12, DS-24.20) wait for the rules of
-  `cluster.md`. Until then, copies settle conflicts the CouchDB way. DS-3.3 holds, but DS-3.5 and
-  DS-3.6 do not.
 - **Asynchronous functions and permissions** (DS-24.24–24.29) wait for `capabilities.md`.
 - **Formatted text** (UI-3.5–3.6, T7) waits until it is specified.
 - **Binary content** (DS-4.5) waits for the `disk` capability of `capabilities.md`.
@@ -972,3 +999,6 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 14 Definers | done | 20 | a174166 |
 | 15 Safety and conformance | done | 22 | 0b651ef |
 | Trees, after phase 15 | done | 23 | d825f04 |
+| 16 Revisions, publishing, superseded writes | | | |
+| 17 Groups, purges, received writes | | | |
+| 18 Nodes, joining, presence | | | |

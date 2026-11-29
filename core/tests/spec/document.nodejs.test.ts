@@ -11,6 +11,7 @@ const repository = fileURLToPath(new URL('../../../', import.meta.url))
 const documents = [
   { file: 'docs/dataset.md', prefix: 'DS' },
   { file: 'docs/core-ui.md', prefix: 'UI' },
+  { file: 'docs/cluster.md', prefix: 'CL' },
 ]
 const PARTS = ['Examples', 'Rationale', 'Deferred', 'Open questions']
 

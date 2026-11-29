@@ -306,16 +306,16 @@ must guarantee.
   winning revision of each.
 - **DS-3.4** A write is **published** once its place among the writes to its neuron is settled for every
   copy. What a copy receives on reconnecting is already published; what it wrote offline is not.
-  How a write is published → `cluster.md`.
+  How a write is published → `cluster.md` CL-6.2.
 - **DS-3.5** The first published write wins. When a copy holds an unpublished write to a neuron and
   receives a published one that did not know of it, the received revision becomes the current one
   and the copy's own write is **superseded**: it is never published. A core MUST report a superseded
   write and MUST keep it with its content as a system record (DS-4.3), outside the neurons, for a
   later merge. The merge itself → `cluster.md`.
-- **DS-3.6** When two copies meet, and each holds a write to a neuron that did not know of the other's
-  and neither is published, the oldest wins: the one whose core recorded the earlier time when it
-  wrote it, and, at the same time, the smaller revision id compared by code point. It is published
-  and the other is superseded.
+- **DS-3.6** When two writes to a neuron that did not know of each other meet, and neither is published, the
+  oldest wins: the one whose core recorded the earlier time when it wrote it, and, at the same time, the smaller
+  revision id compared by code point. Every copy that holds both reads it as current, and it is published before
+  the other, which is then superseded, unless another write was published first (`cluster.md` CL-6.4, CL-6.6).
 - **DS-3.7** A dataset is self-describing: a core interprets every neuron using only the
   neurons of its copy and the core definitions of its library.
 - **DS-3.8** A core MUST enforce every rule of this document on its own writes, and refuse a
@@ -378,8 +378,7 @@ its definition (valid on one, invalid on the other).
 ### Deferred
 
 - How copies exchange and publish writes, what happens when a device's clock is wrong, how superseded
-  writes are kept and merged, and client mode. →
-  `cluster.md`.
+  writes are kept and merged, and client mode: specified in `cluster.md`.
 
 ## §4 Neurons
 
@@ -392,7 +391,7 @@ neuron; anything else stored with the dataset belongs to the core.
   document holds exactly one neuron.
 - **DS-4.3** A core MAY store system records next to the neurons, for its own operation. System
   records are not neurons: no widget can read or write them, and DS-1.5 does not apply to them.
-  They are specified in `cluster.md`.
+  They are specified in `cluster.md`, which says which of them replicate (CL-1.5).
 - **DS-4.4** A structure nested inside a neuron is a value of one of that neuron's fields, never
   a neuron.
 - **DS-4.5** Binary content MUST be reached through a neuron. Where it is stored is specified in
@@ -2788,8 +2787,8 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
 - **DS-20.3** Only the core sets `@created_at`, `@deleted_at`, `@position` and `@logs`. A core MUST refuse a
   local write in which an author gives one of them a value other than the stored one. Parsing leaves
   them out of its result. Core definitions hold none of them, nor `@parent`, and all read `null` on them.
-- **DS-20.4** When a neuron was last written is recorded with its revision (DS-3.6), not in a key. A
-  neuron instance (DS-18.1) gives it.
+- **DS-20.4** When a neuron was last written is the time in its revision id (`cluster.md` CL-5.1), not a key.
+  A neuron instance (DS-18.1) gives it.
 
 ### Definitions
 

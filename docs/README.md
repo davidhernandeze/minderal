@@ -6,7 +6,7 @@ Each document owns one subject and cites the others by rule id.
 | document | owns | rule ids | status |
 | --- | --- | --- | --- |
 | `dataset.md` | what a dataset is, the rules every neuron follows, what every copy guarantees | `DS-` | in progress |
-| `cluster.md` | how copies of a dataset find each other and exchange writes | `CL-` | scope only |
+| `cluster.md` | how copies of a dataset find each other, exchange writes, and publish them | `CL-` | in progress |
 | `core-ui.md` | the engine that shows a dataset on one runtime: themes, safe rendering, drawing, sizes and grids | `UI-` | in progress |
 | `grid-cases.json` | the cases every core's grid calculator gives (`dataset.md` DS-23.51) | none | binding |
 | `capabilities.md` | what a node can do beyond holding a copy, such as storing files | `CP-` | scope only |

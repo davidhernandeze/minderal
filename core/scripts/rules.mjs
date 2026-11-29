@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Rule coverage: which rules of docs/dataset.md and docs/core-ui.md the tests cite.
+ * Rule coverage: which rules of docs/dataset.md, docs/core-ui.md and docs/cluster.md the tests cite.
  *
  *   node scripts/rules.mjs              coverage by section
  *   node scripts/rules.mjs --phase 1    the rules in the scope of a phase of docs/implementation.md, and
@@ -20,6 +20,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 const specs = [
   { file: 'docs/dataset.md', prefix: 'DS' },
   { file: 'docs/core-ui.md', prefix: 'UI' },
+  { file: 'docs/cluster.md', prefix: 'CL' },
 ]
 const testRoots = ['core/tests', 'app/tests']
 
@@ -36,7 +37,7 @@ async function definedRules() {
 }
 
 /** Expands `DS-21.9–21.13` and `DS-21.9-21.13` into each id, and keeps single ids. */
-function citations(text, prefixes = ['DS', 'UI']) {
+function citations(text, prefixes = ['DS', 'UI', 'CL']) {
   const ids = new Set()
   const pattern = new RegExp(`\\b(${prefixes.join('|')})-(\\d+)\\.(\\d+)(?:\\s*[–-]\\s*(?:(\\d+)\\.)?(\\d+))?`, 'g')
   for (const match of text.matchAll(pattern)) {
@@ -89,8 +90,12 @@ async function phaseScope(phase, rules) {
     for (const rule of rules) if (rule.prefix === prefix && rule.section === sectionNumber) scope.add(rule.id)
   }
   // `core-ui.md §1, §3 and §4` lists sections of core-ui.md; every other `§N` is a section of dataset.md
-  spec = spec.replace(/`?core-ui\.md`?\s+§\d+(?:(?:,\s*|\s+and\s+)§\d+)*/g, (list) => {
-    for (const number of list.slice(list.indexOf('§')).match(/\d+/g) ?? []) addSection('UI', Number(number))
+  spec = spec.replace(/`?(core-ui|cluster)\.md`?\s+§\d+(?:(?:,\s*|\s+and\s+)§\d+|–§\d+)*/g, (list, name) => {
+    const prefix = name === 'cluster' ? 'CL' : 'UI'
+    const numbers = (list.slice(list.indexOf('§')).match(/\d+/g) ?? []).map(Number)
+    // `§1–§4` names the sections from one to the other
+    for (const range of list.matchAll(/§(\d+)–§(\d+)/g)) for (let n = Number(range[1]); n <= Number(range[2]); n += 1) numbers.push(n)
+    for (const number of numbers) addSection(prefix, number)
     return ''
   })
   for (const match of spec.matchAll(/§(\d+)/g)) addSection('DS', Number(match[1]))
