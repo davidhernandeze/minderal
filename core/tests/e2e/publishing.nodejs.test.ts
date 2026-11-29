@@ -192,5 +192,26 @@ describe('cluster.md §8 groups and §10 received writes, on copies made directl
     await away.destroy()
     await copy.destroy()
   })
+
+  it('CL-6.2, CL-8.3, CL-9.2: a group that reaches the publisher after a revision it stored, settled or not, gives way to it', async () => {
+    const phone = memoryDatabase()
+    const desk = memoryDatabase()
+    const publisher = new Publisher(desk, () => true)
+    const [created] = await writeRevisions(desk, [{ _id: LAMP, price: 12 }], at('2026-11-28T10:00:00Z'))
+    const [deleted] = await writeRevisions(desk, [{ _id: LAMP, _rev: (created as { rev: string }).rev, price: 12, '@deleted_at': '2026-11-28T10:01:00.000Z' }], at('2026-11-28T10:01:00Z'))
+    await publisher.settle([LAMP])
+    await phone.replicate.from(desk)
+    const rev = (deleted as { rev: string }).rev
+    // the phone purges; the desk stores a restore, which it has not settled when the purge arrives
+    await writeRevisions(phone, [{ _id: `sys:purge:${LAMP}` }, { _id: LAMP, _rev: rev, _deleted: true }], at('2026-11-28T10:02:00Z'), undefined, { group: true })
+    await writeRevisions(desk, [{ _id: LAMP, _rev: rev, price: 12 }], at('2026-11-28T10:03:00Z'))
+    await phone.replicate.to(desk)
+    const records = (await desk.allDocs({ startkey: 'sys:', endkey: 'sys:\uffff' })).rows.map((row) => row.id)
+    await publisher.settle(records.sort())
+    expect((await readCurrent(desk, LAMP, false))?.['price']).toBe(12)
+    expect(await liveLeaves(desk, `sys:purge:${LAMP}`)).toEqual([])
+    await phone.destroy()
+    await desk.destroy()
+  })
 })
 

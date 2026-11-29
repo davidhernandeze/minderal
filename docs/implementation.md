@@ -752,6 +752,9 @@ Deferred in phase 7, and built after phase 15, when T5 needed them.
     revisions from then on (CL-10.2). A copy learns that a purge is published when the record comes back marked
     published (CL-9.1 was changed to say so): a pull applies the replication filter before it knows what the copy
     holds, so a record merely seen on the publisher may not be settled yet;
+  - a group's write gives way to any live revision of its neuron the publisher stored before the group came, settled
+    or not: under CL-6.2 that revision is published already. Judging only by the recorded published revision let a
+    purge end a restore the publisher had stored but not yet settled;
   - DS-18.12's "another neuron relates to it" is not yet checked when a group is superseded: a created neuron that
     was written again keeps its branch, one only related to does not.
 

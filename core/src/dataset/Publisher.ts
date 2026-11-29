@@ -177,10 +177,15 @@ export class Publisher {
       }
     }
     let lost = false
+    const named = new Set(record.writes.map((write) => write.rev))
     for (const revision of revisions) {
       const published = this.published.get(revision._id) ?? (await publishedRev(this.database, revision._id))
-      const alive = revision._deleted === true || (await liveLeaves(this.database, revision._id)).some((leaf) => follows(leaf, revision._rev))
-      if (!alive || (published !== undefined && !follows(revision, published))) lost = true
+      const leaves = await liveLeaves(this.database, revision._id)
+      const alive = revision._deleted === true || leaves.some((leaf) => follows(leaf, revision._rev))
+      // a live revision this copy stored that does not follow the group's is published already (CL-6.2), even when
+      // it is not settled yet: the group came after it
+      const before = leaves.some((leaf) => !named.has(leaf._rev) && !follows(leaf, revision._rev))
+      if (!alive || before || (published !== undefined && !follows(revision, published))) lost = true
     }
     for (const write of record.writes) this.pending.delete(write.rev)
     await this.savePending()
