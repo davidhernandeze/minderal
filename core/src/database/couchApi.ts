@@ -1,4 +1,5 @@
 import { ReceivedGate, receivable } from '../dataset/received.js'
+import { purgedIds } from '../dataset/purges.js'
 import { readCurrent, writeRevisions } from '../storage/revisions.js'
 import { noteOwnWrite } from '../dataset/superseded.js'
 import { CouchError } from './CouchError.js'
@@ -169,19 +170,21 @@ async function bulkGet(database: PouchDB.Database, query: Map<string, string>, b
 async function bulkDocs(context: CouchContext, body: unknown): Promise<CouchResponse> {
   const { database } = context
   const { docs, newEdits } = bulkDocsRequest(body)
+  const group = typeof body === 'object' && body !== null && 'minderal_group' in body && body.minderal_group === true
   // a neuron holding a key DS-5.5 forbids is refused before storage copies it, and recorded (DS-13.6)
-  const gate = new ReceivedGate()
+  const gate = new ReceivedGate({ purged: newEdits ? new Set() : await purgedIds(database) })
   const allowed = docs.filter((doc) => !doc._id.startsWith('_design/') && gate.filter(doc))
   const forbidden = docs
     .filter((doc) => doc._id.startsWith('_design/'))
     .map((doc) => ({ id: doc._id, error: 'forbidden', reason: CLUSTER_WRITE_FORBIDDEN }))
+  const taken = new Set(allowed)
   const refused = docs
-    .filter((doc) => !doc._id.startsWith('_design/') && !receivable(doc))
-    .map((doc) => ({ id: doc._id, error: 'forbidden', reason: 'It holds a key DS-5.5 forbids (DS-13.6)' }))
+    .filter((doc) => !doc._id.startsWith('_design/') && !taken.has(doc) && doc._deleted !== true)
+    .map((doc) => ({ id: doc._id, error: 'forbidden', reason: receivable(doc) ? 'Its neuron was purged (cluster.md CL-10.2)' : 'It holds a key DS-5.5 forbids (DS-13.6)' }))
   await gate.flush(database)
   if (newEdits) {
     // writes made here for another core are this copy's own (CL-3.4, CL-5.1)
-    const results = allowed.length === 0 ? [] : await writeRevisions(database, allowed, Date.now, async (id, rev, parent) => noteOwnWrite(database, id, rev, parent))
+    const results = allowed.length === 0 ? [] : await writeRevisions(database, allowed, Date.now, async (id, rev, parent) => noteOwnWrite(database, id, rev, parent), { group })
     const written = results.map((result) => ('error' in result ? { id: result.id, error: 'conflict', reason: 'Document update conflict.' } : { ok: true, id: result.id, rev: result.rev }))
     return { status: 201, json: [...written, ...forbidden, ...refused] }
   }

@@ -736,6 +736,23 @@ Deferred in phase 7, and built after phase 15, when T5 needed them.
   whole; purge records that reach every copy and refuse what comes after; the gate of gap 20 cited by its rules.
 - **Milestones:** a saving whose owner is superseded on another copy; a tablet away for a long time that pulls a
   purge.
+- **Notes**, choices made while building it, each within the rules:
+  - a saving, a deletion or a restore with its entries, and a purge are groups: `store.bulk(…, { group: true })`
+    writes them all or none, with one time, after their group record. Storage keeps no order within one request, so
+    the record goes in a request of its own just before them (CL-8.2 was changed to say so);
+  - the publisher holds the revisions a group names, not their neurons, until it stores them all; meanwhile its copy
+    reads those neurons as published, or not at all when the group creates them. A record whose writes never come
+    holds nothing back;
+  - on the publisher's own copy its writes are settled before the write returns, so its groups are published at once;
+    they are not noted as its own, since none can be superseded;
+  - a purge is a group of the purge record and the deletions of the neuron, its entries and its logs. When it is
+    superseded, the deletions end nothing that is current, so the neuron reads as published (CL-9.2);
+  - a published purge ends every branch of the neuron, drops what was noted or kept of writes to it, and compacts
+    the copy, which takes old content away; the copy keeps the neuron's id in a local list, and the gate refuses its
+    revisions from then on (CL-10.2). A copy learns that a purge is published when it pulls the record from the
+    publisher, or publishes it itself;
+  - DS-18.12's "another neuron relates to it" is not yet checked when a group is superseded: a created neuron that
+    was written again keeps its branch, one only related to does not.
 
 ### Phase 18 · Nodes, joining and presence
 
@@ -1017,5 +1034,5 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 15 Safety and conformance | done | 22 | 0b651ef |
 | Trees, after phase 15 | done | 23 | d825f04 |
 | 16 Revisions, publishing, superseded writes | done | 24 | 866ea37 |
-| 17 Groups, purges, received writes | | | |
+| 17 Groups, purges, received writes | done | 25 | 2459813 |
 | 18 Nodes, joining, presence | | | |

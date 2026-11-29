@@ -125,7 +125,9 @@ describe('decision 3 of docs/implementation.md: seeding an index from another ho
     const second = await joinTracked(cluster.endpoint, { name: 'Second' })
     await second.sync()
     await expect.poll(async () => (await second.dataset.readAll()).length, { timeout: 5000 }).toBe((await data.readAll()).length)
-    // the second holder edits one neuron; the first's index has one entry tampered with
+    // the second holder edits one neuron, away from the others, so the first's index is behind; and one entry of the
+    // first's index is tampered with
+    await cluster.stop()
     const mora = (await second.dataset.read(ids[1]!))!
     await second.dataset.update(mora.id, mora.rev, { last_name: 'Morales' })
     expect(await data.lookup(person.id, 'last_name', 'ruiz')).toEqual([ids[0]])
@@ -142,6 +144,7 @@ describe('decision 3 of docs/implementation.md: seeding an index from another ho
     expect(await second.dataset.lookup(person.id, 'last_name', 'morales')).toEqual([ids[1]])
     expect(await second.dataset.lookup(person.id, 'last_name', 'mora')).toEqual([])
     // the same as one built from scratch on a third holder of the same copy
+    await cluster.restart()
     await second.sync()
     const third = await joinTracked(cluster.endpoint, { name: 'Third' })
     await third.sync()

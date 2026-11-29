@@ -6,9 +6,10 @@ export interface DocumentStore {
   put(document: NewDocument): Promise<{ id: string; rev: string }>
   /**
    * Writes several documents in one request. Each is checked before it is sent, so only a storage
-   * failure, or a write that reached the copy meanwhile, can leave part of them written; that one throws.
+   * failure, or a write that reached the copy meanwhile, can leave part of them written; that one throws. A group
+   * (cluster.md CL-8.1) is written all or none, with a group record, and published together.
    */
-  bulk(documents: readonly NewDocument[]): Promise<{ id: string; rev: string }[]>
+  bulk(documents: readonly NewDocument[], options?: { readonly group?: boolean }): Promise<{ id: string; rev: string }[]>
   remove(id: string, rev: string): Promise<void>
   list(): Promise<StoredDocument[]>
   watch(listener: (change: DocumentChange) => void): () => void

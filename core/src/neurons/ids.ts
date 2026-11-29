@@ -84,3 +84,11 @@ export function parseRowKey(key: string): { readonly composed: string; readonly 
   if (!parts.every((part) => part.startsWith('data:'))) return undefined
   return { composed, parts }
 }
+
+/**
+ * Whether an id is a storage or system document's, never a neuron's: `_design/`, `_local/` and the other storage ids,
+ * and the system documents of cluster.md CL-1.5, `sys:…`.
+ */
+export function isSystemId(id: string): boolean {
+  return id.startsWith('_') || id.startsWith('sys:')
+}

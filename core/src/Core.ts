@@ -1,5 +1,6 @@
 import { ReceivedGate, refusedReceived, type RefusedReceived } from './dataset/received.js'
 import { Publisher } from './dataset/Publisher.js'
+import { purgedIds } from './dataset/purges.js'
 import { changeSuperseded, SupersededWatcher, supersededWrites, type SupersededWrite } from './dataset/superseded.js'
 import { readCurrent } from './storage/revisions.js'
 import type { Json } from './neurons/format.js'
@@ -144,7 +145,7 @@ export abstract class Core {
     this.noticeListeners = new Set()
     const stats: ReadStats = { documents: 0, records: 0 }
     const store: DocumentStore = this.holdsData
-      ? localStore(this.database.database, this.datasetId, (changes) => this.noteWrites(changes), stats)
+      ? localStore(this.database.database, this.datasetId, (changes) => this.noteWrites(changes), stats, Date.now, async (id) => this.publisher?.held(id), async (ids) => this.publisher?.settle(ids), () => this.isPublisher())
       : clusterStore(
           async (request, signal, node) => this.askForData(request, signal, node),
           (listener) => {
@@ -201,7 +202,7 @@ export abstract class Core {
     if (upstream === undefined || !this.holdsData) return { pushed: 0, pulled: 0 }
     if (this.announcementPending) await this.announce().catch(() => undefined)
     const remote = this.platform.openRemote(upstream, this.nodeId)
-    const gate = new ReceivedGate({ fromPublisher: this.fromPublisher(upstream) })
+    const gate = new ReceivedGate({ fromPublisher: this.fromPublisher(upstream), purged: await purgedIds(this.database.database) })
     try {
       // what it wrote goes first, and then what the publisher settled with it comes back (cluster.md CL-4.5)
       const pushed = await this.database.database.replicate.to(remote)

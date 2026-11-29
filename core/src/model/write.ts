@@ -6,6 +6,7 @@ import { checkJson, checkStoredNeuron, type Json, type JsonObject, type StoredNe
 import { generateId, idForm, listEntryId, logListId, singletonId } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { canonicalJson } from '../util/canonicalJson.js'
+import { PURGE_PREFIX } from '../storage/revisions.js'
 import { readNeurons, type NeuronInstance } from './instance.js'
 import { conversionProblems, firstName, normalizeConversion, readPaths, templatePaths, unusable } from './conversions.js'
 import { definitionStepsProblems, functionsProblems, namespaceOf } from './functionChecks.js'
@@ -712,7 +713,8 @@ export class Writer {
       if (refusals.length > 0) refuse(action, ...refusals)
       const owned = ownerDocument as Document
       try {
-        await this.store().bulk([...documents, stored === undefined ? owned : { ...owned, _rev: owner.rev }] as NewDocument[])
+        // the created neurons before the owner, published together (DS-18.12, cluster.md CL-8.1)
+        await this.store().bulk([...documents, stored === undefined ? owned : { ...owned, _rev: owner.rev }] as NewDocument[], { group: true })
       } catch (error) {
         if (error instanceof DocumentConflictError) refuse(action, refusal('behind', 'DS-18.18', [], { current: null }))
         throw error
@@ -767,8 +769,8 @@ export class Writer {
           if (judged.state !== 'unresolved') writes.push({ ...entry, '@deleted_at': deletedAt })
         }
       }
-      // all of them or none (DS-22.12)
-      await this.store().bulk(writes as NewDocument[])
+      // all of them or none, published together (DS-22.12, cluster.md CL-8.1)
+      await this.store().bulk(writes as NewDocument[], { group: true })
       return this.readOne(id)
     })
   }
@@ -803,7 +805,7 @@ export class Writer {
           if (read.state !== 'unresolved') writes.push(back as Document)
         }
       }
-      await this.store().bulk(writes as NewDocument[])
+      await this.store().bulk(writes as NewDocument[], { group: true })
       return this.readOne(id)
     })
   }
@@ -832,7 +834,9 @@ export class Writer {
           if (log !== undefined) gone.set(log._id, log._rev)
         }
       }
-      await this.store().bulk([...gone].map(([_id, _rev]) => ({ _id, _rev, _deleted: true }) as unknown as NewDocument))
+      // with a purge record, which every copy keeps, so none brings it back (cluster.md CL-9.1)
+      const record = { _id: `${PURGE_PREFIX}${id}` } as unknown as NewDocument
+      await this.store().bulk([record, ...[...gone].map(([_id, _rev]) => ({ _id, _rev, _deleted: true }) as unknown as NewDocument)], { group: true })
     })
   }
 

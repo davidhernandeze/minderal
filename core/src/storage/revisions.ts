@@ -184,30 +184,52 @@ export async function writeRevisions(
   documents: readonly Readonly<Record<string, unknown>>[],
   now: () => number = Date.now,
   written?: (id: string, rev: string, parent: string | undefined) => Promise<void>,
+  options: { readonly group?: boolean } = {},
 ): Promise<WriteResult[]> {
-  const prepared: { document: Record<string, unknown>; index: number; parent: string | undefined }[] = []
+  const planned: { given: Readonly<Record<string, unknown>>; parent: string | undefined }[] = []
   const results: (WriteResult | undefined)[] = documents.map(() => undefined)
+  let conflicted = false
   for (const [index, given] of documents.entries()) {
     const id = given['_id'] as string
     const named = typeof given['_rev'] === 'string' ? given['_rev'] : undefined
     const current = await readCurrent(database, id, false)
     if ((current?._rev ?? undefined) !== named && !(current === undefined && named !== undefined && (await endedOrDeleted(database, id, named)))) {
       results[index] = { id, error: 'conflict' }
+      conflicted = true
       continue
     }
     // with no live leaf, a new revision follows the last one, so a neuron purged or ended starts again on its tree
-    const parent = named ?? (current === undefined ? await lastRevision(database, id) : undefined)
-    const deleted = given['_deleted'] === true
-    const rev = await revisionId(parent, deleted, given, timeAfter(parent, now()))
-    const generation = generationOf(rev)
-    const ids = [rev.slice(rev.indexOf('-') + 1), ...(parent === undefined ? [] : [parent.slice(parent.indexOf('-') + 1)])]
-    prepared.push({ document: { ...given, _rev: rev, _revisions: { start: generation, ids } }, index, parent })
-    results[index] = { id, rev }
+    planned.push({ given, parent: named ?? (current === undefined ? await lastRevision(database, id) : undefined) })
   }
+  // the writes of a group are made all or none, all with the same time (cluster.md CL-8.1)
+  const group = options.group === true && documents.length > 1
+  if (group && conflicted) return documents.map((given) => ({ id: given['_id'] as string, error: 'conflict' as const }))
+  const clock = now()
+  const groupTime = Math.max(clock, ...planned.map((one) => timeAfter(one.parent, clock)))
+  const prepared: { document: Record<string, unknown>; parent: string | undefined }[] = []
+  for (const { given, parent } of planned) {
+    const rev = await revisionId(parent, given['_deleted'] === true, given, group ? groupTime : timeAfter(parent, clock))
+    const ids = [rev.slice(rev.indexOf('-') + 1), ...(parent === undefined ? [] : [parent.slice(parent.indexOf('-') + 1)])]
+    prepared.push({ document: { ...given, _rev: rev, _revisions: { start: generationOf(rev), ids } }, parent })
+    results[documents.indexOf(given)] = { id: given['_id'] as string, rev }
+  }
+  // the group record goes first, so every copy stores it before its writes (CL-8.2)
+  const record: Record<string, unknown>[] = []
+  if (group && prepared.length > 1) {
+    const content = { _id: `${GROUP_PREFIX}${crypto.randomUUID()}`, writes: prepared.map((one) => ({ id: one.document['_id'], rev: one.document['_rev'] })) }
+    const rev = await revisionId(undefined, false, content, groupTime)
+    record.push({ ...content, _rev: rev, _revisions: { start: 1, ids: [rev.slice(2)] } })
+  }
+  // in a request of its own, before its writes: storage keeps no order within one request
+  if (record.length > 0) await database.bulkDocs(record as never, { new_edits: false })
   if (prepared.length > 0) await database.bulkDocs(prepared.map((one) => one.document) as never, { new_edits: false })
   if (written !== undefined) for (const one of prepared) await written(one.document['_id'] as string, one.document['_rev'] as string, one.parent)
   return results as WriteResult[]
 }
+
+/** The ids of group records (CL-8.2) and purge records (CL-9.1), system documents that replicate. */
+export const GROUP_PREFIX = 'sys:group:'
+export const PURGE_PREFIX = 'sys:purge:'
 
 /** Whether a revision is the one a deleted document ends at, so writing on it starts the document again. */
 async function endedOrDeleted(database: PouchDB.Database, id: string, rev: string): Promise<boolean> {

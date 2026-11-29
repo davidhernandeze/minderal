@@ -1,7 +1,8 @@
 import type { SupersededWrite } from '@minderal/core'
 import { rawDocuments } from '@minderal/core/testing'
 import { describe, expect, it } from 'vitest'
-import { joinTracked } from '../support/datasets.js'
+import { openDataset } from '@minderal/core'
+import { freshHome, joinTracked, track } from '../support/datasets.js'
 import { HarnessCluster } from '../support/harness.js'
 
 /** Publishing and superseded writes across a cluster (cluster.md §6, §7; dataset.md DS-3.4, DS-3.5), in both runtimes. */
@@ -87,3 +88,79 @@ describe('cluster.md §6 the publisher', () => {
     expect(second.cluster.publisher?.id).toBe(first.nodeId)
   })
 })
+
+describe('cluster.md §8 and §9: groups and purges, across a cluster', () => {
+  it('CL-8.1, CL-8.3, DS-18.12: a saving whose owner gives way on another copy gives way whole: the neuron it created is gone with it', async () => {
+    const cluster = await HarnessCluster.start()
+    const phone = await joinTracked(cluster.endpoint)
+    const data = phone.dataset
+    const address = await data.create('core:neuron', { '@name': 'address', '@fields': { street: 'core:string' } }, { as: 'definition' })
+    const person = await data.create('core:neuron', { '@name': 'person', '@fields': { name: 'core:string', home: { '@extends': address.id, '@nullable': true } } }, { as: 'definition' })
+    const ana = await data.create(person.id, { name: 'Ana' })
+    await phone.sync()
+    await cluster.stop()
+    const editing = (await data.edit(ana.id))!
+    await editing.set('home', { street: 'Main 1' })
+    const saved = await editing.save()
+    const created = saved.stored['home'] as string
+    expect((await data.read(created))?.stored['street']).toBe('Main 1')
+    const remote = await cluster.get(ana.id)
+    await cluster.put(ana.id, { ...remote, name: 'Ana María' })
+    await cluster.restart()
+    await phone.sync()
+    expect((await data.read(ana.id))?.stored).toMatchObject({ name: 'Ana María' })
+    expect(await data.read(created)).toBeUndefined()
+    expect(await cluster.get(created)).toBeUndefined()
+    await until(async () => (await phone.superseded()).length === 2)
+    expect((await phone.superseded()).map((one) => one.neuron).sort()).toEqual([ana.id, created].sort())
+  })
+
+  it('CL-9.1, CL-9.3, CL-10.2, DS-20.21: a purge reaches a tablet that was away, which drops what it wrote to the neuron, and the publisher refuses it', async () => {
+    const cluster = await HarnessCluster.start()
+    const phone = await joinTracked(cluster.endpoint)
+    const home = freshHome()
+    const tablet = await joinTracked(cluster.endpoint, { home })
+    const lamp = await phone.dataset.create('core:neuron', { '@fields': { price: 'core:integer' }, price: 12 })
+    await phone.sync()
+    await tablet.sync()
+    // the tablet goes away, and changes the lamp there
+    await cluster.stop()
+    await rawDocuments(tablet).put({ ...(await rawDocuments(tablet).get(lamp.id))!, price: 99 })
+    await tablet.close()
+    await cluster.restart()
+    const deleted = await phone.dataset.delete(lamp.id, (await phone.dataset.read(lamp.id))!.rev)
+    await phone.dataset.purge(lamp.id, deleted!.rev)
+    await phone.sync()
+    expect(await cluster.get(lamp.id)).toBeUndefined()
+    expect(await cluster.get(`sys:purge:${lamp.id}`)).toBeDefined()
+    // back: what it pushes is refused, and the purge it pulls removes the lamp
+    const back = track(await openDataset(tablet.datasetId, { home }))
+    await back.sync()
+    expect(await cluster.get(lamp.id)).toBeUndefined()
+    // a pull of its own may bring the record first: the purge is applied as that pull ends
+    await until(async () => (await rawDocuments(back).get(lamp.id)) === undefined)
+    expect(await back.superseded()).toEqual([])
+    await back.sync()
+    expect(await rawDocuments(back).get(lamp.id)).toBeUndefined()
+  })
+
+  it('CL-9.2, DS-20.22: a purge that reaches the publisher after a restore is superseded, and the copy that purged reads the neuron again', async () => {
+    const cluster = await HarnessCluster.start()
+    const phone = await joinTracked(cluster.endpoint)
+    const lamp = await phone.dataset.create('core:neuron', { '@fields': { price: 'core:integer' }, price: 12 })
+    const deleted = await phone.dataset.delete(lamp.id, lamp.rev)
+    await phone.sync()
+    await cluster.stop()
+    await phone.dataset.purge(lamp.id, deleted!.rev)
+    expect(await phone.dataset.read(lamp.id)).toBeUndefined()
+    const remote = (await cluster.get(lamp.id))!
+    const { '@deleted_at': _gone, ...restored } = remote
+    await cluster.put(lamp.id, restored)
+    await cluster.restart()
+    await phone.sync()
+    expect((await phone.dataset.read(lamp.id))?.stored['price']).toBe(12)
+    expect((await phone.dataset.read(lamp.id))?.deleted).toBe(false)
+    expect(await cluster.get(`sys:purge:${lamp.id}`)).toBeUndefined()
+  })
+})
+

@@ -1,3 +1,4 @@
+import { isSystemId } from '../neurons/ids.js'
 import { StorageError } from '../errors.js'
 import { CORE_VERSION } from '../version.js'
 import type { StoredDocument } from './Documents.js'
@@ -209,7 +210,7 @@ export class SystemIndex implements Lookups {
     while (true) {
       const since = meta.seq
       const changes = await this.attempt('follow the copy', async () => this.copy.changes({ since, include_docs: true, limit: BATCH }))
-      const results = changes.results.filter((change) => !change.id.startsWith('_'))
+      const results = changes.results.filter((change) => !isSystemId(change.id))
       if (results.length > 0) await this.alone(async () => this.emit(results.map((change) => change.doc as unknown as StoredDocument)))
       if (changes.results.length === 0) return
       meta = { ...meta, seq: changes.last_seq }
@@ -464,7 +465,7 @@ export class SystemIndex implements Lookups {
     for (const row of all.rows) if ('doc' in row && row.doc !== undefined && row.doc !== null) marks.set(row.id.slice(2), row.doc as unknown as Emitted)
     const present = new Set((await this.attempt('read the index', async () => this.records.allDocs())).rows.map((row) => row.id))
     const documents = (await this.attempt('read the copy', async () => this.copy.allDocs({ include_docs: true }))).rows.flatMap((row) =>
-      'doc' in row && row.doc !== undefined && row.doc !== null && !row.id.startsWith('_') ? [row.doc as unknown as StoredDocument] : [],
+      'doc' in row && row.doc !== undefined && row.doc !== null && !isSystemId(row.id) ? [row.doc as unknown as StoredDocument] : [],
     )
     const listed = new Set<string>()
     const stale: StoredDocument[] = []

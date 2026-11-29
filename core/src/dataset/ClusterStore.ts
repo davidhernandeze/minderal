@@ -48,8 +48,10 @@ export function clusterStore(ask: AskCluster, notices: NoticeSource, datasetId: 
       return { id, rev }
     },
 
-    async bulk(documents) {
-      const response = await request({ method: 'POST', path: ['_bulk_docs'], query: {}, body: { docs: documents } }, 'write documents')
+    async bulk(documents, options) {
+      // the holder writes a group as its own, with its record (cluster.md CL-3.4, CL-8.2)
+      const body = options?.group === true ? { docs: documents, minderal_group: true } : { docs: documents }
+      const response = await request({ method: 'POST', path: ['_bulk_docs'], query: {}, body }, 'write documents')
       const results = (response.json ?? []) as { ok?: boolean; id?: string; rev?: string; error?: string }[]
       const failed = results.find((result) => result.ok !== true)
       if (failed !== undefined) {

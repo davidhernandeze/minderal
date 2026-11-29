@@ -1,5 +1,7 @@
 import { checkJson } from '../neurons/format.js'
-import { recordPublished } from '../storage/revisions.js'
+import { liveLeaves, PURGE_PREFIX, recordPublished } from '../storage/revisions.js'
+import { refusal } from '../neurons/refusals.js'
+import { applyPurge } from './purges.js'
 import type { Refusal } from '../neurons/refusals.js'
 
 /**
@@ -42,20 +44,28 @@ export class ReceivedGate {
   private readonly fromPublisher: boolean
   private readonly passed: [string, string][] = []
 
-  constructor(options: { readonly clock?: () => number; readonly fromPublisher?: boolean } = {}) {
+  /** Neurons whose published purge the copy applied: their revisions are refused (CL-10.2). */
+  private readonly purged: ReadonlySet<string>
+
+  constructor(options: { readonly clock?: () => number; readonly fromPublisher?: boolean; readonly purged?: ReadonlySet<string> } = {}) {
     this.clock = options.clock ?? Date.now
     this.fromPublisher = options.fromPublisher === true
+    this.purged = options.purged ?? new Set()
   }
 
   /** The replication filter: true for a document that may be stored. */
   readonly filter = (document: unknown): boolean => {
+    const object = (document ?? {}) as { _id?: unknown; _rev?: unknown; _deleted?: unknown }
+    if (typeof object._id === 'string' && this.purged.has(object._id)) {
+      if (object._deleted === true) return false
+      this.refused.push({ id: object._id, rev: typeof object._rev === 'string' ? object._rev : null, refusals: [refusal('not_allowed', 'DS-20.21', [], { reason: 'purged' })], at: new Date(this.clock()).toISOString() })
+      return false
+    }
     const refusals = forbiddenIn(document)
     if (refusals.length === 0) {
-      const object = document as { _id?: unknown; _rev?: unknown }
       if (this.fromPublisher && typeof object._id === 'string' && typeof object._rev === 'string' && !object._id.startsWith('_')) this.passed.push([object._id, object._rev])
       return true
     }
-    const object = (document ?? {}) as { _id?: unknown; _rev?: unknown }
     this.refused.push({ id: typeof object._id === 'string' ? object._id : '', rev: typeof object._rev === 'string' ? object._rev : null, refusals, at: new Date(this.clock()).toISOString() })
     return false
   }
@@ -71,6 +81,11 @@ export class ReceivedGate {
    */
   async flush(database: PouchDB.Database): Promise<void> {
     for (const [id, rev] of this.passed.splice(0)) {
+      // a purge the publisher published is applied (CL-9.3)
+      if (id.startsWith(PURGE_PREFIX)) {
+        if ((await liveLeaves(database, id)).length > 0) await applyPurge(database, id.slice(PURGE_PREFIX.length), this.clock)
+        continue
+      }
       try {
         const current = (await database.get(id, { conflicts: true })) as { _conflicts?: string[] }
         if ((current._conflicts ?? []).length > 0) await recordPublished(database, id, rev)

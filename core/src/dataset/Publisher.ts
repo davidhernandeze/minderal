@@ -1,8 +1,12 @@
+import { isSystemId } from '../neurons/ids.js'
+import { endBranch, follows, generationOf, GROUP_PREFIX, liveLeaves, older, publishedRev, PURGE_PREFIX, recordPublished, type Revision } from '../storage/revisions.js'
+import { applyPurge } from './purges.js'
 import { changeOwnWrites, ownWrites } from './superseded.js'
-import { endBranch, follows, liveLeaves, older, publishedRev, recordPublished, type Revision } from '../storage/revisions.js'
 
 /** Where the publisher keeps how far it settled the changes of its copy. */
 const CHECKPOINT = '_local/minderal-publisher'
+/** Where it keeps the revisions that wait for the rest of their group (cluster.md CL-8.3). */
+const PENDING = '_local/minderal-pending'
 
 /**
  * The publisher's side of cluster.md §6, run on every holder and acting only while its copy is the publisher. Each
@@ -16,6 +20,9 @@ export class Publisher {
   /** The last revision of each neuron it published since it started; a record on the copy for those it settled. */
   private readonly published = new Map<string, string>()
   private queue: Promise<unknown> = Promise.resolve()
+  /** The revisions that wait for the rest of their group, each with its neuron and the group record's id. */
+  private pending = new Map<string, { readonly id: string; readonly group: string }>()
+  private pendingLoaded = false
 
   constructor(database: PouchDB.Database, isPublisher: () => boolean, now: () => number = Date.now) {
     this.database = database
@@ -31,6 +38,7 @@ export class Publisher {
     let stopped = false
     let feed: PouchDB.Core.Changes<object> | undefined
     this.queue = this.queue.then(async () => {
+      await this.loadPending()
       let since: number | string = await this.checkpoint()
       // what changed while it was closed, in order
       while (!stopped) {
@@ -97,8 +105,132 @@ export class Publisher {
     await this.queue
   }
 
+  /**
+   * The revision a read of a neuron gives while its new writes wait for the rest of their group (CL-8.3): the one
+   * published, or null when none is. Undefined when none of its writes waits.
+   */
+  async held(id: string): Promise<string | null | undefined> {
+    if (!this.isPublisher()) return undefined
+    await this.loadPending()
+    if (![...this.pending.values()].some((one) => one.id === id)) return undefined
+    const waiting = new Set([...this.pending].filter(([, one]) => one.id === id).map(([rev]) => rev))
+    const leaves = await liveLeaves(this.database, id)
+    if (!leaves.some((leaf) => waiting.has(leaf._rev))) return undefined
+    return this.published.get(id) ?? (await publishedRev(this.database, id)) ?? null
+  }
+
   private async settleOne(id: string): Promise<void> {
     if (!this.isPublisher()) return
+    await this.loadPending()
+    if (id.startsWith(GROUP_PREFIX)) return this.group(id)
+    // a revision that waits for the rest of its group is settled with it
+    const groups = new Set([...this.pending.values()].filter((one) => one.id === id).map((one) => one.group))
+    if (groups.size > 0) {
+      for (const group of groups) await this.complete(group)
+      if ([...this.pending.values()].some((one) => one.id === id)) return
+    }
+    // a purge record outside a group waiting is published as it is (CL-9.2 was settled with its group)
+    if (id.startsWith(PURGE_PREFIX)) {
+      if ((await liveLeaves(this.database, id)).length > 0) await applyPurge(this.database, id.slice(PURGE_PREFIX.length), this.now)
+      return
+    }
+    if (isSystemId(id)) return
+    await this.settleNeuron(id)
+  }
+
+  /** A group record arrived: its writes wait until it holds all of them (CL-8.3). */
+  private async group(groupId: string): Promise<void> {
+    const record = await this.groupRecord(groupId)
+    if (record === undefined) return
+    for (const write of record.writes) this.pending.set(write.rev, { id: write.id, group: groupId })
+    await this.savePending()
+    await this.complete(groupId)
+  }
+
+  private async groupRecord(groupId: string): Promise<(Revision & { writes: { id: string; rev: string }[] }) | undefined> {
+    try {
+      const record = (await this.database.get(groupId)) as unknown as Revision & { writes?: { id: string; rev: string }[] }
+      return Array.isArray(record.writes) ? (record as Revision & { writes: { id: string; rev: string }[] }) : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * CL-8.3: once it holds every write of a group, publishes all of them, or, when any would be superseded, ends the
+   * branches of all of them. A neuron the group created and that was written again since keeps its branch (DS-18.12).
+   * Then the group record goes (CL-8.4).
+   */
+  private async complete(groupId: string): Promise<void> {
+    const record = await this.groupRecord(groupId)
+    if (record === undefined) {
+      for (const [rev, one] of [...this.pending]) if (one.group === groupId) this.pending.delete(rev)
+      await this.savePending()
+      return
+    }
+    const revisions: Revision[] = []
+    for (const write of record.writes) {
+      try {
+        revisions.push((await this.database.get(write.id, { rev: write.rev, revs: true })) as unknown as Revision)
+      } catch {
+        return // not all of them yet
+      }
+    }
+    let lost = false
+    for (const revision of revisions) {
+      const published = this.published.get(revision._id) ?? (await publishedRev(this.database, revision._id))
+      const alive = revision._deleted === true || (await liveLeaves(this.database, revision._id)).some((leaf) => follows(leaf, revision._rev))
+      if (!alive || (published !== undefined && !follows(revision, published))) lost = true
+    }
+    for (const write of record.writes) this.pending.delete(write.rev)
+    await this.savePending()
+    if (lost) {
+      for (const revision of revisions) {
+        for (const leaf of await liveLeaves(this.database, revision._id)) {
+          if (!follows(leaf, revision._rev)) continue
+          if (generationOf(revision._rev) === 1 && leaf._rev !== revision._rev) continue
+          await endBranch(this.database, leaf, this.now)
+        }
+      }
+    }
+    for (const revision of revisions) {
+      if (revision._id.startsWith(PURGE_PREFIX)) {
+        if (!lost) await applyPurge(this.database, revision._id.slice(PURGE_PREFIX.length), this.now)
+      } else if (!isSystemId(revision._id)) await this.settleNeuron(revision._id)
+    }
+    const leaf = (await liveLeaves(this.database, groupId))[0]
+    if (leaf !== undefined) await endBranch(this.database, leaf, this.now)
+  }
+
+  private async loadPending(): Promise<void> {
+    if (this.pendingLoaded) return
+    this.pendingLoaded = true
+    try {
+      const record = (await this.database.get(PENDING)) as unknown as { entries?: Record<string, { id: string; group: string }> }
+      this.pending = new Map(Object.entries(record.entries ?? {}))
+    } catch {
+      // none
+    }
+  }
+
+  private async savePending(): Promise<void> {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      let current: { _id: string; _rev?: string } = { _id: PENDING }
+      try {
+        current = (await this.database.get(PENDING)) as never
+      } catch {
+        // none yet
+      }
+      try {
+        await this.database.put({ ...current, entries: Object.fromEntries(this.pending) })
+        return
+      } catch {
+        // written meanwhile
+      }
+    }
+  }
+
+  private async settleNeuron(id: string): Promise<void> {
     let winner: Revision
     try {
       winner = (await this.database.get(id, { conflicts: true })) as unknown as Revision
@@ -128,7 +260,7 @@ export class Publisher {
     if (this.published.get(id) === rev) return
     this.published.set(id, rev)
     await recordPublished(this.database, id, rev)
-    // the publisher's own writes are published as it stores them: none is ever superseded
+    // writes it noted before it became the publisher are published now: none of them is superseded
     if ((await ownWrites(this.database, id)).length === 0) return
     let leaf: Revision | undefined
     try {

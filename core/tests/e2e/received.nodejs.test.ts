@@ -51,7 +51,7 @@ async function poisoningProxy(endpoint: string): Promise<string> {
   return `http://127.0.0.1:${address.port}${target.pathname === '/' ? '' : target.pathname}`
 }
 
-describe('DS-13.6, T3: a received neuron with a forbidden key', () => {
+describe('DS-13.6, T3, cluster.md CL-10.1: a received neuron with a forbidden key', () => {
   it('is refused when pulled, recorded, and pollutes nothing; the rest of the copy arrives', async () => {
     const cluster = await HarnessCluster.start()
     await cluster.put(POISONED, { '@created_at': '2026-11-28T10:00:00.000Z', '@fields': { tags: { '@extends': 'core:inline-dictionary', '@max_items': 5 } }, tags: { mark: 1 } })

@@ -135,3 +135,62 @@ describe('cluster.md §7 superseded writes', () => {
   })
 
 })
+
+describe('cluster.md §8 groups and §10 received writes, on copies made directly', () => {
+  const ADDRESS = 'data:0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a2b4c'
+
+  it('CL-8.1, CL-8.2: a group is written with one time, and its record first, naming each write in order', async () => {
+    const phone = memoryDatabase()
+    const results = await writeRevisions(phone, [{ _id: ADDRESS, street: 'Main 1' }, { _id: LAMP, home: ADDRESS }], at('2026-11-28T10:00:00Z'), undefined, { group: true })
+    const revs = results.map((one) => (one as { rev: string }).rev)
+    expect(revs.map((rev) => revisionTime(rev))).toEqual([Date.parse('2026-11-28T10:00:00Z'), Date.parse('2026-11-28T10:00:00Z')])
+    const changes = await phone.changes({ include_docs: true })
+    expect(changes.results[0]?.id).toMatch(/^sys:group:/)
+    expect(changes.results[0]?.doc).toMatchObject({ writes: [{ id: ADDRESS, rev: revs[0] }, { id: LAMP, rev: revs[1] }] })
+    // a group is all or none: one write that names an old revision writes nothing
+    const refused = await writeRevisions(phone, [{ _id: ADDRESS, _rev: revs[0], street: 'Main 2' }, { _id: LAMP, _rev: 'x', home: null }], Date.now, undefined, { group: true })
+    expect(refused.every((one) => 'error' in one)).toBe(true)
+    expect((await readCurrent(phone, ADDRESS, false))?.['street']).toBe('Main 1')
+    await phone.destroy()
+  })
+
+  it('CL-8.3, CL-8.4: the publisher holds the writes of a group until it has all of them, then publishes them together and drops the record', async () => {
+    const phone = memoryDatabase()
+    const desk = memoryDatabase()
+    const publisher = new Publisher(desk, () => true)
+    await writeRevisions(phone, [{ _id: ADDRESS, street: 'Main 1' }, { _id: LAMP, home: ADDRESS }], at('2026-11-28T10:00:00Z'), undefined, { group: true })
+    const group = ((await phone.changes({})).results[0] as { id: string }).id
+    // the record and the address arrive; the lamp does not yet
+    await phone.replicate.to(desk, { doc_ids: [group, ADDRESS] })
+    await publisher.settle([group, ADDRESS])
+    expect(await publisher.held(ADDRESS)).toBe(null)
+    await phone.replicate.to(desk)
+    await publisher.settle([LAMP])
+    expect(await publisher.held(ADDRESS)).toBe(undefined)
+    expect((await readCurrent(desk, LAMP, false))?.['home']).toBe(ADDRESS)
+    expect(await liveLeaves(desk, group)).toEqual([])
+    await phone.destroy()
+    await desk.destroy()
+  })
+
+  it('CL-10.2, CL-10.3: a revision of a purged neuron is refused, not stored, and refused again on the next pull', async () => {
+    const away = memoryDatabase()
+    const copy = memoryDatabase()
+    await writeRevisions(away, [{ _id: LAMP, price: 99 }])
+    const { ReceivedGate } = await import('../../src/dataset/received.js')
+    for (let pull = 0; pull < 2; pull += 1) {
+      const gate = new ReceivedGate({ purged: new Set([LAMP]) })
+      await copy.replicate.from(away, { filter: gate.filter, checkpoint: false })
+      await gate.flush(copy)
+      expect(await readCurrent(copy, LAMP, false)).toBeUndefined()
+    }
+    const { refusedReceived } = await import('../../src/dataset/received.js')
+    expect((await refusedReceived(copy)).map((one) => [one.id, one.refusals[0]?.rule])).toEqual([
+      [LAMP, 'DS-20.21'],
+      [LAMP, 'DS-20.21'],
+    ])
+    await away.destroy()
+    await copy.destroy()
+  })
+})
+

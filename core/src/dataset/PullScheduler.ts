@@ -1,4 +1,5 @@
 import { ReceivedGate } from './received.js'
+import { purgedIds } from './purges.js'
 /**
  * One-shot pulls into the core's copy, one source at a time: a pull asked for while one from the same
  * source runs is folded into a single follow-up run, so a burst of notices costs at most two pulls.
@@ -64,7 +65,7 @@ export class PullScheduler {
         const remote = withQuietInfo(this.open(url))
         try {
           // a neuron holding a key DS-5.5 forbids is refused before storage copies it (DS-13.6)
-          const gate = new ReceivedGate({ fromPublisher: this.fromPublisher(url) })
+          const gate = new ReceivedGate({ fromPublisher: this.fromPublisher(url), purged: await purgedIds(this.database) })
           const replication = this.database.replicate.from(remote, { filter: gate.filter })
           source.cancel = () => replication.cancel()
           // a replication is a thenable, not a Promise: it has no finally

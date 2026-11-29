@@ -1,3 +1,4 @@
+import { isSystemId } from '../neurons/ids.js'
 import type { Json } from '../neurons/format.js'
 import { follows, liveLeaves, publishedRev, readCurrent, revisionTime, type Revision } from '../storage/revisions.js'
 
@@ -65,7 +66,7 @@ export async function changeOwnWrites(database: PouchDB.Database, id: string, ch
 
 /** Notes a write the copy made, until it is settled or superseded (cluster.md CL-7.1). */
 export async function noteOwnWrite(database: PouchDB.Database, id: string, rev: string, parent: string | undefined): Promise<void> {
-  if (id.startsWith('_')) return
+  if (isSystemId(id)) return
   await changeOwnWrites(database, id, (writes) => [...writes, { rev, follows: parent ?? null }])
 }
 
@@ -122,7 +123,7 @@ export class SupersededWatcher {
   follow(): () => void {
     const feed = this.database.changes({ since: 'now', live: true })
     feed.on('change', (change) => {
-      if (!change.id.startsWith('_')) void this.check(change.id)
+      if (!isSystemId(change.id)) void this.check(change.id)
     })
     feed.on('error', () => undefined)
     return () => feed.cancel()

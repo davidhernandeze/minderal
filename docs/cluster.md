@@ -136,11 +136,12 @@ DS-20.18 to DS-20.22, DS-22.12 and DS-24.20.
 ## §8 Groups
 
 - **CL-8.1** The writes that DS-18.12 and DS-22.12 publish together form a **group**. A core makes the writes of a
-  group on its copy in one storage request, all with the same time.
-- **CL-8.2** A group is recorded by a **group record**, a system document `sys:group:<uuid>` written in the same
-  request as its writes, that lists the neuron id and revision id of each, in the order DS-18.12 gives them.
+  group on its copy in one storage request, all with the same time, or none of them.
+- **CL-8.2** A group is recorded by a **group record**, a system document `sys:group:<uuid>` that lists the neuron id
+  and revision id of each of its writes, in the order DS-18.12 gives them. A core stores it just before its writes, in
+  a request of its own, so every copy stores it first. A record whose writes never come holds nothing back.
 - **CL-8.3** The publisher publishes the writes of a group only once it stores all of them, and then all
-  together. While it lacks some, it publishes none of them, and the neurons keep their published revisions. When
+  together. While it lacks some, it publishes none of them, and their neurons read as their published revisions. When
   any of them would be superseded, it ends the branches of all of them (CL-6.3).
 - **CL-8.4** The publisher drops a group record once it publishes or supersedes the group, and every holder drops
   it when that reaches it.
