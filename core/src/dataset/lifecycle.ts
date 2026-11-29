@@ -1,4 +1,6 @@
 import { ReceivedGate } from './received.js'
+import { publisherOf } from '../cluster/ClusterDocument.js'
+import { writeRevisions } from '../storage/revisions.js'
 import type { NodeSetup } from '../capabilities/CapabilitySet.js'
 import { DEFAULT_PRESENCE, type PresenceTiming } from '../cluster/channel.js'
 import { callCluster } from '../cluster/clusterClient.js'
@@ -61,7 +63,7 @@ export async function createDataset(options: CreateDatasetOptions = {}): Promise
     // writes it through the first node holding the data
     const template = recommendedTemplate()
     if (storage.engine === 'none') await handle.database.put({ _id: PENDING_TEMPLATE_ID, documents: template })
-    else await handle.database.bulkDocs(template.map((neuron) => ({ ...neuron })))
+    else await writeRevisions(handle.database, template.map((neuron) => ({ ...neuron })))
     await register(platform, home, { datasetId, nodeId: founder.id, storage, bootstrap: [] })
     return await start(platform, handle, location, {
       datasetId,
@@ -132,7 +134,7 @@ export async function joinDataset(endpoint: string, options: JoinDatasetOptions 
     await handle.database.bulkDocs([admittedCluster as unknown as PouchDB.Core.PutDocument<object>], { new_edits: false })
     if (holdsData) {
       try {
-        await copyFrom(platform, handle, base, nodeId)
+        await copyFrom(platform, handle, base, nodeId, publisherOf(admittedCluster as never)?.role === 'orchestrator')
       } catch (error) {
         // an orchestrator without data has nothing to copy while no member holding it is online:
         // this node starts with the cluster document and catches up once one is
@@ -213,10 +215,10 @@ async function announce(platform: Platform, name: string | undefined, setup: Nod
   }
 }
 
-async function copyFrom(platform: Platform, handle: DatabaseHandle, endpoint: string, nodeId: string): Promise<void> {
+async function copyFrom(platform: Platform, handle: DatabaseHandle, endpoint: string, nodeId: string, fromPublisher: boolean): Promise<void> {
   const remote = platform.openRemote(endpoint, nodeId)
   // a neuron holding a key DS-5.5 forbids is refused before storage copies it (DS-13.6)
-  const gate = new ReceivedGate()
+  const gate = new ReceivedGate({ fromPublisher })
   try {
     await handle.database.replicate.from(remote, { filter: gate.filter })
   } catch (cause) {

@@ -1,3 +1,4 @@
+import { DATABASE_CAPABILITY, publisherOf } from './cluster/ClusterDocument.js'
 import { databaseCapability } from './capabilities/database/contract.js'
 import type { ServeOptions } from './capabilities/serve/contract.js'
 import type { ChangeNotice, Presence } from './cluster/channel.js'
@@ -234,7 +235,11 @@ export class ServerCore extends Core {
   private async admit(announcement: NodeAnnouncement): Promise<{ nodeId: string; cluster: unknown }> {
     this.requireOrchestrator()
     const node = newNode(crypto.randomUUID(), 'member', announcement, new Date())
-    await this.changeClusterDocument((document) => withNode(document, node))
+    // an orchestrator without a copy names the first holder to join as the publisher (cluster.md CL-6.1)
+    await this.changeClusterDocument((document) => {
+      const added = withNode(document, node)
+      return publisherOf(document) === undefined && node.capabilities.includes(DATABASE_CAPABILITY) ? { ...added, publisher: node.id } : added
+    })
     return { nodeId: node.id, cluster: await this.database.database.get(CLUSTER_DOCUMENT_ID, { revs: true }) }
   }
 

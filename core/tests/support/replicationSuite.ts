@@ -8,7 +8,8 @@ export interface ReplicationTarget {
 
 type Client = typeof import('./replicationClient.js')
 
-export function describeReplicationTarget(name: string, createTarget: () => Promise<ReplicationTarget>): void {
+/** `publishes`: the target is a core whose copy publishes, and ends competing branches (cluster.md CL-6.3). */
+export function describeReplicationTarget(name: string, createTarget: () => Promise<ReplicationTarget>, options: { readonly publishes?: boolean } = {}): void {
   describe(`replication against ${name}`, () => {
     let client: Client
     let target: ReplicationTarget
@@ -80,7 +81,7 @@ export function describeReplicationTarget(name: string, createTarget: () => Prom
       await expect(reader.get('gone')).rejects.toMatchObject({ status: 404 })
     })
 
-    it('keeps both sides of a conflict', async () => {
+    it(options.publishes === true ? 'cluster.md CL-6.3: the first write pushed to the publisher stays, and the branch of a later one that did not know of it is ended' : 'keeps both sides of a conflict', async () => {
       const first = local()
       await first.put({ _id: 'shared', value: 'original' })
       await first.replicate.to(remote)
@@ -96,6 +97,11 @@ export function describeReplicationTarget(name: string, createTarget: () => Prom
       const observer = local()
       await observer.replicate.from(remote)
       const winner = await observer.get('shared', { conflicts: true })
+      if (options.publishes === true) {
+        expect('value' in winner ? winner.value : undefined).toBe('first')
+        expect(winner._conflicts ?? []).toEqual([])
+        return
+      }
       expect(winner._conflicts).toHaveLength(1)
       const losing = await observer.get('shared', { rev: winner._conflicts?.[0] ?? '' })
       const values = [winner, losing].map((doc) => ('value' in doc ? doc.value : undefined))

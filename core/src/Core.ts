@@ -1,4 +1,8 @@
 import { ReceivedGate, refusedReceived, type RefusedReceived } from './dataset/received.js'
+import { Publisher } from './dataset/Publisher.js'
+import { changeSuperseded, SupersededWatcher, supersededWrites, type SupersededWrite } from './dataset/superseded.js'
+import { readCurrent } from './storage/revisions.js'
+import type { Json } from './neurons/format.js'
 import type { NodeSetup } from './capabilities/CapabilitySet.js'
 import { databaseCapability } from './capabilities/database/contract.js'
 import { fetchCapability, parseHttpUrl, type FetchOptions } from './capabilities/fetch/contract.js'
@@ -102,6 +106,10 @@ export abstract class Core {
   private clusterFeed: PouchDB.Core.Changes<object> | undefined
   private livePush: { readonly stop: () => Promise<void> } | undefined
   private pulls: PullScheduler | undefined
+  private publisher: Publisher | undefined
+  private stopPublisher: (() => void) | undefined
+  private supersededWatcher: SupersededWatcher | undefined
+  private stopSuperseded: (() => void) | undefined
   private fallbackTimer: ReturnType<typeof setInterval> | undefined
   private templateTimer: ReturnType<typeof setInterval> | undefined
   /** Set on (re)connecting without orchestrator data: the next presence tells which holders to catch up from. */
@@ -193,10 +201,12 @@ export abstract class Core {
     if (upstream === undefined || !this.holdsData) return { pushed: 0, pulled: 0 }
     if (this.announcementPending) await this.announce().catch(() => undefined)
     const remote = this.platform.openRemote(upstream, this.nodeId)
-    const gate = new ReceivedGate()
+    const gate = new ReceivedGate({ fromPublisher: this.fromPublisher(upstream) })
     try {
-      const result = await this.database.database.sync(remote, { pull: { filter: gate.filter } })
-      return { pushed: result.push?.docs_written ?? 0, pulled: result.pull?.docs_written ?? 0 }
+      // what it wrote goes first, and then what the publisher settled with it comes back (cluster.md CL-4.5)
+      const pushed = await this.database.database.replicate.to(remote)
+      const pulled = await this.database.database.replicate.from(remote, { filter: gate.filter })
+      return { pushed: pushed.docs_written, pulled: pulled.docs_written }
     } catch (cause) {
       // an orchestrator without data answers 503 while no node holding the data is online
       if (statusOf(cause) === 503) throw new CapabilityUnavailableError(databaseCapability.id)
@@ -205,6 +215,51 @@ export abstract class Core {
       await gate.flush(this.database.database).catch(() => undefined)
       await remote.close()
     }
+  }
+
+  /**
+   * The writes this copy made that gave way to published ones (cluster.md CL-7.2, DS-3.5), kept here until an author
+   * merges or dismisses them. A core without a copy keeps none: the holder that wrote for it does.
+   */
+  async superseded(): Promise<SupersededWrite[]> {
+    this.ensureOpen()
+    if (!this.holdsData) return []
+    return supersededWrites(this.database.database)
+  }
+
+  /** Calls the listener for each write of this copy that it learns is superseded (CL-7.3); gives the stop function. */
+  watchSuperseded(listener: (write: SupersededWrite) => void): () => void {
+    this.ensureOpen()
+    return this.supersededWatcher?.watch(listener) ?? (() => undefined)
+  }
+
+  /**
+   * What merging a superseded write needs (CL-7.4): its content, the neuron's current content, and the content of the
+   * revision they both follow, each null when the copy no longer holds it.
+   */
+  async mergeOf(neuron: string, rev: string): Promise<{ readonly superseded: Json; readonly current: Json | null; readonly base: Json | null } | undefined> {
+    this.ensureOpen()
+    const kept = (await this.superseded()).find((one) => one.neuron === neuron && one.rev === rev)
+    if (kept === undefined) return undefined
+    const contentAt = async (at: string | null): Promise<Json | null> => {
+      if (at === null) return null
+      try {
+        const { _id: _i, _rev: _r, ...rest } = (await this.database.database.get(neuron, { rev: at })) as Record<string, unknown>
+        return rest as Json
+      } catch {
+        return null
+      }
+    }
+    const current = await readCurrent(this.database.database, neuron, false)
+    const { _id: _i, _rev: _r, ...currentContent } = current ?? { _id: '', _rev: '' }
+    return { superseded: kept.content, current: current === undefined ? null : (currentContent as Json), base: await contentAt(kept.follows) }
+  }
+
+  /** Forgets a superseded write, once an author merged it or chose not to (CL-7.4). */
+  async dismissSuperseded(neuron: string, rev: string): Promise<void> {
+    this.ensureOpen()
+    if (!this.holdsData) return
+    await changeSuperseded(this.database.database, (writes) => writes.filter((one) => !(one.neuron === neuron && one.rev === rev)))
   }
 
   /**
@@ -269,6 +324,10 @@ export abstract class Core {
       await this.channel?.stop()
       await this.pulls?.close()
       await this.livePush?.stop()
+      this.stopPublisher?.()
+      this.stopSuperseded?.()
+      await this.publisher?.idle()
+      await this.supersededWatcher?.idle()
       await Promise.allSettled([...this.background])
       await this.beforeClose()
     } finally {
@@ -278,6 +337,14 @@ export abstract class Core {
   }
 
   async [startCore](): Promise<void> {
+    if (this.holdsData) {
+      // every holder settles what changes; only the publisher's copy ends branches (cluster.md CL-6.3)
+      this.publisher = new Publisher(this.database.database, () => this.isPublisher())
+      this.stopPublisher = this.publisher.follow()
+      // and learns which of its own writes gave way (CL-7.1)
+      this.supersededWatcher = new SupersededWatcher(this.database.database)
+      this.stopSuperseded = this.supersededWatcher.follow()
+    }
     await this.followOwnChanges()
     this.inBackground(this.writePendingTemplate())
     if (this.writesClusterDocument()) {
@@ -285,7 +352,7 @@ export abstract class Core {
       return
     }
     if (this.holdsData) {
-      this.pulls = new PullScheduler(this.database.database, (url) => this.platform.openRemote(url, this.nodeId))
+      this.pulls = new PullScheduler(this.database.database, (url) => this.platform.openRemote(url, this.nodeId), undefined, (url) => this.fromPublisher(url))
       if (this.orchestratorHoldsData()) this.startLivePush()
     }
     this.openChannel()
@@ -300,7 +367,7 @@ export abstract class Core {
   /** Answers a CouchDB API request from this core's copy, telling the cluster about what it wrote. */
   protected async answerLocally(request: CouchRequest, signal: AbortSignal): Promise<CouchResponse> {
     // long-polls end when the core closes; a cancelled relay is not passed down yet, so its wait runs out instead
-    const response = await handleCouchRequest({ database: this.database.database, name: `minderal-${this.datasetId}`, signal }, request)
+    const response = await handleCouchRequest({ database: this.database.database, name: `minderal-${this.datasetId}`, signal, ...(this.publisher === undefined ? {} : { settle: async (ids) => this.publisher?.settle(ids) }) }, request)
     this.noteWrites(writtenChanges(request, response))
     return response
   }
@@ -333,6 +400,20 @@ export abstract class Core {
   /** Where this core's changes feed moved: members report it on their heartbeat; an orchestrator overrides. */
   protected seqMoved(): void {
     this.channel?.reportSoon()
+  }
+
+  /** Whether this core's copy publishes writes (cluster.md CL-6.1). */
+  isPublisher(): boolean {
+    return this.holdsData && this.clusterState.publisher?.id === this.nodeId
+  }
+
+  /** Whether a source this core pulls from is the publisher's copy, so what comes from it is published (CL-6.2). */
+  private fromPublisher(url: string): boolean {
+    const publisher = this.clusterState.publisher
+    if (publisher === undefined) return false
+    const upstream = this.upstream()
+    if (publisher.role === 'orchestrator') return upstream !== undefined && url === upstream
+    return url === publisher.endpoint || url.endsWith(`/_minderal/nodes/${encodeURIComponent(publisher.id)}/db`)
   }
 
   protected orchestratorHoldsData(): boolean {

@@ -2,7 +2,9 @@ import type { WrittenChange } from '../database/couchApi.js'
 import { DocumentConflictError, StorageError } from '../errors.js'
 import type { DocumentStore } from './DocumentStore.js'
 import type { ReadStats } from './Lookups.js'
-import type { StoredDocument } from './Documents.js'
+import type { NewDocument, StoredDocument } from './Documents.js'
+import { readCurrent, writeRevisions, type WriteResult } from '../storage/revisions.js'
+import { noteOwnWrite } from './superseded.js'
 
 /** Documents in the core's own copy of the dataset. */
 export function localStore(
@@ -10,62 +12,62 @@ export function localStore(
   datasetId: string,
   onWrite: (changes: WrittenChange[]) => void = () => undefined,
   stats: ReadStats = { documents: 0, records: 0 },
+  now: () => number = Date.now,
 ): DocumentStore {
+  const write = async (documents: readonly NewDocument[]): Promise<WriteResult[]> => {
+    try {
+      return await writeRevisions(database, documents, now, async (id, rev, parent) => noteOwnWrite(database, id, rev, parent))
+    } catch (error) {
+      throw new StorageError(datasetId, 'write documents', error)
+    }
+  }
   return {
+    // the current revision of a neuron is the core's to choose among competing leaves (cluster.md CL-6.5)
     async get(id, conflicts) {
       try {
-        const document = (await database.get(id, { conflicts })) as unknown as StoredDocument
-        stats.documents += 1
+        const document = (await readCurrent(database, id, conflicts)) as unknown as StoredDocument | undefined
+        if (document !== undefined) stats.documents += 1
         return document
       } catch (error) {
-        if (statusOf(error) === 404) return undefined
         throw new StorageError(datasetId, `read document ${id}`, error)
       }
     },
 
+    // every write gets a revision id with its time (CL-5.1), on the current revision it names
     async put(document) {
-      try {
-        const { id, rev } = await database.put({ ...document })
-        onWrite([{ id, deleted: false }])
-        return { id, rev }
-      } catch (error) {
-        if (statusOf(error) === 409) throw new DocumentConflictError(datasetId, document._id)
-        throw new StorageError(datasetId, `write document ${document._id}`, error)
-      }
+      const [result] = await write([document])
+      if (result === undefined || 'error' in result) throw new DocumentConflictError(datasetId, document._id)
+      onWrite([{ id: result.id, deleted: false }])
+      return { id: result.id, rev: result.rev }
     },
 
     async bulk(documents) {
-      let results: (PouchDB.Core.Response | PouchDB.Core.Error)[]
-      try {
-        results = await database.bulkDocs(documents.map((document) => ({ ...document })))
-      } catch (error) {
-        throw new StorageError(datasetId, 'write documents', error)
-      }
-      const written = results.flatMap((result) => ('ok' in result && result.ok === true && result.id !== undefined && result.rev !== undefined ? [{ id: result.id, rev: result.rev }] : []))
+      const results = await write(documents)
+      const written = results.flatMap((result) => ('rev' in result ? [{ id: result.id, rev: result.rev }] : []))
       if (written.length > 0) onWrite(written.map(({ id }) => ({ id, deleted: documents.find((document) => document._id === id)?._deleted === true })))
-      const failed = results.find((result) => !('ok' in result) || result.ok !== true) as PouchDB.Core.Error | undefined
-      if (failed !== undefined) {
-        if (failed.status === 409) throw new DocumentConflictError(datasetId, failed.id ?? '')
-        throw new StorageError(datasetId, `write document ${failed.id ?? ''}`, failed)
-      }
+      const failed = results.find((result) => 'error' in result)
+      if (failed !== undefined) throw new DocumentConflictError(datasetId, failed.id)
       return written
     },
 
     async remove(id, rev) {
-      try {
-        await database.remove(id, rev)
-        onWrite([{ id, deleted: true }])
-      } catch (error) {
-        if (statusOf(error) === 409) throw new DocumentConflictError(datasetId, id)
-        throw new StorageError(datasetId, `remove document ${id}`, error)
-      }
+      const [result] = await write([{ _id: id, _rev: rev, _deleted: true }])
+      if (result === undefined || 'error' in result) throw new DocumentConflictError(datasetId, id)
+      onWrite([{ id, deleted: true }])
     },
 
     async list() {
       try {
-        const { rows } = await database.allDocs({ include_docs: true })
+        const { rows } = await database.allDocs({ include_docs: true, conflicts: true })
         stats.documents += rows.length
-        return rows.flatMap((row) => (row.id.startsWith('_') || row.doc === undefined ? [] : [row.doc as unknown as StoredDocument]))
+        const documents: StoredDocument[] = []
+        for (const row of rows) {
+          if (row.id.startsWith('_') || row.doc === undefined) continue
+          const conflicted = ((row.doc as { _conflicts?: string[] })._conflicts ?? []).length > 0
+          const chosen = conflicted ? await readCurrent(database, row.id, false) : withoutConflicts(row.doc as unknown as StoredDocument)
+          if (chosen !== undefined) documents.push(chosen as unknown as StoredDocument)
+        }
+        return documents
       } catch (error) {
         throw new StorageError(datasetId, 'list documents', error)
       }
@@ -78,6 +80,12 @@ export function localStore(
       return () => feed.cancel()
     },
   }
+}
+
+function withoutConflicts(document: StoredDocument): StoredDocument {
+  if (!('_conflicts' in document)) return document
+  const { _conflicts: _dropped, ...rest } = document
+  return rest as StoredDocument
 }
 
 export function statusOf(error: unknown): number | undefined {

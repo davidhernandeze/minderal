@@ -711,6 +711,23 @@ Deferred in phase 7, and built after phase 15, when T5 needed them.
     gives what a merge needs (CL-7.1–7.4); a run reports what of it was superseded (DS-24.20).
 - **Milestones:** the lamp of the `cluster.md` examples, written offline on a phone while the desk publishes; two
   phones that meet away from the desk.
+- **Notes**, choices made while building it, each within the rules:
+  - `storage/revisions.ts` makes every revision id of a neuron, and writes it with `new_edits` false; the check that a
+    write names the current revision is the core's own. Ids are 36 digits after the generation, so they are never
+    one CouchDB makes (CL-5.1 was changed to say so: 24 digits of hash, not 20);
+  - reads, the CouchDB API a core without a copy reads through, and the changes feed with documents all give the
+    current revision of CL-6.5, not PouchDB's winner;
+  - every holder runs the publisher's settling, which acts only on the publisher's copy. It follows the copy's
+    changes from a checkpoint, so writes made while it was closed are settled first, and keeps the revision it
+    published for each neuron as a local record. A push is settled before it is answered (CL-6.3);
+  - a copy records what it pulled from the publisher only where it holds competing leaves;
+  - `core.sync()` pushes and then pulls (CL-4.5), so what the publisher ended comes back in the same sync;
+  - a write is noted as the copy's own until a revision that follows it, written elsewhere, is current, or the
+    publisher publishes it; a write is superseded when no live branch holds it, or a published revision that does not
+    follow it is current. `core.superseded()`, `core.watchSuperseded()`, `core.mergeOf()` and
+    `core.dismissSuperseded()` give and keep them;
+  - a run's report is given as the run ends, so what of it is superseded later is reported by `watchSuperseded`,
+    one neuron at a time (DS-24.20).
 
 ### Phase 17 · Groups, purges and received writes
 
@@ -999,6 +1016,6 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 14 Definers | done | 20 | a174166 |
 | 15 Safety and conformance | done | 22 | 0b651ef |
 | Trees, after phase 15 | done | 23 | d825f04 |
-| 16 Revisions, publishing, superseded writes | | | |
+| 16 Revisions, publishing, superseded writes | done | 24 | 866ea37 |
 | 17 Groups, purges, received writes | | | |
 | 18 Nodes, joining, presence | | | |

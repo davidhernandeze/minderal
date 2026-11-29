@@ -2,6 +2,7 @@ export type { AnyCapability, Capability, CapabilityContract } from './capabiliti
 export { capabilities } from './capabilities/catalog.js'
 export type { FetchOptions } from './capabilities/fetch/contract.js'
 export type { RefusedReceived } from './dataset/received.js'
+export type { SupersededWrite } from './dataset/superseded.js'
 export type { CapabilityReference } from './capabilities/methods.js'
 export type { ServeOptions } from './capabilities/serve/contract.js'
 export type { ClusterView, NodeSeq } from './cluster/Cluster.js'

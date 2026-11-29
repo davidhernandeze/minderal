@@ -114,7 +114,7 @@ describe('sync between a member and its orchestrator', () => {
     expect(await cluster.get('offline:1')).toMatchObject({ value: 'written offline' })
   })
 
-  it('ends with the same winner and the conflict on both sides after concurrent edits', async () => {
+  it('cluster.md CL-6.3, DS-3.5: after concurrent edits, both sides read what the orchestrator published, and the branch it ended competes no more', async () => {
     const cluster = await HarnessCluster.start()
     const core = await joinTracked(cluster.endpoint)
     const { rev } = await rawDocuments(core).put({ _id: 'shared', value: 'original' })
@@ -130,9 +130,9 @@ describe('sync between a member and its orchestrator', () => {
     const mine = await rawDocuments(core).get('shared', { conflicts: true })
     const theirs = await cluster.get('shared')
     expect(mine?._rev).toBe(theirs?._rev)
-    expect(mine?.value).toBe(theirs?.value)
-    expect(mine?._conflicts).toHaveLength(1)
-    expect(theirs?._conflicts).toEqual(mine?._conflicts)
+    expect(mine?.value).toBe('edited by the orchestrator')
+    expect(theirs?.value).toBe('edited by the orchestrator')
+    expect(mine?._conflicts ?? []).toEqual([])
   })
 
   it('sees cluster changes made by the orchestrator', async () => {

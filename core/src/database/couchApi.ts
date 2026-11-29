@@ -1,4 +1,6 @@
 import { ReceivedGate, receivable } from '../dataset/received.js'
+import { readCurrent, writeRevisions } from '../storage/revisions.js'
+import { noteOwnWrite } from '../dataset/superseded.js'
 import { CouchError } from './CouchError.js'
 
 /**
@@ -33,6 +35,8 @@ export interface CouchContext {
   readonly name: string
   /** Aborts a long-poll wait: the requester went away or the endpoint is closing. */
   readonly signal?: AbortSignal
+  /** Settles the neurons a push stored, before it is answered (cluster.md CL-6.3). */
+  readonly settle?: (ids: readonly string[]) => Promise<void>
 }
 
 /** Answers one request. Errors the API defines come back as responses; anything else throws. */
@@ -80,7 +84,7 @@ async function route(context: CouchContext, request: CouchRequest): Promise<Couc
       return bulkGet(database, query, request.body)
     case '_bulk_docs':
       if (method !== 'POST') break
-      return bulkDocs(database, request.body)
+      return bulkDocs(context, request.body)
     case '_ensure_full_commit':
       if (method !== 'POST') break
       return { status: 201, json: { ok: true, instance_start_time: '0' } }
@@ -107,6 +111,8 @@ async function changes(context: CouchContext, query: Map<string, string>, body: 
   const { database } = context
   const options = changesOptions(query, body)
   if (options.since === 'now') options.since = (await database.info()).update_seq
+  const askedConflicts = options.conflicts === true
+  if (options.include_docs === true) options.conflicts = true
   let result = await database.changes(options)
   if (query.get('feed') === 'longpoll' && result.results.length === 0) {
     const timeout = Math.min(positiveNumber(query.get('timeout')) ?? DEFAULT_LONGPOLL_TIMEOUT, MAX_LONGPOLL_TIMEOUT)
@@ -114,6 +120,17 @@ async function changes(context: CouchContext, query: Map<string, string>, body: 
     // the requester left or the endpoint is closing, and with it maybe the database: answer nothing new
     if (context.signal?.aborted === true) return { status: 200, json: { results: [], last_seq: options.since ?? 0 } }
     result = await database.changes(options)
+  }
+  // with documents included, each is its neuron's current revision (CL-6.5), not PouchDB's winner
+  if (options.include_docs === true) {
+    for (const change of result.results) {
+      const doc = change.doc as { _conflicts?: string[] } | undefined
+      if (doc === undefined || change.id.startsWith('_') || change.deleted === true) continue
+      if ((doc._conflicts ?? []).length > 0) {
+        const current = await readCurrent(database, change.id, askedConflicts)
+        if (current !== undefined) (change as { doc: unknown }).doc = current
+      } else if (!askedConflicts) delete doc._conflicts
+    }
   }
   return { status: 200, json: result }
 }
@@ -149,7 +166,8 @@ async function bulkGet(database: PouchDB.Database, query: Map<string, string>, b
   return { status: 200, json: await database.bulkGet(options) }
 }
 
-async function bulkDocs(database: PouchDB.Database, body: unknown): Promise<CouchResponse> {
+async function bulkDocs(context: CouchContext, body: unknown): Promise<CouchResponse> {
+  const { database } = context
   const { docs, newEdits } = bulkDocsRequest(body)
   // a neuron holding a key DS-5.5 forbids is refused before storage copies it, and recorded (DS-13.6)
   const gate = new ReceivedGate()
@@ -161,7 +179,14 @@ async function bulkDocs(database: PouchDB.Database, body: unknown): Promise<Couc
     .filter((doc) => !doc._id.startsWith('_design/') && !receivable(doc))
     .map((doc) => ({ id: doc._id, error: 'forbidden', reason: 'It holds a key DS-5.5 forbids (DS-13.6)' }))
   await gate.flush(database)
-  const written = allowed.length === 0 ? [] : await database.bulkDocs(allowed, { new_edits: newEdits })
+  if (newEdits) {
+    // writes made here for another core are this copy's own (CL-3.4, CL-5.1)
+    const results = allowed.length === 0 ? [] : await writeRevisions(database, allowed, Date.now, async (id, rev, parent) => noteOwnWrite(database, id, rev, parent))
+    const written = results.map((result) => ('error' in result ? { id: result.id, error: 'conflict', reason: 'Document update conflict.' } : { ok: true, id: result.id, rev: result.rev }))
+    return { status: 201, json: [...written, ...forbidden, ...refused] }
+  }
+  const written = allowed.length === 0 ? [] : await database.bulkDocs(allowed, { new_edits: false })
+  await context.settle?.(allowed.map((doc) => doc._id).filter((id) => !id.startsWith('_')))
   return { status: 201, json: [...written, ...forbidden, ...refused] }
 }
 
@@ -200,13 +225,26 @@ async function documentRequest(
   body: unknown,
   query: Map<string, string>,
 ): Promise<CouchResponse> {
-  if (method === 'GET' || method === 'HEAD') return { status: 200, json: await database.get(id, getOptions(query)) }
+  if (method === 'GET' || method === 'HEAD') {
+    const options = getOptions(query)
+    // a neuron's current revision is the core's to choose among competing leaves (cluster.md CL-6.5)
+    if (!id.startsWith('_') && options.rev === undefined && options.open_revs === undefined && options.revs !== true && options.revs_info !== true) {
+      const current = await readCurrent(database, id, options.conflicts === true)
+      if (current === undefined) throw new CouchError(404, 'not_found', 'missing')
+      return { status: 200, json: current }
+    }
+    return { status: 200, json: await database.get(id, options) }
+  }
   if (method === 'PUT') {
     if (id.startsWith('_design/')) throw new CouchError(403, 'forbidden', CLUSTER_WRITE_FORBIDDEN)
     if (typeof body !== 'object' || body === null || Array.isArray(body)) {
       throw new CouchError(400, 'bad_request', 'Document must be a JSON object')
     }
-    return { status: 201, json: await database.put({ ...body, _id: id }) }
+    if (id.startsWith('_local/')) return { status: 201, json: await database.put({ ...body, _id: id }) }
+    // a write made here for another core is this copy's own, with a revision id of its time (CL-3.4, CL-5.1)
+    const [result] = await writeRevisions(database, [{ ...body, _id: id }], Date.now, async (written, rev, parent) => noteOwnWrite(database, written, rev, parent))
+    if (result === undefined || 'error' in result) throw new CouchError(409, 'conflict', 'Document update conflict.')
+    return { status: 201, json: { ok: true, id: result.id, rev: result.rev } }
   }
   throw new CouchError(405, 'method_not_allowed', `${method} is not allowed on documents`)
 }

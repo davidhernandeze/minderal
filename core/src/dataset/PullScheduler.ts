@@ -12,10 +12,13 @@ export class PullScheduler {
   private readonly sources: Map<string, Source>
   private closed: boolean
 
-  constructor(database: PouchDB.Database, open: (url: string) => PouchDB.Database, onPulled: (url: string, written: number) => void = () => undefined) {
+  private readonly fromPublisher: (url: string) => boolean
+
+  constructor(database: PouchDB.Database, open: (url: string) => PouchDB.Database, onPulled: (url: string, written: number) => void = () => undefined, fromPublisher: (url: string) => boolean = () => false) {
     this.database = database
     this.open = open
     this.onPulled = onPulled
+    this.fromPublisher = fromPublisher
     this.sources = new Map()
     this.closed = false
   }
@@ -61,7 +64,7 @@ export class PullScheduler {
         const remote = withQuietInfo(this.open(url))
         try {
           // a neuron holding a key DS-5.5 forbids is refused before storage copies it (DS-13.6)
-          const gate = new ReceivedGate()
+          const gate = new ReceivedGate({ fromPublisher: this.fromPublisher(url) })
           const replication = this.database.replicate.from(remote, { filter: gate.filter })
           source.cancel = () => replication.cancel()
           // a replication is a thenable, not a Promise: it has no finally

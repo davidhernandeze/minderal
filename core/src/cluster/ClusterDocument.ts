@@ -31,7 +31,19 @@ export interface ClusterDocument {
   readonly _rev?: string
   readonly dataset: string
   readonly nodes: readonly ClusterNode[]
+  /** The node whose copy publishes, when the orchestrator holds none (cluster.md CL-6.1). */
+  readonly publisher?: string
 }
+
+/** The node whose copy publishes (CL-6.1): the one recorded, or else the orchestrator when it holds a copy. */
+export function publisherOf(document: Pick<ClusterDocument, 'nodes' | 'publisher'>): ClusterNode | undefined {
+  if (document.publisher !== undefined) return document.nodes.find((node) => node.id === document.publisher)
+  const orchestrator = document.nodes.find((node) => node.role === 'orchestrator')
+  return orchestrator !== undefined && orchestrator.capabilities.includes(DATABASE_CAPABILITY) ? orchestrator : undefined
+}
+
+/** A node that holds a copy can perform this capability for others. */
+export const DATABASE_CAPABILITY = 'database@1'
 
 export function newClusterDocument(datasetId: string, founder: ClusterNode): ClusterDocument {
   return { _id: CLUSTER_DOCUMENT_ID, dataset: datasetId, nodes: [founder] }

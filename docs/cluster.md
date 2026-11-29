@@ -82,13 +82,15 @@ DS-20.18 to DS-20.22, DS-22.12 and DS-24.20.
   - `generation`: 1 for a neuron's first revision, and the generation of the revision it follows plus one;
   - `time`: 12 lowercase hexadecimal digits, the milliseconds since 1970-01-01T00:00:00Z at which the core
     wrote it (CL-5.2);
-  - `hash`: 20 lowercase hexadecimal digits, the first 80 bits of the SHA-256 of the revision it follows (empty for
+  - `hash`: 24 lowercase hexadecimal digits, the first 96 bits of the SHA-256 of the revision it follows (empty for
     the first), a newline, `1` for a deletion or `0` otherwise, a newline, and the canonical JSON of the content.
+
+  With 36 digits after the generation, such an id is never one of the 32 that CouchDB and PouchDB make.
 - **CL-5.2** The time of a write is the clock of the core that wrote it, but never earlier than one millisecond
   after the time of the revision it follows. That time is when the neuron was last written (DS-20.4), and a neuron
   instance gives it.
 - **CL-5.3** A core stores a revision received from another copy with the id it has (CL-4.1). A revision id of
-  another form, written before this document, has no time: DS-20.4 gives `null` for it.
+  another form, such as one CouchDB made before this document, has no time: DS-20.4 gives `null` for it.
 - **CL-5.4** A **leaf** is a revision of a neuron that no other revision in the copy follows. A leaf that is a
   deletion ending a branch (CL-6.3) does not compete to be current.
 

@@ -1,4 +1,5 @@
 import { checkJson } from '../neurons/format.js'
+import { recordPublished } from '../storage/revisions.js'
 import type { Refusal } from '../neurons/refusals.js'
 
 /**
@@ -37,15 +38,23 @@ export function receivable(document: unknown): boolean {
 export class ReceivedGate {
   private readonly refused: RefusedReceived[] = []
   private readonly clock: () => number
+  /** Whether what passes comes from the publisher, and so is published (cluster.md CL-6.2). */
+  private readonly fromPublisher: boolean
+  private readonly passed: [string, string][] = []
 
-  constructor(clock: () => number = Date.now) {
-    this.clock = clock
+  constructor(options: { readonly clock?: () => number; readonly fromPublisher?: boolean } = {}) {
+    this.clock = options.clock ?? Date.now
+    this.fromPublisher = options.fromPublisher === true
   }
 
   /** The replication filter: true for a document that may be stored. */
   readonly filter = (document: unknown): boolean => {
     const refusals = forbiddenIn(document)
-    if (refusals.length === 0) return true
+    if (refusals.length === 0) {
+      const object = document as { _id?: unknown; _rev?: unknown }
+      if (this.fromPublisher && typeof object._id === 'string' && typeof object._rev === 'string' && !object._id.startsWith('_')) this.passed.push([object._id, object._rev])
+      return true
+    }
     const object = (document ?? {}) as { _id?: unknown; _rev?: unknown }
     this.refused.push({ id: typeof object._id === 'string' ? object._id : '', rev: typeof object._rev === 'string' ? object._rev : null, refusals, at: new Date(this.clock()).toISOString() })
     return false
@@ -56,8 +65,19 @@ export class ReceivedGate {
     this.filter(document)
   }
 
-  /** Adds what was refused to the record of the copy, and forgets it. */
+  /**
+   * Adds what was refused to the record of the copy, and records what came from the publisher as published where the
+   * copy holds competing leaves, so that it reads as current (CL-6.5). Then forgets both.
+   */
   async flush(database: PouchDB.Database): Promise<void> {
+    for (const [id, rev] of this.passed.splice(0)) {
+      try {
+        const current = (await database.get(id, { conflicts: true })) as { _conflicts?: string[] }
+        if ((current._conflicts ?? []).length > 0) await recordPublished(database, id, rev)
+      } catch {
+        // gone meanwhile
+      }
+    }
     if (this.refused.length === 0) return
     const adding = this.refused.splice(0)
     await recordRefused(database, adding)

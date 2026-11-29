@@ -1,7 +1,7 @@
 import type { Capability } from '../capabilities/Capability.js'
 import { resolveCapability, type CapabilityReference } from '../capabilities/methods.js'
 import { CapabilityUnavailableError } from '../errors.js'
-import type { ClusterDocument, ClusterNode } from './ClusterDocument.js'
+import { publisherOf, type ClusterDocument, type ClusterNode } from './ClusterDocument.js'
 import type { Presence, Seq } from './channel.js'
 import { delegate, directRoute, relayedRoute, type Route } from './delegate.js'
 import { QualityLedger, type LinkQuality } from './QualityLedger.js'
@@ -23,6 +23,8 @@ export interface ClusterView {
   /** This core's own node. */
   readonly self: ClusterNode | undefined
   readonly orchestrator: ClusterNode | undefined
+  /** The node whose copy publishes writes (cluster.md CL-6.1), when there is one. */
+  readonly publisher: ClusterNode | undefined
   /** Nodes that announce a capability, named by `capabilities.x` or by the core method itself: `nodesWith(core.fetch)`. */
   nodesWith(capability: CapabilityReference): ClusterNode[]
   /** What this core has measured about its link to a node; undefined until it has talked to it. */
@@ -77,6 +79,10 @@ export class Cluster implements ClusterView {
 
   get orchestrator(): ClusterNode | undefined {
     return this.document.nodes.find((node) => node.role === 'orchestrator')
+  }
+
+  get publisher(): ClusterNode | undefined {
+    return publisherOf(this.document)
   }
 
   get revision(): string | undefined {

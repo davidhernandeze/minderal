@@ -1,3 +1,4 @@
+import { writtenAt } from '../storage/revisions.js'
 import type { StoredDocument } from '../dataset/Documents.js'
 import type { Lookups } from '../dataset/Lookups.js'
 import { roleOf, type Role } from '../neurons/ids.js'
@@ -14,6 +15,8 @@ import type { Missing } from './resolve.js'
 export interface NeuronInstance {
   readonly id: string
   readonly rev: string
+  /** When it was last written: the time in its revision id (DS-20.4, cluster.md CL-5.1), or null for an id without one. */
+  readonly written_at: string | null
   readonly state: State
   /** What its id says it is (DS-8.2); undefined for an id form this library does not define. */
   readonly role: Role | undefined
@@ -56,6 +59,7 @@ export async function instanceOf(reading: Reading, thing: NeuronThing): Promise<
   return {
     id: document._id,
     rev: document._rev,
+    written_at: writtenAt(document._rev),
     state: judged.state,
     role: roleOf(document._id),
     deleted: document['@deleted_at'] !== undefined && document['@deleted_at'] !== null,

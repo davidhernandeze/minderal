@@ -6,5 +6,5 @@ describe.runIf(inject('runtime') === 'nodejs')('a served ServerCore', () => {
   describeReplicationTarget('a ServerCore', async () => {
     const core = await createTracked()
     return { url: await core.serve() }
-  })
+  }, { publishes: true })
 })
