@@ -1,5 +1,5 @@
 import { isSystemId } from '../neurons/ids.js'
-import { endBranch, follows, generationOf, GROUP_PREFIX, liveLeaves, older, publishedRev, PURGE_PREFIX, recordPublished, type Revision } from '../storage/revisions.js'
+import { endBranch, follows, generationOf, GROUP_PREFIX, liveLeaves, older, publishedRev, PURGE_PREFIX, recordPublished, writeRevisions, type Revision } from '../storage/revisions.js'
 import { applyPurge } from './purges.js'
 import { changeOwnWrites, ownWrites } from './superseded.js'
 
@@ -131,7 +131,7 @@ export class Publisher {
     }
     // a purge record outside a group waiting is published as it is (CL-9.2 was settled with its group)
     if (id.startsWith(PURGE_PREFIX)) {
-      if ((await liveLeaves(this.database, id)).length > 0) await applyPurge(this.database, id.slice(PURGE_PREFIX.length), this.now)
+      if ((await liveLeaves(this.database, id)).length > 0) await this.publishPurge(id)
       return
     }
     if (isSystemId(id)) return
@@ -195,11 +195,22 @@ export class Publisher {
     }
     for (const revision of revisions) {
       if (revision._id.startsWith(PURGE_PREFIX)) {
-        if (!lost) await applyPurge(this.database, revision._id.slice(PURGE_PREFIX.length), this.now)
+        if (!lost) await this.publishPurge(revision._id)
       } else if (!isSystemId(revision._id)) await this.settleNeuron(revision._id)
     }
     const leaf = (await liveLeaves(this.database, groupId))[0]
     if (leaf !== undefined) await endBranch(this.database, leaf, this.now)
+  }
+
+  /**
+   * CL-9.1, CL-9.3: publishes a purge by writing its record again, marked published, which is what holders apply;
+   * then applies it here.
+   */
+  private async publishPurge(recordId: string): Promise<void> {
+    const record = (await liveLeaves(this.database, recordId))[0]
+    if (record === undefined) return
+    if (record['published'] !== true) await writeRevisions(this.database, [{ _id: recordId, _rev: record._rev, published: true }], this.now)
+    await applyPurge(this.database, recordId.slice(PURGE_PREFIX.length), this.now)
   }
 
   private async loadPending(): Promise<void> {

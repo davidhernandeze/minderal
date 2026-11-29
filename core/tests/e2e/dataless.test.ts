@@ -8,7 +8,7 @@ const runtime = inject('runtime')
 const quickly = { timeout: 8000 }
 
 describe('an orchestrator without a copy of its dataset', () => {
-  it.runIf(runtime === 'nodejs')('keeps only the cluster document and does not announce the data', async () => {
+  it.runIf(runtime === 'nodejs')('cluster.md CL-1.3: keeps only the cluster document and does not announce the data', async () => {
     const core = await createTracked({ storage: { engine: 'none' } })
     expect(core.holdsData).toBe(false)
     expect(core.role).toBe('orchestrator')

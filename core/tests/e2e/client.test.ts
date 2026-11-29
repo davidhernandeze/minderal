@@ -24,7 +24,7 @@ describe('client mode: a core without a copy of the dataset', () => {
     await expect.poll(async () => cluster.online(), quickly).toContain(core.nodeId)
   })
 
-  it('reads and writes through the cluster', async () => {
+  it('cluster.md CL-3.4: reads and writes through the cluster', async () => {
     const cluster = await HarnessCluster.start()
     await cluster.put('neuron:1', { title: 'From the orchestrator' })
     const core = await joinTracked(cluster.endpoint, clientMode)
@@ -76,7 +76,7 @@ describe('client mode: a core without a copy of the dataset', () => {
     expect(await rawDocuments(holder).get('neuron:2')).toMatchObject({ title: 'Written by the client' })
   })
 
-  it('throws CapabilityUnavailableError while no node holding the data can be reached, and recovers', async () => {
+  it('cluster.md CL-11.3: throws CapabilityUnavailableError while no node holding the data can be reached, and recovers', async () => {
     const cluster = await HarnessCluster.start()
     const core = await joinTracked(cluster.endpoint, clientMode)
     await cluster.stop()
@@ -115,3 +115,28 @@ describe.runIf(runtime === 'nodejs')("an orchestrator without data, using its me
     expect(await rawDocuments(holder).get('neuron:2')).toMatchObject({ title: 'From the orchestrator' })
   })
 })
+
+describe.runIf(runtime === 'nodejs')('cluster.md CL-2.2, CL-3.4: the publisher first', () => {
+  it('a core without a copy, and a node that joins, are served by the publisher while it is online, and by another holder when it is not', async () => {
+    const orchestrator = await createTracked({ storage: { engine: 'none' }, presence: { heartbeatMs: 200, leaseMs: 1000 } })
+    const endpoint = await orchestrator.serve()
+    const publisher = await joinTracked(endpoint)
+    const other = await joinTracked(endpoint)
+    await expect.poll(() => orchestrator.cluster.publisher?.id, quickly).toBe(publisher.nodeId)
+    await expect.poll(() => [publisher, other].every((node) => orchestrator.cluster.isOnline(node.nodeId)), quickly).toBe(true)
+    const client = await joinTracked(endpoint, clientMode)
+    await expect.poll(() => client.cluster.isOnline(publisher.nodeId), quickly).toBe(true)
+    for (let index = 0; index < 5; index += 1) await rawDocuments(client).put({ _id: `neuron:${index}`, n: index })
+    expect(await rawDocuments(publisher).get('neuron:4')).toMatchObject({ n: 4 })
+    // what the client measured is what served it
+    expect(client.cluster.qualityOf(publisher.nodeId)?.successes ?? 0).toBeGreaterThan(0)
+    expect(client.cluster.qualityOf(other.nodeId)?.successes ?? 0).toBe(0)
+    // with the publisher away, another holder serves, once it has what the publisher had
+    await expect.poll(async () => (await rawDocuments(other).get('neuron:4'))?.['n'], quickly).toBe(4)
+    await publisher.close()
+    await expect.poll(() => orchestrator.cluster.isOnline(publisher.nodeId), quickly).toBe(false)
+    const late = await joinTracked(endpoint)
+    expect(await rawDocuments(late).get('neuron:4')).toMatchObject({ n: 4 })
+  }, 20_000)
+})
+

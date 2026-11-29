@@ -22,7 +22,7 @@ async function invokeDatabase(
 
 /** A node that cannot accept connections — a browser — still answers requests, relayed down its channel. */
 describe('requests relayed to a node through the orchestrator', () => {
-  it('reach a node without an endpoint and stream its answer back', async () => {
+  it('cluster.md CL-3.3: reach a node without an endpoint and stream its answer back', async () => {
     const cluster = await HarnessCluster.start()
     const core = await joinTracked(cluster.endpoint)
     await expect.poll(async () => cluster.online(), quickly).toContain(core.nodeId)

@@ -509,7 +509,10 @@ export abstract class Core {
     const combined = signal === undefined ? lifetime : AbortSignal.any([signal, lifetime])
     const routes = this.clusterState.routesFor(databaseCapability.id).filter((route) => node === undefined || route.node.id === node)
     if (routes.length === 0) throw new CapabilityUnavailableError(databaseCapability.id)
-    const { result, servedBy } = await this.forwardTo(databaseCapability, [request], routes, node ?? this.dataNode, combined, !isLongPoll(request))
+    // the publisher first (cluster.md CL-3.4)
+    const publisher = this.clusterState.publisher?.id
+    const first = node ?? (publisher !== undefined && routes.some((route) => route.node.id === publisher) ? publisher : this.dataNode)
+    const { result, servedBy } = await this.forwardTo(databaseCapability, [request], routes, first, combined, !isLongPoll(request))
     if (node === undefined) this.dataNode = servedBy
     return { response: result, servedBy }
   }

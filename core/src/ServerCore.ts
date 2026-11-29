@@ -218,7 +218,10 @@ export class ServerCore extends Core {
       open: async (capabilityId: string, args: unknown, _selfId: string, routeSignal?: AbortSignal) =>
         hub.open(node.id, capabilityId, args, routeSignal ?? signal),
     }))
-    const prefer = target ?? (requester === undefined ? undefined : this.affinity.get(requester))
+    // the publisher first, which a joining node copies from and a core without a copy writes through (cluster.md
+    // CL-2.2, CL-3.4); then the node that answered this requester last
+    const publisher = this.cluster.publisher?.id
+    const prefer = target ?? (publisher !== undefined && holders.some((node) => node.id === publisher) ? publisher : requester === undefined ? undefined : this.affinity.get(requester))
     try {
       const response = await this.forwardTo(databaseCapability, [request], routes, prefer, signal, request.query.feed !== 'longpoll')
       if (requester !== undefined && target === undefined) this.affinity.set(requester, response.servedBy)

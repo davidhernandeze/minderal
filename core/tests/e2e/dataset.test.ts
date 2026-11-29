@@ -21,7 +21,7 @@ describe('createDataset()', () => {
     expect(core.isClosed).toBe(false)
   })
 
-  it('creates a cluster with the core as its only node, describing itself', async () => {
+  it('cluster.md CL-1.1, CL-1.4: creates a cluster with the core as its only node, describing itself', async () => {
     const core = await createTracked({ name: 'Kitchen laptop' })
     expect(core.cluster.nodes).toEqual([
       {

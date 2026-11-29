@@ -82,8 +82,9 @@ export class ReceivedGate {
   async flush(database: PouchDB.Database): Promise<void> {
     for (const [id, rev] of this.passed.splice(0)) {
       // a purge the publisher published is applied (CL-9.3)
+      // a purge the publisher published, marked so, is applied (CL-9.3); an unmarked record is not yet published
       if (id.startsWith(PURGE_PREFIX)) {
-        if ((await liveLeaves(database, id)).length > 0) await applyPurge(database, id.slice(PURGE_PREFIX.length), this.clock)
+        if ((await liveLeaves(database, id)).some((leaf) => leaf['published'] === true)) await applyPurge(database, id.slice(PURGE_PREFIX.length), this.clock)
         continue
       }
       try {

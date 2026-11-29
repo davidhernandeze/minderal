@@ -34,7 +34,7 @@ export function describeReplicationTarget(name: string, createTarget: () => Prom
       await target.dispose?.()
     })
 
-    it('carries documents pushed by one client to another', async () => {
+    it('cluster.md CL-4.1: carries documents pushed by one client to another', async () => {
       const writer = local()
       await writer.bulkDocs([{ _id: 'a', value: 1 }, { _id: 'b', value: 2 }])
       await writer.replicate.to(remote)

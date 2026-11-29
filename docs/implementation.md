@@ -749,8 +749,9 @@ Deferred in phase 7, and built after phase 15, when T5 needed them.
     superseded, the deletions end nothing that is current, so the neuron reads as published (CL-9.2);
   - a published purge ends every branch of the neuron, drops what was noted or kept of writes to it, and compacts
     the copy, which takes old content away; the copy keeps the neuron's id in a local list, and the gate refuses its
-    revisions from then on (CL-10.2). A copy learns that a purge is published when it pulls the record from the
-    publisher, or publishes it itself;
+    revisions from then on (CL-10.2). A copy learns that a purge is published when the record comes back marked
+    published (CL-9.1 was changed to say so): a pull applies the replication filter before it knows what the copy
+    holds, so a record merely seen on the publisher may not be settled yet;
   - DS-18.12's "another neuron relates to it" is not yet checked when a group is superseded: a created neuron that
     was written again keeps its branch, one only related to does not.
 
@@ -761,6 +762,12 @@ Deferred in phase 7, and built after phase 15, when T5 needed them.
   and fill what is missing: copying from the publisher on joining (CL-2.2), and the publisher first in client mode
   (CL-3.4).
 - **Milestone:** `npm run rules -- --missing` reports nothing outside the deferred and review lists.
+- **Notes**, choices made while building it, each within the rules:
+  - the tests that already showed these rules cite them; two needed changes: an orchestrator without a copy now
+    relays a joining node's copy, and the requests of a core without one, to the publisher first, and a core
+    without a copy asks the publisher first itself (CL-2.2, CL-3.4); another holder serves when it is away;
+  - a request a core makes for a specific node, such as a pull from the copy that sent a notice, goes to that node;
+  - the heartbeat and lease of CL-11.1 are the defaults; a cluster MAY be started with shorter ones, as the tests do.
 
 ## Deferred, outside these phases
 
@@ -1035,4 +1042,4 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | Trees, after phase 15 | done | 23 | d825f04 |
 | 16 Revisions, publishing, superseded writes | done | 24 | 866ea37 |
 | 17 Groups, purges, received writes | done | 25 | 2459813 |
-| 18 Nodes, joining, presence | | | |
+| 18 Nodes, joining, presence | done | 26 | 696135c |

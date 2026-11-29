@@ -149,12 +149,14 @@ DS-20.18 to DS-20.22, DS-22.12 and DS-24.20.
 ## §9 Purging
 
 - **CL-9.1** Purging a neuron (DS-20.21) writes a **purge record**, a system document `sys:purge:<neuron id>`, in
-  the same request that removes the neuron's revisions from the copy. Purge records are never removed.
+  the same group as the deletions that end the neuron's branches on the copy. The publisher publishes a purge by
+  writing its record again with `"published": true`. Purge records are never removed.
 - **CL-9.2** The publisher publishes a purge only when the neuron's current published revision is a deletion
   (DS-20.21). Otherwise it ends the purge record's branch, and the purge is superseded (DS-20.22): the copy that
   purged reads the neuron again as the publisher published it, and keeps no superseded write for a purge.
-- **CL-9.3** A holder that stores a published purge record removes every revision of the neuron, superseded
-  writes included, and from then on refuses every revision of that neuron it receives (§10). A copy that was away
+- **CL-9.3** A holder that stores a purge record marked published removes every revision of the neuron, superseded
+  writes included, and from then on refuses every revision of that neuron it receives (§10). A record not marked
+  is not yet published, though a pull from the publisher may show it. A copy that was away
   for any time receives the purge record before, or with, any revision of the neuron, so none brings it back.
 
 ## §10 Received writes
@@ -210,9 +212,9 @@ A saving that created an address and set it on a person (DS-18.12). The desk pub
 When the person's write is superseded, so is the address's.
 
 ```json
-{ "_id": "sys:purge:data:…lamp" }
+{ "_id": "sys:purge:data:…lamp", "published": true }
 ```
-The lamp was deleted and then purged. A tablet that was away for a year pulls this record, removes the lamp, and
+The lamp was deleted and then purged, and the desk published the purge. A tablet that was away for a year pulls this record, removes the lamp, and
 refuses the revision of it that it would have pushed (CL-9.3, CL-10.2).
 
 ## Rationale

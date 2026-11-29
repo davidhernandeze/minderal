@@ -14,7 +14,7 @@ describe('presence', () => {
     await expect.poll(async () => cluster.online(), quickly).toEqual([cluster.nodeId])
   })
 
-  it('tells members who is online, and since when', async () => {
+  it('cluster.md CL-11.2: tells members who is online, and since when', async () => {
     const cluster = await HarnessCluster.start()
     const core = await joinTracked(cluster.endpoint)
     const other = await cluster.addMember({ name: 'Other member' })
@@ -40,7 +40,7 @@ describe('presence', () => {
     await expect.poll(async () => cluster.online(), quickly).toContain(core.nodeId)
   })
 
-  it('drops a member whose lease runs out without heartbeats', async () => {
+  it('cluster.md CL-11.1: drops a member whose lease runs out without heartbeats', async () => {
     const cluster = await HarnessCluster.start()
     const join = await fetch(`${cluster.endpoint}/_minderal/join`, {
       method: 'POST',
@@ -59,7 +59,7 @@ describe('presence', () => {
     abort.abort()
   })
 
-  it('pushes cluster changes to members over the channel', async () => {
+  it('cluster.md CL-3.1: pushes cluster changes to members over the channel', async () => {
     const cluster = await HarnessCluster.start()
     const core = await joinTracked(cluster.endpoint)
     const other = await cluster.addMember({ name: 'Newcomer' })

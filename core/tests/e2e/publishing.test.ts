@@ -164,3 +164,18 @@ describe('cluster.md §8 and §9: groups and purges, across a cluster', () => {
   })
 })
 
+describe('cluster.md §1 system documents', () => {
+  it('CL-1.5: group and purge records replicate with the neurons, and no read of neurons returns them', async () => {
+    const cluster = await HarnessCluster.start()
+    const phone = await joinTracked(cluster.endpoint)
+    const lamp = await phone.dataset.create('core:neuron', { '@fields': { price: 'core:integer' }, price: 12 })
+    const deleted = await phone.dataset.delete(lamp.id, lamp.rev)
+    await phone.dataset.purge(lamp.id, deleted!.rev)
+    await phone.sync()
+    expect(await cluster.get(`sys:purge:${lamp.id}`)).toBeDefined()
+    const ids = [...(await phone.dataset.readAll()), ...(await phone.dataset.deleted())].map((one) => one.id)
+    expect(ids.some((id) => id.startsWith('sys:'))).toBe(false)
+    expect((await rawDocuments(phone).list()).some((document) => document._id.startsWith('sys:'))).toBe(false)
+  })
+})
+

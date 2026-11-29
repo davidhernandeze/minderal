@@ -87,7 +87,7 @@ describe('changes told over channels, with an orchestrator holding no data', () 
     for (const other of others) await expect.poll(async () => rawDocuments(other).get('neuron:1'), told).toMatchObject({ from: 'writer' })
   })
 
-  it('tells each change once: pulled-in copies do not tell it again', async () => {
+  it('cluster.md CL-4.3: tells each change once: pulled-in copies do not tell it again', async () => {
     const cluster = await HarnessCluster.start({ storage: 'none' })
     const writer = await joinTracked(cluster.endpoint)
     const puller = await joinTracked(cluster.endpoint)
@@ -101,7 +101,7 @@ describe('changes told over channels, with an orchestrator holding no data', () 
     expect(seen.filter((change) => change.id === 'neuron:1')).toHaveLength(1)
   })
 
-  it('catches up a holder that was closed while another wrote', async () => {
+  it('cluster.md CL-4.4: catches up a holder that was closed while another wrote', async () => {
     const cluster = await HarnessCluster.start({ storage: 'none' })
     const writer = await joinTracked(cluster.endpoint)
     const home = freshHome()

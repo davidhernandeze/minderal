@@ -7,7 +7,7 @@ import { rawDocuments } from '@minderal/core/testing'
 const runtime = inject('runtime')
 
 describe('joinDataset()', () => {
-  it('joins as a member with a node id the orchestrator generated', async () => {
+  it('cluster.md CL-1.2, CL-2.1: joins as a member with a node id the orchestrator generated', async () => {
     const cluster = await HarnessCluster.start()
     const core = await joinTracked(cluster.endpoint, { name: 'Test node' })
 
@@ -29,7 +29,7 @@ describe('joinDataset()', () => {
     expect((await cluster.nodes()).map((node) => node.id)).toEqual([cluster.nodeId, core.nodeId])
   })
 
-  it('DS-3.1: copies the whole dataset into local storage', async () => {
+  it('DS-3.1, cluster.md CL-2.2: copies the whole dataset into local storage', async () => {
     const cluster = await HarnessCluster.start()
     await cluster.put('neuron:1', { title: 'Written before joining' })
     const core = await joinTracked(cluster.endpoint)
@@ -58,7 +58,7 @@ describe('joinDataset()', () => {
     expect(reopened.cluster.orchestrator?.id).toBe(cluster.nodeId)
   })
 
-  it('announces a new name through the orchestrator', async () => {
+  it('cluster.md CL-2.3: announces a new name through the orchestrator', async () => {
     const cluster = await HarnessCluster.start()
     const home = freshHome()
     const joined = await joinTracked(cluster.endpoint, { home, name: 'Before' })
@@ -90,7 +90,7 @@ describe('sync between a member and its orchestrator', () => {
     expect(await rawDocuments(core).get('from:orchestrator')).toMatchObject({ value: 2 })
   })
 
-  it('syncs live in the background', async () => {
+  it('cluster.md CL-4.2: pushes to the publisher and pulls from it, live in the background', async () => {
     const cluster = await HarnessCluster.start()
     const core = await joinTracked(cluster.endpoint)
     await cluster.put('live:1', { value: 'arrives by itself' })
@@ -100,7 +100,7 @@ describe('sync between a member and its orchestrator', () => {
     await expect.poll(async () => cluster.get('live:2'), { timeout: 5000 }).toMatchObject({ value: 'and leaves by itself' })
   })
 
-  it('DS-3.2: keeps working offline and catches up when the orchestrator returns', async () => {
+  it('DS-3.2, cluster.md CL-4.5: keeps working offline and catches up when the orchestrator returns', async () => {
     const cluster = await HarnessCluster.start()
     const core = await joinTracked(cluster.endpoint)
     await cluster.stop()
@@ -135,7 +135,7 @@ describe('sync between a member and its orchestrator', () => {
     expect(mine?._conflicts ?? []).toEqual([])
   })
 
-  it('sees cluster changes made by the orchestrator', async () => {
+  it('cluster.md CL-3.2: sees cluster changes made by the orchestrator', async () => {
     const cluster = await HarnessCluster.start()
     const core = await joinTracked(cluster.endpoint)
     const changes: number[] = []
