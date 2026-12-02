@@ -868,6 +868,34 @@ The design note `docs/design-cli-clustering.md` (2026-12-01) made these rules; p
   `core:secret` and `core:secret-value`, `secrets@1` with encrypted values and approval.
 - **Milestone:** the `capabilities.md` examples: a phone runs a step that fetches on the main node with a secret it
   never sees.
+- **Decisions**, asked on 2026-12-01 and written into the specs:
+  - a node's capabilities, when the main node first records them, are enabled; `database@1` for everyone, the others for
+    `admin`, until an admin chooses (CL-1.9);
+  - a step names the main node and a secret by fields of its neuron: `core:cluster` gains `main_node`, and the example
+    of `capabilities.md` declares `cluster` and `api_key` fields;
+  - the author a target checks is the calling node's owner, which the orchestrator knows by its token; only a trusted
+    node names another (CP-2.3);
+  - values reach an approved `secrets@1` node encrypted for its own X25519 key (CP-5.4).
+- **Notes**, choices made while building it, each within the rules:
+  - a run with asynchronous steps writes each part as it ends (DS-24.25); its report gives `parts`, the neurons each
+    wrote, and `written` all of them, a failed run included (DS-24.26). A step with `@optional` gives back only what its
+    own part wrote;
+  - `core:function-ask` sends `@args` as the capability's wire arguments, which the target checks (CP-1.5), and reads
+    the result as a value: its head, and its bytes as `body`, with `json` when they parse. A path reads its keys by
+    index, `answer["json"]["items"]` (DS-16.17);
+  - a failed ask is a refusal of the step: `unavailable` (a code added to DS-19.34), `timed_out`, `cancelled`,
+    `not_permitted`, and `not_valid` for arguments that break the contract (CP-1.5) or an error of the contract, with
+    the error's name;
+  - the call carries the author the caller acts for; the orchestrator's relay adds the node that sent it, from its
+    token. The target admits it before decoding anything: CL-1.9 and CP-2.3 apply in a cluster with trusted nodes,
+    to every capability but those that check a session of their own (`acl@1`, `secrets@1`, `spawn@1`), `serve@1`,
+    which runs locally, and `database@1`, whose writes the publisher judges (CL-6.8);
+  - a secret's value travels as a marker that `core:secret-value` gives only inside `@args`; the target puts the
+    value in, offering `secrets@1`, or refuses with `not_permitted`. Values at rest use a key file of the node;
+  - a run that waits is a `_local` record of its copy; the core moves it to the interrupted runs when it starts again,
+    and `interruptedRuns()` gives each once (DS-24.28);
+  - an admin's choices for a node's capabilities are kept in the cluster document, beside its owner, and the main node
+    writes them into its `core:capability` neurons; the orchestrator keeps which nodes hold the secrets.
 
 ### Phase 23 · Trusted nodes, revocation and availability
 
@@ -1154,5 +1182,5 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 19 Identity and authorship | done | 27 | ce8bd3e |
 | 20 The CLI and its orchestrator | done | 28 | 16110b1 |
 | 21 acl@1, invitations and attaching | done | 29 | 52d748a |
-| 22 Capability contracts, targets and secrets | | | |
+| 22 Capability contracts, targets and secrets | done | 30 | 17a7678 |
 | 23 Trusted nodes, revocation and availability | | | |

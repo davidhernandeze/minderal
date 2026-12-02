@@ -2,6 +2,7 @@ import type { Json } from '../neurons/format.js'
 import { singletonId } from '../neurons/ids.js'
 import type { PageRequest } from '../model/lists.js'
 import { Runner, type Bound, type RunReport } from '../model/functions.js'
+import type { RunOptions } from '../model/asking.js'
 import { Reading } from '../model/represent.js'
 import { chooseTheme, pickableThemes, type Theme, type ThemeChoice } from '../model/themes.js'
 import { Elements, type Address, type Element, type HoldsFor, type Part, type Reads, type Size, type ThingRef } from '../model/ui.js'
@@ -41,6 +42,9 @@ export class Ui {
   private readonly guard: () => void
   private readonly lookups: () => Lookups
   private readonly watchChanges: (listener: (change: DocumentChange) => void) => () => void
+
+  /** What the core gives a run beyond its copy (DS-24.24). */
+  runOptions: () => RunOptions = () => ({})
 
   constructor(store: () => DocumentStore, guard: () => void, lookups: () => Lookups, watch: (listener: (change: DocumentChange) => void) => () => void) {
     this.store = store
@@ -125,7 +129,7 @@ export class Ui {
     const on = object['@on'] as Bound | null | undefined
     if (step === undefined || on === null || on === undefined) throw new Error('Not an event that runs a step')
     const names = new Map(Object.entries((object['@names'] as Record<string, Json> | undefined) ?? {}).map(([name, bound]) => [name, bound as Bound | null]))
-    const runner = new Runner(this.store, this.lookups)
+    const runner = new Runner(this.store, this.lookups, Date.now, this.runOptions())
     return runner.run(on, typeof step === 'string' ? { '@extends': step } : (step as Record<string, Json>), { names, fill: (object['@fill'] as Bound | null | undefined) ?? null })
   }
 

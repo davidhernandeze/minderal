@@ -13,6 +13,12 @@ export const identityPrimitives: readonly StoredNeuron[] = [
   { _id: 'core:author-id', '@extends': 'core:string', '@max': 64, '@description': 'Who made a write: a user, or system.' },
   // CP-1.1: `<name>@<major>`
   { _id: 'core:capability-id', '@extends': 'core:string', '@max': 64, '@description': 'A capability and its major version, such as fetch@1.' },
+  {
+    _id: 'core:secret-value',
+    '@extends': 'core:string',
+    '@max': 10000,
+    '@description': 'The value of a secret: given only on a node offering secrets@1, where a capability puts it in (capabilities.md CP-5.2).',
+  },
 ]
 
 export const identityDefinitions: readonly StoredNeuron[] = [
@@ -29,9 +35,11 @@ export const identityDefinitions: readonly StoredNeuron[] = [
     '@description': 'The cluster of this dataset: where its orchestrator is, and its rules.',
     '@written_by_roles': [],
     '@unique': true,
+    '@indexed_by': ['orchestrator'],
     '@fields': {
       orchestrator: nullable('core:url'),
       max_nodes_per_user: { '@extends': 'core:count', '@default': 5 },
+      main_node: nullable('core:node'),
     },
   },
   {
@@ -66,6 +74,7 @@ export const identityDefinitions: readonly StoredNeuron[] = [
     '@written_by_roles': [],
     '@indexed_by': ['name'],
     '@fields': { name: 'core:member-name', description: nullable('core:string', { '@max': 1000 }) },
-    '@to': { 'core:string': 'name' },
+    // its value is given by code, only where a capability puts it in (CP-5.2)
+    '@to': { 'core:string': 'name', 'core:secret-value': { '@reads': [] } },
   },
 ]

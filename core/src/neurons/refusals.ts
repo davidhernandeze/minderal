@@ -16,6 +16,7 @@ export const REFUSAL_CODES = [
   'timed_out',
   'cancelled',
   'not_permitted',
+  'unavailable',
   'needs_index',
   'missing_target',
   'too_deep',

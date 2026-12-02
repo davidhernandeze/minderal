@@ -40,6 +40,7 @@ describe('core.fetch()', () => {
         method: 'POST',
         header: 'yes',
         contentType: 'text/plain',
+        authorization: null,
         bodyBase64: btoa('payload'),
       })
     })

@@ -1,5 +1,5 @@
 import { encodeFrame, type Frame } from './frames.js'
-import type { ChannelMessage, Presence, PresenceTiming, Seq } from './channel.js'
+import type { ChannelMessage, Presence, PresenceTiming, Seq, Caller } from './channel.js'
 
 export interface ChannelSink {
   send(message: ChannelMessage): void
@@ -115,7 +115,7 @@ export class RelayHub {
    * an endpoint would answer: 503 when the node is not connected or leaves before answering, otherwise
    * 200 and a stream of delegation frames that stops short if the node leaves mid-answer.
    */
-  async open(nodeId: string, capabilityId: string, args: unknown, signal?: AbortSignal): Promise<Response> {
+  async open(nodeId: string, capabilityId: string, args: unknown, signal?: AbortSignal, caller?: Caller): Promise<Response> {
     const channel = this.channels.get(nodeId)
     if (channel === undefined || this.closed) return unavailable(`Node ${nodeId} is not connected`)
     const id = crypto.randomUUID()
@@ -134,7 +134,7 @@ export class RelayHub {
     ;(timer as { unref?: () => void }).unref?.()
     const onAbort = (): void => this.cancel(id)
     signal?.addEventListener('abort', onAbort)
-    channel.sink.send({ t: 'request', id, capability: capabilityId, args })
+    channel.sink.send({ t: 'request', id, capability: capabilityId, args, ...(caller === undefined ? {} : { caller }) })
     const started = await first
     clearTimeout(timer)
     if (!started) {

@@ -1,20 +1,35 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AnyCapability } from '../capabilities/Capability.js'
-import { encodeFrame, type Frame } from '../cluster/frames.js'
+import { encodeFrame, serializeError, type Frame } from '../cluster/frames.js'
 import { produceFrames } from '../cluster/produceFrames.js'
 import { readJson } from './http.js'
 
 export interface Invocation {
   readonly capability: AnyCapability
+  /** Admits the call before its arguments are decoded: whether it may run, and the arguments it runs with. */
+  prepare?(args: unknown, author: string | null): Promise<unknown>
   run(args: readonly unknown[]): Promise<unknown>
 }
 
 /** Runs a capability for another node over HTTP, streaming the frames back. */
 export async function serveInvocation(invocation: Invocation, request: IncomingMessage, response: ServerResponse): Promise<void> {
   const payload = await readJson(request)
-  const args: unknown = typeof payload === 'object' && payload !== null && 'args' in payload ? payload.args : undefined
+  const given: unknown = typeof payload === 'object' && payload !== null && 'args' in payload ? payload.args : undefined
+  const author: unknown = typeof payload === 'object' && payload !== null && 'author' in payload ? payload.author : undefined
   response.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' })
-  await pipeFrames(produceFrames(invocation.capability, args, async (decoded) => invocation.run(decoded)), response)
+  await pipeFrames(admitted(invocation, given, typeof author === 'string' ? author : null), response)
+}
+
+/** The frames of a call: refused as a whole when it may not run, before anything of it does. */
+async function* admitted(invocation: Invocation, given: unknown, author: string | null): AsyncIterable<Frame> {
+  let args = given
+  try {
+    if (invocation.prepare !== undefined) args = await invocation.prepare(given, author)
+  } catch (error) {
+    yield { t: 'error', e: serializeError(error) }
+    return
+  }
+  yield* produceFrames(invocation.capability, args, async (decoded) => invocation.run(decoded))
 }
 
 /**

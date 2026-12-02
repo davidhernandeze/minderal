@@ -6,7 +6,7 @@ import { DEFAULT_PRESENCE, type PresenceTiming } from '../cluster/channel.js'
 import { callCluster } from '../cluster/clusterClient.js'
 import { newClusterDocument, newNode, type ClusterDocument, type NodeAnnouncement } from '../cluster/ClusterDocument.js'
 import { readClusterDocument, validClusterDocument, writeClusterDocument } from '../cluster/clusterStorage.js'
-import { startCore, type Core } from '../Core.js'
+import { startCore, type Core, type SecretValues } from '../Core.js'
 import { ClusterError, DatasetNotFoundError, NetworkError, StorageError } from '../errors.js'
 import { loadPlatform } from '../platform/loadPlatform.js'
 import type { Platform } from '../platform/Platform.js'
@@ -30,6 +30,8 @@ export interface DatasetOptions {
    * `only` those of the platform its operator enabled, and those the runtime adds, such as the CLI's `acl@1`.
    */
   readonly capabilities?: { readonly only?: readonly string[]; readonly add?: readonly RuntimeCapability<Core>[] }
+  /** On a node offering secrets@1, where their values are (capabilities.md CP-5.2). */
+  readonly secrets?: SecretValues
 }
 
 /**
@@ -92,6 +94,7 @@ export async function createDataset(options: CreateDatasetOptions = {}): Promise
       holdsData: storage.engine !== 'none',
       presence: presenceOf(options),
       capabilities,
+      secrets: options.secrets,
     })
   } catch (error) {
     await handle.release()
@@ -118,6 +121,7 @@ export async function openDataset(datasetId: string, options: DatasetOptions = {
       holdsData: entry.storage.engine !== 'none',
       presence: presenceOf(options),
       capabilities: capabilitiesOf(platform, options),
+      secrets: options.secrets,
     })
   } catch (error) {
     await handle.release()
@@ -177,6 +181,7 @@ export async function joinDataset(endpoint: string, options: JoinDatasetOptions 
       holdsData,
       presence: presenceOf(options),
       capabilities,
+      secrets: options.secrets,
     })
   } catch (error) {
     await handle.release()
@@ -280,6 +285,7 @@ async function start(
     holdsData: boolean
     presence: PresenceTiming
     capabilities?: CapabilitySet<any> | undefined
+    secrets?: SecretValues | undefined
   },
 ): Promise<Core> {
   // a core holding a copy keeps its system records beside it (DS-4.3)

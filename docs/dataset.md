@@ -2646,6 +2646,7 @@ writes: writing is a separate layer that takes the result.
   | `unknown_function` | a function path names no function, or one that does not run on what it reaches | the path |
   | `timed_out`, `cancelled` | an asynchronous step took too long, or a person ended it (DS-24.27) | the step |
   | `not_permitted` | no permission to reach outside (DS-24.29) | the definition |
+  | `unavailable` | no node that offers a capability is online, or the one asked is not (`capabilities.md` CP-1.4) | the capability |
   | `needs_index` | a query would examine more than DS-25.12 allows | the paths to index |
   | `missing_target` | the target of a relation is not in the copy or does not fit its declaration (DS-12.8) | its id |
   | `too_deep` | more levels than DS-19.16 or DS-21.24 allow | the limit |

@@ -143,7 +143,16 @@ async function handle(request: IncomingMessage, response: ServerResponse, cluste
   }
     if (action === 'documents' && target !== undefined) {
     return withOrchestrator(cluster, async (orchestrator) => {
-      if (method === 'PUT') return send(response, 201, await rawDocuments(orchestrator).put({ ...(body as object), _id: target }))
+      if (method === 'PUT') {
+        // ?as=system: written as system, by an orchestrator that may (CL-1.6)
+        const as = url.searchParams.get('as')
+        if (as === 'system') orchestrator.actAs('system')
+        try {
+          return send(response, 201, await rawDocuments(orchestrator).put({ ...(body as object), _id: target }))
+        } finally {
+          if (as === 'system') orchestrator.actAs(null)
+        }
+      }
       const document = await rawDocuments(orchestrator).get(target, { conflicts: true })
       return document === undefined ? send(response, 404, { error: 'not_found' }) : send(response, 200, document)
     })

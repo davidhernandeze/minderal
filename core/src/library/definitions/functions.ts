@@ -39,6 +39,13 @@ export const functionDefinitions: readonly StoredNeuron[] = [
     '@fields': { '@timeout': { '@extends': 'core:integer', '@min': 1, '@max': 3600, '@default': 60 } },
   },
 
+  {
+    // capabilities.md CP-2.1: asks a node for a capability; its result is the capability's, read as a value
+    _id: 'core:function-ask',
+    '@extends': 'core:async-function',
+    '@fields': { '@capability': 'core:capability-id', '@on': nullable('core:node'), '@args': nullable('core:primitive') },
+  },
+
   // DS-24.12: the core's functions, each with its own parameters
   { _id: 'core:function-set', '@extends': 'core:function', '@fields': { '@values': values() } },
   { _id: 'core:function-create', '@extends': 'core:function', '@fields': { '@definition': 'core:def-id', '@values': values() } },

@@ -18,6 +18,7 @@ import { parseTemplate } from './paths.js'
 import { Budget, Reading, type Scope, type Thing } from './represent.js'
 import { applyLayer, chainOf, type Field } from './resolve.js'
 import { Writer } from './write.js'
+import { AskFailed, type RunOptions } from './asking.js'
 
 /**
  * Running functions (dataset.md §24): steps in order, each calling a function of the core or of authors, against a
@@ -40,6 +41,8 @@ export interface RunReport {
   readonly skipped: readonly { readonly step: string; readonly refusals: readonly Refusal[] }[]
   /** Neurons a later write superseded (DS-24.20): reported when a copy settles them, which this core does not yet. */
   readonly superseded: readonly string[]
+  /** For a run with asynchronous steps: the parts that were written, by the neurons each wrote (DS-24.26). */
+  readonly parts?: readonly (readonly string[])[]
 }
 
 /** The run budget and limits (DS-24.19). */
@@ -97,9 +100,16 @@ const CONTROL = new Set(['@extends', '@if', '@of', '@each', '@result', '@optiona
 /** Runs one function, or one step, on a copy. */
 export class Runner {
   private readonly copy: () => DocumentStore
-  private readonly staged: StagedStore
-  private readonly lookups: Lookups
-  private readonly writer: Writer
+  private staged: StagedStore
+  private lookups: Lookups
+  private writer: Writer
+  private readonly baseLookups: () => Lookups
+  private readonly clock: () => number
+  private readonly options: RunOptions
+  /** The parts written so far, before each asynchronous step (DS-24.25). */
+  private readonly parts: string[][] = []
+  private readonly runId = crypto.randomUUID()
+  private runOn: string | undefined
   private readonly budget = new Budget(RUN_BUDGET)
   private readonly now: string
   private readonly stack: string[] = []
@@ -111,8 +121,11 @@ export class Runner {
   /** The `@report` of the outermost function, and the frame it is evaluated in at the end (DS-24.21). */
   private report: { template: string; frame: Frame } | undefined
 
-  constructor(copy: () => DocumentStore, lookups: () => Lookups, clock: () => number = Date.now) {
+  constructor(copy: () => DocumentStore, lookups: () => Lookups, clock: () => number = Date.now, options: RunOptions = {}) {
     this.copy = copy
+    this.baseLookups = lookups
+    this.clock = clock
+    this.options = options
     this.staged = new StagedStore(copy())
     this.lookups = stagedLookups(lookups(), this.staged)
     this.writer = new Writer(() => this.staged, () => this.lookups, clock, { run: true })
@@ -132,6 +145,7 @@ export class Runner {
     const label = typeof step['@extends'] === 'string' ? step['@extends'] : ''
     const bound: Bound = typeof on === 'string' ? { kind: 'neuron', id: on } : on
     const id = bound.kind === 'neuron' ? bound.id : bound.origin?.neuron
+    this.runOn = id
     if (options.fill !== undefined) this.fill = options.fill
     try {
       // a step, its names and what an event fills are JSON with no forbidden key at any depth (DS-5.4, DS-5.5)
@@ -154,10 +168,14 @@ export class Runner {
       // every neuron it wrote, checked at its end (DS-24.16)
       const broken = await this.writer.checkRun()
       if (broken.length > 0) throw new Failed(broken, 'the end of the run')
-      const written = await this.commit()
-      return { ok: true, result: jsonOf(result), report: await this.reported(), written, failed: null, skipped: this.skipped, superseded: [] }
+      const last = await this.commit()
+      const written = [...new Set([...this.parts.flat(), ...last])]
+      const parts = this.parts.length === 0 ? {} : { parts: [...this.parts, last] }
+      return { ok: true, result: jsonOf(result), report: await this.reported(), written, failed: null, skipped: this.skipped, superseded: [], ...parts }
     } catch (error) {
-      if (error instanceof Failed) return { ok: false, result: null, report: null, written: [], failed: { step: error.step, refusals: error.refusals }, skipped: this.skipped, superseded: [] }
+      // a failure does not undo the parts before it: the report says which were written (DS-24.26)
+      const parts = this.parts.length === 0 ? {} : { parts: [...this.parts] }
+      if (error instanceof Failed) return { ok: false, result: null, report: null, written: [...new Set(this.parts.flat())], failed: { step: error.step, refusals: error.refusals }, skipped: this.skipped, superseded: [], ...parts }
       throw error
     }
   }
@@ -194,12 +212,13 @@ export class Runner {
     const guarded = async (names: Map<string, Bound | null>): Promise<Bound | null> => {
       if (!optional) return once(names)
       const mark = this.staged.mark()
+      const part = this.parts.length
       try {
         return await once(names)
       } catch (error) {
         if (!(error instanceof Failed)) throw error
-        // skipped, with what it wrote (DS-24.17)
-        this.staged.rollback(mark)
+        // skipped, with what it wrote in this part; a part already written stays (DS-24.17, DS-24.26)
+        if (this.parts.length === part) this.staged.rollback(mark)
         this.skipped.push({ step: error.step, refusals: error.refusals })
         return null
       }
@@ -593,6 +612,8 @@ export class Runner {
         }
         case 'core:function-return':
           throw new Returned(await param('@value'))
+        case 'core:function-ask':
+          return this.ask(reading, fields, entries, label)
         case 'core:function-find': {
           // the first neuron the query gives, bound where the step stands (DS-25.15, DS-25.7)
           const query = entries.get('@query')
@@ -611,6 +632,74 @@ export class Runner {
           throw new Failed([refusal('unknown_function', 'DS-24.12', [], { id })], label)
       }
     })
+  }
+
+  // ---- asynchronous steps (DS-24.24 to DS-24.28)
+
+  /**
+   * `core:function-ask` (capabilities.md CP-2.1): the part before it is written (DS-24.25); its arguments are evaluated
+   * here, a secret's value left for the node that performs it (CP-2.4); it waits at most `@timeout` (DS-24.27), kept
+   * on this device meanwhile (DS-24.28); its result is the capability's, as a value.
+   */
+  private async ask(reading: Reading, fields: ReadonlyMap<string, Field>, entries: ReadonlyMap<string, Entry>, label: string): Promise<Bound | null> {
+    const asker = this.options.ask
+    const capability = (await this.input(reading, fields.get('@capability') as Field, entries.get('@capability'), label)) as { value: Json }
+    const on = await this.input(reading, fields.get('@on') as Field, entries.get('@on'), label)
+    const timeout = (await this.input(reading, fields.get('@timeout') as Field, entries.get('@timeout'), label)) as { value: Json }
+    let node: string | null = null
+    if (on !== null) {
+      const target = await reading.neuron(on.kind === 'neuron' ? on.id : String((on as { value: Json }).value))
+      node = typeof target?.stored['node_id'] === 'string' ? target.stored['node_id'] : null
+      if (node === null) throw new Failed([refusal('nothing_there', 'CP-2.2', ['@on'], { reason: 'no such node' })], label)
+    }
+    const args = await this.askArguments(reading, entries.get('@args'), label)
+    if (asker === undefined) throw new Failed([refusal('unavailable', 'CP-1.4', [], { capability: capability.value })], label)
+    await this.endPart(label)
+    const records = this.options.records
+    await records?.waiting({ id: this.runId, neuron: this.runOn ?? '', step: label, started_at: new Date(this.clock()).toISOString() })
+    try {
+      const result = await asker({ capability: String(capability.value), on: node, args, timeoutMs: Number(timeout.value) * 1000, signal: this.options.signal })
+      return { kind: 'value', value: result, type: 'core:primitive' }
+    } catch (error) {
+      if (error instanceof AskFailed) throw new Failed([error.refusal], label)
+      throw error
+    } finally {
+      await records?.done(this.runId)
+    }
+  }
+
+  /** `@args`: JSON whose strings are templates and whose `@extends` objects are conversions, evaluated where the step runs (CP-2.4). */
+  private async askArguments(reading: Reading, entry: Entry | undefined, label: string): Promise<Json> {
+    if (entry === undefined || entry.raw === null) return null
+    const walk = async (raw: Json, at: string): Promise<Json> => {
+      if (typeof raw === 'string' || (isObject(raw) && typeof raw['@extends'] === 'string')) {
+        const value = await this.evaluate(reading, { raw, frame: entry.frame }, { type: typeof raw === 'string' ? 'core:string' : 'core:primitive', name: at }, label)
+        if (value === null) return null
+        if (value.kind === 'neuron') return value.id
+        return value.value
+      }
+      if (Array.isArray(raw)) return Promise.all(raw.map((item, index) => walk(item, `${at}.${index}`)))
+      if (isObject(raw)) return Object.fromEntries(await Promise.all(Object.entries(raw).map(async ([key, value]) => [key, await walk(value as Json, `${at}.${key}`)] as const)))
+      return raw
+    }
+    reading.secretsInArguments = true
+    try {
+      return await walk(entry.raw, '@args')
+    } finally {
+      reading.secretsInArguments = false
+    }
+  }
+
+  /** Writes the part so far (DS-24.25): checked and stored as a whole; the next part starts from the copy as it then is. */
+  private async endPart(label: string): Promise<void> {
+    if (this.staged.written.length > 0) {
+      const broken = await this.writer.checkRun()
+      if (broken.length > 0) throw new Failed(broken, label)
+      this.parts.push(await this.commit())
+    } else this.parts.push([])
+    this.staged = new StagedStore(this.copy())
+    this.lookups = stagedLookups(this.baseLookups(), this.staged)
+    this.writer = new Writer(() => this.staged, () => this.lookups, this.clock, { run: true })
   }
 
   // ---- reading
@@ -742,6 +831,7 @@ const CORE = new Set([
   'core:function-check',
   'core:function-return',
   'core:function-find',
+  'core:function-ask',
 ])
 
 /** The path of a source: exactly one `${path}` (DS-23.25). */

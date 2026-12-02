@@ -3,6 +3,8 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { attachDataset, createDataset, type Core } from '@minderal/core'
+import { expect } from 'vitest'
 
 export const root = fileURLToPath(new URL('..', import.meta.url))
 export const tsx = join(root, 'node_modules/.bin/tsx')
@@ -65,3 +67,38 @@ export async function stopped(child: ChildProcess): Promise<number | null> {
   return exit
 }
 
+/** Cores a test opened, closed after it. */
+export const cores: Core[] = []
+
+export const slowly = { timeout: 60_000, interval: 200 }
+
+export async function call(url: string, method: string, token?: string, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
+  const response = await fetch(url, {
+    method,
+    headers: { ...(token === undefined ? {} : { authorization: `Bearer ${token}` }), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+  return { status: response.status, json: (await response.json().catch(() => ({}))) as Record<string, unknown> }
+}
+
+/** An orchestrator, and Ana's dataset attached to it, with a note she wrote before. */
+export async function attached() {
+  const dir = await data()
+  const started = await orchestrator(dir)
+  const add = started.lines.get('add a dataset') as string
+  const home = await data()
+  const own = await createDataset({ home })
+  cores.push(own)
+  const note = await own.dataset.create('core:neuron', { '@fields': { text: 'core:string' }, text: 'before attaching' })
+  const ana = await attachDataset(own, add, { home, admin: { username: 'ana', password: 'ana-password-1' } })
+  cores.push(ana)
+  const cluster = ana.datasetId
+  const endpoint = `${started.url}/clusters/${cluster}`
+  return { dir, started, ana, note, cluster, endpoint }
+}
+
+export async function login(url: string, username: string, password: string): Promise<string> {
+  const { status, json } = await call(`${url}/login`, 'POST', undefined, { username, password })
+  expect(status).toBe(200)
+  return ((json['sessions'] as { token: string }[])[0] as { token: string }).token
+}

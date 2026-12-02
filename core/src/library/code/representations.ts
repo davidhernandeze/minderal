@@ -34,7 +34,18 @@ function partNames(input: RepresentationInput): string[] {
   return Array.isArray(parts) ? parts.flatMap((part) => (part !== null && typeof part === 'object' && !Array.isArray(part) && typeof part['@name'] === 'string' ? [part['@name']] : [])) : []
 }
 
+/**
+ * capabilities.md CP-5.2, CP-2.4: where a secret's value goes in a capability's arguments. Only the node that performs
+ * the capability, offering secrets@1, puts the value in its place; nowhere else does `core:secret-value` give anything.
+ */
+export function secretMarker(secret: string): string {
+  return `\u0000minderal-secret:${secret}\u0000`
+}
+
+export const SECRET_MARKER = /\u0000minderal-secret:([^\u0000]+)\u0000/g
+
 export const representationCode: ReadonlyMap<string, readonly RepresentationCode[]> = new Map([
+  ['core:secret', [entry('core:secret-value', (input) => secretMarker(String(stored(input)._id)))]],
   [
     'core:composed',
     [

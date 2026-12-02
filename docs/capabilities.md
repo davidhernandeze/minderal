@@ -45,7 +45,8 @@ Nodes, trust and who writes the cluster's records are `cluster.md`; how a node i
 - **CP-2.3** A call is **permitted** when the author running it has a role that the target's `core:capability`
   neuron lists in `@used_by_roles`, or the list is absent; otherwise it fails with `not_permitted`. That neuron, which an
   admin's choices write (`system`), is the permission DS-24.29 asks for: the target's operator and the cluster's admin
-  gave it.
+  gave it. The author is the calling node's owner, as the orchestrator knows that node by its token; only a trusted
+  node names another author (CL-6.8).
 - **CP-2.4** The step's paths and templates are evaluated where the step runs, before the call, except what the
   contract says its node evaluates: a secret's value (§5) is put in by the target.
 
@@ -91,17 +92,23 @@ Nodes, trust and who writes the cluster's records are `cluster.md`; how a node i
   a node (CP-2.1, `@on`).
 - **CP-5.3** `set_secret(name, value)` and `remove_secret(name)` are called only by an admin. No call gives a value back.
 - **CP-5.4** A new `secrets@1` node receives the values from another only after an admin approves it, over their own
-  call, encrypted in transit; until then it holds none.
+  call, encrypted in transit for that node's own key (X25519, then AES-256-GCM), so the orchestrator that relays them
+  cannot read them; until then it holds none.
 
 ## Examples
 
 ```json
-{ "@extends": "core:function-ask()", "@capability": "fetch@1", "@on": "${cluster.main_node}",
-  "@args": { "url": "https://api.example.com/v1/items",
-             "headers": { "Authorization": "Bearer ${cluster.example_key.core:secret-value()}" } } }
+{ "@fields": { "cluster": "core:cluster", "api_key": "core:secret", "items": "core:integer" },
+  "@functions": { "sync": { "@extends": "core:async-function", "@steps": [
+    { "@extends": "core:function-ask()", "@capability": "fetch@1", "@on": "${cluster.main_node}",
+      "@args": { "url": "https://api.example.com/v1/items",
+                 "headers": { "Authorization": "Bearer ${api_key.core:secret-value()}" } },
+      "@result": "answer" },
+    { "@extends": "@set()", "@values": { "items": "${answer[\"json\"][\"items\"]}" } } ] } } }
 ```
-A step that asks the main node to fetch, with a secret it puts in itself (CP-2.4, CP-5.2). Run on a phone, the step
-fails with `not_permitted` if it tried to read the value there.
+A function that asks the main node to fetch, with a secret it puts in itself (CP-2.4, CP-5.2), and keeps what came
+back: a result is read as a value, `fetch@1`'s as its `status`, `headers`, `body` and, when the body is JSON, `json`.
+Run on a phone, a step that tried to read the value there fails with `not_permitted`.
 
 ```json
 { "_id": "data:…fetch-main", "@extends": "core:capability", "id": "fetch@1", "enabled": true,

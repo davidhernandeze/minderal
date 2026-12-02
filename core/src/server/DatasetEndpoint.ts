@@ -1,3 +1,4 @@
+import type { Caller } from '../cluster/channel.js'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isSeq, parseChangeNotice, type ChangeNotice, type Presence, type Seq } from '../cluster/channel.js'
 import type { ChannelSink } from '../cluster/RelayHub.js'
@@ -20,7 +21,7 @@ export interface EndpointHost {
   /** The publisher reports a forbidden write (cluster.md CL-6.9). */
   forbidden(from: string, report: ForbiddenWrite): Promise<void>
   isMember(nodeId: string): boolean
-  invoke(capabilityId: string): Invocation | undefined
+  invoke(capabilityId: string, caller: Caller): Invocation | undefined
   /**
    * Answers a CouchDB API request: from the local copy, or relayed to a member holding the data — to
    * `target` only when given, so a member can pull from one holder in particular.
@@ -33,7 +34,7 @@ export interface EndpointHost {
   changed(notice: ChangeNotice): boolean
   reply(nodeId: string, requestId: string, frames: readonly Frame[]): boolean
   /** Relays a capability request to a member connected by its channel. */
-  relay(nodeId: string, capabilityId: string, args: unknown, signal: AbortSignal): Promise<Response>
+  relay(nodeId: string, capabilityId: string, args: unknown, signal: AbortSignal, caller: Caller): Promise<Response>
 }
 
 export class DatasetEndpoint implements Mount {
@@ -128,7 +129,7 @@ export class DatasetEndpoint implements Mount {
     }
     if (action === 'invoke' && rest.length === 1 && method === 'POST') {
       this.requireMember(request)
-      const invocation = this.host.invoke(rest[0] ?? '')
+      const invocation = this.host.invoke(rest[0] ?? '', { from: nodeHeader(request), author: null })
       if (invocation === undefined) throw new HttpError(404, 'capability_unavailable', `This node cannot perform ${rest[0]} for others`)
       return serveInvocation(invocation, request, response)
     }
@@ -137,7 +138,9 @@ export class DatasetEndpoint implements Mount {
       const body = await readJson(request)
       const gone = new AbortController()
       response.on('close', () => gone.abort())
-      const relayed = await this.host.relay(rest[0] ?? '', rest[2] ?? '', field(body, 'args'), gone.signal)
+      // the caller is the node that sent it, as its token says (cli.md CLI-4.2), with the author it acts for (CP-2.3)
+      const author = field(body, 'author')
+      const relayed = await this.host.relay(rest[0] ?? '', rest[2] ?? '', field(body, 'args'), gone.signal, { from: nodeHeader(request), author: typeof author === 'string' ? author : null })
       return pipeResponse(relayed, response)
     }
     if (action === 'channel' && rest.length === 0 && method === 'GET') return this.openChannel(query, request, response)
@@ -275,3 +278,9 @@ function parse<Value>(read: () => Value): Value {
     throw new HttpError(400, 'bad_request', error instanceof Error ? error.message : String(error))
   }
 }
+
+function nodeHeader(request: IncomingMessage): string | undefined {
+  const value = request.headers['x-minderal-node']
+  return typeof value === 'string' ? value : undefined
+}
+

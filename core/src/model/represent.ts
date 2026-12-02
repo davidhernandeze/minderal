@@ -91,6 +91,8 @@ export class Reading {
   private readonly outdatedThings = new Map<string, NeuronThing>()
 
   /** What the reading looks up without reading the whole copy: children, holders and the index. */
+  /** Set while a step evaluates a capability's arguments: a secret's value stays a marker its node fills (CP-2.4). */
+  secretsInArguments = false
   readonly lookups: Lookups | undefined
 
   private constructor(read: ReadStored, snapshot: Snapshot, lookups: Lookups | undefined) {
@@ -484,6 +486,10 @@ export class Reading {
         const rendered = await this.template(input, String(expression), budget)
         if (!rendered.ok) return rendered
         raw = { json: rendered.value }
+      } else if (entry.kind === 'code' && entry.owner === 'core:secret' && key === 'core:secret-value') {
+        // CP-5.2: only in a capability's arguments, which the node that performs it fills (CP-2.4)
+        if (!this.secretsInArguments) return failed(refusal('not_permitted', 'CP-5.2', [], { key, reason: 'a secret value is given only to a capability that puts it in' }))
+        raw = { json: entry.code.give({ kind: thing.kind, value: thing.kind === 'neuron' ? (thing.stored as unknown as Json) : thing.value, definition: (id) => this.snapshot.storedForm(id) }) }
       } else if (entry.kind === 'code') {
         raw = { json: entry.code.give({ kind: thing.kind, value: thing.kind === 'neuron' ? (thing.stored as unknown as Json) : thing.value, definition: (id) => this.snapshot.storedForm(id) }) }
       } else if (typeof entry.value === 'string') {

@@ -28,6 +28,14 @@ export interface ClusterNode extends NodeAnnouncement {
   readonly trusted?: boolean
   /** The user who owns the node, by the id of their `core:user` neuron (CL-1.8, CL-2.4). */
   readonly owner?: string | null
+  /** What an admin chose for its capabilities (CL-1.9, capabilities.md CP-2.3), which its `core:capability` neurons record. */
+  readonly grants?: Readonly<Record<string, Grant>>
+}
+
+/** An admin's choice for one capability of a node: whether it is enabled, and the roles that may ask it (null: all). */
+export interface Grant {
+  readonly enabled: boolean
+  readonly used_by_roles: readonly string[] | null
 }
 
 export interface ClusterDocument {
@@ -83,6 +91,7 @@ export function withAnnouncement(document: ClusterDocument, nodeId: string, anno
         // what the orchestrator recorded, not what the node says about itself
         ...(node.trusted === undefined ? {} : { trusted: node.trusted }),
         ...(node.owner === undefined ? {} : { owner: node.owner }),
+        ...(node.grants === undefined ? {} : { grants: node.grants }),
       }
     }),
   }

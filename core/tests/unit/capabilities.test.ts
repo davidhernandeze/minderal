@@ -24,8 +24,8 @@ describe('capability contracts', () => {
     }
   })
 
-  it('capabilities.md CP-3.1: the library defines database@1, serve@1, fetch@1, spawn@1 and acl@1', () => {
-    expect(allCapabilities.map(({ id }) => id).sort()).toEqual(['acl@1', 'database@1', 'fetch@1', 'serve@1', 'spawn@1'])
+  it('capabilities.md CP-3.1: the library defines database@1, serve@1, fetch@1, spawn@1, acl@1 and secrets@1', () => {
+    expect(allCapabilities.map(({ id }) => id).sort()).toEqual(['acl@1', 'database@1', 'fetch@1', 'secrets@1', 'serve@1', 'spawn@1'])
   })
 
   it('never disappear: every locked id is still defined', () => {
@@ -50,6 +50,16 @@ describe('CapabilitySet', () => {
     expect(await set.availableIds({ holdsData: true })).toEqual(['ping@1'])
     permitted = true
     expect(await set.availableIds({ holdsData: true })).toEqual(['camera@1', 'ping@1'])
+  })
+
+  it('capabilities.md CP-1.2, CP-1.3: a runtime adds implementations of its own in code, and enables only those it implements', async () => {
+    const platform = new CapabilitySet<null>().with(ping, async () => 'pong')
+    const runtime = platform.derive({ add: [{ capability: camera, implementation: async () => 'photo' }] })
+    expect(await runtime.availableIds({ holdsData: true })).toEqual(['camera@1', 'ping@1'])
+    // its operator enables some (CP-1.3); one it does not implement is an error, never fetched from anywhere
+    expect(await platform.derive({ only: ['ping@1'] }).availableIds({ holdsData: true })).toEqual(['ping@1'])
+    expect(() => platform.derive({ only: ['camera@1'] })).toThrow(TypeError)
+    expect(await platform.availableIds({ holdsData: true })).toEqual(['ping@1'])
   })
 
   it('treats a probe that throws as unavailable', async () => {

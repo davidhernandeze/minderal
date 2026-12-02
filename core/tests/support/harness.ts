@@ -85,8 +85,8 @@ export class HarnessCluster {
     }
   }
 
-  async put(id: string, fields: Record<string, unknown>): Promise<{ rev: string }> {
-    return call('PUT', `/clusters/${this.datasetId}/documents/${encodeURIComponent(id)}`, fields)
+  async put(id: string, fields: Record<string, unknown>, as?: 'system'): Promise<{ rev: string }> {
+    return call('PUT', `/clusters/${this.datasetId}/documents/${encodeURIComponent(id)}${as === undefined ? '' : `?as=${as}`}`, fields)
   }
 
   async get(id: string): Promise<StoredDocument | undefined> {

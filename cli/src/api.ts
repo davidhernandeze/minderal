@@ -206,6 +206,19 @@ export class ControlApi {
       const name = typeof body['name'] === 'string' ? body['name'] : 'node'
       return send(response, 201, { node: await host.spawnFor(cluster, name, capabilities) })
     }
+    // an admin's choices for a node's capabilities, and approving a secrets@1 node (CL-1.9, CP-2.3, CP-5.4)
+    if (what === 'nodes' && which !== undefined && more === undefined && method === 'PATCH') {
+      if (token === undefined) throw new ApiError(401, 'unauthorized', 'A session is needed')
+      return send(response, 200, await host.changeNode(cluster, token, which, record(await readJson(request))))
+    }
+    // setting or removing a secret, by an admin (CP-5.3): the value is never given back
+    if (what === 'secrets' && which !== undefined && more === undefined && (method === 'PUT' || method === 'DELETE')) {
+      if (token === undefined) throw new ApiError(401, 'unauthorized', 'A session is needed')
+      if (method === 'DELETE') return send(response, 200, await host.setSecret(cluster, token, which, null, undefined))
+      const body = record(await readJson(request))
+      if (typeof body['value'] !== 'string') throw new ApiError(400, 'bad_request', 'A secret needs a value')
+      return send(response, 200, await host.setSecret(cluster, token, which, body['value'], typeof body['description'] === 'string' ? body['description'] : undefined))
+    }
     // the cluster's rules (CL-1.8), by an admin
     if (what === 'rules' && which === undefined && method === 'PUT') {
       await host.admin(cluster, token)

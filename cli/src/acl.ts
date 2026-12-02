@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { NeuronRefusedError, NotPermittedError, type AclAnswer, type AclRequest, type Core } from '@minderal/core'
 import PouchDB from 'pouchdb-core'
 import LevelDB from 'pouchdb-adapter-leveldb'
+import { asSystem } from './system.js'
 import { hashToken, newToken } from './tokens.js'
 
 PouchDB.plugin(LevelDB)
@@ -55,8 +56,6 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
  * on this node's copy (CP-4.3).
  */
 export class Acl {
-  private writing: Promise<unknown> = Promise.resolve()
-
   private constructor(
     private readonly database: PouchDB.Database,
     private readonly now: () => number,
@@ -145,12 +144,15 @@ export class Acl {
     if ((await this.get('key')) !== undefined) throw new NotPermittedError('This cluster is set up already')
     if (founder !== undefined) await core.copyFrom(founder)
     await this.database.put({ _id: 'key', value: randomBytes(32).toString('base64') })
-    await this.asSystem(core, async () => {
+    const cluster = await this.asSystem(core, async () => {
       // one per dataset (DS-27.6, `@unique`): a dataset that has one keeps it
-      await core.dataset.create('core:cluster', { orchestrator: orchestrator ?? null }).catch((error: unknown) => {
+      const made = await core.dataset.create('core:cluster', { orchestrator: orchestrator ?? null }).catch((error: unknown) => {
         if (!(error instanceof NeuronRefusedError)) throw error
+        return undefined
       })
+      return made?.id ?? (orchestrator === undefined ? undefined : (await core.dataset.lookup('core:cluster', 'orchestrator', orchestrator))[0])
     })
+    if (cluster !== undefined) await this.database.put({ _id: 'cluster', id: cluster })
     const user = await this.createUser(core, admin.username, admin.password, ['admin'])
     return { user, username: admin.username, roles: ['admin'] }
   }
@@ -262,19 +264,14 @@ export class Acl {
     return (await this.get('key')) !== undefined
   }
 
-  /** Writes as `system` (DS-27.2), one at a time: the core acts for one author at once. */
+  /** Writes as `system`, one work at a time on this core (DS-27.2). */
   async asSystem<T>(core: Core, work: () => Promise<T>): Promise<T> {
-    const run = this.writing.then(async () => {
-      const before = core.author
-      core.actAs('system')
-      try {
-        return await work()
-      } finally {
-        core.actAs(before)
-      }
-    })
-    this.writing = run.catch(() => undefined)
-    return run
+    return asSystem(core, work)
+  }
+
+  /** The cluster's `core:cluster` neuron, as setting up made it (CL-1.8). */
+  async clusterNeuron(): Promise<string | undefined> {
+    return (await this.get<{ id: string }>('cluster'))?.id
   }
 
   private async get<T>(id: string): Promise<T | undefined> {

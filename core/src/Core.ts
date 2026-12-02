@@ -11,7 +11,12 @@ import type { CapabilitySet, NodeSetup } from './capabilities/CapabilitySet.js'
 import { databaseCapability } from './capabilities/database/contract.js'
 import { fetchCapability, parseHttpUrl, type FetchOptions } from './capabilities/fetch/contract.js'
 import { bindCapabilityMethod } from './capabilities/methods.js'
-import type { Capability } from './capabilities/Capability.js'
+import type { AnyCapability, Capability, Wire } from './capabilities/Capability.js'
+import { allCapabilities } from './capabilities/catalog.js'
+import { AskFailed, type AskRequest, type RunRecords, type WaitingRun } from './model/asking.js'
+import type { Caller } from './cluster/channel.js'
+import { readAll } from './util/bytes.js'
+import { SECRET_MARKER, secretMarker } from './library/code/representations.js'
 import { serveCapability, type ServeOptions } from './capabilities/serve/contract.js'
 import { isPresenceList, parseChangeNotice, type ChangeNotice, type ChannelMessage, type Presence, type PresenceTiming } from './cluster/channel.js'
 import { ChannelClient } from './cluster/ChannelClient.js'
@@ -42,8 +47,8 @@ import { localStore } from './dataset/LocalStore.js'
 import { scanLookups, type Lookups, type ReadStats } from './dataset/Lookups.js'
 import { SystemIndex } from './dataset/SystemIndex.js'
 import { PullScheduler } from './dataset/PullScheduler.js'
-import { CapabilityUnavailableError, ClusterError, CoreClosedError, DocumentConflictError, NetworkError, NeuronRefusedError } from './errors.js'
-import { refusal } from './neurons/refusals.js'
+import { CapabilityUnavailableError, ClusterError, CoreClosedError, DocumentConflictError, NetworkError, NeuronRefusedError, NotPermittedError } from './errors.js'
+import { refusal, type RefusalCode } from './neurons/refusals.js'
 import { idForm } from './neurons/ids.js'
 import type { ClusterNode } from './cluster/ClusterDocument.js'
 import type { Platform } from './platform/Platform.js'
@@ -71,6 +76,13 @@ export interface CoreContext {
   readonly presence: PresenceTiming
   /** The capabilities this node implements, when its runtime's differ from its platform's (capabilities.md CP-1.2). */
   readonly capabilities?: CapabilitySet<any> | undefined
+  /** Where a node offering secrets@1 keeps their values, to put them in a capability's arguments (CP-2.4, CP-5.2). */
+  readonly secrets?: SecretValues | undefined
+}
+
+/** The values of secrets, on a node offering secrets@1 (capabilities.md §5): by the id of their `core:secret` neuron. */
+export interface SecretValues {
+  value(core: Core, secret: string): Promise<string | undefined>
 }
 
 export interface SyncReport {
@@ -182,6 +194,9 @@ export abstract class Core {
       () => lookups,
       stats,
     )
+    this.secretValues = context.secrets
+    // a run asks capabilities through this core, and is kept while it waits (DS-24.24, DS-24.28)
+    this.dataset.runOptions = () => ({ ask: async (request) => this.askCapability(request), records: this.runRecords() })
     this.ui = new Ui(
       () => store,
       () => this.ensureOpen(),
@@ -300,6 +315,191 @@ export abstract class Core {
     } finally {
       await gate.flush(this.database.database).catch(() => undefined)
       await remote.close()
+    }
+  }
+
+  private readonly secretValues: SecretValues | undefined
+
+  // ---- capabilities asked by functions (capabilities.md §1, §2)
+
+  /**
+   * CP-2.1, CP-2.2: performs what a `core:function-ask` step asks: on its node, or on one that offers the capability,
+   * the publisher first, this node when it offers it and no other was named; within the step's time (DS-24.27).
+   */
+  private async askCapability(request: AskRequest): Promise<Json> {
+    this.ensureOpen()
+    const capability = allCapabilities.find((one) => one.id === request.capability)
+    const fail = (code: RefusalCode, rule: string, values: Record<string, unknown> = {}): never => {
+      throw new AskFailed(refusal(code, rule, [], { capability: request.capability, ...values }))
+    }
+    if (capability === undefined || capability.wire === undefined) return fail('unavailable', 'CP-1.4')
+    const timeout = AbortSignal.timeout(request.timeoutMs)
+    const signal = request.signal === undefined ? timeout : AbortSignal.any([request.signal, timeout])
+    const author = this.actingAs
+    const local = request.on === this.nodeId || (request.on === null && (await this.capabilitySet.isAvailable(capability.id, this.setup)) && this.capabilitySet.forwardable(capability.id) !== undefined && (this.clusterState.publisher === undefined || this.clusterState.publisher.id === this.nodeId || !this.clusterState.publisher.capabilities.includes(capability.id)))
+    try {
+      const work = local ? this.askLocally(capability, request.args, author) : this.askRemotely(capability, request, author, signal)
+      return await raced(work, signal)
+    } catch (error) {
+      if (request.signal?.aborted === true) return fail('cancelled', 'DS-24.27')
+      if (timeout.aborted) return fail('timed_out', 'DS-24.27', { seconds: request.timeoutMs / 1000 })
+      if (error instanceof AskFailed) throw error
+      const name = error instanceof Error ? error.name : 'Error'
+      if (name === 'NotPermittedError') return fail('not_permitted', 'CP-2.3', { reason: (error as Error).message })
+      if (name === 'CapabilityUnavailableError') return fail('unavailable', 'CP-1.4')
+      if (name === 'TypeError') return fail('not_valid', 'CP-1.5', { reason: (error as Error).message })
+      // an error of the capability's contract, by its name (CP-1.4)
+      return fail('not_valid', 'CP-1.4', { error: name, reason: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  private async askLocally(capability: AnyCapability, args: Json, author: Author): Promise<Json> {
+    const entry = this.capabilitySet.forwardable(capability.id)
+    if (entry === undefined) throw new CapabilityUnavailableError(capability.id)
+    const admitted = await this.admitCall(capability.id, { from: this.nodeId, author }, args)
+    const wire = capability.wire as Wire<readonly unknown[], unknown>
+    const result = await entry.run(this, wire.decodeArgs(admitted))
+    const encoded = wire.encodeResult(result)
+    return resultValue(encoded.head, encoded.body === undefined ? new Uint8Array() : await readAll(encoded.body))
+  }
+
+  private async askRemotely(capability: AnyCapability, request: AskRequest, author: Author, signal: AbortSignal): Promise<Json> {
+    let routes = this.clusterState.routesFor(capability.id)
+    if (request.on !== null) routes = routes.filter((route) => route.node.id === request.on)
+    if (routes.length === 0) throw new CapabilityUnavailableError(capability.id)
+    // the publisher first (CP-2.2)
+    const publisher = this.clusterState.publisher?.id
+    routes = [...routes.filter((route) => route.node.id === publisher), ...routes.filter((route) => route.node.id !== publisher)]
+    return this.clusterState.forward(passThrough(capability), [request.args], { routes, signal, author, ...(publisher === undefined ? {} : { prefer: publisher }) })
+  }
+
+  /**
+   * Whether a call may run here, and the arguments it runs with. CL-1.9: in a cluster with trusted nodes, this node
+   * offers what its `core:node` neuron enables, and nothing before that neuron exists. CP-2.3: the author's roles meet
+   * the capability's `@used_by_roles`; the author is the calling node's owner, unless that node is trusted. A secret's
+   * value is put in here, on a node offering secrets@1, and refused anywhere else (CP-2.4, CP-5.2). The capabilities
+   * that check a session of their own (`acl@1`, `secrets@1`, `spawn@1`) and `database@1` are admitted as they come.
+   */
+  protected async admitCall(capabilityId: string, caller: Caller, args: unknown): Promise<unknown> {
+    if (!SELF_CHECKED.has(capabilityId) && this.clusterState.nodes.some((node) => node.trusted === true)) {
+      const grant = await this.grantOf(capabilityId)
+      if (grant === undefined || !grant.enabled) throw new CapabilityUnavailableError(capabilityId)
+      if (grant.roles !== null) {
+        const from = caller.from === undefined ? undefined : this.clusterState.nodes.find((node) => node.id === caller.from)
+        const author = from?.trusted === true || caller.from === this.nodeId ? caller.author : (from?.owner ?? null)
+        const roles = await this.rolesOf(author)
+        if (roles !== 'all' && !roles.some((role) => grant.roles!.includes(role))) throw new NotPermittedError(`Only ${grant.roles.join(', ') || 'nobody'} may ask ${capabilityId} here`)
+      }
+    }
+    return this.fillSecrets(args)
+  }
+
+  /** This node's `core:capability` neuron for a capability (CL-1.8): whether it is enabled, and the roles that use it. */
+  private async grantOf(capabilityId: string): Promise<{ enabled: boolean; roles: string[] | null } | undefined> {
+    const [node] = await this.dataset.lookup('core:node', 'node_id', this.nodeId).catch(() => [])
+    if (node === undefined) return undefined
+    const list = (await this.dataset.read(node))?.stored['capabilities']
+    if (typeof list !== 'string') return undefined
+    for (const item of (await this.dataset.children(list)).items) {
+      const one = await this.dataset.read(item.id)
+      if (one === undefined || one.deleted || one.stored['id'] !== capabilityId) continue
+      const roles = one.stored['@used_by_roles']
+      return { enabled: one.stored['enabled'] === true, roles: Array.isArray(roles) ? roles.filter((role): role is string => typeof role === 'string') : null }
+    }
+    return undefined
+  }
+
+  private async rolesOf(author: Author): Promise<string[] | 'all'> {
+    if (author === 'system') return 'all'
+    if (author === null) return []
+    const user = await this.dataset.read(author).catch(() => undefined)
+    const roles = user === undefined || user.deleted ? [] : user.stored['roles']
+    return Array.isArray(roles) ? roles.filter((role): role is string => typeof role === 'string') : []
+  }
+
+  /** CP-2.4: puts each secret's value in where its marker is, here alone. */
+  private async fillSecrets(args: unknown): Promise<unknown> {
+    const walk = async (value: unknown): Promise<unknown> => {
+      if (typeof value === 'string') {
+        const ids = [...value.matchAll(SECRET_MARKER)].map((match) => match[1] as string)
+        if (ids.length === 0) return value
+        if (this.secretValues === undefined) throw new NotPermittedError('This node holds no secrets')
+        let filled = value
+        for (const id of ids) {
+          const secret = await this.secretValues.value(this, id)
+          if (secret === undefined) throw new NotPermittedError('No value for that secret here')
+          filled = filled.replace(secretMarker(id), secret)
+        }
+        return filled
+      }
+      if (Array.isArray(value)) return Promise.all(value.map(walk))
+      if (typeof value === 'object' && value !== null) return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([key, one]) => [key, await walk(one)] as const)))
+      return value
+    }
+    return walk(args)
+  }
+
+  /** DS-24.28: the runs that waited here when this core last stopped, at their step; each is reported once. */
+  async interruptedRuns(): Promise<WaitingRun[]> {
+    this.ensureOpen()
+    return this.takeInterrupted()
+  }
+
+  private runRecords(): RunRecords {
+    const database = this.database.database
+    const change = async (edit: (runs: Record<string, WaitingRun>) => void): Promise<void> => {
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        let current: { _id: string; _rev?: string; runs: Record<string, WaitingRun> } = { _id: RUNS_RECORD, runs: {} }
+        try {
+          current = (await database.get(RUNS_RECORD)) as never
+        } catch {
+          // none yet
+        }
+        const runs = { ...current.runs }
+        edit(runs)
+        try {
+          await database.put({ ...current, runs })
+          return
+        } catch {
+          // written meanwhile
+        }
+      }
+    }
+    // a core that closed meanwhile keeps the run as waiting: it reports it as interrupted when it starts again
+    return {
+      waiting: async (run) => change((runs) => void (runs[run.id] = run)).catch(() => undefined),
+      done: async (id) => change((runs) => void delete runs[id]).catch(() => undefined),
+    }
+  }
+
+  /** At start: the runs still recorded as waiting were interrupted (DS-24.28), and are kept until read. */
+  private async noteInterrupted(): Promise<void> {
+    const database = this.database.database
+    try {
+      const waiting = (await database.get(RUNS_RECORD)) as unknown as { _id: string; _rev: string; runs: Record<string, WaitingRun> }
+      const runs = Object.values(waiting.runs)
+      if (runs.length === 0) return
+      let interrupted: { _id: string; _rev?: string; runs: WaitingRun[] } = { _id: INTERRUPTED_RECORD, runs: [] }
+      try {
+        interrupted = (await database.get(INTERRUPTED_RECORD)) as never
+      } catch {
+        // none yet
+      }
+      await database.put({ ...interrupted, runs: [...interrupted.runs, ...runs] })
+      await database.put({ ...waiting, runs: {} })
+    } catch {
+      // nothing waited
+    }
+  }
+
+  private async takeInterrupted(): Promise<WaitingRun[]> {
+    const database = this.database.database
+    try {
+      const record = (await database.get(INTERRUPTED_RECORD)) as unknown as { _id: string; _rev: string; runs: WaitingRun[] }
+      await database.put({ ...record, runs: [] })
+      return record.runs
+    } catch {
+      return []
     }
   }
 
@@ -432,6 +632,7 @@ export abstract class Core {
   }
 
   async [startCore](): Promise<void> {
+    await this.noteInterrupted()
     if (this.holdsData) {
       // every holder settles what changes; only the publisher's copy ends branches (cluster.md CL-6.3)
       const database = this.database.database
@@ -574,6 +775,15 @@ export abstract class Core {
 
   protected adoptPresence(online: readonly Presence[]): void {
     this.clusterState.setPresence(online)
+  }
+
+  /** The routes to one node for a capability. */
+  protected routesTo(nodeId: string, capabilityId: string): Route[] {
+    return this.clusterState.routesFor(capabilityId).filter((route) => route.node.id === nodeId)
+  }
+
+  protected async forwardOn<Args extends readonly unknown[], Result>(capability: Capability<Args, Result>, args: Args, routes: readonly Route[]): Promise<Result> {
+    return this.clusterState.forward(capability, args, { routes })
   }
 
   protected setRelay(relay: LocalRelay | undefined): void {
@@ -751,7 +961,7 @@ export abstract class Core {
         this.inBackground(this.storePushedClusterDocument(message.document))
         return
       case 'request':
-        this.inBackground(this.answerRelayed(message.id, message.capability, message.args))
+        this.inBackground(this.answerRelayed(message.id, message.capability, message.args, message.caller))
         return
       case 'cancel':
         this.relayed.get(message.id)?.abort()
@@ -768,7 +978,7 @@ export abstract class Core {
   }
 
   /** Performs a capability another node asked for through the orchestrator, answering frame by frame. */
-  private async answerRelayed(requestId: string, capabilityId: string, args: unknown): Promise<void> {
+  private async answerRelayed(requestId: string, capabilityId: string, given: unknown, caller: Caller | undefined): Promise<void> {
     const channel = this.channel
     if (channel === undefined) return
     const abort = new AbortController()
@@ -778,6 +988,13 @@ export abstract class Core {
       const available = entry !== undefined && (await this.capabilitySet.isAvailable(capabilityId, this.setup))
       if (entry === undefined || !available) {
         await channel.reply(requestId, [{ t: 'error', e: serializeError(new CapabilityUnavailableError(capabilityId)) }])
+        return
+      }
+      let args: unknown
+      try {
+        args = await this.admitCall(capabilityId, caller ?? { from: undefined, author: null }, given)
+      } catch (error) {
+        await channel.reply(requestId, [{ t: 'error', e: serializeError(error) }])
         return
       }
       for await (const frame of produceFrames(entry.capability, args, async (decoded) => entry.run(this, decoded))) {
@@ -901,6 +1118,53 @@ export abstract class Core {
     if (local === undefined) throw new CapabilityUnavailableError(capability.id)
     return local(this, ...args)
   }
+}
+
+/** The `_local` records of runs that wait, and of those a stop interrupted (DS-24.28). */
+const RUNS_RECORD = '_local/minderal-runs'
+const INTERRUPTED_RECORD = '_local/minderal-interrupted-runs'
+
+/** Capabilities that check their callers by a session of their own, and the copy's CouchDB API. */
+const SELF_CHECKED = new Set(['database@1', 'acl@1', 'secrets@1', 'spawn@1', 'serve@1'])
+
+/** A capability as a function asks it: its arguments JSON as they are, its result as a value (CP-1.5, CP-2.1). */
+function passThrough(capability: AnyCapability): Capability<readonly [Json], Json> {
+  return {
+    ...capability,
+    wire: {
+      encodeArgs: ([args]) => args,
+      decodeArgs: (payload) => [payload as Json],
+      encodeResult: () => {
+        throw new Error('A pass-through capability is never performed here')
+      },
+      decodeResult: async (head, body) => resultValue(head, await readAll(body)),
+    },
+  }
+}
+
+/** A capability's result read as a value (CP-2.1): its head, and its bytes as `body` text, with `json` when they parse. */
+function resultValue(head: unknown, bytes: Uint8Array): Json {
+  const base: Record<string, Json> = typeof head === 'object' && head !== null && !Array.isArray(head) ? { ...(head as Record<string, Json>) } : { value: (head ?? null) as Json }
+  delete base['binary']
+  if (bytes.length === 0) return base
+  const text = new TextDecoder().decode(bytes)
+  base['body'] = text
+  try {
+    base['json'] = JSON.parse(text) as Json
+  } catch {
+    // not JSON
+  }
+  return base
+}
+
+/** Ends with whichever comes first: the work, or the signal. */
+async function raced<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) throw signal.reason
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
+  })
 }
 
 function isLongPoll(request: CouchRequest): boolean {

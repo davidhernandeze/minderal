@@ -41,6 +41,15 @@ async function respond(request: IncomingMessage, response: ServerResponse): Prom
     response.end()
     return
   }
+  if (path === '/slow') {
+    // answers after `ms`: lets a test time an asynchronous step out, cancel it, or stop its core meanwhile
+    const ms = Number(new URL(request.url ?? '/', 'http://localhost').searchParams.get('ms') ?? '1000')
+    await new Promise((resolve) => setTimeout(resolve, ms))
+    if (response.destroyed) return
+    response.writeHead(200, { 'content-type': 'text/plain' })
+    response.end('slow')
+    return
+  }
   if (path === '/echo') {
     response.writeHead(200, { 'content-type': 'application/json' })
     response.end(
@@ -48,6 +57,7 @@ async function respond(request: IncomingMessage, response: ServerResponse): Prom
         method: request.method,
         header: request.headers['x-minderal-test'] ?? null,
         contentType: request.headers['content-type'] ?? null,
+        authorization: request.headers['authorization'] ?? null,
         bodyBase64: body.toString('base64'),
       }),
     )

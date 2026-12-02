@@ -11,7 +11,7 @@ export type ChannelMessage =
   | { readonly t: 'cluster'; readonly document: unknown }
   | { readonly t: 'presence'; readonly online: readonly Presence[] }
   | ({ readonly t: 'changed' } & ChangeNotice)
-  | { readonly t: 'request'; readonly id: string; readonly capability: string; readonly args: unknown }
+  | { readonly t: 'request'; readonly id: string; readonly capability: string; readonly args: unknown; readonly caller?: Caller }
   | { readonly t: 'cancel'; readonly id: string }
 
 export interface Presence {
@@ -88,3 +88,13 @@ export function parseChangeNotice(value: unknown): ChangeNotice | undefined {
   if (!valid) return undefined
   return { node, seq, changes: changes.map((change: { id: string; deleted: boolean }) => ({ id: change.id, deleted: change.deleted })) }
 }
+
+/**
+ * Who asks a capability (capabilities.md CP-2.3): the node that sends the call, as the orchestrator knows it from that
+ * node's token, and the author that node acts for.
+ */
+export interface Caller {
+  readonly from: string | undefined
+  readonly author: string | null
+}
+

@@ -7,7 +7,7 @@ import { delegate, directRoute, relayedRoute, type Route } from './delegate.js'
 import { QualityLedger, type LinkQuality } from './QualityLedger.js'
 
 /** Relays a request to a node connected to this core's own channels — set on a serving orchestrator. */
-export type LocalRelay = (nodeId: string, capabilityId: string, args: unknown, selfId: string, signal?: AbortSignal) => Promise<Response>
+export type LocalRelay = (nodeId: string, capabilityId: string, args: unknown, selfId: string, signal?: AbortSignal, author?: string | null) => Promise<Response>
 
 /** Where a node's changes feed is: it moves with every change to the node's copy, pulled-in ones included. */
 export interface NodeSeq {
@@ -163,7 +163,7 @@ export class Cluster implements ClusterView {
       if (node.id === this.selfId || !node.capabilities.includes(capabilityId)) continue
       if (node.endpoint !== undefined) routes.push(directRoute(node, node.endpoint))
       else if (relay !== undefined && this.online.has(node.id)) {
-        routes.push({ node, open: async (capability, args, selfId, signal) => relay(node.id, capability, args, selfId, signal) })
+        routes.push({ node, open: async (capability, args, selfId, signal, author) => relay(node.id, capability, args, selfId, signal, author) })
       } else if (orchestratorEndpoint !== undefined && this.online.has(node.id)) routes.push(relayedRoute(node, orchestratorEndpoint, this.token))
     }
     return routes
@@ -194,6 +194,7 @@ export class Cluster implements ClusterView {
       readonly onServed?: (nodeId: string) => void
       readonly signal?: AbortSignal
       readonly measureLatency?: boolean
+      readonly author?: string | null
     } = {},
   ): Promise<Result> {
     const routes = options.routes ?? this.routesFor(capability.id)
@@ -205,6 +206,7 @@ export class Cluster implements ClusterView {
       ...(options.onServed === undefined ? {} : { onServed: options.onServed }),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
       ...(options.measureLatency === undefined ? {} : { measureLatency: options.measureLatency }),
+      ...(options.author === undefined ? {} : { author: options.author }),
     })
   }
 

@@ -2,6 +2,7 @@ import type { AnyCapability } from './Capability.js'
 import { aclCapability } from './acl/contract.js'
 import { databaseCapability } from './database/contract.js'
 import { fetchCapability } from './fetch/contract.js'
+import { secretsCapability } from './secrets/contract.js'
 import { serveCapability } from './serve/contract.js'
 import { spawnCapability } from './spawn/contract.js'
 
@@ -15,6 +16,7 @@ export const capabilities = Object.freeze({
   serve: serveCapability,
   spawn: spawnCapability,
   acl: aclCapability,
+  secrets: secretsCapability,
 })
 
 export const allCapabilities: readonly AnyCapability[] = Object.values(capabilities)

@@ -11,6 +11,7 @@ import { decodeValue, emit, encodeIndexed, pathKind, type Unindexed } from '../m
 import { bindQuery, MAX_RESULT, runQuery } from '../model/queries.js'
 import { isDefinerValue, output, readsSpace } from '../model/definers.js'
 import { Runner, type Bound, type RunReport } from '../model/functions.js'
+import type { RunOptions } from '../model/asking.js'
 import { Writer, type CreateOptions, type Impact, type OwnForm as Draft, type ParseReport, type UpdateOptions } from '../model/write.js'
 import type { DocumentStore } from './DocumentStore.js'
 import { Editing } from './Editing.js'
@@ -66,6 +67,9 @@ export class Dataset {
   private readonly guard: () => void
   private readonly lookups: () => Lookups
   private readonly writer: Writer
+
+  /** What the core gives a run beyond its copy: asking capabilities, and keeping a run that waits (DS-24.24, DS-24.28). */
+  runOptions: () => RunOptions = () => ({})
 
   constructor(store: () => DocumentStore, guard: () => void, lookups: () => Lookups, stats: ReadStats = { documents: 0, records: 0 }) {
     this.store = store
@@ -298,9 +302,10 @@ export class Dataset {
    * Runs a function of a neuron (DS-24.14): by its name, or a core one such as `@set`, with the inputs and parameters
    * given as JSON. It writes as a whole or not at all (DS-24.16), and gives a report (DS-24.21).
    */
-  async run(id: string, name: string, inputs: JsonObject = {}): Promise<RunReport> {
+  async run(id: string, name: string, inputs: JsonObject = {}, options: { readonly signal?: AbortSignal } = {}): Promise<RunReport> {
     this.guard()
-    return new Runner(this.store, this.lookups).run(id, { ...inputs, '@extends': `${name}()` }, { literal: true })
+    // a person MAY cancel a run while it waits (DS-24.27)
+    return new Runner(this.store, this.lookups, Date.now, { ...this.runOptions(), signal: options.signal }).run(id, { ...inputs, '@extends': `${name}()` }, { literal: true })
   }
 
   /**
@@ -419,7 +424,7 @@ export class Dataset {
   async runStep(id: string, step: Json, names: ReadonlyMap<string, Bound | null> = new Map()): Promise<RunReport> {
     this.guard()
     const object = typeof step === 'string' ? { '@extends': step } : (step as JsonObject)
-    return new Runner(this.store, this.lookups).run(id, object, { names })
+    return new Runner(this.store, this.lookups, Date.now, this.runOptions()).run(id, object, { names })
   }
 
   /**

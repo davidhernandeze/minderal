@@ -300,6 +300,7 @@ describe('DS-19.34 refusal codes', () => {
       'timed_out',
       'cancelled',
       'not_permitted',
+      'unavailable',
       'needs_index',
       'missing_target',
       'too_deep',

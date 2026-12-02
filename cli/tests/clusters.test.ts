@@ -1,55 +1,20 @@
 import { execSync, spawn } from 'node:child_process'
 import { join } from 'node:path'
-import { attachDataset, createDataset, joinDataset, type Core } from '@minderal/core'
+import { attachDataset, createDataset, joinDataset } from '@minderal/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { LOGIN_FAILURE_MS } from '../src/acl.js'
 import { newToken } from '../src/tokens.js'
-import { cleanUp, data, main, orchestrator, root, run, running, stopped, tsx } from './support.js'
+import { attached, call, cleanUp, cores, data, login, main, orchestrator, root, run, running, slowly, stopped, tsx } from './support.js'
 
 /**
  * Clusters on an orchestrator (cli.md §5, §6, §7, §8; capabilities.md §4; cluster.md CL-1.6 to CL-1.8, CL-2.4): Ana
  * attaches her dataset, invites Luis, who links his phone; a trusted CLI node joins, and a browser cannot.
  */
 
-const cores: Core[] = []
-
 afterEach(async () => {
   for (const core of cores.splice(0)) await core.close().catch(() => undefined)
   await cleanUp()
 })
-
-const slowly = { timeout: 60_000, interval: 200 }
-
-async function call(url: string, method: string, token?: string, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
-  const response = await fetch(url, {
-    method,
-    headers: { ...(token === undefined ? {} : { authorization: `Bearer ${token}` }), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  })
-  return { status: response.status, json: (await response.json().catch(() => ({}))) as Record<string, unknown> }
-}
-
-/** An orchestrator, and Ana's dataset attached to it, with a note she wrote before. */
-async function attached() {
-  const dir = await data()
-  const started = await orchestrator(dir)
-  const add = started.lines.get('add a dataset') as string
-  const home = await data()
-  const own = await createDataset({ home })
-  cores.push(own)
-  const note = await own.dataset.create('core:neuron', { '@fields': { text: 'core:string' }, text: 'before attaching' })
-  const ana = await attachDataset(own, add, { home, admin: { username: 'ana', password: 'ana-password-1' } })
-  cores.push(ana)
-  const cluster = ana.datasetId
-  const endpoint = `${started.url}/clusters/${cluster}`
-  return { dir, started, ana, note, cluster, endpoint }
-}
-
-async function login(url: string, username: string, password: string): Promise<string> {
-  const { status, json } = await call(`${url}/login`, 'POST', undefined, { username, password })
-  expect(status).toBe(200)
-  return ((json['sessions'] as { token: string }[])[0] as { token: string }).token
-}
 
 describe('cli.md §6 attaching a dataset', () => {
   it('CLI-6.1, CLI-6.2, CLI-6.3, CLI-6.4, CL-1.7, CL-1.8, CLI-2.4: the cluster is the dataset; its main node copies it, makes the admin, and records every node; the core that attached is a member the admin owns', async () => {

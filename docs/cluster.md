@@ -50,12 +50,13 @@ authenticated is `cli.md`; what they can do for others is `capabilities.md`.
 - **CL-1.7** The **main node** is the first trusted node of a cluster, which the orchestrator spawns when it creates
   the cluster (`cli.md`). It always offers `acl@1` and `secrets@1`, and MAY hold a copy.
 - **CL-1.8** The **meta neurons** are the dataset's view of its cluster, for its rules and for UIs: one `core:cluster`
-  (its orchestrator's URL, and rules such as `max_nodes_per_user`), a `core:node` for each node (its name, runtime,
+  (its orchestrator's URL, its main node, and rules such as `max_nodes_per_user`), a `core:node` for each node (its name, runtime,
   owner, whether it is trusted, and its `core:capability` neurons, each enabled or not), and the `core:user` neurons
   (DS-27.1). Only `system` writes them (DS-27.6), on a trusted holder, when the orchestrator or the `acl@1` node asks.
   The cluster document stays the orchestrator's record for routing (CL-1.4).
 - **CL-1.9** A node offers to others only the capabilities its `core:node` neuron enables, and none before that neuron
-  exists.
+  exists. When the main node first records a node's capabilities, each is enabled, `database@1` for every user and the
+  others for `admin` alone (`capabilities.md` CP-2.3), until an admin chooses otherwise.
 
 ## §2 Joining
 

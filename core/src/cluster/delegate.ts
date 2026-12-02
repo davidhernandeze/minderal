@@ -19,25 +19,25 @@ export function relayUrl(orchestratorEndpoint: string, nodeId: string, capabilit
 export interface Route {
   readonly node: ClusterNode
   /** Sends the encoded arguments; answers like an invoke endpoint: 200 and frames, or a refusal. */
-  open(capabilityId: string, args: unknown, selfId: string, signal?: AbortSignal): Promise<Response>
+  open(capabilityId: string, args: unknown, selfId: string, signal?: AbortSignal, author?: string | null): Promise<Response>
 }
 
 export function directRoute(node: ClusterNode, endpoint: string): Route {
-  return { node, open: async (capabilityId, args, selfId, signal) => post(invokeUrl(endpoint, capabilityId), args, selfId, signal) }
+  return { node, open: async (capabilityId, args, selfId, signal, author) => post(invokeUrl(endpoint, capabilityId), args, selfId, signal, undefined, author) }
 }
 
 export function relayedRoute(node: ClusterNode, orchestratorEndpoint: string, token?: string): Route {
   return {
     node,
-    open: async (capabilityId, args, selfId, signal) => post(relayUrl(orchestratorEndpoint, node.id, capabilityId), args, selfId, signal, token),
+    open: async (capabilityId, args, selfId, signal, author) => post(relayUrl(orchestratorEndpoint, node.id, capabilityId), args, selfId, signal, token, author),
   }
 }
 
-async function post(url: string, args: unknown, selfId: string, signal: AbortSignal | undefined, token?: string): Promise<Response> {
+async function post(url: string, args: unknown, selfId: string, signal: AbortSignal | undefined, token?: string, author?: string | null): Promise<Response> {
   return fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json', [NODE_HEADER]: selfId, ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) },
-    body: JSON.stringify({ args }),
+    body: JSON.stringify(author === undefined ? { args } : { args, author }),
     ...(signal === undefined ? {} : { signal }),
   })
 }
@@ -67,6 +67,8 @@ export async function delegate<Args extends readonly unknown[], Result>(
     readonly signal?: AbortSignal
     /** False for requests that wait on purpose, like long-polls: their time is not the link's latency. */
     readonly measureLatency?: boolean
+    /** The author this node acts for, which the target checks (capabilities.md CP-2.3). */
+    readonly author?: string | null
   },
 ): Promise<Result> {
   const wire = capability.wire
@@ -90,7 +92,7 @@ export async function delegate<Args extends readonly unknown[], Result>(
 
     let response: Response
     try {
-      response = await route.open(capability.id, encoded, context.selfId, context.signal)
+      response = await route.open(capability.id, encoded, context.selfId, context.signal, context.author)
     } catch (error) {
       if (context.signal?.aborted === true) throw error
       refuse(`is unreachable (${error instanceof Error ? error.message : String(error)})`)

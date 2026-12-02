@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createDataset, NotPermittedError, openDataset, type AclAnswer, type AclRequest, type NodeAnnouncement } from '@minderal/core'
-import { aclCapability, asServerCore, spawnCapability, type EmbeddedEndpoint, type ServerCore, type SpawnRequest } from '@minderal/core/server'
+import { aclCapability, asServerCore, secretsCapability, spawnCapability, type EmbeddedEndpoint, type ServerCore, type SpawnRequest } from '@minderal/core/server'
 import type { ClusterRecord, Invitation, LocalNode, OrchestratorState } from './state.js'
 import { Supervisor } from './supervisor.js'
 import { hashToken } from './tokens.js'
@@ -112,7 +112,8 @@ export class ClusterHost {
     await this.state.saveCluster(record)
     const hosted = await this.serve(record, core)
     // the main node: trusted, the publisher, and the cluster's acl@1 (CL-1.7)
-    const main = await this.spawn(hosted, { name: 'main', capabilities: ['database@1', 'fetch@1', 'acl@1'], copy, main: true })
+    const main = await this.spawn(hosted, { name: 'main', capabilities: ['database@1', 'fetch@1', 'acl@1', 'secrets@1'], copy, main: true })
+    await this.saveRecord({ ...hosted.record, secrets_nodes: [main] })
     // the core that attached, as a member (CLI-6.3)
     const admitted = await core.admit(node, {})
     const token = await this.state.nodeToken(dataset, admitted.nodeId)
@@ -228,6 +229,66 @@ export class ClusterHost {
       return nodeId
     } finally {
       this.joining.delete(hashToken(invitation))
+    }
+  }
+
+  /** `PUT /clusters/<id>/secrets/<name>` (CP-5.3): the value goes to every `secrets@1` node that holds them. */
+  async setSecret(cluster: string, session: string, name: string, value: string | null, description: string | undefined): Promise<Record<string, unknown>> {
+    await this.admin(cluster, session)
+    const hosted = this.cluster(cluster)
+    let answer: Record<string, unknown> = {}
+    for (const node of hosted.record.secrets_nodes ?? []) {
+      const request = value === null ? { op: 'remove' as const, as: session, name } : { op: 'set' as const, as: session, name, value, ...(description === undefined ? {} : { description }) }
+      answer = { ...(await this.onNode(hosted, node, () => hosted.core.askNode(node, secretsCapability, [request]))) }
+    }
+    return answer
+  }
+
+  /**
+   * `PATCH /clusters/<id>/nodes/<node>` (CLI-3.3): an admin enables or disables a node's capabilities and names who
+   * uses them (CL-1.9, CP-2.3), or approves a `secrets@1` node, which then receives the values from another, encrypted
+   * for it alone (CP-5.4).
+   */
+  async changeNode(cluster: string, session: string, nodeId: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    await this.admin(cluster, session)
+    const hosted = this.cluster(cluster)
+    const node = hosted.core.cluster.nodes.find((one) => one.id === nodeId)
+    if (node === undefined) throw new ApiError(404, 'not_found', 'No such node in this cluster')
+    const capabilities = body['capabilities']
+    if (typeof capabilities === 'object' && capabilities !== null) {
+      const grants: Record<string, { enabled: boolean; used_by_roles: readonly string[] | null }> = {}
+      for (const [id, choice] of Object.entries(capabilities as Record<string, Record<string, unknown>>)) {
+        const before = node.grants?.[id]
+        const roles = choice['used_by_roles']
+        grants[id] = {
+          enabled: typeof choice['enabled'] === 'boolean' ? choice['enabled'] : (before?.enabled ?? true),
+          used_by_roles: roles === null ? null : Array.isArray(roles) ? roles.filter((role): role is string => typeof role === 'string') : (before?.used_by_roles ?? (id === 'database@1' ? null : ['admin'])),
+        }
+      }
+      await hosted.core.recordNode(nodeId, { grants })
+    }
+    if (body['approve_secrets'] === true) {
+      const holders = hosted.record.secrets_nodes ?? []
+      if (!node.capabilities.includes(secretsCapability.id) || node.trusted !== true) throw new ApiError(400, 'not_valid', 'Only a trusted node offering secrets@1 holds secrets')
+      if (!holders.includes(nodeId)) {
+        const from = holders.find((one) => hosted.core.cluster.isOnline(one))
+        if (from === undefined) throw new ApiError(503, 'unavailable', 'No node that holds the secrets is online')
+        const key = await this.onNode(hosted, nodeId, () => hosted.core.askNode(nodeId, secretsCapability, [{ op: 'key' }]))
+        const shared = await this.onNode(hosted, from, () => hosted.core.askNode(from, secretsCapability, [{ op: 'share', as: session, to: key.public_key ?? '' }]))
+        await this.onNode(hosted, nodeId, () => hosted.core.askNode(nodeId, secretsCapability, [{ op: 'receive', as: session, bundle: shared.bundle ?? '' }]))
+        await this.saveRecord({ ...hosted.record, secrets_nodes: [...holders, nodeId] })
+      }
+    }
+    return {}
+  }
+
+  /** A call to one node, its refusal the caller's. */
+  private async onNode<T>(hosted: Hosted, node: string, call: () => Promise<T>): Promise<T> {
+    try {
+      return await call()
+    } catch (error) {
+      if ((error as Error).name === 'NotPermittedError') throw new ApiError(403, 'not_permitted', (error as Error).message)
+      throw new ApiError(503, 'unavailable', `Node ${node} cannot answer that now`)
     }
   }
 

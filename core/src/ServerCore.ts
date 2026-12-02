@@ -4,7 +4,7 @@ import { databaseCapability } from './capabilities/database/contract.js'
 import type { ServeOptions } from './capabilities/serve/contract.js'
 import type { Capability } from './capabilities/Capability.js'
 import type { ChangeNotice, Presence } from './cluster/channel.js'
-import { CLUSTER_DOCUMENT_ID, newNode, withAnnouncement, withNode, type ClusterDocument, type ClusterNode, type NodeAnnouncement } from './cluster/ClusterDocument.js'
+import { CLUSTER_DOCUMENT_ID, newNode, withAnnouncement, withNode, type ClusterDocument, type ClusterNode, type Grant, type NodeAnnouncement } from './cluster/ClusterDocument.js'
 import { readClusterDocument } from './cluster/clusterStorage.js'
 import { RelayHub } from './cluster/RelayHub.js'
 import { Core, type CoreContext } from './Core.js'
@@ -114,7 +114,9 @@ export class ServerCore extends Core {
     })
     this.hub = hub
     this.adoptPresence(this.presence())
-    this.setRelay(async (nodeId: string, capabilityId: string, args: unknown) => hub.open(nodeId, capabilityId, args))
+    this.setRelay(async (nodeId: string, capabilityId: string, args: unknown, selfId: string, signal?: AbortSignal, author?: string | null) =>
+      hub.open(nodeId, capabilityId, args, signal, { from: selfId, author: author ?? null }),
+    )
     this.unsubscribeCluster = this.cluster.subscribe(() => {
       const revision = this.clusterRevision
       if (revision === undefined || revision === this.broadcastRevision) return
@@ -180,10 +182,11 @@ export class ServerCore extends Core {
         await recordForbidden(this.database.database, report)
       },
       isMember: (nodeId) => this.cluster.nodes.some((node) => node.id === nodeId),
-      invoke: (capabilityId) => {
+      invoke: (capabilityId, caller) => {
         const entry = this.capabilitySet.forwardable(capabilityId)
         if (entry === undefined || this.isClosed || (capabilityId === databaseCapability.id && !this.holdsData)) return undefined
-        return { capability: entry.capability, run: async (args) => entry.run(this, args) }
+        // CL-1.9, CP-2.3: enabled for others, and permitted to whoever asks; secrets put in here alone (CP-2.4)
+        return { capability: entry.capability, prepare: async (args, author) => this.admitCall(capabilityId, { from: caller.from, author }, args), run: async (args) => entry.run(this, args) }
       },
       database: async (request, requester, signal, target) => this.answer(request, requester, signal, target),
       channel: (nodeId, sink) => {
@@ -202,10 +205,10 @@ export class ServerCore extends Core {
       },
       changed: (notice) => this.passOn(notice),
       reply: (nodeId, requestId, frames) => this.hub?.reply(nodeId, requestId, frames) ?? false,
-      relay: async (nodeId, capabilityId, args, signal) => {
+      relay: async (nodeId, capabilityId, args, signal, caller) => {
         const hub = this.hub
         if (hub === undefined) throw new HttpError(404, 'not_found', 'This node relays nothing; ask the orchestrator')
-        return hub.open(nodeId, capabilityId, args, signal)
+        return hub.open(nodeId, capabilityId, args, signal, caller)
       },
     }
   }
@@ -264,13 +267,25 @@ export class ServerCore extends Core {
     return this.perform(capability, args)
   }
 
+  /** Asks one node in particular, such as a `secrets@1` node an admin approves (capabilities.md CP-5.4). */
+  async askNode<Args extends readonly unknown[], Result>(nodeId: string, capability: Capability<Args, Result>, args: Args): Promise<Result> {
+    const routes = this.cluster.nodes.some((node) => node.id === nodeId) ? this.routesTo(nodeId, capability.id) : []
+    if (routes.length === 0) throw new CapabilityUnavailableError(capability.id)
+    return this.forwardOn(capability, args, routes)
+  }
+
   /** Changes what the cluster document records of a node: whether it is trusted, and its owner (CL-1.6, CL-1.8). */
   async recordNode(nodeId: string, change: Admission): Promise<void> {
     this.requireOrchestrator()
     await this.changeClusterDocument((document) => {
       const node = document.nodes.find((one) => one.id === nodeId)
       if (node === undefined) throw new HttpError(404, 'not_found', `Node ${nodeId} is not part of this cluster`)
-      const changed: ClusterNode = { ...node, ...(change.trusted === undefined ? {} : { trusted: change.trusted }), ...(change.owner === undefined ? {} : { owner: change.owner }) }
+      const changed: ClusterNode = {
+        ...node,
+        ...(change.trusted === undefined ? {} : { trusted: change.trusted }),
+        ...(change.owner === undefined ? {} : { owner: change.owner }),
+        ...(change.grants === undefined ? {} : { grants: { ...node.grants, ...change.grants } }),
+      }
       return named(withNode(document, changed), changed, change.main === true)
     })
   }
@@ -309,6 +324,8 @@ export interface Admission {
   readonly owner?: string | null
   /** The main node of the cluster (CL-1.7). */
   readonly main?: boolean
+  /** An admin's choices for its capabilities, merged into those it has (CL-1.9, CP-2.3). */
+  readonly grants?: Readonly<Record<string, Grant>>
 }
 
 /** A dataset endpoint served from another HTTP server: what `Mount` is to the listener pool. */

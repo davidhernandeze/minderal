@@ -1,7 +1,8 @@
 import { DatasetNotFoundError, joinDataset, openDataset, type Core, type RuntimeCapability } from '@minderal/core'
-import { aclCapability } from '@minderal/core/server'
+import { aclCapability, secretsCapability } from '@minderal/core/server'
 import { Acl } from './acl.js'
 import { mirrorNodes } from './meta.js'
+import { Secrets } from './secrets.js'
 
 export interface NodeOptions {
   /** `<base>/<orchestrator id>` */
@@ -29,10 +30,14 @@ export interface RunningNode {
 export async function runNode(options: NodeOptions, log: (line: string) => void): Promise<RunningNode> {
   const wantsAcl = options.capabilities?.includes(aclCapability.id) === true
   const acl = wantsAcl ? Acl.open(options.data) : undefined
-  const add: RuntimeCapability<Core>[] = acl === undefined ? [] : [{ capability: aclCapability, implementation: acl.implementation }]
+  const secrets = options.capabilities?.includes(secretsCapability.id) === true ? Secrets.open(options.data) : undefined
+  const add: RuntimeCapability<Core>[] = [
+    ...(acl === undefined ? [] : [{ capability: aclCapability, implementation: acl.implementation }]),
+    ...(secrets === undefined ? [] : [{ capability: secretsCapability, implementation: secrets.implementation }]),
+  ]
   const only = options.capabilities?.filter((id) => options.copy || id !== 'database@1')
   const capabilities = { ...(only === undefined ? {} : { only }), add }
-  const common = { home: options.data, capabilities, ...(options.name === undefined ? {} : { name: options.name }) }
+  const common = { home: options.data, capabilities, ...(secrets === undefined ? {} : { secrets }), ...(options.name === undefined ? {} : { name: options.name }) }
   let core: Core
   try {
     core = await openDataset(options.cluster, common)
@@ -55,6 +60,7 @@ export async function runNode(options: NodeOptions, log: (line: string) => void)
       stopMirror()
       await core.close()
       await acl?.close()
+      await secrets?.close()
     },
   }
 }

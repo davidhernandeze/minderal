@@ -43,6 +43,8 @@ export interface ClusterRecord {
   readonly max_nodes_per_user: number
   /** The nodes it spawned (CLI-7.2), started again after a restart (CLI-8.2). */
   readonly local_nodes: readonly LocalNode[]
+  /** The `secrets@1` nodes that hold the values: the main node, and those an admin approved (CP-5.4). */
+  readonly secrets_nodes?: readonly string[]
 }
 
 export interface LocalNode {
