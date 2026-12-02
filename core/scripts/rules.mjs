@@ -24,7 +24,7 @@ const specs = [
   { file: 'docs/capabilities.md', prefix: 'CP' },
   { file: 'docs/cli.md', prefix: 'CLI' },
 ]
-const testRoots = ['core/tests', 'app/tests']
+const testRoots = ['core/tests', 'app/tests', 'cli/tests']
 
 /** Every rule id defined in the specifications, in order, with its section. */
 async function definedRules() {

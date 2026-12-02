@@ -806,16 +806,29 @@ The design note `docs/design-cli-clustering.md` (2026-12-01) made these rules; p
 
 ### Phase 20 · The CLI and its orchestrator
 
-- **Spec:** `cli.md` §1, §2, §3, §4, §7 and §8; `spawn@1` (CP-3.1).
+- **Spec:** CLI-1.1, CLI-1.3, CLI-2.1, CLI-2.2, CLI-2.5, CLI-3.1, CLI-3.2, CLI-4.1, CLI-7.2, CLI-7.3, CLI-8.1. (Clusters,
+  node tokens, the node mode and the rest of the routes need the joining of phase 21, and moved there on 2026-12-01.)
 - **Work:** a new package `cli/` with the `minderal` command; the orchestrator mode with its id, operator token,
-  rules, LevelDB state and control API; node tokens on the cluster protocol; spawning and supervising local nodes;
-  restarts that keep everything.
-- **Milestones:** an orchestrator started fresh, restarted, and serving the same clusters; a node process that
-  crashes and is restarted with backoff.
+  rules, LevelDB state and the first routes of its control API; a supervisor that runs node processes and restarts
+  them with backoff.
+- **Milestones:** an orchestrator started fresh and restarted, keeping its id and rules and never printing its token
+  again; a process that crashes and is restarted with backoff.
+- **Notes**, choices made while building it, each within the rules:
+  - `cli/` is the `minderal` package: TypeScript run by `tsx` in development and compiled to `dist/` for the `bin`;
+    its tests run the command itself as a child process;
+  - the orchestrator's state is a PouchDB database on LevelDB under `<data>/orchestrator`, the adapter the core already
+    uses on Node.js; only one process opens it, and the commands that change it say so when an orchestrator runs there;
+  - the control API is the CLI's own HTTP server. When clusters come (phase 21), each is a core of its own, and the
+    CLI passes `/<orchestrator id>/clusters/<id>/…` on to it, checking node tokens on the way;
+  - an unknown orchestrator id answers as no orchestrator at all, and a route the operator calls answers 401 without
+    a token and 403 with another one;
+  - the supervisor counts each process's starts and waits, which its tests read; the orchestrator logs what it does,
+    and prints its operator token and first invitation to the terminal alone.
 
 ### Phase 21 · acl@1, invitations and attaching
 
-- **Spec:** `capabilities.md` §4; `cli.md` §5 and §6; CL-1.6, CL-1.7, CL-1.8, CL-2.4.
+- **Spec:** `capabilities.md` §4; `cli.md` §5 and §6; CL-1.6, CL-1.7, CL-1.8, CL-2.4; CLI-1.2, CLI-2.3, CLI-2.4,
+  CLI-3.3, CLI-4.2, CLI-4.3, CLI-7.1, CLI-8.2; `spawn@1` (CP-3.1).
 - **Work:** the main node with `acl@1` (hashes, the cluster's key, sessions), the meta neurons written by `system`,
   the four invitations, logging in, and attaching a dataset made with `createDataset`.
 - **Milestones:** Ana attaches her dataset, invites Luis, who links his phone; a trusted CLI node joins with a
@@ -1111,7 +1124,7 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 17 Groups, purges, received writes | done | 25 | 2459813 |
 | 18 Nodes, joining, presence | done | 26 | 696135c |
 | 19 Identity and authorship | done | 27 | ce8bd3e |
-| 20 The CLI and its orchestrator | | | |
+| 20 The CLI and its orchestrator | done | 28 | 16110b1 |
 | 21 acl@1, invitations and attaching | | | |
 | 22 Capability contracts, targets and secrets | | | |
 | 23 Trusted nodes, revocation and availability | | | |
