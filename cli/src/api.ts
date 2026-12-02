@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { ApiError, type ClusterHost } from './host.js'
 import { changedRules } from './rules.js'
 import type { OrchestratorState } from './state.js'
 import { bearer } from './tokens.js'
@@ -27,16 +28,6 @@ export function baseOf(listen: Listen, port: number): string {
   return `http://${host.includes(':') ? `[${host}]` : host}:${port}`
 }
 
-class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-  ) {
-    super(message)
-  }
-}
-
 /**
  * The control API (CLI-3.2, CLI-3.3): JSON over HTTP under `<base>/<orchestrator id>/`, for every origin, with tokens
  * in the `Authorization` header. The routes of later phases join these.
@@ -44,8 +35,13 @@ class ApiError extends Error {
 export class ControlApi {
   private server: Server | undefined
   base = ''
+  /** Errors no route expected, for the log. */
+  onError: ((error: unknown) => void) | undefined
 
-  constructor(private readonly state: OrchestratorState) {}
+  constructor(
+    private readonly state: OrchestratorState,
+    private readonly host?: ClusterHost,
+  ) {}
 
   async start(listen: Listen): Promise<string> {
     const server = createServer((request, response) => void this.handle(request, response))
@@ -65,6 +61,7 @@ export class ControlApi {
       throw error
     }
     this.server = server
+    if (this.host !== undefined) this.host.base = this.base
     await this.state.setBase(this.base)
     return `${this.base}/${this.state.id}`
   }
@@ -80,7 +77,7 @@ export class ControlApi {
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     // CLI-3.2: every origin; tokens travel in a header, never in cookies
     response.setHeader('access-control-allow-origin', '*')
-    response.setHeader('access-control-allow-headers', 'authorization, content-type')
+    response.setHeader('access-control-allow-headers', 'authorization, content-type, x-minderal-node')
     response.setHeader('access-control-allow-methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
     if (request.method === 'OPTIONS') {
       response.writeHead(204, { 'access-control-max-age': '600' }).end()
@@ -92,10 +89,17 @@ export class ControlApi {
       // a wrong id is as unknown as no orchestrator at all
       if (id !== this.state.id) throw new ApiError(404, 'not_found', 'No orchestrator here')
       const token = bearer(request.headers.authorization)
+      const [first, cluster, ...rest] = path
+      if (first === 'clusters' && cluster !== undefined && this.host !== undefined && isProtocol(rest)) {
+        await this.protocol(cluster, rest, token, url.searchParams, request, response)
+        return
+      }
       await this.route(request.method ?? 'GET', path, token, request, response)
     } catch (error) {
       const known = error instanceof ApiError ? error : new ApiError(500, 'error', 'Something went wrong')
-      send(response, known.status, { error: known.code, reason: known.message })
+      if (!(error instanceof ApiError)) this.onError?.(error)
+      if (response.headersSent) response.end()
+      else send(response, known.status, { error: known.code, reason: known.message })
     }
   }
 
@@ -109,9 +113,32 @@ export class ControlApi {
       if (invitation === undefined) throw new ApiError(404, 'not_found', 'No such invitation, or it was used or expired')
       return send(response, 200, invitation)
     }
+    const host = this.host
     if (first === 'clusters' && second === undefined && method === 'GET') {
-      this.operator(token)
-      return send(response, 200, { clusters: [] })
+      // the operator sees every cluster; a session, the clusters where it is valid (CLI-3.3)
+      if (this.state.isOperator(token)) return send(response, 200, { clusters: host?.ids() ?? [] })
+      if (token === undefined || host === undefined) this.operator(token)
+      const seen: string[] = []
+      for (const id of host!.ids()) if (await host!.session(id, token).then(() => true, () => false)) seen.push(id)
+      if (seen.length === 0) throw new ApiError(403, 'not_permitted', 'That token is valid for no cluster here')
+      return send(response, 200, { clusters: seen })
+    }
+    if (host !== undefined) {
+      // POST /datasets: attaches a dataset with a dataset invitation (CLI-6.1)
+      if (first === 'datasets' && second === undefined && method === 'POST') {
+        if (token === undefined) throw new ApiError(401, 'unauthorized', 'A dataset invitation is needed')
+        return send(response, 201, await host.attach(token, record(await readJson(request))))
+      }
+      // POST /login: sessions for the clusters where the username and password are valid (CLI-4.3, CP-4.2)
+      if (first === 'login' && second === undefined && method === 'POST') {
+        const body = record(await readJson(request))
+        if (typeof body['username'] !== 'string' || typeof body['password'] !== 'string') throw new ApiError(400, 'bad_request', 'Logging in needs a username and a password')
+        const request_ = { op: 'login' as const, username: body['username'], password: body['password'] }
+        const sessions = (await Promise.all(host.ids().map(async (cluster) => host.acl(cluster, request_).then((answer) => ({ cluster, ...answer }), () => undefined)))).filter((one) => one !== undefined)
+        if (sessions.length === 0) throw new ApiError(403, 'not_permitted', 'Wrong username or password')
+        return send(response, 200, { sessions })
+      }
+      if (first === 'clusters' && second !== undefined && host.has(second)) return this.clusterRoute(host, second, method, rest, token, request, response)
     }
     if (first === 'rules' && second === undefined) {
       this.operator(token)
@@ -126,11 +153,108 @@ export class ControlApi {
     throw new ApiError(404, 'not_found', 'No such route')
   }
 
+  /** The routes of one cluster (CLI-3.3). */
+  private async clusterRoute(host: ClusterHost, cluster: string, method: string, path: readonly string[], token: string | undefined, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const [what, which, more] = path
+    const invitationUrl = (kind: string, invitation: string) => `${this.base}/${this.state.id}?${kind}=${invitation}`
+    // a user invitation, made by an admin, who chooses the roles it gives (CLI-5.2)
+    if (what === 'users' && which === 'invite' && more === undefined && method === 'POST') {
+      await host.admin(cluster, token)
+      const body = record(await readJson(request).catch(() => ({})))
+      const roles = Array.isArray(body['roles']) ? body['roles'].filter((role): role is string => typeof role === 'string') : []
+      const invitation = await this.state.invite('invite', cluster)
+      await host.acl(cluster, { op: 'invite', as: token!, invitation, roles })
+      return send(response, 201, { url: invitationUrl('invite', invitation), token: invitation })
+    }
+    // creating the user of a user invitation, with the username and password the invited person chose
+    if (what === 'users' && which === undefined && method === 'POST') {
+      const found = await host.invitationFor(cluster, token)
+      if (found?.kind !== 'invite') throw new ApiError(403, 'not_permitted', 'That is no user invitation of this cluster')
+      const body = record(await readJson(request))
+      if (typeof body['username'] !== 'string' || typeof body['password'] !== 'string') throw new ApiError(400, 'bad_request', 'A user needs a username and a password')
+      const answer = await host.acl(cluster, { op: 'create_user', invitation: token!, username: body['username'], password: body['password'] })
+      await this.state.useInvitation(token!, 'invite')
+      return send(response, 201, answer)
+    }
+    // changing or removing a user: an admin, or the user for their own password (CP-4.3)
+    if (what === 'users' && which !== undefined && more === undefined && (method === 'PATCH' || method === 'DELETE')) {
+      if (token === undefined) throw new ApiError(401, 'unauthorized', 'A session is needed')
+      if (method === 'DELETE') return send(response, 200, await host.acl(cluster, { op: 'remove_user', as: token, username: which }))
+      const body = record(await readJson(request))
+      if (typeof body['password'] === 'string') await host.acl(cluster, { op: 'set_password', as: token, username: which, password: body['password'] })
+      if (Array.isArray(body['roles'])) await host.acl(cluster, { op: 'set_roles', as: token, username: which, roles: body['roles'].filter((role): role is string => typeof role === 'string') })
+      return send(response, 200, {})
+    }
+    // a device link, for a node of the user whose session asks (CLI-5.2, CLI-5.3)
+    if (what === 'link' && which === undefined && method === 'POST') {
+      const caller = await host.session(cluster, token)
+      if (host.ownedBy(cluster, caller.user) >= host.record(cluster).max_nodes_per_user) throw new ApiError(403, 'not_permitted', 'You own as many nodes as you may')
+      const invitation = await this.state.invite('link', cluster, { owner: caller.user })
+      return send(response, 201, { url: invitationUrl('link', invitation), token: invitation })
+    }
+    // a trusted-node invitation, made by an admin (CLI-5.2, CLI-5.4)
+    if (what === 'trusted-nodes' && which === 'invite' && more === undefined && method === 'POST') {
+      await host.admin(cluster, token)
+      const invitation = await this.state.invite('trust', cluster)
+      return send(response, 201, { url: invitationUrl('trust', invitation), token: invitation })
+    }
+    // spawning a local node, by an admin (`spawn@1`)
+    if (what === 'nodes' && which === undefined && method === 'POST') {
+      await host.admin(cluster, token)
+      const body = record(await readJson(request))
+      const capabilities = Array.isArray(body['capabilities']) ? body['capabilities'].filter((id): id is string => typeof id === 'string') : ['database@1', 'fetch@1']
+      const name = typeof body['name'] === 'string' ? body['name'] : 'node'
+      return send(response, 201, { node: await host.spawnFor(cluster, name, capabilities) })
+    }
+    // the cluster's rules (CL-1.8), by an admin
+    if (what === 'rules' && which === undefined && method === 'PUT') {
+      await host.admin(cluster, token)
+      const body = record(await readJson(request))
+      const max = body['max_nodes_per_user']
+      if (typeof max !== 'number' || !Number.isInteger(max) || max < 0) throw new ApiError(400, 'not_valid', 'max_nodes_per_user is a count')
+      await host.saveRecord({ ...host.record(cluster), max_nodes_per_user: max })
+      return send(response, 200, { max_nodes_per_user: max })
+    }
+    throw new ApiError(404, 'not_found', 'No such route')
+  }
+
+  /**
+   * The cluster protocol under `/clusters/<id>/` (cluster.md), with a node's token (CLI-4.2): joining takes an
+   * invitation instead, and the status of the cluster either. A request that names a node names the token's own.
+   */
+  private async protocol(cluster: string, path: readonly string[], token: string | undefined, query: URLSearchParams, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const host = this.host!
+    if (!host.has(cluster)) throw new ApiError(404, 'not_found', 'No such cluster here')
+    if (path[0] === '_minderal' && path[1] === 'join' && path.length === 2 && request.method === 'POST') {
+      return send(response, 200, await host.join(cluster, token, record(await readJson(request))))
+    }
+    const node = await host.nodeOf(cluster, token)
+    if (node === undefined) {
+      const statusWithInvitation = path[0] === '_minderal' && path[1] === 'status' && path.length === 2 && (await host.invitationFor(cluster, token)) !== undefined
+      if (!statusWithInvitation) throw new ApiError(token === undefined ? 401 : 403, token === undefined ? 'unauthorized' : 'not_permitted', 'A node token of this cluster is needed')
+    } else {
+      const named = request.headers['x-minderal-node'] ?? query.get('node') ?? undefined
+      if (named !== undefined && named !== node) throw new ApiError(403, 'not_permitted', 'A node speaks for itself alone')
+    }
+    await host.forward(cluster, request, response, path, query)
+  }
+
   /** Only the operator calls this route (CLI-2.5). */
   private operator(token: string | undefined): void {
     if (token === undefined) throw new ApiError(401, 'unauthorized', 'A token is needed')
     if (!this.state.isOperator(token)) throw new ApiError(403, 'not_permitted', 'Only the operator may do this')
   }
+}
+
+/** Paths of the cluster protocol (cluster.md): the CouchDB API and `_minderal/…`, never a route of the control API. */
+function isProtocol(path: readonly string[]): boolean {
+  const [first] = path
+  return first === undefined || first.startsWith('_') || first.includes(':')
+}
+
+function record(value: unknown): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new ApiError(400, 'bad_request', 'The body is a JSON object')
+  return value as Record<string, unknown>
 }
 
 function send(response: ServerResponse, status: number, body: unknown): void {

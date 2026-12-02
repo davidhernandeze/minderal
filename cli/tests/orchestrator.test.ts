@@ -1,8 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdtemp, readFile, readdir } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { baseOf } from '../src/api.js'
 import { DEFAULT_RULES } from '../src/rules.js'
@@ -10,60 +7,11 @@ import { OrchestratorState } from '../src/state.js'
 import { BACKOFF, Supervisor } from '../src/supervisor.js'
 import { hashToken, ORCHESTRATOR_ID, newToken, orchestratorId } from '../src/tokens.js'
 
+import { cleanUp, data, orchestrator, root, run, stopped, tsx, main, running } from './support.js'
+
 /** The `minderal` command and its orchestrator (cli.md §1, §2, §3, §4, §7, §8), run as a person runs them. */
 
-const root = fileURLToPath(new URL('..', import.meta.url))
-const tsx = join(root, 'node_modules/.bin/tsx')
-const main = join(root, 'src/main.ts')
-const running: ChildProcess[] = []
-
-afterEach(async () => {
-  for (const child of running.splice(0)) if (child.exitCode === null) child.kill('SIGKILL')
-})
-
-async function data(): Promise<string> {
-  return mkdtemp(join(tmpdir(), 'minderal-cli-'))
-}
-
-/** Runs `minderal` with arguments to its end, giving what it printed and its exit code. */
-async function run(args: readonly string[]): Promise<{ code: number | null; out: string; err: string }> {
-  const child = spawn(tsx, [main, ...args], { cwd: root })
-  let out = ''
-  let err = ''
-  child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()))
-  child.stderr.on('data', (chunk: Buffer) => (err += chunk.toString()))
-  const code = await new Promise<number | null>((resolve) => child.once('exit', resolve))
-  return { code, out, err }
-}
-
-/** Starts an orchestrator, waits for it to print its URL, and gives what it printed. */
-async function orchestrator(dir: string, extra: readonly string[] = []): Promise<{ child: ChildProcess; lines: Map<string, string>; url: string }> {
-  const child = spawn(tsx, [main, 'orchestrator', '--data', dir, '--port', '0', ...extra], { cwd: root })
-  running.push(child)
-  let out = ''
-  child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()))
-  const started = Date.now()
-  while (!out.includes('url ') || ((out.includes('orchestrator id') && !out.includes('add a dataset')) && !(await settled(out)))) {
-    if (child.exitCode !== null) throw new Error(`exited: ${out}`)
-    if (Date.now() - started > 15_000) throw new Error(`did not start: ${out}`)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-  }
-  await new Promise((resolve) => setTimeout(resolve, 100))
-  const lines = new Map(out.trim().split('\n').map((line) => [line.slice(0, 16).trim(), line.slice(17).trim()] as [string, string]))
-  return { child, lines, url: lines.get('url') as string }
-}
-
-/** A restarted orchestrator prints its id and URL alone: give it a moment to say anything else. */
-async function settled(out: string): Promise<boolean> {
-  await new Promise((resolve) => setTimeout(resolve, 300))
-  return out.includes('url ')
-}
-
-async function stopped(child: ChildProcess): Promise<number | null> {
-  const exit = new Promise<number | null>((resolve) => child.once('exit', resolve))
-  child.kill('SIGTERM')
-  return exit
-}
+afterEach(cleanUp)
 
 describe('cli.md §1 the program', () => {
   it('CLI-1.1: an npm package with the minderal command, for Node.js 22, on Node.js and its packages alone', async () => {

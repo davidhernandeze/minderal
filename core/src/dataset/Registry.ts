@@ -7,13 +7,17 @@ export interface RegistryEntry {
   readonly nodeId: string
   readonly storage: StorageDescriptor
   readonly bootstrap: readonly string[]
+  /** The token its orchestrator gave this node when it joined (cli.md CLI-4.2). */
+  readonly token?: string
 }
 
 interface RegistryDocument {
   readonly _id: string
+  readonly _rev?: string
   readonly nodeId: string
   readonly storage: StorageDescriptor
   readonly bootstrap: readonly string[]
+  readonly token?: string
 }
 
 export class Registry {
@@ -31,7 +35,7 @@ export class Registry {
     try {
       const document: unknown = await this.handle.database.get(datasetId)
       if (!isRegistryDocument(document)) return undefined
-      return { datasetId: document._id, nodeId: document.nodeId, storage: document.storage, bootstrap: document.bootstrap }
+      return { datasetId: document._id, nodeId: document.nodeId, storage: document.storage, bootstrap: document.bootstrap, ...(document.token === undefined ? {} : { token: document.token }) }
     } catch (error) {
       if (isNotFound(error)) return undefined
       throw error
@@ -44,8 +48,20 @@ export class Registry {
       nodeId: entry.nodeId,
       storage: entry.storage,
       bootstrap: entry.bootstrap,
+      ...(entry.token === undefined ? {} : { token: entry.token }),
     }
     await this.handle.database.put(document)
+  }
+
+  /** Changes an entry: what an attached dataset becomes (cli.md CLI-6.3). */
+  async replace(entry: RegistryEntry): Promise<void> {
+    let rev: string | undefined
+    try {
+      rev = ((await this.handle.database.get(entry.datasetId)) as RegistryDocument)._rev
+    } catch (error) {
+      if (!isNotFound(error)) throw error
+    }
+    await this.handle.database.put({ _id: entry.datasetId, ...(rev === undefined ? {} : { _rev: rev }), nodeId: entry.nodeId, storage: entry.storage, bootstrap: entry.bootstrap, ...(entry.token === undefined ? {} : { token: entry.token }) })
   }
 
   async close(): Promise<void> {

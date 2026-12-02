@@ -105,8 +105,9 @@ Nodes, trust and publishing are `cluster.md`; what nodes do for others is `capab
 ## §6 Attaching a dataset
 
 - **CLI-6.1** A core that holds a dataset and is its own orchestrator (`createDataset`) **attaches** it with a
-  dataset invitation: it sends the token, the dataset's id, the first admin's username and password, and whether the
-  main node holds a copy. The orchestrator refuses a dataset it already hosts.
+  dataset invitation: it sends the token, the dataset's id, the first admin's username and password, whether the
+  main node holds a copy, and its own node, as joining does (CL-2.1). The orchestrator refuses a dataset it already
+  hosts.
 - **CLI-6.2** The orchestrator then creates the cluster, whose id is the dataset's id, and spawns its main node, which
   creates the cluster's key (CP-4.1), the admin user, and, once a trusted node holds a copy, the meta neurons (CL-1.8).
 - **CLI-6.3** The core that attached becomes a member, owned by the admin, with a node token; the orchestrator's
@@ -148,7 +149,8 @@ A fresh orchestrator (CLI-2.2).
 ```json
 POST https://minderal.example.org/q3v7kd2m5x9fjh4tn6pa8wc0rz/datasets
 Authorization: Bearer Hk2…
-{ "dataset": "8b0c…", "admin": { "username": "ana", "password": "…" }, "main_node_copy": true }
+{ "dataset": "8b0c…", "admin": { "username": "ana", "password": "…" }, "main_node_copy": true,
+  "node": { "name": "Chrome on macOS", "runtime": "browser", "capabilities": ["database@1"], … } }
 ```
 Ana's browser attaches her dataset (§6). The main node copies it, and her browser becomes a member she owns.
 

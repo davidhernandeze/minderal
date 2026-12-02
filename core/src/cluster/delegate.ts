@@ -26,17 +26,17 @@ export function directRoute(node: ClusterNode, endpoint: string): Route {
   return { node, open: async (capabilityId, args, selfId, signal) => post(invokeUrl(endpoint, capabilityId), args, selfId, signal) }
 }
 
-export function relayedRoute(node: ClusterNode, orchestratorEndpoint: string): Route {
+export function relayedRoute(node: ClusterNode, orchestratorEndpoint: string, token?: string): Route {
   return {
     node,
-    open: async (capabilityId, args, selfId, signal) => post(relayUrl(orchestratorEndpoint, node.id, capabilityId), args, selfId, signal),
+    open: async (capabilityId, args, selfId, signal) => post(relayUrl(orchestratorEndpoint, node.id, capabilityId), args, selfId, signal, token),
   }
 }
 
-async function post(url: string, args: unknown, selfId: string, signal: AbortSignal | undefined): Promise<Response> {
+async function post(url: string, args: unknown, selfId: string, signal: AbortSignal | undefined, token?: string): Promise<Response> {
   return fetch(url, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', [NODE_HEADER]: selfId },
+    headers: { 'content-type': 'application/json', [NODE_HEADER]: selfId, ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) },
     body: JSON.stringify({ args }),
     ...(signal === undefined ? {} : { signal }),
   })

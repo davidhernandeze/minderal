@@ -34,6 +34,16 @@ export class CapabilityUnavailableError extends CoreError {
 }
 
 /**
+ * A capability refused its caller (capabilities.md CP-1.4): a wrong password, a session that is not an admin's, a
+ * rule broken. It says nothing of why beyond what the caller may know.
+ */
+export class NotPermittedError extends CoreError {
+  constructor(message = 'Not permitted') {
+    super(message)
+  }
+}
+
+/**
  * A node accepted a delegated request, then failed without a result the capability's contract describes:
  * it crashed, went away before answering, or answered something unreadable. The capability may have run.
  */

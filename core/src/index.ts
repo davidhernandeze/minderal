@@ -1,6 +1,9 @@
 export type { AnyCapability, Capability, CapabilityContract } from './capabilities/Capability.js'
 export { capabilities } from './capabilities/catalog.js'
 export type { FetchOptions } from './capabilities/fetch/contract.js'
+export type { AclAnswer, AclRequest } from './capabilities/acl/contract.js'
+export type { SpawnAnswer, SpawnRequest } from './capabilities/spawn/contract.js'
+export type { RuntimeCapability } from './capabilities/CapabilitySet.js'
 export type { RefusedReceived } from './dataset/received.js'
 export type { SupersededWrite } from './dataset/superseded.js'
 export type { CapabilityReference } from './capabilities/methods.js'
@@ -11,9 +14,11 @@ export type { ClusterNode, NodeAnnouncement, NodeRole } from './cluster/ClusterD
 export type { LinkQuality } from './cluster/QualityLedger.js'
 export type { Core, SyncReport } from './Core.js'
 export {
+  attachDataset,
   createDataset,
   joinDataset,
   openDataset,
+  type AttachOptions,
   type CreateDatasetOptions,
   type DatasetOptions,
   type JoinDatasetOptions,
@@ -64,6 +69,7 @@ export {
   DocumentConflictError,
   NetworkError,
   NeuronRefusedError,
+  NotPermittedError,
   PartialResultError,
   StorageError,
   UnsupportedRuntimeError,

@@ -94,6 +94,11 @@ export class HarnessCluster {
     return value.error === undefined ? value : undefined
   }
 
+  /** The revision of a neuron the orchestrator's copy recorded as published. */
+  async published(id: string): Promise<string | null> {
+    return (await call<{ rev: string | null }>('GET', `/clusters/${this.datasetId}/published/${encodeURIComponent(id)}`)).rev
+  }
+
   /** Takes the orchestrator offline: its endpoint stops answering. */
   async stop(): Promise<void> {
     await call('POST', `/clusters/${this.datasetId}/stop`)

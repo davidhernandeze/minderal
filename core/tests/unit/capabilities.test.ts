@@ -24,6 +24,10 @@ describe('capability contracts', () => {
     }
   })
 
+  it('capabilities.md CP-3.1: the library defines database@1, serve@1, fetch@1, spawn@1 and acl@1', () => {
+    expect(allCapabilities.map(({ id }) => id).sort()).toEqual(['acl@1', 'database@1', 'fetch@1', 'serve@1', 'spawn@1'])
+  })
+
   it('never disappear: every locked id is still defined', () => {
     expect(Object.keys(lock).sort()).toEqual(allCapabilities.map(({ id }) => id).sort())
   })

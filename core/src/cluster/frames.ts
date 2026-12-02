@@ -1,4 +1,4 @@
-import { CapabilityUnavailableError, CoreError, NetworkError } from '../errors.js'
+import { CapabilityUnavailableError, CoreError, NetworkError, NotPermittedError } from '../errors.js'
 import { fromBase64, toBase64 } from '../util/bytes.js'
 
 /**
@@ -87,6 +87,8 @@ export function deserializeError(error: SerializedError): Error {
   switch (error.name) {
     case 'TypeError':
       return new TypeError(error.message)
+    case 'NotPermittedError':
+      return new NotPermittedError(error.message)
     case 'NetworkError':
       return new NetworkError(error.url ?? 'unknown URL', new Error(error.message))
     default: {

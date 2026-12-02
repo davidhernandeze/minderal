@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TestProject } from 'vitest/node'
 import { createDataset, joinDataset, openDataset, type Core } from '../../src/index.js'
-import { rawDocuments } from '../../src/testing.js'
+import { publishedRevision, rawDocuments } from '../../src/testing.js'
 
 /**
  * Real cluster nodes for tests, in this Node.js process, driven over HTTP so tests in every runtime use
@@ -21,6 +21,7 @@ import { rawDocuments } from '../../src/testing.js'
  *   GET    /clusters/:id/members/:node/cluster    a member's cluster view
  *   PUT    /clusters/:id/documents/:doc           write on the orchestrator, served or not
  *   GET    /clusters/:id/documents/:doc           read from the orchestrator (with _conflicts)
+ *   GET    /clusters/:id/published/:doc           the revision the orchestrator's copy recorded as published
  *   POST   /clusters/:id/stop | /start            take the orchestrator offline / back on its port
  *   DELETE /clusters/:id                          close everything
  */
@@ -137,7 +138,10 @@ async function handle(request: IncomingMessage, response: ServerResponse, cluste
     if (member === undefined) return send(response, 404, { error: 'unknown member' })
     return send(response, 200, { nodes: member.cluster.nodes })
   }
-  if (action === 'documents' && target !== undefined) {
+  if (action === 'published' && target !== undefined && method === 'GET') {
+    return withOrchestrator(cluster, async (orchestrator) => send(response, 200, { rev: (await publishedRevision(orchestrator, target)) ?? null }))
+  }
+    if (action === 'documents' && target !== undefined) {
     return withOrchestrator(cluster, async (orchestrator) => {
       if (method === 'PUT') return send(response, 201, await rawDocuments(orchestrator).put({ ...(body as object), _id: target }))
       const document = await rawDocuments(orchestrator).get(target, { conflicts: true })

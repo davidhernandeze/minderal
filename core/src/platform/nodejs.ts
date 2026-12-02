@@ -52,7 +52,7 @@ export const nodejsPlatform: Platform = {
   role: 'orchestrator',
   databases: new DatabasePool(openDatabase),
   capabilities,
-  openRemote: (url, nodeId) => openEndpoint(NodejsPouchDB, url, nodeId),
+  openRemote: (url, nodeId, token) => openEndpoint(NodejsPouchDB, url, nodeId, token),
   defaultHome: () => process.env.MINDERAL_HOME ?? join(homedir(), '.minderal'),
   defaultCredentials: credentialsFromEnvironment,
   describeNode: () => ({

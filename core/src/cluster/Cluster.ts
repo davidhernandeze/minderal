@@ -54,6 +54,8 @@ export class Cluster implements ClusterView {
   private online: ReadonlyMap<string, Presence>
   private ownSeq: NodeSeq | undefined
   private relay: LocalRelay | undefined
+  /** This node's token, which requests to its orchestrator carry (cli.md CLI-4.2). */
+  token: string | undefined
 
   constructor(document: ClusterDocument, selfId: string) {
     this.document = document
@@ -162,7 +164,7 @@ export class Cluster implements ClusterView {
       if (node.endpoint !== undefined) routes.push(directRoute(node, node.endpoint))
       else if (relay !== undefined && this.online.has(node.id)) {
         routes.push({ node, open: async (capability, args, selfId, signal) => relay(node.id, capability, args, selfId, signal) })
-      } else if (orchestratorEndpoint !== undefined && this.online.has(node.id)) routes.push(relayedRoute(node, orchestratorEndpoint))
+      } else if (orchestratorEndpoint !== undefined && this.online.has(node.id)) routes.push(relayedRoute(node, orchestratorEndpoint, this.token))
     }
     return routes
   }

@@ -2,7 +2,7 @@
  * Unchecked access for tests and development tools. Not for apps: a raw write skips every rule of the
  * dataset (dataset.md DS-3.8). Apps write through `core.dataset`.
  */
-import { systemIndex, type Core } from './Core.js'
+import { answerDatabase, systemIndex, type Core } from './Core.js'
 
 export { systemIndex } from './Core.js'
 import { rawDocuments as raw, readStats } from './dataset/Dataset.js'
@@ -38,4 +38,11 @@ export async function seedIndex(target: Core, source: Core): Promise<{ readonly 
 /** Waits until a core's index has emitted the rows of composed definitions that wait (DS-25.24). */
 export async function settleRows(core: Core): Promise<void> {
   await core[systemIndex]?.settled()
+}
+
+/** The revision of a neuron its copy recorded as published (cluster.md CL-6.1), through the CouchDB API of that copy. */
+export async function publishedRevision(core: Core, id: string): Promise<string | undefined> {
+  const response = await core[answerDatabase]({ method: 'GET', path: ['_local', `minderal-published:${id}`], query: {} })
+  const record = response.json as { rev?: unknown } | undefined
+  return response.status === 200 && typeof record?.rev === 'string' ? record.rev : undefined
 }

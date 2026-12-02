@@ -27,6 +27,13 @@ interface Entry {
   readonly available: AvailabilityProbe | undefined
 }
 
+/** A capability a runtime implements beyond its platform's (capabilities.md CP-1.2), such as the CLI's `acl@1`. */
+export interface RuntimeCapability<Host> {
+  readonly capability: AnyCapability
+  readonly implementation: (host: Host, ...args: any[]) => Promise<unknown>
+  readonly available?: AvailabilityProbe
+}
+
 export interface ForwardableEntry<Host> {
   readonly capability: AnyCapability
   readonly run: (host: Host, args: readonly unknown[]) => Promise<unknown>
@@ -55,6 +62,26 @@ export class CapabilitySet<Host> {
       available,
     })
     return this
+  }
+
+  /**
+   * A runtime's own set (capabilities.md CP-1.2): this one's capabilities that `only` names, when it names any, and
+   * those it adds. A capability `only` names that is in neither is an error, not silently missing.
+   */
+  derive(change: { readonly only?: readonly string[] | undefined; readonly add?: readonly RuntimeCapability<Host>[] | undefined }): CapabilitySet<Host> {
+    const set = new CapabilitySet<Host>()
+    const added = new Map((change.add ?? []).map((one) => [one.capability.id, one]))
+    const only = change.only === undefined ? undefined : new Set(change.only)
+    for (const id of only ?? []) {
+      if (!this.entries.has(id) && !added.has(id)) throw new TypeError(`This runtime does not implement ${id}`)
+    }
+    for (const [id, entry] of this.entries) if (only === undefined || only.has(id)) set.entries.set(id, entry)
+    for (const [id, one] of added) {
+      if (only !== undefined && !only.has(id)) continue
+      if (set.entries.has(id)) throw new Error(`${id} is implemented twice`)
+      set.entries.set(id, { capability: one.capability, implementation: one.implementation as unknown as AnyImplementation, available: one.available })
+    }
+    return set
   }
 
   get<Args extends readonly unknown[], Result>(capability: Capability<Args, Result>): HostedImplementation<Host, Args, Result> | undefined {

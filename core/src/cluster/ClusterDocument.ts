@@ -24,6 +24,10 @@ export interface ClusterNode extends NodeAnnouncement {
   readonly role: NodeRole
   readonly joinedAt: string
   readonly announcedAt: string
+  /** A trusted node (cluster.md CL-1.6), as the runtime hosting the orchestrator admitted it. */
+  readonly trusted?: boolean
+  /** The user who owns the node, by the id of their `core:user` neuron (CL-1.8, CL-2.4). */
+  readonly owner?: string | null
 }
 
 export interface ClusterDocument {
@@ -76,6 +80,9 @@ export function withAnnouncement(document: ClusterDocument, nodeId: string, anno
         role: node.role,
         joinedAt: node.joinedAt,
         announcedAt: now.toISOString(),
+        // what the orchestrator recorded, not what the node says about itself
+        ...(node.trusted === undefined ? {} : { trusted: node.trusted }),
+        ...(node.owner === undefined ? {} : { owner: node.owner }),
       }
     }),
   }

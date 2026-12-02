@@ -13,6 +13,8 @@ export interface ChannelClientOptions {
   readonly onConnection: (connected: boolean) => void
   /** Where this node's changes feed is, reported with every heartbeat; undefined for a node holding no copy. */
   readonly seq?: () => Seq | undefined
+  /** This node's token, which every request to the orchestrator carries (cli.md CLI-4.2). */
+  readonly token?: () => string | undefined
 }
 
 /** A seq that moved is reported this soon, not at the next heartbeat. */
@@ -29,6 +31,11 @@ export class ChannelClient {
   private running: Promise<void> | undefined
   private connectedTo: { readonly endpoint: string; readonly connection: AbortController } | undefined
   private reportTimer: ReturnType<typeof setTimeout> | undefined
+
+  private authorization(): Record<string, string> {
+    const token = this.options.token?.()
+    return token === undefined ? {} : { authorization: `Bearer ${token}` }
+  }
 
   constructor(options: ChannelClientOptions) {
     this.options = options
@@ -54,7 +61,7 @@ export class ChannelClient {
     try {
       const response = await fetch(`${base(endpoint)}/_minderal/channel/reply`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...this.authorization() },
         body: JSON.stringify(body),
         signal: this.lifetime.signal,
       })
@@ -86,7 +93,7 @@ export class ChannelClient {
     try {
       const response = await fetch(`${base(endpoint)}/_minderal/${path}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...this.authorization() },
         body: JSON.stringify(body),
         signal: this.lifetime.signal,
       })
@@ -125,7 +132,7 @@ export class ChannelClient {
       quiet = setTimeout(() => connection.abort(), leaseMs)
     }
     try {
-      const response = await fetch(`${base(endpoint)}/_minderal/channel?node=${encodeURIComponent(this.options.nodeId)}`, { signal })
+      const response = await fetch(`${base(endpoint)}/_minderal/channel?node=${encodeURIComponent(this.options.nodeId)}`, { signal, headers: this.authorization() })
       if (!response.ok || response.body === null) {
         await response.body?.cancel().catch(() => undefined)
         return false
@@ -173,7 +180,7 @@ export class ChannelClient {
     try {
       const response = await fetch(`${base(endpoint)}/_minderal/channel/heartbeat`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...this.authorization() },
         body: JSON.stringify({ node: this.options.nodeId, ...(seq === undefined ? {} : { seq }) }),
         signal: this.lifetime.signal,
       })

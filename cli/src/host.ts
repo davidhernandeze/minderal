@@ -1,0 +1,342 @@
+import { join } from 'node:path'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createDataset, NotPermittedError, openDataset, type AclAnswer, type AclRequest, type NodeAnnouncement } from '@minderal/core'
+import { aclCapability, asServerCore, spawnCapability, type EmbeddedEndpoint, type ServerCore, type SpawnRequest } from '@minderal/core/server'
+import type { ClusterRecord, Invitation, LocalNode, OrchestratorState } from './state.js'
+import { Supervisor } from './supervisor.js'
+import { hashToken } from './tokens.js'
+
+/** An error a route answers with: its status, a code, and why. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+/** How the orchestrator starts a node process of its own (CLI-7.2): this same program, in node mode. */
+export interface NodeCommand {
+  readonly command: string
+  readonly args: readonly string[]
+}
+
+export const SELF: NodeCommand = { command: process.execPath, args: [...process.execArgv, process.argv[1] ?? 'minderal'] }
+
+/** How long a spawned node has to join (CLI-6.2). */
+const JOIN_TIMEOUT_MS = 60_000
+
+interface Hosted {
+  record: ClusterRecord
+  readonly core: ServerCore
+  readonly endpoint: EmbeddedEndpoint
+  readonly supervisors: Supervisor[]
+}
+
+/** The first admin, kept in memory until the core that attached is online and the main node sets the cluster up. */
+interface Setup {
+  readonly admin: { readonly username: string; readonly password: string }
+  readonly founder: string
+}
+
+/**
+ * The clusters an orchestrator hosts (CLI-2.3, CLI-2.4): for each, a core that holds no copy and keeps the cluster
+ * document, served under `<base>/<orchestrator id>/clusters/<id>/`, and the node processes it spawned.
+ */
+export class ClusterHost {
+  private readonly hosted = new Map<string, Hosted>()
+  /** Spawned nodes waiting to join, by the hash of their invitation. */
+  private readonly joining = new Map<string, (nodeId: string) => void>()
+  base = ''
+
+  constructor(
+    private readonly state: OrchestratorState,
+    private readonly dataDir: string,
+    private readonly log: (line: string) => void,
+    private readonly nodeCommand: NodeCommand = SELF,
+  ) {}
+
+  private get home(): string {
+    return join(this.dataDir, 'clusters')
+  }
+
+  private get url(): string {
+    return `${this.base}/${this.state.id}`
+  }
+
+  ids(): string[] {
+    return [...this.hosted.keys()]
+  }
+
+  /** CLI-8.2: after a restart, the same clusters at the same URLs, and their local nodes started again. */
+  async restore(): Promise<void> {
+    for (const record of await this.state.clusters()) {
+      try {
+        const core = asServerCore(await openDataset(record.id, { home: this.home, name: 'orchestrator', capabilities: this.capabilities() }))
+        const hosted = await this.serve(record, core)
+        for (const node of record.local_nodes) this.start(hosted, node, undefined)
+        this.log(`serving cluster ${record.id} again`)
+      } catch (error) {
+        this.log(`could not serve cluster ${record.id}: ${String(error)}`)
+      }
+    }
+  }
+
+  /**
+   * CLI-6.1, CLI-6.2: attaches a dataset: makes its cluster, spawns its main node and waits until it joined, and admits
+   * the core that attached, which the admin will own once the main node made them.
+   */
+  async attach(invitation: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const found = await this.state.invitation(invitation)
+    if (found === undefined || found.kind !== 'add') throw new ApiError(403, 'not_permitted', 'That is no dataset invitation')
+    const rules = this.state.rules
+    const dataset = typeof body['dataset'] === 'string' ? body['dataset'] : undefined
+    const admin = body['admin'] as { username?: unknown; password?: unknown } | undefined
+    const node = body['node'] as NodeAnnouncement | undefined
+    if (dataset === undefined || typeof admin?.username !== 'string' || typeof admin.password !== 'string' || typeof node !== 'object' || node === null) {
+      throw new ApiError(400, 'bad_request', 'Attaching needs the dataset, the admin and the node')
+    }
+    const copy = body['main_node_copy'] !== false
+    // CLI-2.5: the operator's rules
+    if (!rules.accept_datasets) throw new ApiError(403, 'not_permitted', 'This orchestrator accepts no datasets')
+    if (this.hosted.size >= rules.max_clusters) throw new ApiError(403, 'not_permitted', 'This orchestrator hosts as many clusters as it may')
+    if (copy && !rules.main_node_copies) throw new ApiError(403, 'not_permitted', 'A main node holds no copy here')
+    if (!copy) throw new ApiError(501, 'not_available', 'A main node without a copy comes in a later version')
+    if (this.hosted.has(dataset) || (await this.state.cluster(dataset)) !== undefined) throw new ApiError(409, 'conflict', 'This orchestrator hosts that dataset already')
+    if (!(await this.state.useInvitation(invitation, 'add'))) throw new ApiError(403, 'not_permitted', 'That invitation was used')
+
+    const record: ClusterRecord = { id: dataset, created_at: new Date().toISOString(), main_node_copy: copy, max_nodes_per_user: rules.max_nodes_per_user, local_nodes: [] }
+    const core = asServerCore(await createDataset({ datasetId: dataset, storage: { engine: 'none' }, home: this.home, name: 'orchestrator', capabilities: this.capabilities() }))
+    await this.state.saveCluster(record)
+    const hosted = await this.serve(record, core)
+    // the main node: trusted, the publisher, and the cluster's acl@1 (CL-1.7)
+    const main = await this.spawn(hosted, { name: 'main', capabilities: ['database@1', 'fetch@1', 'acl@1'], copy, main: true })
+    // the core that attached, as a member (CLI-6.3)
+    const admitted = await core.admit(node, {})
+    const token = await this.state.nodeToken(dataset, admitted.nodeId)
+    this.inBackground(this.setUp(hosted, main, { admin: { username: admin.username, password: admin.password }, founder: admitted.nodeId }))
+    this.log(`attached dataset ${dataset}, main node ${main}`)
+    return { endpoint: this.endpointUrl(dataset), nodeId: admitted.nodeId, token, cluster: admitted.cluster }
+  }
+
+  /**
+   * Once the core that attached is online, the main node copies its dataset and makes the admin (CLI-6.2, CLI-6.3), who
+   * then owns that core's node.
+   */
+  private async setUp(hosted: Hosted, main: string, setup: Setup): Promise<void> {
+    const deadline = Date.now() + 5 * 60_000
+    while (!hosted.core.cluster.isOnline(setup.founder) || !hosted.core.cluster.isOnline(main)) {
+      if (Date.now() > deadline || hosted.core.isClosed) {
+        this.log(`cluster ${hosted.record.id} was not set up: its first node did not come online`)
+        return
+      }
+      await sleep(100)
+    }
+    try {
+      const answer = await hosted.core.ask(aclCapability, [{ op: 'setup', admin: setup.admin, founder: setup.founder, orchestrator: this.endpointUrl(hosted.record.id) }])
+      if (answer.user !== undefined) await hosted.core.recordNode(setup.founder, { owner: answer.user })
+      this.log(`cluster ${hosted.record.id} set up`)
+    } catch (error) {
+      this.log(`cluster ${hosted.record.id} was not set up: ${String(error)}`)
+    }
+  }
+
+  /** Asks the cluster's `acl@1` node (CLI-4.3); a refusal is the caller's `not_permitted`. */
+  async acl(cluster: string, request: AclRequest): Promise<AclAnswer> {
+    const hosted = this.cluster(cluster)
+    try {
+      return await hosted.core.ask(aclCapability, [request])
+    } catch (error) {
+      if (error instanceof NotPermittedError || (error as Error).name === 'NotPermittedError') throw new ApiError(403, 'not_permitted', (error as Error).message)
+      throw new ApiError(503, 'unavailable', 'The cluster cannot answer that now')
+    }
+  }
+
+  /** The user of a session token in a cluster (CP-4.4), or 401 and 403. */
+  async session(cluster: string, token: string | undefined): Promise<{ user: string; username: string; roles: readonly string[] }> {
+    if (token === undefined) throw new ApiError(401, 'unauthorized', 'A token is needed')
+    const answer = await this.acl(cluster, { op: 'check', token })
+    return { user: answer.user ?? '', username: answer.username ?? '', roles: answer.roles ?? [] }
+  }
+
+  async admin(cluster: string, token: string | undefined): Promise<{ user: string; username: string }> {
+    const caller = await this.session(cluster, token)
+    if (!caller.roles.includes('admin')) throw new ApiError(403, 'not_permitted', 'Only an admin may do this')
+    return caller
+  }
+
+  /** How many nodes a user owns in a cluster (CL-1.8, CLI-5.3). */
+  ownedBy(cluster: string, user: string): number {
+    return this.cluster(cluster).core.cluster.nodes.filter((node) => node.owner === user).length
+  }
+
+  record(cluster: string): ClusterRecord {
+    return this.cluster(cluster).record
+  }
+
+  async saveRecord(record: ClusterRecord): Promise<void> {
+    this.cluster(record.id).record = record
+    await this.state.saveCluster(record)
+  }
+
+  /**
+   * CL-2.4, CLI-5.2 to CLI-5.4: joining with an invitation. A device link joins a node its user owns, never trusted; a
+   * trusted-node invitation a CLI node, as trusted; nothing else joins. The node gets its token (CLI-4.2).
+   */
+  async join(cluster: string, invitation: string | undefined, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const hosted = this.cluster(cluster)
+    const found = invitation === undefined ? undefined : await this.state.invitation(invitation)
+    if (found === undefined || found.cluster !== cluster || (found.kind !== 'link' && found.kind !== 'trust')) throw new ApiError(403, 'not_permitted', 'Joining needs a device link or a trusted-node invitation')
+    const node = body['node'] as NodeAnnouncement | undefined
+    if (typeof node !== 'object' || node === null || !Array.isArray(node.capabilities)) throw new ApiError(400, 'bad_request', 'Joining needs the node')
+    const trusted = found.kind === 'trust'
+    // CLI-5.4: a trusted node is a CLI node, never a browser
+    if (trusted && node.runtime !== 'nodejs') throw new ApiError(403, 'not_permitted', 'A trusted-node invitation is for minderal node alone')
+    // CP-1.3: acl@1 and secrets@1 only on trusted nodes
+    if (!trusted && node.capabilities.some((id) => id === 'acl@1' || id === 'secrets@1')) throw new ApiError(403, 'not_permitted', 'Only a trusted node offers acl@1 or secrets@1')
+    if (found.kind === 'link' && found.owner !== undefined && this.ownedBy(cluster, found.owner) >= hosted.record.max_nodes_per_user) {
+      throw new ApiError(403, 'not_permitted', 'That user owns as many nodes as they may')
+    }
+    if (!(await this.state.useInvitation(invitation!, found.kind))) throw new ApiError(403, 'not_permitted', 'That invitation was used')
+    const admitted = await hosted.core.admit(node, terms(found))
+    const token = await this.state.nodeToken(cluster, admitted.nodeId)
+    this.joining.get(hashToken(invitation!))?.(admitted.nodeId)
+    this.log(`node ${admitted.nodeId} joined cluster ${cluster}${trusted ? ' as trusted' : ''}`)
+    return { nodeId: admitted.nodeId, cluster: admitted.cluster, token }
+  }
+
+  /** CLI-7.2, `spawn@1`: starts a node process of its own for a cluster, trusted, and gives its id once it joined. */
+  async spawn(hosted: Hosted, node: Omit<LocalNode, 'dir'>): Promise<string> {
+    const index = hosted.record.local_nodes.length
+    const local: LocalNode = { ...node, dir: join(this.dataDir, 'nodes', hosted.record.id, `${index}-${node.name.replace(/[^a-z0-9-]/gi, '_')}`) }
+    const invitation = await this.state.invite('trust', hosted.record.id, node.main ? { main: true } : {})
+    const joined = new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new ApiError(504, 'timeout', 'The node did not join in time')), JOIN_TIMEOUT_MS)
+      this.joining.set(hashToken(invitation), (nodeId) => {
+        clearTimeout(timer)
+        resolve(nodeId)
+      })
+    })
+    await this.saveRecord({ ...hosted.record, local_nodes: [...hosted.record.local_nodes, local] })
+    this.start(hosted, local, invitation)
+    try {
+      const nodeId = await joined
+      const deadline = Date.now() + JOIN_TIMEOUT_MS
+      while (!hosted.core.cluster.isOnline(nodeId) && Date.now() < deadline) await sleep(50)
+      return nodeId
+    } finally {
+      this.joining.delete(hashToken(invitation))
+    }
+  }
+
+  /** `POST /clusters/<id>/nodes` (CLI-3.3): a local node an admin asked for. */
+  async spawnFor(cluster: string, name: string, capabilities: readonly string[]): Promise<string> {
+    return this.spawn(this.cluster(cluster), { name, capabilities, copy: capabilities.includes('database@1'), main: false })
+  }
+
+  /** Requests under `/clusters/<id>/` of the cluster protocol, once their node token was checked. */
+  async forward(cluster: string, request: IncomingMessage, response: ServerResponse, path: readonly string[], query: URLSearchParams): Promise<void> {
+    await this.cluster(cluster).endpoint.handle(request, response, path, query)
+  }
+
+  has(cluster: string): boolean {
+    return this.hosted.has(cluster)
+  }
+
+  /** A node's token, for this cluster (CLI-4.2). */
+  async nodeOf(cluster: string, token: string | undefined): Promise<string | undefined> {
+    if (token === undefined) return undefined
+    const found = await this.state.nodeOfToken(token)
+    return found?.cluster === cluster && this.cluster(cluster).core.cluster.nodes.some((node) => node.id === found.node) ? found.node : undefined
+  }
+
+  async invitationFor(cluster: string, token: string | undefined): Promise<Invitation | undefined> {
+    if (token === undefined) return undefined
+    const found = await this.state.invitation(token)
+    return found?.cluster === cluster ? found : undefined
+  }
+
+  /** Stopping the orchestrator stops its nodes, each given 10 seconds (CLI-7.2), and closes its clusters. */
+  async stop(): Promise<void> {
+    await Promise.all([...this.hosted.values()].flatMap((hosted) => hosted.supervisors.map((supervisor) => supervisor.stop())))
+    for (const hosted of this.hosted.values()) await hosted.core.close().catch(() => undefined)
+    this.hosted.clear()
+  }
+
+  endpointUrl(cluster: string): string {
+    return `${this.url}/clusters/${encodeURIComponent(cluster)}`
+  }
+
+  /** The orchestrator's own runtime capabilities: `spawn@1` (CP-3.1), for an admin. */
+  private capabilities() {
+    return {
+      add: [
+        {
+          capability: spawnCapability,
+          implementation: async (core: unknown, request: SpawnRequest) => {
+            const cluster = (core as ServerCore).datasetId
+            await this.admin(cluster, request.as).catch((error: unknown) => {
+              throw error instanceof ApiError ? new NotPermittedError(error.message) : error
+            })
+            const node = await this.spawn(this.cluster(cluster), { name: request.name ?? 'node', capabilities: request.capabilities, copy: request.capabilities.includes('database@1'), main: false })
+            return { node }
+          },
+        },
+      ],
+    }
+  }
+
+  private async serve(record: ClusterRecord, core: ServerCore): Promise<Hosted> {
+    const endpoint = await core.embed(this.endpointUrl(record.id))
+    const hosted: Hosted = { record, core, endpoint, supervisors: [] }
+    this.hosted.set(record.id, hosted)
+    return hosted
+  }
+
+  private start(hosted: Hosted, node: LocalNode, invitation: string | undefined): void {
+    const args = [
+      ...this.nodeCommand.args,
+      'node',
+      '--orchestrator',
+      this.url,
+      '--cluster',
+      hosted.record.id,
+      '--data',
+      node.dir,
+      '--name',
+      node.name,
+      '--capabilities',
+      node.capabilities.join(','),
+      ...(node.copy ? [] : ['--no-copy']),
+      // the invitation only for the first start: afterwards the node has its own token (CLI-7.1)
+      // a token may start with '-', so it goes after '='
+      ...(invitation === undefined ? [] : [`--token=${invitation}`]),
+    ]
+    // a node outlives no orchestrator, even one that was killed: it watches for it (CLI-7.2)
+    const supervisor = new Supervisor({ command: this.nodeCommand.command, args, env: { MINDERAL_ORCHESTRATOR_PID: String(process.pid) }, log: join(this.dataDir, 'logs', `node-${hosted.record.id}-${node.name}.log`) })
+    hosted.supervisors.push(supervisor)
+    supervisor.start()
+  }
+
+  private cluster(id: string): Hosted {
+    const hosted = this.hosted.get(id)
+    if (hosted === undefined) throw new ApiError(404, 'not_found', 'No such cluster here')
+    return hosted
+  }
+
+  private inBackground(work: Promise<void>): void {
+    work.catch((error: unknown) => this.log(String(error)))
+  }
+}
+
+function terms(invitation: Invitation): { trusted?: boolean; owner?: string; main?: boolean } {
+  return {
+    ...(invitation.kind === 'trust' ? { trusted: true } : {}),
+    ...(invitation.owner === undefined ? {} : { owner: invitation.owner }),
+    ...(invitation.main === true ? { main: true } : {}),
+  }
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))

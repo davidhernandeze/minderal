@@ -11,6 +11,7 @@ export async function callCluster(
   path: string,
   body: unknown,
   signal?: AbortSignal,
+  token?: string,
 ): Promise<{ readonly value: unknown; readonly latencyMs: number }> {
   const url = `${endpoint.replace(/\/+$/, '')}/_minderal/${path}`
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
@@ -19,7 +20,7 @@ export async function callCluster(
   try {
     response = await fetch(url, {
       method: body === undefined ? 'GET' : 'POST',
-      headers: body === undefined ? {} : { 'content-type': 'application/json' },
+      headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
     })

@@ -155,8 +155,10 @@ describe('cluster.md §8 and §9: groups and purges, across a cluster', () => {
     expect(await phone.dataset.read(lamp.id)).toBeUndefined()
     const remote = (await cluster.get(lamp.id))!
     const { '@deleted_at': _gone, ...restored } = remote
-    await cluster.put(lamp.id, restored)
+    const { rev } = await cluster.put(lamp.id, restored)
     await cluster.restart()
+    // the restore is published before the purge reaches the publisher
+    await until(async () => (await cluster.published(lamp.id)) === rev)
     await phone.sync()
     const state = async () => JSON.stringify({ phone: await rawDocuments(phone).get(lamp.id, { conflicts: true }), desk: await cluster.get(lamp.id), record: await cluster.get(`sys:purge:${lamp.id}`), refused: await phone.refusedReceived() })
     expect((await phone.dataset.read(lamp.id))?.stored['price'], await state()).toBe(12)

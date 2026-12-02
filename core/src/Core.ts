@@ -7,7 +7,7 @@ import { purgedIds } from './dataset/purges.js'
 import { changeSuperseded, SupersededWatcher, supersededWrites, type SupersededWrite } from './dataset/superseded.js'
 import { readCurrent } from './storage/revisions.js'
 import type { Json } from './neurons/format.js'
-import type { NodeSetup } from './capabilities/CapabilitySet.js'
+import type { CapabilitySet, NodeSetup } from './capabilities/CapabilitySet.js'
 import { databaseCapability } from './capabilities/database/contract.js'
 import { fetchCapability, parseHttpUrl, type FetchOptions } from './capabilities/fetch/contract.js'
 import { bindCapabilityMethod } from './capabilities/methods.js'
@@ -61,12 +61,16 @@ export interface CoreContext {
   readonly cluster: ClusterDocument
   /** Endpoints this node joined through, used to reach the cluster before the cluster document names one. */
   readonly bootstrap: readonly string[]
+  /** The token its orchestrator gave this node, which every request to it carries (cli.md CLI-4.2). */
+  readonly token?: string | undefined
   /** A name the user gave this node now, replacing the one on record. */
   readonly name: string | undefined
   /** False for a core holding no copy of the dataset: its database holds the cluster document only. */
   readonly holdsData: boolean
   /** Lease timing an orchestrator gives its members. */
   readonly presence: PresenceTiming
+  /** The capabilities this node implements, when its runtime's differ from its platform's (capabilities.md CP-1.2). */
+  readonly capabilities?: CapabilitySet<any> | undefined
 }
 
 export interface SyncReport {
@@ -105,6 +109,8 @@ export abstract class Core {
   readonly [systemIndex]: SystemIndex | undefined
   protected readonly presenceTiming: PresenceTiming
   protected readonly platform: Platform
+  /** What this node implements: its platform's capabilities, or its runtime's own set (CP-1.2). */
+  protected readonly capabilitySet: CapabilitySet<any>
   private readonly clusterState: Cluster
   private readonly bootstrap: readonly string[]
   private readonly requestedName: string | undefined
@@ -114,6 +120,8 @@ export abstract class Core {
   private livePush: { readonly stop: () => Promise<void> } | undefined
   private pulls: PullScheduler | undefined
   private actingAs: Author = null
+  /** This node's token for its orchestrator (cli.md CLI-4.2), when it was given one. */
+  private nodeToken: string | undefined
   private publisher: Publisher | undefined
   private stopPublisher: (() => void) | undefined
   private supersededWatcher: SupersededWatcher | undefined
@@ -137,7 +145,10 @@ export abstract class Core {
     this.nodeId = context.nodeId
     this.database = context.database
     this.index = context.index
+    this.capabilitySet = context.capabilities ?? context.platform.capabilities
     this.clusterState = new Cluster(context.cluster, context.nodeId)
+    this.clusterState.token = context.token
+    this.nodeToken = context.token
     this.bootstrap = context.bootstrap
     this.requestedName = context.name
     this.lifetime = new AbortController()
@@ -237,7 +248,7 @@ export abstract class Core {
     const upstream = this.upstream()
     if (upstream === undefined || !this.holdsData) return { pushed: 0, pulled: 0 }
     if (this.announcementPending) await this.announce().catch(() => undefined)
-    const remote = this.platform.openRemote(upstream, this.nodeId)
+    const remote = this.remote(upstream)
     const gate = new ReceivedGate({ fromPublisher: this.fromPublisher(upstream), purged: await purgedIds(this.database.database) })
     try {
       // what it wrote goes first, and then what the publisher settled with it comes back (cluster.md CL-4.5)
@@ -269,7 +280,27 @@ export abstract class Core {
     if (this.writesClusterDocument()) return
     const upstream = this.upstream()
     if (upstream === undefined) return
-    await callCluster(upstream, 'forbidden', { from: this.nodeId, ...report }, this.lifetime.signal).catch(() => undefined)
+    await callCluster(upstream, 'forbidden', { from: this.nodeId, ...report }, this.lifetime.signal, this.nodeToken).catch(() => undefined)
+  }
+
+  /**
+   * Copies everything another holder has, through the orchestrator, and waits until this copy, when it publishes, has
+   * settled it: how a main node takes the copy of the dataset its cluster was made from (cli.md CLI-6.3).
+   */
+  async copyFrom(nodeId: string): Promise<number> {
+    this.ensureOpen()
+    const upstream = this.upstream()
+    if (!this.holdsData || upstream === undefined) throw new CapabilityUnavailableError(databaseCapability.id)
+    const remote = this.remote(`${upstream.replace(/\/+$/, '')}/_minderal/nodes/${encodeURIComponent(nodeId)}/db`)
+    const gate = new ReceivedGate({ fromPublisher: false, purged: await purgedIds(this.database.database) })
+    try {
+      const pulled = await this.database.database.replicate.from(remote, { filter: gate.filter })
+      await this.publisher?.idle()
+      return pulled.docs_written
+    } finally {
+      await gate.flush(this.database.database).catch(() => undefined)
+      await remote.close()
+    }
   }
 
   /** The owner of a node, and whether it is trusted, from its `core:node` neuron (CL-1.8); undefined without one. */
@@ -422,7 +453,7 @@ export abstract class Core {
       return
     }
     if (this.holdsData) {
-      this.pulls = new PullScheduler(this.database.database, (url) => this.platform.openRemote(url, this.nodeId), undefined, (url) => this.fromPublisher(url))
+      this.pulls = new PullScheduler(this.database.database, (url) => this.remote(url), undefined, (url) => this.fromPublisher(url))
       if (this.orchestratorHoldsData()) this.startLivePush()
     }
     this.openChannel()
@@ -608,7 +639,7 @@ export abstract class Core {
     const orchestrator = this.clusterState.orchestrator
     this.announcementPending = true
     try {
-      const { value, latencyMs } = await callCluster(upstream, 'announce', { nodeId: this.nodeId, node: announcement }, this.lifetime.signal)
+      const { value, latencyMs } = await callCluster(upstream, 'announce', { nodeId: this.nodeId, node: announcement }, this.lifetime.signal, this.nodeToken)
       if (orchestrator !== undefined) this.links.recordSuccess(orchestrator.id, latencyMs)
       const cluster = typeof value === 'object' && value !== null && 'cluster' in value ? value.cluster : undefined
       if (!isClusterDocument(cluster)) throw new ClusterError(upstream, 'answered an announcement without a cluster document')
@@ -632,7 +663,7 @@ export abstract class Core {
       name: this.requestedName ?? this.clusterState.self?.name ?? description.defaultName,
       runtime: this.runtime,
       coreVersion: CORE_VERSION,
-      capabilities: await this.platform.capabilities.availableIds(this.setup),
+      capabilities: await this.capabilitySet.availableIds(this.setup),
       ...(description.userAgent === undefined ? {} : { userAgent: description.userAgent }),
       ...(description.os === undefined ? {} : { os: description.os }),
       ...(endpoint === undefined ? {} : { endpoint }),
@@ -640,6 +671,13 @@ export abstract class Core {
   }
 
   /** The endpoint this node syncs and announces through: the orchestrator's, or the one it joined through. */
+  /** Another node's endpoint, for replication; the orchestrator's carries this node's token (cli.md CLI-4.2). */
+  private remote(url: string): PouchDB.Database {
+    const upstream = this.upstream()
+    const toOrchestrator = upstream !== undefined && url.startsWith(upstream.replace(/\/+$/, ''))
+    return this.platform.openRemote(url, this.nodeId, toOrchestrator ? this.nodeToken : undefined)
+  }
+
   private upstream(): string | undefined {
     if (this.clusterState.self?.role === 'orchestrator') return undefined
     return this.clusterState.orchestrator?.endpoint ?? this.bootstrap[0]
@@ -658,6 +696,7 @@ export abstract class Core {
       onMessage: (message) => this.onChannelMessage(message),
       onConnection: (connected) => (connected ? this.onConnected() : this.onDisconnected()),
       ...(this.holdsData ? { seq: () => this.clusterState.seqOf(this.nodeId)?.seq } : {}),
+      token: () => this.nodeToken,
     })
     this.channel = channel
     channel.start()
@@ -735,8 +774,8 @@ export abstract class Core {
     const abort = new AbortController()
     this.relayed.set(requestId, abort)
     try {
-      const entry = this.platform.capabilities.forwardable(capabilityId)
-      const available = entry !== undefined && (await this.platform.capabilities.isAvailable(capabilityId, this.setup))
+      const entry = this.capabilitySet.forwardable(capabilityId)
+      const available = entry !== undefined && (await this.capabilitySet.isAvailable(capabilityId, this.setup))
       if (entry === undefined || !available) {
         await channel.reply(requestId, [{ t: 'error', e: serializeError(new CapabilityUnavailableError(capabilityId)) }])
         return
@@ -798,7 +837,7 @@ export abstract class Core {
   private startLivePush(): void {
     const upstream = this.upstream()
     if (upstream === undefined) return
-    const remote = this.platform.openRemote(upstream, this.nodeId)
+    const remote = this.remote(upstream)
     const push = this.database.database.replicate.to(remote, {
       live: true,
       retry: true,
@@ -849,16 +888,16 @@ export abstract class Core {
     if (this.closed) throw new CoreClosedError(this.datasetId)
   }
 
-  private async perform<Args extends readonly unknown[], Result>(capability: Capability<Args, Result>, args: Args): Promise<Result> {
+  protected async perform<Args extends readonly unknown[], Result>(capability: Capability<Args, Result>, args: Args): Promise<Result> {
     this.ensureOpen()
-    const local = this.platform.capabilities.get(capability)
+    const local = this.capabilitySet.get(capability)
     if (local !== undefined) return local(this, ...args)
     return this.clusterState.forward(capability, args)
   }
 
   private async performLocally<Args extends readonly unknown[], Result>(capability: Capability<Args, Result>, args: Args): Promise<Result> {
     this.ensureOpen()
-    const local = this.platform.capabilities.get(capability)
+    const local = this.capabilitySet.get(capability)
     if (local === undefined) throw new CapabilityUnavailableError(capability.id)
     return local(this, ...args)
   }

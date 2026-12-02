@@ -22,7 +22,7 @@ export interface Platform {
   /** The capabilities cores on this runtime implement locally. */
   readonly capabilities: CapabilitySet<any>
   /** Opens another node's endpoint for replication, identifying this node to it. */
-  openRemote(url: string, nodeId?: string): PouchDB.Database
+  openRemote(url: string, nodeId?: string, token?: string): PouchDB.Database
   defaultHome(): string
   defaultCredentials(): Credentials | undefined
   describeNode(): NodeDescription

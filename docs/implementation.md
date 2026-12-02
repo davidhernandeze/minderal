@@ -833,6 +833,33 @@ The design note `docs/design-cli-clustering.md` (2026-12-01) made these rules; p
   the four invitations, logging in, and attaching a dataset made with `createDataset`.
 - **Milestones:** Ana attaches her dataset, invites Luis, who links his phone; a trusted CLI node joins with a
   `?trust=` invitation, and a browser that opens one is refused.
+- **Notes**, choices made while building it, each within the rules:
+  - the core gained what a runtime hosting orchestrators needs, in `@minderal/core/server`: `admit` and `recordNode`
+    (trusted, owner, main), `embed` (a dataset endpoint served by another HTTP server), `ask` (a capability of another
+    node) and `asServerCore`. Every core gained `attachDataset`, `copyFrom(node)`, a `token` option to join with, and a
+    `capabilities` option: `only` the platform's ones an operator enabled, and those the runtime `add`s (CP-1.2, CP-1.3);
+  - a node's token is kept in the registry and carried by every request to the orchestrator: calls, the channel, and
+    replication through it. The CLI checks it before the cluster's core sees the request, and a request that names a
+    node (`x-minderal-node`, `?node=`) names the token's own. Joining takes an invitation; `_minderal/status` an
+    invitation or a node token;
+  - attaching sends the attaching core's own node too, and is answered with its node id, token and the cluster
+    document, which replaces its own. The main node is spawned and joins first; once the attaching core is online as a
+    member, the orchestrator asks the main node's `acl@1` to set up: it copies everything from that core, makes the key,
+    `core:cluster` and the admin, and the orchestrator records the admin as that node's owner. `attachDataset` gives the
+    member back then. The copy comes before any `core:node` neuron exists, so nothing written before attaching is
+    judged by a node's owner (CL-6.8);
+  - the main node keeps a `core:node` neuron for each node of the cluster document (name, runtime, owner, trusted). Their
+    `capabilities` list waits for `core:capability` in phase 22;
+  - `acl@1` keeps its hashes, sessions and key in a LevelDB of the node's own, beside its copy. Every request that
+    changes something names its caller's session (`as`), and the node checks it itself, since a request may come from
+    any node. A user invitation is the orchestrator's token, and the admin's call that makes it records its hash on the
+    `acl@1` node with the roles it gives; the invited person's call uses it once. A failed login waits 400 ms in all;
+  - local nodes (the main node, `spawn@1`, `POST /clusters/<id>/nodes`) keep a channel to the orchestrator rather than
+    an endpoint of their own, run `minderal node` in a directory under `--data`, and stop when their orchestrator is
+    gone, even killed;
+  - a main node without a copy is refused with `not_available` for now: its writes as `system` need a trusted holder
+    to make them (CL-3.4), which is phase 23. The publisher is still the first holder to join when no main node is
+    named; only trusted holders from phase 23 on.
 
 ### Phase 22 · Capability contracts, targets and secrets
 
@@ -846,7 +873,8 @@ The design note `docs/design-cli-clustering.md` (2026-12-01) made these rules; p
 
 - **Spec:** `cluster.md` §12; CL-3.4, CL-6.1 and CL-11.4 as changed on 2026-12-01.
 - **Work:** leaving, removing and revoking nodes and users; the publisher as the main node, or the first trusted CLI
-  holder; client mode only through trusted holders; what works with which nodes online.
+  holder; client mode only through trusted holders, and with it a main node without a copy (CLI-6.1); what works with
+  which nodes online.
 - **Milestone:** `npm run rules -- --missing` reports nothing outside the deferred and review lists.
 
 ## Deferred, outside these phases
@@ -1125,6 +1153,6 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 18 Nodes, joining, presence | done | 26 | 696135c |
 | 19 Identity and authorship | done | 27 | ce8bd3e |
 | 20 The CLI and its orchestrator | done | 28 | 16110b1 |
-| 21 acl@1, invitations and attaching | | | |
+| 21 acl@1, invitations and attaching | done | 29 | 52d748a |
 | 22 Capability contracts, targets and secrets | | | |
 | 23 Trusted nodes, revocation and availability | | | |

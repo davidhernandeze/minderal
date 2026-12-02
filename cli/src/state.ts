@@ -11,7 +11,7 @@ PouchDB.plugin(LevelDB)
 export type InvitationKind = 'add' | 'invite' | 'link' | 'trust'
 
 /** An invitation as an orchestrator keeps it: never the token itself (CLI-4.1). */
-interface InvitationRecord {
+interface InvitationRecord extends InvitationTerms {
   readonly _id: string
   readonly _rev?: string
   readonly kind: InvitationKind
@@ -19,6 +19,46 @@ interface InvitationRecord {
   readonly made_at: string
   readonly expires_at: string
   readonly used_at: string | null
+}
+
+/** What an invitation gives beyond its kind: the owner of a linked device, whether a trusted node is the main one. */
+export interface InvitationTerms {
+  readonly owner?: string
+  readonly main?: boolean
+}
+
+/** A live invitation, as the orchestrator reads it. */
+export interface Invitation extends InvitationTerms {
+  readonly kind: InvitationKind
+  readonly cluster: string | null
+}
+
+/** A cluster an orchestrator hosts (CLI-2.3, CLI-8.1): the cluster document is its core's; these are the rest. */
+export interface ClusterRecord {
+  readonly id: string
+  readonly created_at: string
+  /** Whether its main node holds a copy (CLI-6.1). */
+  readonly main_node_copy: boolean
+  /** Its rules (CL-1.8). */
+  readonly max_nodes_per_user: number
+  /** The nodes it spawned (CLI-7.2), started again after a restart (CLI-8.2). */
+  readonly local_nodes: readonly LocalNode[]
+}
+
+export interface LocalNode {
+  /** Its own directory under the orchestrator's `--data`. */
+  readonly dir: string
+  readonly name: string
+  readonly capabilities: readonly string[]
+  readonly copy: boolean
+  readonly main: boolean
+}
+
+/** A node token as kept: its hash, its cluster and its node (CLI-4.2). */
+interface NodeTokenRecord {
+  readonly _id: string
+  readonly cluster: string
+  readonly node: string
 }
 
 interface OrchestratorRecord {
@@ -106,18 +146,58 @@ export class OrchestratorState {
   }
 
   /** CLI-5.1: a single-use invitation, lasting a day unless told otherwise; gives the token, which is not kept. */
-  async invite(kind: InvitationKind, cluster: string | null, lifetimeMs: number = INVITATION_LIFETIME_MS): Promise<string> {
+  async invite(kind: InvitationKind, cluster: string | null, terms: InvitationTerms = {}, lifetimeMs: number = INVITATION_LIFETIME_MS): Promise<string> {
     const token = newToken()
     const made = this.now()
-    const record: InvitationRecord = { _id: `invitation:${hashToken(token)}`, kind, cluster, made_at: new Date(made).toISOString(), expires_at: new Date(made + lifetimeMs).toISOString(), used_at: null }
+    const record: InvitationRecord = { _id: `invitation:${hashToken(token)}`, kind, cluster, ...terms, made_at: new Date(made).toISOString(), expires_at: new Date(made + lifetimeMs).toISOString(), used_at: null }
     await this.database.put(record)
     return token
   }
 
   /** What a live invitation is for, without using it; undefined for none, used or expired. */
-  async invitation(token: string): Promise<{ readonly kind: InvitationKind; readonly cluster: string | null } | undefined> {
+  async invitation(token: string): Promise<Invitation | undefined> {
     const record = await this.invitationRecord(token)
-    return record === undefined ? undefined : { kind: record.kind, cluster: record.cluster }
+    if (record === undefined) return undefined
+    return { kind: record.kind, cluster: record.cluster, ...(record.owner === undefined ? {} : { owner: record.owner }), ...(record.main === undefined ? {} : { main: record.main }) }
+  }
+
+  /** The clusters it hosts. */
+  async clusters(): Promise<ClusterRecord[]> {
+    const found = await this.database.allDocs({ startkey: 'cluster:', endkey: 'cluster:\uffff', include_docs: true })
+    return found.rows.map((row) => row.doc as unknown as ClusterRecord)
+  }
+
+  async cluster(id: string): Promise<ClusterRecord | undefined> {
+    try {
+      return (await this.database.get(`cluster:${id}`)) as unknown as ClusterRecord
+    } catch {
+      return undefined
+    }
+  }
+
+  /** Records a cluster, or changes it. */
+  async saveCluster(record: ClusterRecord): Promise<void> {
+    const current = (await this.cluster(record.id)) as (ClusterRecord & { _rev?: string }) | undefined
+    const { _rev: _ignored, ...plain } = record as ClusterRecord & { _rev?: string }
+    await this.database.put({ ...plain, _id: `cluster:${record.id}`, ...(current?._rev === undefined ? {} : { _rev: current._rev }) })
+  }
+
+  /** CLI-4.2: a node's token, given when it joins; only its hash is kept. */
+  async nodeToken(cluster: string, node: string): Promise<string> {
+    const token = newToken()
+    const record: NodeTokenRecord = { _id: `node-token:${hashToken(token)}`, cluster, node }
+    await this.database.put(record)
+    return token
+  }
+
+  /** The node a token is of, in a cluster; undefined for none. */
+  async nodeOfToken(token: string): Promise<{ readonly cluster: string; readonly node: string } | undefined> {
+    try {
+      const record = (await this.database.get(`node-token:${hashToken(token)}`)) as unknown as NodeTokenRecord
+      return { cluster: record.cluster, node: record.node }
+    } catch {
+      return undefined
+    }
   }
 
   /** Uses an invitation up (CLI-5.1): true when it was live and of that kind. */

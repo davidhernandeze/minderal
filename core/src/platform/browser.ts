@@ -73,7 +73,7 @@ export const browserPlatform: Platform = {
     async (core, request) => core[answerDatabase](request),
     holdsData,
   ),
-  openRemote: (url, nodeId) => openEndpoint(BrowserPouchDB, url, nodeId),
+  openRemote: (url, nodeId, token) => openEndpoint(BrowserPouchDB, url, nodeId, token),
   defaultHome: () => 'minderal',
   defaultCredentials: () => undefined,
   describeNode: describeBrowser,
