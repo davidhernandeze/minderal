@@ -2958,7 +2958,9 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
     "@deleted_at": { "@extends": "core:timestamp", "@nullable": true },
     "@parent": { "@extends": "core:neuron", "@nullable": true },
     "@position": { "@extends": "core:position", "@nullable": true },
-    "@logs": { "@extends": "core:log-list", "@nullable": true } },
+    "@logs": { "@extends": "core:log-list", "@nullable": true },
+    "@created_by": { "@extends": "core:author-id", "@nullable": true },
+    "@updated_by": { "@extends": "core:author-id", "@nullable": true } },
   "@to": {
     "core:string": { "@reads": [] }, "core:neuron-id": { "@reads": [] },
     "core:def-id": { "@reads": [] }, "core:def-name": { "@reads": [] },
@@ -2983,9 +2985,12 @@ DS-25.11.
     "@description": { "@extends": "core:string", "@nullable": true, "@max": 1000,
                       "@multiline": true },
     "@unique": { "@extends": "core:boolean", "@default": false },
-    "@from": { "@extends": "core:from-dictionary", "@nullable": true } } }
+    "@from": { "@extends": "core:from-dictionary", "@nullable": true },
+    "@written_by_roles": { "@extends": "core:inline-list", "@items_extend": "core:member-name",
+                           "@max_items": 64, "@nullable": true },
+    "@log_updates": { "@extends": "core:boolean", "@default": false } } }
 ```
-`core:def` in stored form.
+`core:def` in stored form. `@written_by_roles` and `@log_updates` are DS-27.5 and DS-27.8.
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d20", "@name": "Family settings", "@unique": true,
@@ -3432,10 +3437,11 @@ names it as its `@parent`. Adding an item never writes the list, so copies apart
   | --- | --- |
   | `@event_type` | `core:neuron-log-event`, which extends `core:string` and takes a member name (DS-12.1) or a core name (DS-12.2) |
   | `@message` | `core:string`, `@max` 299 |
+  | `@triggered_by` | `core:user`, nullable (DS-27.9) |
 
   When it happened is its `@created_at`.
-- **DS-22.19** Only functions write log entries (`@log`, DS-24.12). A core MUST refuse any other local write that creates one,
-  and every update to one.
+- **DS-22.19** Only functions (`@log`, DS-24.12) and updates of a definition that logs them (DS-27.8) write log entries.
+  A core MUST refuse any other local write that creates one, and every update to one.
 
 ### Examples
 
@@ -3498,11 +3504,11 @@ deletion is superseded (its entries stay, DS-22.12).
 - **DS-22.15** A list has no limit, so nothing may have to read all of it.
 - **DS-22.17** Two copies that log the first event of a neuron create the same log list.
 - **DS-22.19** A log that anyone can write or change proves nothing. Logging every update by itself would
-  double the writes.
+  double the writes; DS-27.8 lets a definition ask for it.
 
 ### Deferred
 
-- `@triggered_by` in a log entry beyond updates (DS-27.8), such as for a function's own entries: who ran it (DS-27.9).
+None.
 
 ## §23 UI
 

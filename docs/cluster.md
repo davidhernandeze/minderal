@@ -45,7 +45,8 @@ authenticated is `cli.md`; what they can do for others is `capabilities.md`.
   with `_design/` or `sys:`, so no neuron id is ever one of them (DS-8.4). No read of neurons returns them.
 - **CL-1.6** A **trusted node** is a node that serves (CL-3.1), never a browser, admitted as trusted by an admin
   (`cli.md`). Only a trusted node writes as `system` (DS-27.2) and offers `acl@1` or `secrets@1` (`capabilities.md`).
-  The cluster document records which nodes are trusted.
+  The cluster document records which nodes are trusted. A core that created a dataset and has not attached it
+  (`cli.md` §6) is its only node, and is trusted until then, in a browser as well.
 - **CL-1.7** The **main node** is the first trusted node of a cluster, which the orchestrator spawns when it creates
   the cluster (`cli.md`). It always offers `acl@1` and `secrets@1`, and MAY hold a copy.
 - **CL-1.8** The **meta neurons** are the dataset's view of its cluster, for its rules and for UIs: one `core:cluster`
@@ -260,11 +261,11 @@ The lamp was deleted and then purged, and the desk published the purge. A tablet
 refuses the revision of it that it would have pushed (CL-9.3, CL-10.2).
 
 ```json
-{ "_id": "data:…ana-node", "@extends": "core:node", "@name": "Ana's phone", "runtime": "browser", "owner": "data:…ana",
+{ "_id": "data:…ana-node", "@extends": "core:node", "name": "Ana's phone", "runtime": "browser", "owner": "data:…ana",
   "trusted": false, "@created_by": "system", "@updated_by": "system" }
 ```
 ```json
-{ "_id": "data:…ana-node", "@extends": "core:node", "@name": "Ana's phone", "trusted": true, "@updated_by": "data:…ana" }
+{ "_id": "data:…ana-node", "@extends": "core:node", "name": "Ana's phone", "trusted": true, "@updated_by": "data:…ana" }
 ```
 Ana's phone pushes this. It is forbidden twice: only `system` writes `core:node` (DS-27.6), and the phone, not
 trusted, writes only as Ana. The publisher ends its branch, and the orchestrator revokes the phone (CL-6.8, CL-6.9,

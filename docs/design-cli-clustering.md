@@ -186,7 +186,7 @@ orchestrator or on trusted nodes.
     "@name": "core:string", "runtime": "core:string", "owner": { "@extends": "core:user", "@nullable": true },
     "trusted": { "@extends": "core:boolean", "@default": false },
     "capabilities": { "@extends": "core:list", "@items_extend": "core:capability" } } }
-{ "_id": "data:…main", "@extends": "core:node", "@name": "Main node", "runtime": "nodejs", "owner": null,
+{ "_id": "data:…main", "@extends": "core:node", "name": "Main node", "runtime": "nodejs", "owner": null,
   "trusted": true, "capabilities": "data:…caps", "@created_by": "system", "@updated_by": "system" }
 ```
 The main node as a neuron. Only `system` writes it (G4), and a write by anyone else is refused by every core and by

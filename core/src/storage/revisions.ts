@@ -251,8 +251,8 @@ async function lastRevision(database: PouchDB.Database, id: string): Promise<str
  * CL-6.3: ends the branch of a leaf: a deletion written on top of it, with its own revision id, so it no longer
  * competes to be current. The ending replicates like any write.
  */
-export async function endBranch(database: PouchDB.Database, leaf: Revision, now: () => number = Date.now): Promise<string> {
-  const ending = { _id: leaf._id, _deleted: true }
+export async function endBranch(database: PouchDB.Database, leaf: Revision, now: () => number = Date.now, marks: Record<string, unknown> = {}): Promise<string> {
+  const ending = { _id: leaf._id, _deleted: true, ...marks }
   const rev = await revisionId(leaf._rev, true, ending, timeAfter(leaf._rev, now()))
   const ids = [rev.slice(rev.indexOf('-') + 1), leaf._rev.slice(leaf._rev.indexOf('-') + 1)]
   await database.bulkDocs([{ ...ending, _rev: rev, _revisions: { start: generationOf(rev), ids } }] as never, { new_edits: false })
@@ -261,4 +261,24 @@ export async function endBranch(database: PouchDB.Database, leaf: Revision, now:
 
 function statusOf(error: unknown): number | undefined {
   return typeof error === 'object' && error !== null && 'status' in error && typeof error.status === 'number' ? error.status : undefined
+}
+
+/**
+ * Ends a leaf's branch (CL-6.3), and when that leaves the neuron with no live leaf while a published revision it
+ * followed is known, writes that revision's content again on top of it, so the neuron reads as published.
+ */
+export async function endKeeping(database: PouchDB.Database, leaf: Revision, published: string | undefined, now: () => number = Date.now, marks: Record<string, unknown> = {}): Promise<void> {
+  await endBranch(database, leaf, now, marks)
+  if (published === undefined || published === leaf._rev || (await liveLeaves(database, leaf._id)).length > 0) return
+  let body: Revision
+  try {
+    body = (await database.get(leaf._id, { rev: published })) as unknown as Revision
+  } catch {
+    return
+  }
+  if (body._deleted === true) return
+  const { _id, _rev: _old, _revisions: _path, ...content } = body
+  const rev = await revisionId(published, false, content, timeAfter(published, now()))
+  const ids = [rev.slice(rev.indexOf('-') + 1), published.slice(published.indexOf('-') + 1)]
+  await database.bulkDocs([{ ...content, _id, _rev: rev, _revisions: { start: generationOf(rev), ids } }] as never, { new_edits: false })
 }

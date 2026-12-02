@@ -10,7 +10,7 @@ import { PURGE_PREFIX } from '../storage/revisions.js'
 import { readNeurons, type NeuronInstance } from './instance.js'
 import { conversionProblems, firstName, normalizeConversion, readPaths, templatePaths, unusable } from './conversions.js'
 import { definitionStepsProblems, functionsProblems, namespaceOf } from './functionChecks.js'
-import { emit } from './emission.js'
+import { emit, encodeIndexed, pathKind } from './emission.js'
 import { isDefinerValue, output, readsSpace } from './definers.js'
 import { parseMemberPath } from './paths.js'
 import { Judge } from './judge.js'
@@ -22,7 +22,7 @@ import { applyLayer, chainOf, type Field } from './resolve.js'
 import { Snapshot } from './Snapshot.js'
 
 /** Keys only the core sets (DS-20.3): an author's write may hold them only with the value stored. */
-const CORE_SET = new Set(['@created_at', '@deleted_at', '@position', '@logs'])
+const CORE_SET = new Set(['@created_at', '@deleted_at', '@position', '@logs', '@created_by', '@updated_by'])
 /** Keys of a declaration that are not target conditions (DS-14.8). */
 const DECLARATION_KEYS = new Set(['@extends', '@nullable', '@default', '@label', '@was'])
 
@@ -169,12 +169,51 @@ export class Writer {
         this.pending.add(id)
       }
       const made = generateId('data', this.clock())
-      const entry: Document = { _id: made.id, '@extends': 'core:neuron-log', '@created_at': made.createdAt, '@parent': listId, '@event_type': eventType, '@message': message }
+      const author = (this.store() as DocumentStore & { author?: () => string | null }).author?.() ?? null
+      // DS-27.9: the user whose run added it
+      const entry: Document = { _id: made.id, '@extends': 'core:neuron-log', '@created_at': made.createdAt, '@parent': listId, '@event_type': eventType, '@message': message, '@triggered_by': author !== null && author !== 'system' ? author : null }
       await this.place(action, entry, undefined, 'last')
       await this.store().put(entry as NewDocument)
       this.pending.add(entry._id)
       return this.readOne(entry._id)
     })
+  }
+
+  /** DS-27.1: a username is unique among the users of a dataset. */
+  private async uniqueUsername(action: string, document: Document): Promise<void> {
+    const username = document['username']
+    if (typeof username !== 'string' || idForm(document._id) !== 'data') return
+    const reading = await this.readingOver([document], new Map([[document._id, document]]))
+    const chain = chainOf(reading.snapshot, (document['@extends'] as string | undefined) ?? 'core:neuron')
+    if (!chain.ok || !chain.chain.includes('core:user')) return
+    const encoded = encodeIndexed(username, pathKind(reading, 'core:user', 'username'))
+    if (encoded === undefined) return
+    const rows = await this.lookups().entries('core:user', 'username', { equal: encoded, limit: 2 })
+    if (rows.some((row) => row.id !== document._id)) refuse(action, refusal('not_allowed', 'DS-27.1', ['username'], { username, reason: 'taken' }))
+  }
+
+  /**
+   * DS-27.8: when the nearest definition of an updated neuron's chain that holds `@log_updates` holds `true`, the
+   * update also adds a log entry, `updated`, whose `@triggered_by` is its author when that is a user: the documents to
+   * write with it, its log list when new, and `{ _id, '@logs' }` for the neuron when it gets one.
+   */
+  private async updateLog(action: string, neuron: Document): Promise<Document[]> {
+    if (idForm(neuron._id) !== 'data') return []
+    const snapshot = (await this.judgeOver([neuron])).snapshot
+    const chain = chainOf(snapshot, (neuron['@extends'] as string | undefined) ?? 'core:neuron')
+    if (!chain.ok) return []
+    const logs = chain.chain.map((id) => snapshot.storedForm(id)?.['@log_updates']).find((value) => typeof value === 'boolean')
+    if (logs !== true) return []
+    const writes: Document[] = []
+    const listId = logListId(neuron._id)
+    if ((await this.store().get(listId, false)) === undefined) writes.push({ _id: listId, '@extends': 'core:log-list', '@created_at': new Date(this.clock()).toISOString() })
+    if (neuron['@logs'] !== listId) writes.push({ _id: neuron._id, '@logs': listId })
+    const author = (this.store() as DocumentStore & { author?: () => string | null }).author?.() ?? null
+    const made = generateId('data', this.clock())
+    const entry: Document = { _id: made.id, '@extends': 'core:neuron-log', '@created_at': made.createdAt, '@parent': listId, '@event_type': 'updated', '@message': '', '@triggered_by': author !== null && author !== 'system' ? author : null }
+    await this.place(action, entry, undefined, 'last')
+    writes.push(entry)
+    return writes
   }
 
   /** DS-22.19: only functions write log entries, and none is updated; the core makes log lists (DS-22.17). */
@@ -275,6 +314,7 @@ export class Writer {
       await this.entriesUsable(action, document)
       if (Object.hasOwn(given, '@indexed_by')) await this.indexedWritable(action, document)
       await this.place(action, document, undefined, options.place)
+      await this.uniqueUsername(action, document)
       await this.verify(action, document)
       try {
         await this.store().put(document as NewDocument)
@@ -412,8 +452,12 @@ export class Writer {
       }
       if (Object.hasOwn(rest, '@indexed_by')) await this.indexedWritable(action, merged)
       await this.place(action, merged, stored, options.place)
+      await this.uniqueUsername(action, merged)
       await this.verify(action, merged)
-      await this.store().put({ ...merged, _rev: rev } as NewDocument)
+      // a definition that logs its updates gets an entry with each, in the same group (DS-27.8)
+      const logged = await this.updateLog(action, merged)
+      if (logged.length === 0) await this.store().put({ ...merged, _rev: rev } as NewDocument)
+      else await this.store().bulk([...logged.filter((one) => one._id !== merged._id), { ...merged, ...(logged.find((one) => one._id === merged._id) ?? {}), _rev: rev }] as NewDocument[], { group: true })
       return this.reported(await this.readOne(id))
     })
   }
@@ -712,9 +756,12 @@ export class Writer {
       }
       if (refusals.length > 0) refuse(action, ...refusals)
       const owned = ownerDocument as Document
+      // an owner that is updated logs it when its definition asks (DS-27.8)
+      const logged = stored === undefined ? [] : await this.updateLog(action, owned)
+      const ownerWrite = stored === undefined ? owned : { ...owned, ...(logged.find((one) => one._id === owned._id) ?? {}), _rev: owner.rev }
       try {
         // the created neurons before the owner, published together (DS-18.12, cluster.md CL-8.1)
-        await this.store().bulk([...documents, stored === undefined ? owned : { ...owned, _rev: owner.rev }] as NewDocument[], { group: true })
+        await this.store().bulk([...documents, ...logged.filter((one) => one._id !== owned._id), ownerWrite] as NewDocument[], { group: true })
       } catch (error) {
         if (error instanceof DocumentConflictError) refuse(action, refusal('behind', 'DS-18.18', [], { current: null }))
         throw error

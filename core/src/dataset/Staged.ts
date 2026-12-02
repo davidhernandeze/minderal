@@ -67,6 +67,12 @@ export class StagedStore implements DocumentStore {
     return [...all.values()].sort((a, b) => (a._id < b._id ? -1 : a._id > b._id ? 1 : 0))
   }
 
+  /** The author the copy writes as (dataset.md DS-27.3), for what a run writes. */
+  author(): string | null {
+    const copy = this.copy as DocumentStore & { author?: () => string | null }
+    return copy.author?.() ?? null
+  }
+
   watch(listener: (change: DocumentChange) => void): () => void {
     return this.copy.watch(listener)
   }

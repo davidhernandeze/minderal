@@ -1,5 +1,8 @@
 import { ReceivedGate, refusedReceived, type RefusedReceived } from './dataset/received.js'
 import { Publisher } from './dataset/Publisher.js'
+import { authoredStore, forbidden, type Author } from './dataset/authored.js'
+import { forbiddenWrites, recordForbidden, type ForbiddenRecord } from './dataset/forbidden.js'
+import type { ForbiddenWrite } from './dataset/Publisher.js'
 import { purgedIds } from './dataset/purges.js'
 import { changeSuperseded, SupersededWatcher, supersededWrites, type SupersededWrite } from './dataset/superseded.js'
 import { readCurrent } from './storage/revisions.js'
@@ -39,7 +42,10 @@ import { localStore } from './dataset/LocalStore.js'
 import { scanLookups, type Lookups, type ReadStats } from './dataset/Lookups.js'
 import { SystemIndex } from './dataset/SystemIndex.js'
 import { PullScheduler } from './dataset/PullScheduler.js'
-import { CapabilityUnavailableError, ClusterError, CoreClosedError, DocumentConflictError, NetworkError } from './errors.js'
+import { CapabilityUnavailableError, ClusterError, CoreClosedError, DocumentConflictError, NetworkError, NeuronRefusedError } from './errors.js'
+import { refusal } from './neurons/refusals.js'
+import { idForm } from './neurons/ids.js'
+import type { ClusterNode } from './cluster/ClusterDocument.js'
 import type { Platform } from './platform/Platform.js'
 import type { Runtime } from './Runtime.js'
 import type { DatabaseHandle } from './storage/DatabasePool.js'
@@ -107,6 +113,7 @@ export abstract class Core {
   private clusterFeed: PouchDB.Core.Changes<object> | undefined
   private livePush: { readonly stop: () => Promise<void> } | undefined
   private pulls: PullScheduler | undefined
+  private actingAs: Author = null
   private publisher: Publisher | undefined
   private stopPublisher: (() => void) | undefined
   private supersededWatcher: SupersededWatcher | undefined
@@ -144,8 +151,8 @@ export abstract class Core {
     this.notices = new NoticeBatcher(async (changes) => this.sendNotice(changes))
     this.noticeListeners = new Set()
     const stats: ReadStats = { documents: 0, records: 0 }
-    const store: DocumentStore = this.holdsData
-      ? localStore(this.database.database, this.datasetId, (changes) => this.noteWrites(changes), stats, Date.now, async (id) => this.publisher?.held(id), async (ids) => this.publisher?.settle(ids), () => this.isPublisher())
+    const inner: DocumentStore = this.holdsData
+      ? localStore(this.database.database, this.datasetId, (changes) => this.noteWrites(changes), stats, Date.now, async (id) => this.publisher?.held(id), async (ids) => this.publisher?.settle(ids, this.nodeId), () => this.isPublisher())
       : clusterStore(
           async (request, signal, node) => this.askForData(request, signal, node),
           (listener) => {
@@ -154,6 +161,8 @@ export abstract class Core {
           },
           this.datasetId,
         )
+    // every write says who made it, and is refused when its author may not make it (dataset.md §27)
+    const store: DocumentStore = authoredStore(inner, () => this.actingAs)
     this[systemIndex] = this.index === undefined ? undefined : new SystemIndex(this.database.database, this.index.database, this.datasetId, stats)
     const lookups: Lookups = this[systemIndex] ?? scanLookups(() => store)
     this.dataset = new Dataset(
@@ -176,6 +185,33 @@ export abstract class Core {
 
   get role(): NodeRole {
     return this.clusterState.self?.role ?? 'member'
+  }
+
+  /** The author this core writes as (dataset.md DS-27.3): a user's id, `system`, or null for none. */
+  get author(): Author {
+    return this.actingAs
+  }
+
+  /**
+   * Makes this core write as an author from now on (DS-27.3). Only a trusted node writes as `system` (DS-27.2,
+   * cluster.md CL-1.6); a user is named by the id of their `core:user` neuron.
+   */
+  actAs(author: Author): void {
+    this.ensureOpen()
+    if (author === 'system' && !this.isTrusted()) throw new NeuronRefusedError('act as system', [refusal('not_permitted', 'DS-27.2', [], { reason: 'only a trusted node writes as system' })])
+    if (author !== null && author !== 'system' && idForm(author) !== 'data') throw new TypeError(`Not an author: ${author}`)
+    this.actingAs = author
+  }
+
+  /**
+   * Whether this node is trusted (cluster.md CL-1.6): recorded so in the cluster document, or the one node of a dataset
+   * it created and has not attached.
+   */
+  isTrusted(): boolean {
+    const self = this.clusterState.self as (ClusterNode & { trusted?: boolean }) | undefined
+    if (self?.trusted === true) return true
+    // the one node of a dataset it created, browser or not, until it attaches it (cli.md §6)
+    return this.holdsData && this.clusterState.nodes.length === 1 && self?.id === this.nodeId
   }
 
   get isClosed(): boolean {
@@ -216,6 +252,33 @@ export abstract class Core {
       await gate.flush(this.database.database).catch(() => undefined)
       await remote.close()
     }
+  }
+
+  /**
+   * The forbidden writes this core knows of (cluster.md CL-6.8, CL-6.9): those it ended as the publisher, and, on the
+   * orchestrator, those its publisher reported. Each with the node that sent it, when known.
+   */
+  async forbiddenWrites(): Promise<ForbiddenRecord[]> {
+    this.ensureOpen()
+    return forbiddenWrites(this.database.database)
+  }
+
+  /** CL-6.9: keeps a forbidden write, and tells the orchestrator when that is another node, which revokes the sender. */
+  private async reportForbidden(report: ForbiddenWrite): Promise<void> {
+    await recordForbidden(this.database.database, report)
+    if (this.writesClusterDocument()) return
+    const upstream = this.upstream()
+    if (upstream === undefined) return
+    await callCluster(upstream, 'forbidden', { from: this.nodeId, ...report }, this.lifetime.signal).catch(() => undefined)
+  }
+
+  /** The owner of a node, and whether it is trusted, from its `core:node` neuron (CL-1.8); undefined without one. */
+  private async nodeOf(nodeId: string): Promise<{ owner: string | null; trusted: boolean } | undefined> {
+    const [id] = await this.dataset.lookup('core:node', 'node_id', nodeId).catch(() => [])
+    if (id === undefined) return undefined
+    const node = await this.dataset.read(id)
+    if (node === undefined || node.deleted) return undefined
+    return { owner: typeof node.stored['owner'] === 'string' ? node.stored['owner'] : null, trusted: node.stored['trusted'] === true }
   }
 
   /**
@@ -340,7 +403,13 @@ export abstract class Core {
   async [startCore](): Promise<void> {
     if (this.holdsData) {
       // every holder settles what changes; only the publisher's copy ends branches (cluster.md CL-6.3)
-      this.publisher = new Publisher(this.database.database, () => this.isPublisher())
+      const database = this.database.database
+      this.publisher = new Publisher(database, () => this.isPublisher(), Date.now, {
+        // CL-6.8: its author may write it, and the node that sent it may write as that author
+        check: async (revision, sender) => forbidden(async (id) => readCurrent(database, id, false), revision, sender === undefined || sender === this.nodeId ? undefined : await this.nodeOf(sender)),
+        onForbidden: (report) => this.inBackground(this.reportForbidden(report)),
+        self: this.nodeId,
+      })
       this.stopPublisher = this.publisher.follow()
       // and learns which of its own writes gave way (CL-7.1)
       this.supersededWatcher = new SupersededWatcher(this.database.database)
@@ -366,9 +435,9 @@ export abstract class Core {
   }
 
   /** Answers a CouchDB API request from this core's copy, telling the cluster about what it wrote. */
-  protected async answerLocally(request: CouchRequest, signal: AbortSignal): Promise<CouchResponse> {
+  protected async answerLocally(request: CouchRequest, signal: AbortSignal, requester?: string): Promise<CouchResponse> {
     // long-polls end when the core closes; a cancelled relay is not passed down yet, so its wait runs out instead
-    const response = await handleCouchRequest({ database: this.database.database, name: `minderal-${this.datasetId}`, signal, ...(this.publisher === undefined ? {} : { settle: async (ids) => this.publisher?.settle(ids) }) }, request)
+    const response = await handleCouchRequest({ database: this.database.database, name: `minderal-${this.datasetId}`, signal, ...(this.publisher === undefined ? {} : { settle: async (ids) => this.publisher?.settle(ids, requester), arriving: (revisions) => this.publisher?.arriving(revisions, requester) }) }, request)
     this.noteWrites(writtenChanges(request, response))
     return response
   }

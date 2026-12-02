@@ -784,6 +784,25 @@ The design note `docs/design-cli-clustering.md` (2026-12-01) made these rules; p
   - the author a core acts for, and the refusal of a write its author may not make (`not_permitted`);
   - the publisher's check of each revision's author and of the node that sent it, ending forbidden branches first.
 - **Milestones:** the §27 examples; a node that pushes a forbidden write is reported for revocation.
+- **Notes**, choices made while building it, each within the rules:
+  - every write of a core goes through one store, `dataset/authored.ts`, that stamps `@created_by` and `@updated_by`
+    and refuses what its author may not write: the writer's, a run's, an event's and raw writes alike. With no
+    author the keys are left out, which reads `null`;
+  - `core.actAs(author)` sets who a core writes as; `system` only on a trusted node, which until phase 21 is the one
+    node of a dataset that was never attached (CL-1.6 was changed to say so, browsers included);
+  - roles are names on a user; a username is unique, checked through the index;
+  - an update of a definition that logs updates writes its log list (when new), the neuron and the entry as one group;
+    a run's own `@log` entries say who ran it;
+  - a run whose final write is refused fails with that refusal, and writes nothing;
+  - the publisher checks each revision it did not write itself, before anything else of its settling. A pushed
+    revision's sender is noted before it is stored, since the copy's own changes may settle it first. A forbidden
+    revision ends with a mark, so its writer keeps no superseded write; when it followed the published revision, the
+    published content is written again on top of it, so the neuron does not vanish. The same now holds when a group
+    is superseded whole;
+  - the publisher keeps the forbidden writes it ended, and reports them to the orchestrator (`POST
+    _minderal/forbidden`), which accepts reports from the publisher alone and keeps them; revoking is phase 23;
+  - the sender of a revision is known for pushes; a revision the publisher pulls from another holder is checked for
+    its author alone, until phase 23.
 
 ### Phase 20 · The CLI and its orchestrator
 
@@ -1091,7 +1110,7 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 16 Revisions, publishing, superseded writes | done | 24 | 866ea37 |
 | 17 Groups, purges, received writes | done | 25 | 2459813 |
 | 18 Nodes, joining, presence | done | 26 | 696135c |
-| 19 Identity and authorship | | | |
+| 19 Identity and authorship | done | 27 | ce8bd3e |
 | 20 The CLI and its orchestrator | | | |
 | 21 acl@1, invitations and attaching | | | |
 | 22 Capability contracts, targets and secrets | | | |

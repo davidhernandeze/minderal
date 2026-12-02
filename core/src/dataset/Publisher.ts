@@ -1,7 +1,16 @@
 import { isSystemId } from '../neurons/ids.js'
-import { endBranch, follows, generationOf, GROUP_PREFIX, liveLeaves, older, publishedRev, PURGE_PREFIX, recordPublished, writeRevisions, type Revision } from '../storage/revisions.js'
+import type { Refusal } from '../neurons/refusals.js'
+import { endBranch, endKeeping, follows, generationOf, GROUP_PREFIX, liveLeaves, older, publishedRev, PURGE_PREFIX, recordPublished, writeRevisions, type Revision } from '../storage/revisions.js'
 import { applyPurge } from './purges.js'
 import { changeOwnWrites, ownWrites } from './superseded.js'
+
+/** A forbidden revision the publisher ended (CL-6.8), and the node that sent it, when known (CL-6.9). */
+export interface ForbiddenWrite {
+  readonly node: string | null
+  readonly neuron: string
+  readonly rev: string
+  readonly refusal: Refusal
+}
 
 /** Where the publisher keeps how far it settled the changes of its copy. */
 const CHECKPOINT = '_local/minderal-publisher'
@@ -24,10 +33,41 @@ export class Publisher {
   private pending = new Map<string, { readonly id: string; readonly group: string }>()
   private pendingLoaded = false
 
-  constructor(database: PouchDB.Database, isPublisher: () => boolean, now: () => number = Date.now) {
+  /** Why a revision is forbidden (CL-6.8), given the node that sent it when it is known. */
+  private readonly check: (revision: Revision, sender: string | undefined) => Promise<Refusal | undefined>
+  /** Told of each forbidden revision, with the node that sent it (CL-6.9). */
+  private readonly onForbidden: (report: ForbiddenWrite) => void
+
+  constructor(
+    database: PouchDB.Database,
+    isPublisher: () => boolean,
+    now: () => number = Date.now,
+    options: { readonly check?: (revision: Revision, sender: string | undefined) => Promise<Refusal | undefined>; readonly onForbidden?: (report: ForbiddenWrite) => void; readonly self?: string } = {},
+  ) {
     this.database = database
     this.isPublisher = isPublisher
     this.now = now
+    this.check = options.check ?? (async () => undefined)
+    this.onForbidden = options.onForbidden ?? (() => undefined)
+    this.self = options.self
+  }
+
+  /** This core's own node id: what it writes is checked by its store, not again here. */
+  private readonly self: string | undefined
+  /** The node each revision pushed to this copy came from, until it is settled (CL-6.8). */
+  private readonly senders = new Map<string, string>()
+
+  /**
+   * Notes the node that pushes revisions, before they are stored: the settling they set off, from the push or from the
+   * copy's changes, then knows where they came from.
+   */
+  arriving(revisions: readonly { readonly _id: string; readonly _rev?: unknown }[], sender: string | undefined): void {
+    if (sender === undefined) return
+    for (const revision of revisions) if (typeof revision._rev === 'string') this.senders.set(revision._rev, sender)
+  }
+
+  private senderOf(rev: string, sender: string | undefined): string | undefined {
+    return sender ?? this.senders.get(rev)
   }
 
   /**
@@ -92,9 +132,9 @@ export class Publisher {
   }
 
   /** Settles neurons now, after the ones already waiting: what a push is answered after (CL-6.3). */
-  async settle(ids: readonly string[]): Promise<void> {
+  async settle(ids: readonly string[], sender?: string): Promise<void> {
     const run = this.queue.then(async () => {
-      for (const id of ids) await this.settleOne(id).catch(() => undefined)
+      for (const id of ids) await this.settleOne(id, sender).catch(() => undefined)
     })
     this.queue = run
     await run
@@ -119,14 +159,14 @@ export class Publisher {
     return this.published.get(id) ?? (await publishedRev(this.database, id)) ?? null
   }
 
-  private async settleOne(id: string): Promise<void> {
+  private async settleOne(id: string, sender?: string): Promise<void> {
     if (!this.isPublisher()) return
     await this.loadPending()
-    if (id.startsWith(GROUP_PREFIX)) return this.group(id)
+    if (id.startsWith(GROUP_PREFIX)) return this.group(id, sender)
     // a revision that waits for the rest of its group is settled with it
     const groups = new Set([...this.pending.values()].filter((one) => one.id === id).map((one) => one.group))
     if (groups.size > 0) {
-      for (const group of groups) await this.complete(group)
+      for (const group of groups) await this.complete(group, sender)
       if ([...this.pending.values()].some((one) => one.id === id)) return
     }
     // a purge record outside a group waiting is published as it is (CL-9.2 was settled with its group)
@@ -135,16 +175,16 @@ export class Publisher {
       return
     }
     if (isSystemId(id)) return
-    await this.settleNeuron(id)
+    await this.settleNeuron(id, sender)
   }
 
   /** A group record arrived: its writes wait until it holds all of them (CL-8.3). */
-  private async group(groupId: string): Promise<void> {
+  private async group(groupId: string, sender?: string): Promise<void> {
     const record = await this.groupRecord(groupId)
     if (record === undefined) return
     for (const write of record.writes) this.pending.set(write.rev, { id: write.id, group: groupId })
     await this.savePending()
-    await this.complete(groupId)
+    await this.complete(groupId, sender)
   }
 
   private async groupRecord(groupId: string): Promise<(Revision & { writes: { id: string; rev: string }[] }) | undefined> {
@@ -161,7 +201,7 @@ export class Publisher {
    * branches of all of them. A neuron the group created and that was written again since keeps its branch (DS-18.12).
    * Then the group record goes (CL-8.4).
    */
-  private async complete(groupId: string): Promise<void> {
+  private async complete(groupId: string, sender?: string): Promise<void> {
     const record = await this.groupRecord(groupId)
     if (record === undefined) {
       for (const [rev, one] of [...this.pending]) if (one.group === groupId) this.pending.delete(rev)
@@ -178,6 +218,17 @@ export class Publisher {
     }
     let lost = false
     const named = new Set(record.writes.map((write) => write.rev))
+    // a forbidden write takes its whole group with it (CL-6.8)
+    const forbiddenRevs = new Set<string>()
+    for (const revision of revisions) {
+      if (revision._deleted === true || isSystemId(revision._id)) continue
+      const from = this.senderOf(revision._rev, sender)
+      const reason = await this.check(revision, from)
+      if (reason === undefined) continue
+      forbiddenRevs.add(revision._rev)
+      this.onForbidden({ node: from ?? null, neuron: revision._id, rev: revision._rev, refusal: reason })
+      lost = true
+    }
     for (const revision of revisions) {
       const published = this.published.get(revision._id) ?? (await publishedRev(this.database, revision._id))
       const leaves = await liveLeaves(this.database, revision._id)
@@ -194,14 +245,15 @@ export class Publisher {
         for (const leaf of await liveLeaves(this.database, revision._id)) {
           if (!follows(leaf, revision._rev)) continue
           if (generationOf(revision._rev) === 1 && leaf._rev !== revision._rev) continue
-          await endBranch(this.database, leaf, this.now)
+          const published = this.published.get(revision._id) ?? (await publishedRev(this.database, revision._id))
+          await endKeeping(this.database, leaf, published, this.now, forbiddenRevs.has(revision._rev) ? { forbidden: true } : {})
         }
       }
     }
     for (const revision of revisions) {
       if (revision._id.startsWith(PURGE_PREFIX)) {
         if (!lost) await this.publishPurge(revision._id)
-      } else if (!isSystemId(revision._id)) await this.settleNeuron(revision._id)
+      } else if (!isSystemId(revision._id)) await this.settleNeuron(revision._id, sender)
     }
     const leaf = (await liveLeaves(this.database, groupId))[0]
     if (leaf !== undefined) await endBranch(this.database, leaf, this.now)
@@ -246,24 +298,39 @@ export class Publisher {
     }
   }
 
-  private async settleNeuron(id: string): Promise<void> {
+  private async settleNeuron(id: string, sender?: string): Promise<void> {
+    const published = this.published.get(id) ?? (await publishedRev(this.database, id))
     let winner: Revision
     try {
       winner = (await this.database.get(id, { conflicts: true })) as unknown as Revision
     } catch {
       return
     }
-    if (((winner['_conflicts'] as string[] | undefined) ?? []).length === 0) {
+    const single = ((winner['_conflicts'] as string[] | undefined) ?? []).length === 0
+    // nothing new; or this core's own write, which its store checked as it wrote it (DS-27.7)
+    if (single && (winner._rev === published || (sender === this.self && !this.senders.has(winner._rev)))) {
       await this.publish(id, winner._rev)
       return
     }
-    const leaves = await liveLeaves(this.database, id)
+    let leaves = single ? [winner] : await liveLeaves(this.database, id)
+    // forbidden revisions go first, before anything else of the settling (CL-6.8)
+    let ended = false
+    for (const leaf of leaves) {
+      if (leaf._rev === published) continue
+      const from = this.senderOf(leaf._rev, sender)
+      this.senders.delete(leaf._rev)
+      const reason = await this.check(leaf, from)
+      if (reason === undefined) continue
+      await endKeeping(this.database, leaf, published, this.now, { forbidden: true })
+      this.onForbidden({ node: from ?? null, neuron: id, rev: leaf._rev, refusal: reason })
+      ended = true
+    }
+    if (ended) leaves = await liveLeaves(this.database, id)
     if (leaves.length <= 1) {
       if (leaves[0] !== undefined) await this.publish(id, leaves[0]._rev)
       return
     }
     // what follows the published revision continues it; of several, the oldest goes first (CL-6.4)
-    const published = this.published.get(id) ?? (await publishedRev(this.database, id))
     const continuing = published === undefined ? [] : leaves.filter((leaf) => follows(leaf, published))
     const pool = continuing.length > 0 ? continuing : leaves
     const kept = [...pool].sort((a, b) => older(a._rev, b._rev))[0] as Revision

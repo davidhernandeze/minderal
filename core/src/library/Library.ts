@@ -4,6 +4,7 @@ import { Primitives, type Configured, type Declaration, type DefinitionSource, t
 import { libraryCode } from './code/index.js'
 import { appDefinitions } from './definitions/app.js'
 import { baseDefinitions } from './definitions/base.js'
+import { identityDefinitions, identityPrimitives } from './definitions/identity.js'
 import { conversionDefinitions } from './definitions/conversions.js'
 import { functionDeclarations, functionDefinitions } from './definitions/functions.js'
 import { queryDefinitions } from './definitions/queries.js'
@@ -166,6 +167,7 @@ export const library = new Library(
     withUiEntries([
       ...baseDefinitions,
       ...primitiveDefinitions,
+      ...identityPrimitives,
       ...listDefinitions,
       ...appDefinitions,
       ...conversionDefinitions,
@@ -175,6 +177,7 @@ export const library = new Library(
       ...uiDefinitions,
       ...areaDefinitions,
       ...definerDefinitions,
+      ...identityDefinitions,
     ]),
   ),
   libraryCode,

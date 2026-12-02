@@ -156,12 +156,23 @@ export class SupersededWatcher {
       // the publisher ended its branch, or a published revision that does not follow it is current (CL-7.1)
       const lost = !alive || (!kept && currentLeaf !== undefined && published !== undefined && currentLeaf._rev === published)
       if (lost) {
-        learned.push(await this.keep(id, write, current?._rev ?? null))
+        // a write the publisher ended as forbidden is not kept (cluster.md CL-6.8)
+        if (!(await this.endedAsForbidden(id, write.rev))) learned.push(await this.keep(id, write, current?._rev ?? null))
         settled.add(write.rev)
       } else if (kept && currentLeaf !== undefined && !mine.has(currentLeaf._rev)) settled.add(write.rev)
     }
     if (settled.size > 0) await changeOwnWrites(this.database, id, (writes) => writes.filter((write) => !settled.has(write.rev)))
     for (const write of learned) for (const listener of this.listeners) listener(write)
+  }
+
+  /** Whether the branch of a revision was ended by a deletion marked forbidden. */
+  private async endedAsForbidden(id: string, rev: string): Promise<boolean> {
+    try {
+      const found = (await this.database.get(id, { open_revs: 'all', revs: true })) as unknown as { ok?: Revision }[]
+      return found.some((one) => one.ok !== undefined && one.ok._deleted === true && one.ok['forbidden'] === true && follows(one.ok, rev))
+    } catch {
+      return false
+    }
   }
 
   private async keep(id: string, write: OwnWrite, by: string | null): Promise<SupersededWrite> {

@@ -38,6 +38,8 @@ export interface CouchContext {
   readonly signal?: AbortSignal
   /** Settles the neurons a push stored, before it is answered (cluster.md CL-6.3). */
   readonly settle?: (ids: readonly string[]) => Promise<void>
+  /** Told of the revisions a push brings, before they are stored, so their sender is known (CL-6.8). */
+  readonly arriving?: (revisions: readonly { readonly _id: string; readonly _rev?: unknown }[]) => void
 }
 
 /** Answers one request. Errors the API defines come back as responses; anything else throws. */
@@ -188,6 +190,7 @@ async function bulkDocs(context: CouchContext, body: unknown): Promise<CouchResp
     const written = results.map((result) => ('error' in result ? { id: result.id, error: 'conflict', reason: 'Document update conflict.' } : { ok: true, id: result.id, rev: result.rev }))
     return { status: 201, json: [...written, ...forbidden, ...refused] }
   }
+  context.arriving?.(allowed)
   const written = allowed.length === 0 ? [] : await database.bulkDocs(allowed, { new_edits: false })
   await context.settle?.(allowed.map((doc) => doc._id).filter((id) => !id.startsWith('_')))
   return { status: 201, json: [...written, ...forbidden, ...refused] }

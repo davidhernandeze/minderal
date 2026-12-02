@@ -3,6 +3,7 @@ import { isSeq, parseChangeNotice, type ChangeNotice, type Presence, type Seq } 
 import type { ChannelSink } from '../cluster/RelayHub.js'
 import { parseAnnouncement, type ClusterDocument, type NodeAnnouncement } from '../cluster/ClusterDocument.js'
 import { NODE_HEADER } from '../cluster/delegate.js'
+import type { ForbiddenWrite } from '../dataset/Publisher.js'
 import type { Frame } from '../cluster/frames.js'
 import type { CouchRequest, CouchResponse } from '../database/couchApi.js'
 import { HttpError, readJson, sendJson } from './http.js'
@@ -16,6 +17,8 @@ export interface EndpointHost {
   status(): Promise<{ cluster: ClusterDocument; online: readonly Presence[]; holdsData: boolean }>
   join(announcement: NodeAnnouncement): Promise<{ nodeId: string; cluster: unknown }>
   announce(nodeId: string, announcement: NodeAnnouncement): Promise<unknown>
+  /** The publisher reports a forbidden write (cluster.md CL-6.9). */
+  forbidden(from: string, report: ForbiddenWrite): Promise<void>
   isMember(nodeId: string): boolean
   invoke(capabilityId: string): Invocation | undefined
   /**
@@ -102,6 +105,19 @@ export class DatasetEndpoint implements Mount {
       const announcement = parse(() => parseAnnouncement(field(body, 'node')))
       const { nodeId, cluster } = await this.host.join(announcement)
       return sendJson(response, 201, { dataset: this.name.replace(/^minderal-/, ''), nodeId, cluster })
+    }
+    if (action === 'forbidden' && rest.length === 0 && method === 'POST') {
+      const body = await readJson(request)
+      const from = field(body, 'from')
+      const node = field(body, 'node')
+      const neuron = field(body, 'neuron')
+      const rev = field(body, 'rev')
+      const refused = field(body, 'refusal')
+      if (typeof from !== 'string' || typeof neuron !== 'string' || typeof rev !== 'string' || (node !== null && typeof node !== 'string') || typeof refused !== 'object' || refused === null) {
+        throw new HttpError(400, 'bad_request', 'A report needs from, node, neuron, rev and refusal')
+      }
+      await this.host.forbidden(from, { node: node as string | null, neuron, rev, refusal: refused as ForbiddenWrite['refusal'] })
+      return sendJson(response, 201, { ok: true })
     }
     if (action === 'announce' && rest.length === 0 && method === 'POST') {
       const body = await readJson(request)

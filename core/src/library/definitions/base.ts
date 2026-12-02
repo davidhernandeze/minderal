@@ -19,6 +19,9 @@ export const baseDefinitions: readonly StoredNeuron[] = [
       '@parent': { '@extends': 'core:neuron', '@nullable': true },
       '@position': { '@extends': 'core:position', '@nullable': true },
       '@logs': { '@extends': 'core:log-list', '@nullable': true },
+      // DS-27.4: who made the first write, and the last
+      '@created_by': { '@extends': 'core:author-id', '@nullable': true },
+      '@updated_by': { '@extends': 'core:author-id', '@nullable': true },
     },
     // DS-25.11
     '@indexed_by': ['@created_at'],
@@ -32,6 +35,9 @@ export const baseDefinitions: readonly StoredNeuron[] = [
       '@description': { '@extends': 'core:string', '@nullable': true, '@max': 1000, '@multiline': true },
       '@unique': { '@extends': 'core:boolean', '@default': false },
       '@from': { '@extends': 'core:from-dictionary', '@nullable': true },
+      // DS-27.5, DS-27.8
+      '@written_by_roles': { '@extends': 'core:inline-list', '@items_extend': 'core:member-name', '@max_items': 64, '@nullable': true },
+      '@log_updates': { '@extends': 'core:boolean', '@default': false },
     },
   },
   {

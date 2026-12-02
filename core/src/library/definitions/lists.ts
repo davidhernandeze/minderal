@@ -26,6 +26,8 @@ export const listDefinitions: readonly StoredNeuron[] = [
     '@fields': {
       '@event_type': 'core:neuron-log-event',
       '@message': { '@extends': 'core:string', '@max': 299 },
+      // DS-27.9
+      '@triggered_by': { '@extends': 'core:user', '@nullable': true },
     },
   },
 ]

@@ -1,4 +1,5 @@
 import { DATABASE_CAPABILITY, publisherOf } from './cluster/ClusterDocument.js'
+import { recordForbidden } from './dataset/forbidden.js'
 import { databaseCapability } from './capabilities/database/contract.js'
 import type { ServeOptions } from './capabilities/serve/contract.js'
 import type { ChangeNotice, Presence } from './cluster/channel.js'
@@ -167,6 +168,12 @@ export class ServerCore extends Core {
       }),
       join: async (announcement) => this.admit(announcement),
       announce: async (nodeId, announcement) => this.record(nodeId, announcement),
+      // CL-6.9: the publisher reports a forbidden write; the orchestrator keeps it, to revoke the node (CL-12.3)
+      forbidden: async (from, report) => {
+        this.requireOrchestrator()
+        if (this.cluster.publisher?.id !== from) throw new HttpError(403, 'forbidden', 'Only the publisher reports forbidden writes')
+        await recordForbidden(this.database.database, report)
+      },
       isMember: (nodeId) => this.cluster.nodes.some((node) => node.id === nodeId),
       invoke: (capabilityId) => {
         const entry = this.platform.capabilities.forwardable(capabilityId)
@@ -204,7 +211,7 @@ export class ServerCore extends Core {
    * only when given. With none online, 503: replicators retry, and the data is there again once a holder is.
    */
   private async answer(request: CouchRequest, requester: string | undefined, signal: AbortSignal, target?: string): Promise<CouchResponse> {
-    if (this.holdsData && (target === undefined || target === this.nodeId)) return this.answerLocally(request, signal)
+    if (this.holdsData && (target === undefined || target === this.nodeId)) return this.answerLocally(request, signal, requester)
     const hub = this.hub
     const holders = this.cluster
       .nodesWith(databaseCapability)

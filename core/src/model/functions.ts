@@ -707,6 +707,8 @@ export class Runner {
       await this.copy().bulk(documents)
     } catch (error) {
       if (error instanceof DocumentConflictError) throw new Failed([refusal('behind', 'DS-18.18', [], { current: null })], 'the end of the run')
+      // a write its author may not make fails the run, which writes nothing (DS-27.7, DS-24.16)
+      if (error instanceof NeuronRefusedError) throw new Failed(error.refusals, 'the end of the run')
       throw error
     }
     return written.map((document) => document._id)

@@ -96,6 +96,8 @@ describe('§20 keys of a neuron', () => {
       '@parent': { '@extends': 'core:neuron', '@nullable': true },
       '@position': { '@extends': 'core:position', '@nullable': true },
       '@logs': { '@extends': 'core:log-list', '@nullable': true },
+      '@created_by': { '@extends': 'core:author-id', '@nullable': true },
+      '@updated_by': { '@extends': 'core:author-id', '@nullable': true },
     })
     // DS-25.11
     expect(neuron['@indexed_by']).toEqual(['@created_at'])
@@ -112,6 +114,8 @@ describe('§20 keys of a neuron', () => {
         '@description': { '@extends': 'core:string', '@nullable': true, '@max': 1000, '@multiline': true },
         '@unique': { '@extends': 'core:boolean', '@default': false },
         '@from': { '@extends': 'core:from-dictionary', '@nullable': true },
+        '@written_by_roles': { '@extends': 'core:inline-list', '@items_extend': 'core:member-name', '@max_items': 64, '@nullable': true },
+        '@log_updates': { '@extends': 'core:boolean', '@default': false },
       },
     })
   })
@@ -229,10 +233,11 @@ describe('§22 lists', () => {
     expect(stored('core:log-list')).toMatchObject({ '@extends': 'core:list', '@fields': { '@items_extend': { '@default': 'core:neuron-log' } } })
   })
 
-  it('DS-22.18: a log entry has an event type and a message', () => {
+  it('DS-22.18, DS-27.9: a log entry has an event type, a message, and the user who triggered it', () => {
     expect(stored('core:neuron-log')['@fields']).toEqual({
       '@event_type': 'core:neuron-log-event',
       '@message': { '@extends': 'core:string', '@max': 299 },
+      '@triggered_by': { '@extends': 'core:user', '@nullable': true },
     })
   })
 })
