@@ -131,6 +131,24 @@ export class Publisher {
     }
   }
 
+  /**
+   * CL-12.5: a copy named publisher settles everything it holds, the writes it made before as well: until then they
+   * were not published, and its feed had passed them.
+   */
+  async rescan(): Promise<void> {
+    const run = this.queue.then(async () => {
+      let since: number | string = 0
+      while (true) {
+        const page: PouchDB.Core.ChangesResponse<object> = await this.database.changes({ since, limit: 500 })
+        for (const change of page.results) if (!change.id.startsWith('_')) await this.settleOne(change.id).catch(() => undefined)
+        since = page.last_seq
+        if (page.results.length < 500) break
+      }
+    })
+    this.queue = run.catch(() => undefined)
+    await run
+  }
+
   /** Settles neurons now, after the ones already waiting: what a push is answered after (CL-6.3). */
   async settle(ids: readonly string[], sender?: string): Promise<void> {
     const run = this.queue.then(async () => {

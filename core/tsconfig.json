@@ -23,6 +23,9 @@
       ],
       "@minderal/core/testing": [
         "./src/testing.ts"
+      ],
+      "@minderal/core/server": [
+        "./src/server.ts"
       ]
     }
   },

@@ -9,6 +9,8 @@ export interface RegistryEntry {
   readonly bootstrap: readonly string[]
   /** The token its orchestrator gave this node when it joined (cli.md CLI-4.2). */
   readonly token?: string
+  /** It left its cluster, or was removed (cluster.md CL-12.2): its copy exchanges no more writes. */
+  readonly left?: boolean
 }
 
 interface RegistryDocument {
@@ -18,6 +20,7 @@ interface RegistryDocument {
   readonly storage: StorageDescriptor
   readonly bootstrap: readonly string[]
   readonly token?: string
+  readonly left?: boolean
 }
 
 export class Registry {
@@ -35,7 +38,7 @@ export class Registry {
     try {
       const document: unknown = await this.handle.database.get(datasetId)
       if (!isRegistryDocument(document)) return undefined
-      return { datasetId: document._id, nodeId: document.nodeId, storage: document.storage, bootstrap: document.bootstrap, ...(document.token === undefined ? {} : { token: document.token }) }
+      return { datasetId: document._id, nodeId: document.nodeId, storage: document.storage, bootstrap: document.bootstrap, ...(document.token === undefined ? {} : { token: document.token }), ...(document.left === true ? { left: true } : {}) }
     } catch (error) {
       if (isNotFound(error)) return undefined
       throw error
@@ -61,7 +64,7 @@ export class Registry {
     } catch (error) {
       if (!isNotFound(error)) throw error
     }
-    await this.handle.database.put({ _id: entry.datasetId, ...(rev === undefined ? {} : { _rev: rev }), nodeId: entry.nodeId, storage: entry.storage, bootstrap: entry.bootstrap, ...(entry.token === undefined ? {} : { token: entry.token }) })
+    await this.handle.database.put({ _id: entry.datasetId, ...(rev === undefined ? {} : { _rev: rev }), nodeId: entry.nodeId, storage: entry.storage, bootstrap: entry.bootstrap, ...(entry.token === undefined ? {} : { token: entry.token }), ...(entry.left === true ? { left: true } : {}) })
   }
 
   async close(): Promise<void> {

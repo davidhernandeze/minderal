@@ -1,12 +1,13 @@
 import type { SupersededWrite } from '@minderal/core'
 import { rawDocuments } from '@minderal/core/testing'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, inject, it } from 'vitest'
 import { openDataset } from '@minderal/core'
 import { freshHome, joinTracked, track } from '../support/datasets.js'
 import { HarnessCluster } from '../support/harness.js'
 
 /** Publishing and superseded writes across a cluster (cluster.md §6, §7; dataset.md DS-3.4, DS-3.5), in both runtimes. */
 
+const runtime = inject('runtime')
 const LAMP = 'data:0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a1a3b'
 
 async function until(check: () => Promise<boolean>, timeout = 8000): Promise<void> {
@@ -73,13 +74,20 @@ describe('cluster.md §7 superseded writes, across a cluster', () => {
 })
 
 describe('cluster.md §6 the publisher', () => {
-  it('CL-6.1: the orchestrator when it holds a copy; otherwise the first holder that joins, which the orchestrator names', async () => {
+  it('CL-6.1: the orchestrator when it holds a copy; otherwise the first trusted holder that joins, which the orchestrator names; a node that is not trusted never', async () => {
     const holding = await HarnessCluster.start()
     const member = await joinTracked(holding.endpoint)
     expect(member.cluster.publisher?.id).toBe(holding.nodeId)
     expect(member.isPublisher()).toBe(false)
     const dataless = await HarnessCluster.start({ storage: 'none' })
     const first = await joinTracked(dataless.endpoint)
+    if (runtime !== 'nodejs') {
+      // a browser is never trusted (CL-1.6), so never the publisher
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      expect(first.cluster.publisher).toBeUndefined()
+      expect(first.isPublisher()).toBe(false)
+      return
+    }
     await until(async () => first.cluster.publisher !== undefined)
     expect(first.cluster.publisher?.id).toBe(first.nodeId)
     expect(first.isPublisher()).toBe(true)

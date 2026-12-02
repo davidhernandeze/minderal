@@ -19,7 +19,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createDataset, joinDataset, openDataset, type Core } from '../../core/src/index.ts'
+import { createDataset, joinDataset, openDataset, type Core, type NodeAnnouncement } from '../../core/src/index.ts'
 import { seed, selfEvolved } from './seed.ts'
 
 const relayMode = process.env.DEV_CLUSTER_MODE === 'relay'
@@ -84,11 +84,15 @@ async function main(): Promise<void> {
   process.on('SIGTERM', () => void shutdown())
 }
 
+/** A cluster without the CLI: its orchestrator trusts the Node.js members it starts (cluster.md CL-1.6), never a browser. */
+const trust = (node: NodeAnnouncement): boolean => node.runtime === 'nodejs'
+
 async function create(): Promise<Core[]> {
   const orchestrator = await createDataset({
     home: join(root, 'orchestrator'),
     name: relayMode ? 'Relay orchestrator' : 'Dev orchestrator',
     presence,
+    trust,
     ...(relayMode ? { storage: { engine: 'none' } as const } : {}),
   })
   const endpoint = await orchestrator.serve({ host, port, origins })
@@ -113,7 +117,7 @@ async function create(): Promise<Core[]> {
 }
 
 async function reopen(state: State): Promise<Core[]> {
-  const orchestrator = await openDataset(state.datasetId, { home: join(root, 'orchestrator'), presence })
+  const orchestrator = await openDataset(state.datasetId, { home: join(root, 'orchestrator'), presence, trust })
   await orchestrator.serve({ host, port, origins })
   const members: Core[] = []
   for (const member of state.members) {

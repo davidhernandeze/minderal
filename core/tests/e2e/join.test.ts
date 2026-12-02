@@ -25,6 +25,8 @@ describe('joinDataset()', () => {
       os: expect.any(String),
       joinedAt: expect.any(String),
       announcedAt: expect.any(String),
+      // the harness, a cluster without the CLI, trusts the Node.js nodes that join it (CL-1.6)
+      ...(runtime === 'nodejs' ? { trusted: true } : {}),
     })
     expect((await cluster.nodes()).map((node) => node.id)).toEqual([cluster.nodeId, core.nodeId])
   })

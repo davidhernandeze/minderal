@@ -56,6 +56,17 @@ export interface LocalNode {
   readonly main: boolean
 }
 
+/** A node revoked for a forbidden write, and why (CL-12.3). */
+export interface RevokedNode {
+  readonly node: string
+  readonly name: string | null
+  readonly owner: string | null
+  readonly at: string
+  readonly neuron: string
+  readonly rev: string
+  readonly refusal: unknown
+}
+
 /** A node token as kept: its hash, its cluster and its node (CLI-4.2). */
 interface NodeTokenRecord {
   readonly _id: string
@@ -190,6 +201,29 @@ export class OrchestratorState {
     const record: NodeTokenRecord = { _id: `node-token:${hashToken(token)}`, cluster, node }
     await this.database.put(record)
     return token
+  }
+
+  /** CL-12.1: a node's tokens end when it leaves or is removed. */
+  async endNodeTokens(cluster: string, node: string): Promise<void> {
+    const found = await this.database.allDocs({ startkey: 'node-token:', endkey: 'node-token:\uffff', include_docs: true })
+    const ended = found.rows.filter((row) => {
+      const record = row.doc as unknown as NodeTokenRecord
+      return record.cluster === cluster && record.node === node
+    })
+    if (ended.length > 0) await this.database.bulkDocs(ended.map((row) => ({ _id: row.id, _rev: row.value.rev, _deleted: true })))
+  }
+
+  /** CL-12.3: why a node was revoked, for admins. */
+  async recordRevoked(cluster: string, record: RevokedNode): Promise<void> {
+    await this.database.put({ _id: `revoked:${cluster}:${record.node}`, ...record }).catch(() => undefined)
+  }
+
+  async revoked(cluster: string): Promise<RevokedNode[]> {
+    const found = await this.database.allDocs({ startkey: `revoked:${cluster}:`, endkey: `revoked:${cluster}:\uffff`, include_docs: true })
+    return found.rows.map((row) => {
+      const { _id, _rev, ...record } = row.doc as unknown as RevokedNode & { _id: string; _rev: string }
+      return record
+    })
   }
 
   /** The node a token is of, in a cluster; undefined for none. */

@@ -191,6 +191,12 @@ export class RelayHub {
     this.finish(entry)
   }
 
+  /** Ends a node's channel: it left, or was removed (cluster.md CL-12.1). */
+  remove(nodeId: string): void {
+    const channel = this.channels.get(nodeId)
+    if (channel !== undefined) this.disconnect(channel)
+  }
+
   private disconnect(channel: Channel): void {
     this.drop(channel, true)
   }

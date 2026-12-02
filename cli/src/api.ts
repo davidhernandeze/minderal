@@ -96,8 +96,10 @@ export class ControlApi {
       }
       await this.route(request.method ?? 'GET', path, token, request, response)
     } catch (error) {
-      const known = error instanceof ApiError ? error : new ApiError(500, 'error', 'Something went wrong')
-      if (!(error instanceof ApiError)) this.onError?.(error)
+      // the cluster's own refusals keep their status (cluster.md); anything else is unexpected, and logged
+      const status = (error as { status?: unknown }).status
+      const known = error instanceof ApiError ? error : typeof status === 'number' && status < 500 ? new ApiError(status, String((error as { code?: unknown }).code ?? 'error'), (error as Error).message) : new ApiError(500, 'error', 'Something went wrong')
+      if (known.status >= 500) this.onError?.(new Error(`${request.method ?? 'GET'} ${request.url ?? ''}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`))
       if (response.headersSent) response.end()
       else send(response, known.status, { error: known.code, reason: known.message })
     }
@@ -179,7 +181,7 @@ export class ControlApi {
     // changing or removing a user: an admin, or the user for their own password (CP-4.3)
     if (what === 'users' && which !== undefined && more === undefined && (method === 'PATCH' || method === 'DELETE')) {
       if (token === undefined) throw new ApiError(401, 'unauthorized', 'A session is needed')
-      if (method === 'DELETE') return send(response, 200, await host.acl(cluster, { op: 'remove_user', as: token, username: which }))
+      if (method === 'DELETE') return send(response, 200, await host.removeUser(cluster, token, which))
       const body = record(await readJson(request))
       if (typeof body['password'] === 'string') await host.acl(cluster, { op: 'set_password', as: token, username: which, password: body['password'] })
       if (Array.isArray(body['roles'])) await host.acl(cluster, { op: 'set_roles', as: token, username: which, roles: body['roles'].filter((role): role is string => typeof role === 'string') })
@@ -219,6 +221,20 @@ export class ControlApi {
       if (typeof body['value'] !== 'string') throw new ApiError(400, 'bad_request', 'A secret needs a value')
       return send(response, 200, await host.setSecret(cluster, token, which, body['value'], typeof body['description'] === 'string' ? body['description'] : undefined))
     }
+    // removing a node: an admin, or its owner (CL-12.1)
+    if (what === 'nodes' && which !== undefined && more === undefined && method === 'DELETE') {
+      await host.removeNodeFor(cluster, token, which)
+      return send(response, 200, {})
+    }
+    // why each node was revoked, for admins (CL-12.3)
+    if (what === 'revoked' && which === undefined && method === 'GET') return send(response, 200, { revoked: await host.revoked(cluster, token) })
+    // another publisher, once the one before is gone (CL-12.5)
+    if (what === 'publisher' && which === undefined && method === 'PUT') {
+      const body = record(await readJson(request))
+      if (typeof body['node'] !== 'string') throw new ApiError(400, 'bad_request', 'Naming a publisher needs the node')
+      await host.namePublisher(cluster, token, body['node'])
+      return send(response, 200, { publisher: body['node'] })
+    }
     // the cluster's rules (CL-1.8), by an admin
     if (what === 'rules' && which === undefined && method === 'PUT') {
       await host.admin(cluster, token)
@@ -242,6 +258,12 @@ export class ControlApi {
       return send(response, 200, await host.join(cluster, token, record(await readJson(request))))
     }
     const node = await host.nodeOf(cluster, token)
+    // CL-12.1: a node leaves by telling the orchestrator, which ends its token
+    if (path[0] === '_minderal' && path[1] === 'leave' && path.length === 2 && request.method === 'POST') {
+      if (node === undefined) throw new ApiError(token === undefined ? 401 : 403, 'not_permitted', 'A node token of this cluster is needed')
+      await host.removeNode(cluster, node)
+      return send(response, 200, { ok: true })
+    }
     if (node === undefined) {
       const statusWithInvitation = path[0] === '_minderal' && path[1] === 'status' && path.length === 2 && (await host.invitationFor(cluster, token)) !== undefined
       if (!statusWithInvitation) throw new ApiError(token === undefined ? 401 : 403, token === undefined ? 'unauthorized' : 'not_permitted', 'A node token of this cluster is needed')

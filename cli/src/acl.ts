@@ -131,7 +131,7 @@ export class Acl {
           const current = await core.dataset.read(record.user)
           if (current !== undefined && !current.deleted) await core.dataset.delete(record.user, current.rev)
         })
-        return {}
+        return { user: record.user, username: request.username }
       }
     }
   }
@@ -267,6 +267,19 @@ export class Acl {
   /** Writes as `system`, one work at a time on this core (DS-27.2). */
   async asSystem<T>(core: Core, work: () => Promise<T>): Promise<T> {
     return asSystem(core, work)
+  }
+
+  /** The `core:node` neurons the main node made, by node id (CL-1.8): to delete each once its node is gone (CL-12.1). */
+  async recorded(): Promise<Map<string, string>> {
+    const found = await this.database.allDocs({ startkey: 'node:', endkey: 'node:\uffff', include_docs: true })
+    return new Map(found.rows.map((row) => [row.id.slice('node:'.length), (row.doc as unknown as { neuron: string }).neuron]))
+  }
+
+  async record(nodeId: string, neuron: string | null): Promise<void> {
+    const current = await this.get<{ _id: string; _rev: string; neuron: string }>(`node:${nodeId}`)
+    if (neuron === null) {
+      if (current !== undefined) await this.database.remove(current as unknown as PouchDB.Core.RemoveDocument)
+    } else if (current?.neuron !== neuron) await this.database.put({ _id: `node:${nodeId}`, ...(current === undefined ? {} : { _rev: current._rev }), neuron })
   }
 
   /** The cluster's `core:cluster` neuron, as setting up made it (CL-1.8). */

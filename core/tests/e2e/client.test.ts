@@ -102,7 +102,7 @@ describe('client mode: a core without a copy of the dataset', () => {
 
 describe.runIf(runtime === 'nodejs')("an orchestrator without data, using its members' data", () => {
   it('reads and writes documents through a member holding them', async () => {
-    const orchestrator = await createTracked({ storage: { engine: 'none' }, presence: { heartbeatMs: 200, leaseMs: 1000 } })
+    const orchestrator = await createTracked({ storage: { engine: 'none' }, presence: { heartbeatMs: 200, leaseMs: 1000 }, trust: (node) => node.runtime === 'nodejs' })
     const endpoint = await orchestrator.serve()
     await expect(rawDocuments(orchestrator).list()).rejects.toThrow(CapabilityUnavailableError)
 
@@ -118,7 +118,7 @@ describe.runIf(runtime === 'nodejs')("an orchestrator without data, using its me
 
 describe.runIf(runtime === 'nodejs')('cluster.md CL-2.2, CL-3.4: the publisher first', () => {
   it('a core without a copy, and a node that joins, are served by the publisher while it is online, and by another holder when it is not', async () => {
-    const orchestrator = await createTracked({ storage: { engine: 'none' }, presence: { heartbeatMs: 200, leaseMs: 1000 } })
+    const orchestrator = await createTracked({ storage: { engine: 'none' }, presence: { heartbeatMs: 200, leaseMs: 1000 }, trust: (node) => node.runtime === 'nodejs' })
     const endpoint = await orchestrator.serve()
     const publisher = await joinTracked(endpoint)
     const other = await joinTracked(endpoint)

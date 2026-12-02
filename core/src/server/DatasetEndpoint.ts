@@ -21,6 +21,8 @@ export interface EndpointHost {
   /** The publisher reports a forbidden write (cluster.md CL-6.9). */
   forbidden(from: string, report: ForbiddenWrite): Promise<void>
   isMember(nodeId: string): boolean
+  /** A node leaves the cluster (CL-12.1). */
+  leave(nodeId: string): Promise<void>
   invoke(capabilityId: string, caller: Caller): Invocation | undefined
   /**
    * Answers a CouchDB API request: from the local copy, or relayed to a member holding the data — to
@@ -119,6 +121,14 @@ export class DatasetEndpoint implements Mount {
       }
       await this.host.forbidden(from, { node: node as string | null, neuron, rev, refusal: refused as ForbiddenWrite['refusal'] })
       return sendJson(response, 201, { ok: true })
+    }
+    // CL-12.1: a node leaves by telling the orchestrator
+    if (action === 'leave' && rest.length === 0 && method === 'POST') {
+      this.requireMember(request)
+      const nodeId = nodeHeader(request)
+      if (nodeId === undefined) throw new HttpError(400, 'bad_request', 'A node leaves as itself')
+      await this.host.leave(nodeId)
+      return sendJson(response, 200, { ok: true })
     }
     if (action === 'announce' && rest.length === 0 && method === 'POST') {
       const body = await readJson(request)

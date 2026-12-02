@@ -45,6 +45,11 @@ export interface ClusterDocument {
   readonly nodes: readonly ClusterNode[]
   /** The node whose copy publishes, when the orchestrator holds none (cluster.md CL-6.1). */
   readonly publisher?: string
+  /**
+   * Whether its main node keeps the meta neurons (CL-1.8), as in a cluster of the CLI: a node then offers only what its
+   * `core:node` neuron enables (CL-1.9), and serves a core without a copy only when trusted (CL-3.4).
+   */
+  readonly meta?: boolean
 }
 
 /** The node whose copy publishes (CL-6.1): the one recorded, or else the orchestrator when it holds a copy. */

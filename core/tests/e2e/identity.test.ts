@@ -49,11 +49,17 @@ describe('§27 users and authors', () => {
     expect(() => core.actAs('nobody')).toThrow(TypeError)
   })
 
-  it('DS-27.2, cluster.md CL-1.6: a node that joined a cluster is not trusted, and cannot act as system', async () => {
+  it('DS-27.2, cluster.md CL-1.6: a node that joined a cluster is not trusted unless the orchestrator admits it so, and only then acts as system', async () => {
     const cluster = await HarnessCluster.start()
     const member = await joinTracked(cluster.endpoint)
-    expect(member.isTrusted()).toBe(false)
-    expect(() => member.actAs('system')).toThrow(NeuronRefusedError)
+    // the harness trusts the Node.js nodes that join it; a browser, never
+    expect(member.isTrusted()).toBe(runtime === 'nodejs')
+    if (runtime !== 'nodejs') expect(() => member.actAs('system')).toThrow(NeuronRefusedError)
+    if (runtime !== 'nodejs') return
+    const orchestrator = await createTracked()
+    const plain = await joinTracked(await orchestrator.serve())
+    expect(plain.isTrusted()).toBe(false)
+    expect(() => plain.actAs('system')).toThrow(NeuronRefusedError)
   })
 })
 

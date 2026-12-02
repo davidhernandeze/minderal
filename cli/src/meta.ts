@@ -22,6 +22,7 @@ export function mirrorNodes(core: Core, acl: Acl, log: (line: string) => void): 
         again = false
         if (core.isClosed || !(await acl.isSetUp())) break
         for (const node of core.cluster.nodes) await mirror(core, acl, node).catch((error: unknown) => log(`could not record node ${node.id}: ${String(error)}`))
+        await gone(core, acl).catch((error: unknown) => log(`could not delete the nodes that left: ${String(error)}`))
         await mainNode(core, acl).catch((error: unknown) => log(`could not record the main node: ${String(error)}`))
       } while (again && !core.isClosed)
     })().finally(() => {
@@ -46,6 +47,7 @@ async function mirror(core: Core, acl: Acl, node: ClusterNode): Promise<void> {
   if (current === undefined || current.deleted || Object.entries(values).some(([key, value]) => !same(current!.stored[key] ?? (key === 'trusted' ? false : null), value))) {
     current = await acl.asSystem(core, async () => (current === undefined || current.deleted ? core.dataset.create('core:node', values) : core.dataset.update(current.id, current.rev, values)))
   }
+  await acl.record(node.id, current.id)
   // its capabilities, in a list of its own
   let list = current.stored['capabilities']
   if (typeof list !== 'string') {
@@ -74,6 +76,17 @@ async function mirror(core: Core, acl: Acl, node: ClusterNode): Promise<void> {
       if (have === undefined) await core.dataset.create('core:capability', { ...wanted, '@parent': list as string })
       else await core.dataset.update(have.id, have.rev, wanted)
     })
+  }
+}
+
+/** CL-12.1: a node that left or was removed has its `core:node` neuron deleted, by `system`. */
+async function gone(core: Core, acl: Acl): Promise<void> {
+  const present = new Set(core.cluster.nodes.map((node) => node.id))
+  for (const [nodeId, neuron] of await acl.recorded()) {
+    if (present.has(nodeId)) continue
+    const current = await core.dataset.read(neuron)
+    if (current !== undefined && !current.deleted) await acl.asSystem(core, async () => core.dataset.delete(neuron, current.rev))
+    await acl.record(nodeId, null)
   }
 }
 

@@ -766,6 +766,27 @@ Deferred in phase 7, and built after phase 15, when T5 needed them.
   and fill what is missing: copying from the publisher on joining (CL-2.2), and the publisher first in client mode
   (CL-3.4).
 - **Milestone:** `npm run rules -- --missing` reports nothing outside the deferred and review lists.
+- **Decisions**, asked on 2026-12-01 and written into the specs:
+  - a cluster run without the CLI (the app's development cluster, the core's test harness) has its orchestrator admit
+    the Node.js nodes that join as trusted, by an option of `createDataset` and `openDataset`; browsers never (CL-1.6);
+  - a main node without a copy is deferred (`cli.md`), and refused with `not_available` until then;
+  - `GET /clusters/<id>/revoked` and `PUT /clusters/<id>/publisher` join the control API; revoking happens by itself
+    when the publisher reports a forbidden write.
+- **Notes**, choices made while building it, each within the rules:
+  - the cluster document says when the cluster keeps meta neurons (`meta`), as the CLI's do: CL-1.9 and CP-2.3 apply
+    there, and a core without a copy is served by trusted holders alone (CL-3.4). Clusters without the CLI behave as
+    before;
+  - a holder that serves a core without a copy refuses its writes unless that core's owner wrote them, as the
+    publisher does (CL-6.8): the write is the holder's own, with the owner as its author (CL-3.4);
+  - the orchestrator's relay tells a holder which node sent a CouchDB request, as its token says, so the publisher
+    judges, reports and revokes it (CL-6.8, CL-6.9, CL-12.3) behind a relay as well;
+  - `core.leave()` tells the orchestrator, records in the registry that the node left, its token ended, and closes the
+    core; opened again it reaches no orchestrator (`core.left`), its copy all there. The CLI ends a node's tokens when it
+    leaves, is removed or is revoked, and the main node deletes its `core:node` neuron;
+  - a copy named publisher settles everything it holds, the writes it made before included (CL-12.5);
+  - the orchestrator and the publisher are not removed by `DELETE /clusters/<id>/nodes/<node>`;
+  - the control API keeps the status of the cluster protocol's refusals, such as a 404 for PouchDB's request of the
+    server above a node's database, and logs only what it did not expect.
 - **Notes**, choices made while building it, each within the rules:
   - the tests that already showed these rules cite them; two needed changes: an orchestrator without a copy now
     relays a joining node's copy, and the requests of a core without one, to the publisher first, and a core
@@ -1183,4 +1204,4 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 20 The CLI and its orchestrator | done | 28 | 16110b1 |
 | 21 acl@1, invitations and attaching | done | 29 | 52d748a |
 | 22 Capability contracts, targets and secrets | done | 30 | 17a7678 |
-| 23 Trusted nodes, revocation and availability | | | |
+| 23 Trusted nodes, revocation and availability | done | 31 | 2ffd82a |

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TestProject } from 'vitest/node'
-import { createDataset, joinDataset, openDataset, type Core } from '../../src/index.js'
+import { createDataset, joinDataset, openDataset, type Core, type NodeAnnouncement } from '../../src/index.js'
 import { publishedRevision, rawDocuments } from '../../src/testing.js'
 
 /**
@@ -55,6 +55,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
   }
 }
 
+const TRUST = (node: NodeAnnouncement): boolean => node.runtime === 'nodejs'
+
 async function handle(request: IncomingMessage, response: ServerResponse, clusters: Map<string, HarnessCluster>, root: string): Promise<void> {
   response.setHeader('access-control-allow-origin', '*')
   if (request.method === 'OPTIONS') {
@@ -72,7 +74,8 @@ async function handle(request: IncomingMessage, response: ServerResponse, cluste
     const options = (await readBody(request)) as { storage?: 'none' }
     const home = join(root, crypto.randomUUID())
     const storage = options.storage === 'none' ? ({ engine: 'none' } as const) : ({ engine: 'local' } as const)
-    const core = await createDataset({ home, name: 'Harness orchestrator', storage, presence: PRESENCE })
+    // a cluster without the CLI: the orchestrator trusts the Node.js nodes that join it (CL-1.6)
+    const core = await createDataset({ home, name: 'Harness orchestrator', storage, presence: PRESENCE, trust: TRUST })
     const endpoint = await core.serve({ origins: ORIGINS })
     clusters.set(core.datasetId, { datasetId: core.datasetId, home, port: Number(new URL(endpoint).port), orchestrator: core, members: new Map() })
     return send(response, 201, { datasetId: core.datasetId, nodeId: core.nodeId, endpoint })
@@ -93,7 +96,7 @@ async function handle(request: IncomingMessage, response: ServerResponse, cluste
     return send(response, 200, { ok: true })
   }
   if (action === 'start' && method === 'POST') {
-    cluster.orchestrator ??= await openDataset(cluster.datasetId, { home: cluster.home, presence: PRESENCE })
+    cluster.orchestrator ??= await openDataset(cluster.datasetId, { home: cluster.home, presence: PRESENCE, trust: TRUST })
     const endpoint = await cluster.orchestrator.serve({ port: cluster.port, origins: ORIGINS })
     return send(response, 200, { endpoint })
   }

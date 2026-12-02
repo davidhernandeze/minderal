@@ -44,7 +44,7 @@ authenticated is `cli.md`; what they can do for others is `capabilities.md`.
   The cluster document, group records (CL-8.2) and purge records (CL-9.1) are system documents. Their ids start
   with `_design/` or `sys:`, so no neuron id is ever one of them (DS-8.4). No read of neurons returns them.
 - **CL-1.6** A **trusted node** is a node that serves (CL-3.1), never a browser, admitted as trusted by an admin
-  (`cli.md`). Only a trusted node writes as `system` (DS-27.2) and offers `acl@1` or `secrets@1` (`capabilities.md`).
+  (`cli.md`), or, in a cluster run without the CLI such as a development one, by the runtime hosting its orchestrator. Only a trusted node writes as `system` (DS-27.2) and offers `acl@1` or `secrets@1` (`capabilities.md`).
   The cluster document records which nodes are trusted. A core that created a dataset and has not attached it
   (`cli.md` §6) is its only node, and is trusted until then, in a browser as well.
 - **CL-1.7** The **main node** is the first trusted node of a cluster, which the orchestrator spawns when it creates

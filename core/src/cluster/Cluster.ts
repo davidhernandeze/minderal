@@ -22,6 +22,8 @@ export interface ClusterView {
   readonly nodes: readonly ClusterNode[]
   /** This core's own node. */
   readonly self: ClusterNode | undefined
+  /** Whether the cluster keeps meta neurons (CL-1.8): one of the CLI. */
+  readonly meta: boolean
   readonly orchestrator: ClusterNode | undefined
   /** The node whose copy publishes writes (cluster.md CL-6.1), when there is one. */
   readonly publisher: ClusterNode | undefined
@@ -81,6 +83,11 @@ export class Cluster implements ClusterView {
 
   get orchestrator(): ClusterNode | undefined {
     return this.document.nodes.find((node) => node.role === 'orchestrator')
+  }
+
+  /** Whether the cluster keeps meta neurons (CL-1.8): one of the CLI. */
+  get meta(): boolean {
+    return this.document.meta === true
   }
 
   get publisher(): ClusterNode | undefined {

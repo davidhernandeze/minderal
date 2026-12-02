@@ -109,6 +109,7 @@ export class ClusterHost {
 
     const record: ClusterRecord = { id: dataset, created_at: new Date().toISOString(), main_node_copy: copy, max_nodes_per_user: rules.max_nodes_per_user, local_nodes: [] }
     const core = asServerCore(await createDataset({ datasetId: dataset, storage: { engine: 'none' }, home: this.home, name: 'orchestrator', capabilities: this.capabilities() }))
+    await core.keepMetaNeurons()
     await this.state.saveCluster(record)
     const hosted = await this.serve(record, core)
     // the main node: trusted, the publisher, and the cluster's acl@1 (CL-1.7)
@@ -292,6 +293,52 @@ export class ClusterHost {
     }
   }
 
+  /**
+   * CL-12.1: a node leaves, or is removed: out of the cluster document, its token and channel ended. The main node
+   * deletes its `core:node` neuron as `system` (CL-1.8).
+   */
+  async removeNode(cluster: string, nodeId: string): Promise<void> {
+    const hosted = this.cluster(cluster)
+    await hosted.core.removeNode(nodeId)
+    await this.state.endNodeTokens(cluster, nodeId)
+    this.log(`node ${nodeId} is out of cluster ${cluster}`)
+  }
+
+  /** `DELETE /clusters/<id>/nodes/<node>`: an admin removes any node, a user the nodes they own (CL-12.1). */
+  async removeNodeFor(cluster: string, session: string | undefined, nodeId: string): Promise<void> {
+    const caller = await this.session(cluster, session)
+    const node = this.cluster(cluster).core.cluster.nodes.find((one) => one.id === nodeId)
+    if (node === undefined) throw new ApiError(404, 'not_found', 'No such node in this cluster')
+    if (!caller.roles.includes('admin') && node.owner !== caller.user) throw new ApiError(403, 'not_permitted', 'Only an admin, or its owner, removes a node')
+    if (node.role === 'orchestrator' || node.id === this.cluster(cluster).core.cluster.publisher?.id) throw new ApiError(400, 'not_valid', 'The orchestrator and the publisher stay')
+    await this.removeNode(cluster, nodeId)
+  }
+
+  /** CL-12.4: removing a user removes every node they own, and ends their sessions (`acl@1`). */
+  async removeUser(cluster: string, session: string, username: string): Promise<Record<string, unknown>> {
+    const answer = await this.acl(cluster, { op: 'remove_user', as: session, username })
+    if (typeof answer.user === 'string') {
+      for (const node of this.cluster(cluster).core.cluster.nodes.filter((one) => one.owner === answer.user)) await this.removeNode(cluster, node.id)
+    }
+    return { ...answer }
+  }
+
+  /** CL-12.5: an admin names another trusted holder the publisher, once the one before is gone. */
+  async namePublisher(cluster: string, session: string | undefined, nodeId: string): Promise<void> {
+    await this.admin(cluster, session)
+    try {
+      await this.cluster(cluster).core.namePublisher(nodeId)
+    } catch (error) {
+      const status = (error as { status?: number }).status
+      throw new ApiError(status ?? 400, status === 409 ? 'conflict' : 'not_valid', (error as Error).message)
+    }
+  }
+
+  async revoked(cluster: string, session: string | undefined): Promise<unknown[]> {
+    await this.admin(cluster, session)
+    return this.state.revoked(cluster)
+  }
+
   /** `POST /clusters/<id>/nodes` (CLI-3.3): a local node an admin asked for. */
   async spawnFor(cluster: string, name: string, capabilities: readonly string[]): Promise<string> {
     return this.spawn(this.cluster(cluster), { name, capabilities, copy: capabilities.includes('database@1'), main: false })
@@ -351,6 +398,18 @@ export class ClusterHost {
 
   private async serve(record: ClusterRecord, core: ServerCore): Promise<Hosted> {
     const endpoint = await core.embed(this.endpointUrl(record.id))
+    // CL-12.3: the publisher reported a forbidden write; its sender is revoked, and why is kept for admins
+    core.onForbiddenReport((report) => {
+      const node = core.cluster.nodes.find((one) => one.id === report.node)
+      if (node === undefined || node.trusted === true) return
+      this.inBackground(
+        (async () => {
+          await this.state.recordRevoked(record.id, { node: node.id, name: node.name, owner: node.owner ?? null, at: new Date().toISOString(), neuron: report.neuron, rev: report.rev, refusal: report.refusal })
+          await this.removeNode(record.id, node.id)
+          this.log(`revoked node ${node.id} of cluster ${record.id}: a forbidden write of ${report.neuron}`)
+        })(),
+      )
+    })
     const hosted: Hosted = { record, core, endpoint, supervisors: [] }
     this.hosted.set(record.id, hosted)
     return hosted

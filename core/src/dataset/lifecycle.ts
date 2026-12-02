@@ -32,6 +32,11 @@ export interface DatasetOptions {
   readonly capabilities?: { readonly only?: readonly string[]; readonly add?: readonly RuntimeCapability<Core>[] }
   /** On a node offering secrets@1, where their values are (capabilities.md CP-5.2). */
   readonly secrets?: SecretValues
+  /**
+   * As orchestrator of a cluster run without the CLI, such as a development cluster: which joining nodes it admits as
+   * trusted (cluster.md CL-1.6). Browsers never are. Without it, no joining node is.
+   */
+  readonly trust?: (node: NodeAnnouncement) => boolean
 }
 
 /**
@@ -95,6 +100,7 @@ export async function createDataset(options: CreateDatasetOptions = {}): Promise
       presence: presenceOf(options),
       capabilities,
       secrets: options.secrets,
+      trust: options.trust,
     })
   } catch (error) {
     await handle.release()
@@ -116,12 +122,15 @@ export async function openDataset(datasetId: string, options: DatasetOptions = {
       nodeId: entry.nodeId,
       cluster,
       token: entry.token,
+      left: entry.left,
+      markLeft: leaving(platform, home, entry),
       bootstrap: entry.bootstrap,
       name: options.name,
       holdsData: entry.storage.engine !== 'none',
       presence: presenceOf(options),
       capabilities: capabilitiesOf(platform, options),
       secrets: options.secrets,
+      trust: options.trust,
     })
   } catch (error) {
     await handle.release()
@@ -170,18 +179,21 @@ export async function joinDataset(endpoint: string, options: JoinDatasetOptions 
       }
     }
     const cluster = await readClusterDocument(handle.database, datasetId)
-    await register(platform, home, { datasetId, nodeId, storage, bootstrap: [base], ...(given === undefined ? {} : { token: given }) })
+    const entry: RegistryEntry = { datasetId, nodeId, storage, bootstrap: [base], ...(given === undefined ? {} : { token: given }) }
+    await register(platform, home, entry)
     return await start(platform, handle, location, {
       datasetId,
       nodeId,
       cluster,
       token: given,
+      markLeft: leaving(platform, home, entry),
       bootstrap: [base],
       name: undefined,
       holdsData,
       presence: presenceOf(options),
       capabilities,
       secrets: options.secrets,
+      trust: options.trust,
     })
   } catch (error) {
     await handle.release()
@@ -286,6 +298,9 @@ async function start(
     presence: PresenceTiming
     capabilities?: CapabilitySet<any> | undefined
     secrets?: SecretValues | undefined
+    trust?: ((node: NodeAnnouncement) => boolean) | undefined
+    left?: boolean | undefined
+    markLeft?: (() => Promise<void>) | undefined
   },
 ): Promise<Core> {
   // a core holding a copy keeps its system records beside it (DS-4.3)
@@ -316,6 +331,19 @@ function presenceOf(options: DatasetOptions): PresenceTiming {
     throw new TypeError('Presence needs a positive heartbeat and a lease longer than it')
   }
   return timing
+}
+
+/** CL-12.2: records that a node left, its token ended, so it opens as such from then on. */
+function leaving(platform: Platform, home: string, entry: RegistryEntry): () => Promise<void> {
+  return async () => {
+    const registry = await Registry.open(platform, home)
+    try {
+      const { token: _ended, ...rest } = entry
+      await registry.replace({ ...rest, left: true })
+    } finally {
+      await registry.close()
+    }
+  }
 }
 
 function capabilitiesOf(platform: Platform, options: DatasetOptions): CapabilitySet<any> | undefined {

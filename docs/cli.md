@@ -68,6 +68,8 @@ Nodes, trust and publishing are `cluster.md`; what nodes do for others is `capab
   | `DELETE /clusters/<id>/nodes/<node>` | an admin, or the node's owner | removes the node (CL-12.1) |
   | `PUT`, `DELETE /clusters/<id>/secrets/<name>` | an admin | sets or removes a secret (`secrets@1`) |
   | `PUT /clusters/<id>/rules` | an admin | the cluster's rules (CL-1.8) |
+  | `GET /clusters/<id>/revoked` | an admin | each node revoked, and why (CL-12.3) |
+  | `PUT /clusters/<id>/publisher` | an admin | another trusted holder as the publisher, once the one before is gone (CL-12.5) |
 
   The routes of `cluster.md` (joining, channels, relays, the CouchDB API) are under `/clusters/<id>/` too, and need a
   node's token.
@@ -177,6 +179,9 @@ trusted, and receives secrets once Ana approves it.
 - Subdomain URLs (`<orchestrator id>.minderal.com`), with wildcard DNS and certificates.
 - Moving a cluster from one orchestrator to another.
 - Detaching a dataset from its orchestrator.
+- A main node without a copy (CLI-6.1): its admin and meta neurons would wait for the first trusted CLI node with a
+  copy. Until then an orchestrator refuses `main_node_copy: false` with `not_available`, and `main_node_copies` is true
+  by default (CLI-2.5).
 
 ## Open questions
 

@@ -36,7 +36,9 @@ import {
   type NodeRole,
 } from './cluster/ClusterDocument.js'
 import { updateClusterDocument } from './cluster/clusterStorage.js'
-import { handleCouchRequest, writtenChanges, type CouchRequest, type CouchResponse, type WrittenChange } from './database/couchApi.js'
+import { errorResponse, handleCouchRequest, writtenChanges, type CouchRequest, type CouchResponse, type WrittenChange } from './database/couchApi.js'
+import { CouchError } from './database/CouchError.js'
+import { isSystemId } from './neurons/ids.js'
 import { clusterStore, type NoticeEvent } from './dataset/ClusterStore.js'
 import { Dataset } from './dataset/Dataset.js'
 import { Ui } from './dataset/Ui.js'
@@ -48,7 +50,7 @@ import { scanLookups, type Lookups, type ReadStats } from './dataset/Lookups.js'
 import { SystemIndex } from './dataset/SystemIndex.js'
 import { PullScheduler } from './dataset/PullScheduler.js'
 import { CapabilityUnavailableError, ClusterError, CoreClosedError, DocumentConflictError, NetworkError, NeuronRefusedError, NotPermittedError } from './errors.js'
-import { refusal, type RefusalCode } from './neurons/refusals.js'
+import { refusal, type Refusal, type RefusalCode } from './neurons/refusals.js'
 import { idForm } from './neurons/ids.js'
 import type { ClusterNode } from './cluster/ClusterDocument.js'
 import type { Platform } from './platform/Platform.js'
@@ -78,6 +80,12 @@ export interface CoreContext {
   readonly capabilities?: CapabilitySet<any> | undefined
   /** Where a node offering secrets@1 keeps their values, to put them in a capability's arguments (CP-2.4, CP-5.2). */
   readonly secrets?: SecretValues | undefined
+  /** As orchestrator: which joining nodes it admits as trusted (cluster.md CL-1.6), for a cluster run without the CLI. */
+  readonly trust?: ((node: NodeAnnouncement) => boolean) | undefined
+  /** It left its cluster, or was removed (CL-12.2): it reaches no orchestrator, and its copy exchanges no more writes. */
+  readonly left?: boolean | undefined
+  /** Records that it left, so it opens as such from then on. */
+  readonly markLeft?: (() => Promise<void>) | undefined
 }
 
 /** The values of secrets, on a node offering secrets@1 (capabilities.md §5): by the id of their `core:secret` neuron. */
@@ -195,6 +203,9 @@ export abstract class Core {
       stats,
     )
     this.secretValues = context.secrets
+    this.trustNodes = context.trust
+    this.left = context.left === true
+    this.markLeft = context.markLeft
     // a run asks capabilities through this core, and is kept while it waits (DS-24.24, DS-24.28)
     this.dataset.runOptions = () => ({ ask: async (request) => this.askCapability(request), records: this.runRecords() })
     this.ui = new Ui(
@@ -319,6 +330,8 @@ export abstract class Core {
   }
 
   private readonly secretValues: SecretValues | undefined
+  private stopPublishingWatch: (() => void) | undefined
+  protected readonly trustNodes: ((node: NodeAnnouncement) => boolean) | undefined
 
   // ---- capabilities asked by functions (capabilities.md §1, §2)
 
@@ -381,7 +394,7 @@ export abstract class Core {
    * that check a session of their own (`acl@1`, `secrets@1`, `spawn@1`) and `database@1` are admitted as they come.
    */
   protected async admitCall(capabilityId: string, caller: Caller, args: unknown): Promise<unknown> {
-    if (!SELF_CHECKED.has(capabilityId) && this.clusterState.nodes.some((node) => node.trusted === true)) {
+    if (!SELF_CHECKED.has(capabilityId) && this.clusterState.meta) {
       const grant = await this.grantOf(capabilityId)
       if (grant === undefined || !grant.enabled) throw new CapabilityUnavailableError(capabilityId)
       if (grant.roles !== null) {
@@ -503,6 +516,46 @@ export abstract class Core {
     }
   }
 
+  /** CL-3.4: why a write a core without a copy asks of this holder is forbidden, if it is. */
+  private async clientWriteRefused(request: CouchRequest, requester: string): Promise<Refusal | undefined> {
+    const node = this.clusterState.nodes.find((one) => one.id === requester)
+    if (node === undefined || node.capabilities.includes(databaseCapability.id) || node.trusted === true) return undefined
+    const documents = writtenDocuments(request)
+    if (documents.length === 0) return undefined
+    const database = this.database.database
+    const sender = { owner: node.owner ?? null, trusted: false }
+    for (const document of documents) {
+      if (typeof document['_id'] !== 'string' || isSystemId(document['_id'])) continue
+      const reason = await forbidden(async (id) => readCurrent(database, id, false), document, sender)
+      if (reason !== undefined) return reason
+    }
+    return undefined
+  }
+
+  /** Whether this node left its cluster or was removed from it (cluster.md CL-12.2). */
+  readonly left: boolean
+  private readonly markLeft: (() => Promise<void>) | undefined
+
+  /**
+   * CL-12.1, CL-12.2: leaves the cluster. The orchestrator takes this node out and ends its token; the core closes, and
+   * opened again it keeps its copy, which exchanges no more writes: what it wrote and did not push is never published.
+   */
+  async leave(): Promise<void> {
+    this.ensureOpen()
+    const upstream = this.upstream()
+    if (upstream === undefined || this.clusterState.self?.role === 'orchestrator') throw new ClusterError(this.datasetId, 'An orchestrator does not leave its own cluster')
+    const url = `${upstream.replace(/\/+$/, '')}/_minderal/leave`
+    let response: Response
+    try {
+      response = await fetch(url, { method: 'POST', headers: { 'x-minderal-node': this.nodeId, ...(this.nodeToken === undefined ? {} : { authorization: `Bearer ${this.nodeToken}` }) } })
+    } catch (cause) {
+      throw new NetworkError(url, cause)
+    }
+    if (!response.ok) throw new ClusterError(upstream, `refused to let this node leave: HTTP ${response.status}`)
+    await this.markLeft?.()
+    await this.close()
+  }
+
   /** The owner of a node, and whether it is trusted, from its `core:node` neuron (CL-1.8); undefined without one. */
   private async nodeOf(nodeId: string): Promise<{ owner: string | null; trusted: boolean } | undefined> {
     const [id] = await this.dataset.lookup('core:node', 'node_id', nodeId).catch(() => [])
@@ -620,6 +673,7 @@ export abstract class Core {
       await this.pulls?.close()
       await this.livePush?.stop()
       this.stopPublisher?.()
+      this.stopPublishingWatch?.()
       this.stopSuperseded?.()
       await this.publisher?.idle()
       await this.supersededWatcher?.idle()
@@ -643,6 +697,13 @@ export abstract class Core {
         self: this.nodeId,
       })
       this.stopPublisher = this.publisher.follow()
+      // named publisher later (CL-12.5), it settles what it holds
+      let publishing = this.isPublisher()
+      this.stopPublishingWatch = this.clusterState.subscribe(() => {
+        const now = this.isPublisher()
+        if (now && !publishing) this.inBackground(this.publisher!.rescan())
+        publishing = now
+      })
       // and learns which of its own writes gave way (CL-7.1)
       this.supersededWatcher = new SupersededWatcher(this.database.database)
       this.stopSuperseded = this.supersededWatcher.follow()
@@ -668,6 +729,11 @@ export abstract class Core {
 
   /** Answers a CouchDB API request from this core's copy, telling the cluster about what it wrote. */
   protected async answerLocally(request: CouchRequest, signal: AbortSignal, requester?: string): Promise<CouchResponse> {
+    // CL-3.4: a core without a copy writes through this holder, with its owner as the author, and no other (CL-6.8)
+    if (requester !== undefined && requester !== this.nodeId) {
+      const refused = await this.clientWriteRefused(request, requester)
+      if (refused !== undefined) return errorResponse(new CouchError(403, 'forbidden', `${refused.rule}: ${String(refused.values['reason'] ?? refused.code)}`))
+    }
     // long-polls end when the core closes; a cancelled relay is not passed down yet, so its wait runs out instead
     const response = await handleCouchRequest({ database: this.database.database, name: `minderal-${this.datasetId}`, signal, ...(this.publisher === undefined ? {} : { settle: async (ids) => this.publisher?.settle(ids, requester), arriving: (revisions) => this.publisher?.arriving(revisions, requester) }) }, request)
     this.noteWrites(writtenChanges(request, response))
@@ -817,7 +883,11 @@ export abstract class Core {
   private async askForData(request: CouchRequest, signal?: AbortSignal, node?: string): Promise<{ response: CouchResponse; servedBy: string }> {
     const lifetime = this.lifetime.signal
     const combined = signal === undefined ? lifetime : AbortSignal.any([signal, lifetime])
-    const routes = this.clusterState.routesFor(databaseCapability.id).filter((route) => node === undefined || route.node.id === node)
+    // in a cluster of the CLI, only trusted holders serve a core without a copy (cluster.md CL-3.4)
+    const routes = this.clusterState
+      .routesFor(databaseCapability.id)
+      .filter((route) => node === undefined || route.node.id === node)
+      .filter((route) => !this.clusterState.meta || route.node.trusted === true)
     if (routes.length === 0) throw new CapabilityUnavailableError(databaseCapability.id)
     // the publisher first (cluster.md CL-3.4)
     const publisher = this.clusterState.publisher?.id
@@ -889,7 +959,7 @@ export abstract class Core {
   }
 
   private upstream(): string | undefined {
-    if (this.clusterState.self?.role === 'orchestrator') return undefined
+    if (this.clusterState.self?.role === 'orchestrator' || this.left) return undefined
     return this.clusterState.orchestrator?.endpoint ?? this.bootstrap[0]
   }
 
@@ -997,7 +1067,9 @@ export abstract class Core {
         await channel.reply(requestId, [{ t: 'error', e: serializeError(error) }])
         return
       }
-      for await (const frame of produceFrames(entry.capability, args, async (decoded) => entry.run(this, decoded))) {
+      // a CouchDB request relayed for another node is answered as that node's: its writes are judged as its own (CL-6.8)
+      const run = capabilityId === databaseCapability.id && caller?.from !== undefined && this.holdsData ? async ([request]: readonly unknown[]) => this.answerLocally(request as CouchRequest, abort.signal, caller.from) : async (decoded: readonly unknown[]) => entry.run(this, decoded)
+      for await (const frame of produceFrames(entry.capability, args, run)) {
         if (abort.signal.aborted || !(await channel.reply(requestId, [frame]))) break
       }
     } finally {
@@ -1118,6 +1190,14 @@ export abstract class Core {
     if (local === undefined) throw new CapabilityUnavailableError(capability.id)
     return local(this, ...args)
   }
+}
+
+/** The documents a CouchDB API request writes: `_bulk_docs`, or one document put. */
+function writtenDocuments(request: CouchRequest): Record<string, unknown>[] {
+  const body = request.body as Record<string, unknown> | undefined
+  if (request.method === 'POST' && request.path.length === 1 && request.path[0] === '_bulk_docs' && Array.isArray(body?.['docs'])) return (body['docs'] as unknown[]).filter((one): one is Record<string, unknown> => typeof one === 'object' && one !== null)
+  if (request.method === 'PUT' && request.path.length === 1 && typeof body === 'object' && body !== null) return [{ ...body, _id: request.path[0] }]
+  return []
 }
 
 /** The `_local` records of runs that wait, and of those a stop interrupted (DS-24.28). */
