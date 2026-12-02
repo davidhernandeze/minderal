@@ -4,7 +4,8 @@ How copies of a dataset find each other and exchange writes, and how a write is 
 prefix `CL-`. Document conventions follow `dataset.md` §0.
 
 This document satisfies the guarantees `dataset.md` places on copies: DS-3.1 to DS-3.6, DS-18.12, DS-20.4,
-DS-20.18 to DS-20.22, DS-22.12 and DS-24.20.
+DS-20.18 to DS-20.22, DS-22.12 and DS-24.20, and enforces who writes what (DS-27). How nodes are started, invited and
+authenticated is `cli.md`; what they can do for others is `capabilities.md`.
 
 ## Terms
 
@@ -22,6 +23,10 @@ DS-20.18 to DS-20.22, DS-22.12 and DS-24.20.
 | ending a branch | writing a deletion on top of a leaf, so that it no longer competes to be current | §6 |
 | group | writes that are published together, or not at all | §8 |
 | system document | a system record (DS-4.3) that replicates with the neurons | §1 |
+| trusted node | a node that serves, admitted as trusted by an admin, which writes as `system` | §1 |
+| main node | the first trusted node of a cluster, which the orchestrator spawns | §1 |
+| meta neurons | the dataset's view of its cluster: its rules, nodes, capabilities and users | §1 |
+| forbidden write | a revision whose author may not write it, or whose node may not write as that author | §6 |
 
 ## §1 Nodes
 
@@ -38,6 +43,18 @@ DS-20.18 to DS-20.22, DS-22.12 and DS-24.20.
 - **CL-1.5** A **system document** is a system record (DS-4.3) that replicates with the neurons, to every holder.
   The cluster document, group records (CL-8.2) and purge records (CL-9.1) are system documents. Their ids start
   with `_design/` or `sys:`, so no neuron id is ever one of them (DS-8.4). No read of neurons returns them.
+- **CL-1.6** A **trusted node** is a node that serves (CL-3.1), never a browser, admitted as trusted by an admin
+  (`cli.md`). Only a trusted node writes as `system` (DS-27.2) and offers `acl@1` or `secrets@1` (`capabilities.md`).
+  The cluster document records which nodes are trusted.
+- **CL-1.7** The **main node** is the first trusted node of a cluster, which the orchestrator spawns when it creates
+  the cluster (`cli.md`). It always offers `acl@1` and `secrets@1`, and MAY hold a copy.
+- **CL-1.8** The **meta neurons** are the dataset's view of its cluster, for its rules and for UIs: one `core:cluster`
+  (its orchestrator's URL, and rules such as `max_nodes_per_user`), a `core:node` for each node (its name, runtime,
+  owner, whether it is trusted, and its `core:capability` neurons, each enabled or not), and the `core:user` neurons
+  (DS-27.1). Only `system` writes them (DS-27.6), on a trusted holder, when the orchestrator or the `acl@1` node asks.
+  The cluster document stays the orchestrator's record for routing (CL-1.4).
+- **CL-1.9** A node offers to others only the capabilities its `core:node` neuron enables, and none before that neuron
+  exists.
 
 ## §2 Joining
 
@@ -47,6 +64,8 @@ DS-20.18 to DS-20.22, DS-22.12 and DS-24.20.
   publisher cannot be reached, from another holder, before it serves a read (DS-3.1).
 - **CL-2.3** A node tells the orchestrator when what CL-1.4 records about it changes, such as its name or where it
   is reached. The orchestrator records it, and tells every node (CL-3.2).
+- **CL-2.4** A node joins only with a token the orchestrator accepts (`cli.md`): a device that a user links is owned by
+  that user and never trusted; a node joins as trusted only with a trusted-node invitation, which only an admin gets.
 
 ## §3 Reaching nodes
 
@@ -58,8 +77,8 @@ DS-20.18 to DS-20.22, DS-22.12 and DS-24.20.
   changes.
 - **CL-3.3** The orchestrator **relays** a request to a node by its node id, to its endpoint or down its channel,
   and the answer back. A node reaches every other node directly, or through the orchestrator.
-- **CL-3.4** A core without a copy (DS-3.1) sends each read and write to a holder that is online, the publisher
-  first. A holder that makes a write for it makes it as its own (§6).
+- **CL-3.4** A core without a copy (DS-3.1) sends each read and write to a trusted holder that is online, the
+  publisher first. That holder makes the write as its own (§6), with the core's owner as its author (DS-27.4).
 
 ## §4 Exchanging writes
 
@@ -96,9 +115,10 @@ DS-20.18 to DS-20.22, DS-22.12 and DS-24.20.
 
 ## §6 Publishing
 
-- **CL-6.1** The **publisher** is one copy: the orchestrator's when it holds one, and otherwise the holder the
-  orchestrator names in the cluster document. The orchestrator MAY name another holder only once that holder has
-  pulled every write the publisher published.
+- **CL-6.1** The **publisher** is one copy: the orchestrator's when it holds one; otherwise the main node's when it
+  holds one; otherwise the trusted holder the orchestrator names in the cluster document, at first the first trusted
+  node with a copy to join. A node that is not trusted is never named. The orchestrator MAY name another trusted
+  holder only once it has pulled every write the publisher published (CL-12.5).
 - **CL-6.2** A write is **published** (DS-3.4) when the publisher stores it as the current revision of its neuron,
   and published writes are in the order it stores them. A write that a holder receives from the publisher is
   published.
@@ -118,6 +138,12 @@ DS-20.18 to DS-20.22, DS-22.12 and DS-24.20.
   CL-6.4.
 - **CL-6.7** Only the publisher publishes, so two groups of copies apart never both publish. A wrong clock changes
   only which of two unpublished writes is published first (CL-6.4), never the order of published ones.
+- **CL-6.8** A revision is **forbidden** when its author may not write it (DS-27.5), or when the node that sent it may
+  not write as that author: a node that is not trusted writes only as its owner, and a trusted node as any author.
+  The publisher MUST end the branch of a forbidden revision, before anything else of §6 and §8; a group with one is
+  ended whole. No superseded write is kept for it (CL-7.2).
+- **CL-6.9** The publisher tells the orchestrator which node sent a forbidden revision, and the orchestrator revokes
+  that node (CL-12.3).
 
 ## §7 Superseded writes
 
@@ -175,6 +201,22 @@ DS-20.18 to DS-20.22, DS-22.12 and DS-24.20.
 - **CL-11.2** The orchestrator tells every node, through its channel or its endpoint, which nodes are online, each
   with when it came online, and whether the orchestrator holds a copy.
 - **CL-11.3** A core reports a capability unavailable when no node that can perform it is online (CL-3.4).
+- **CL-11.4** What a cluster does depends on which of its nodes are online: writes are published only while the
+  publisher is (CL-6.6); logins, users and admissions need an online `acl@1` node; secrets need an online `secrets@1`
+  node. Copies read and write offline all the same (DS-3.2).
+
+## §12 Leaving and revocation
+
+- **CL-12.1** A node **leaves** by telling the orchestrator. An admin MAY **remove** any node, and a user the nodes
+  they own. The orchestrator then takes the node out of the cluster document, ends its token (`cli.md`), refuses its
+  requests and its channel, and has `system` delete its `core:node` neuron.
+- **CL-12.2** A node that left or was removed keeps its copy, which exchanges no more writes: what it wrote and did not
+  push is never published.
+- **CL-12.3** **Revoking** a node is removing it for a forbidden write (CL-6.9). The orchestrator records why, for
+  admins.
+- **CL-12.4** Removing a user (`capabilities.md`, `acl@1`) removes every node that user owns, and ends their sessions.
+- **CL-12.5** When the publisher is gone for good, an admin MAY have the orchestrator name another trusted holder
+  (CL-6.1). Writes the old publisher published that no other copy pulled are lost.
 
 ## Examples
 
@@ -217,10 +259,26 @@ When the person's write is superseded, so is the address's.
 The lamp was deleted and then purged, and the desk published the purge. A tablet that was away for a year pulls this record, removes the lamp, and
 refuses the revision of it that it would have pushed (CL-9.3, CL-10.2).
 
+```json
+{ "_id": "data:…ana-node", "@extends": "core:node", "@name": "Ana's phone", "runtime": "browser", "owner": "data:…ana",
+  "trusted": false, "@created_by": "system", "@updated_by": "system" }
+```
+```json
+{ "_id": "data:…ana-node", "@extends": "core:node", "@name": "Ana's phone", "trusted": true, "@updated_by": "data:…ana" }
+```
+Ana's phone pushes this. It is forbidden twice: only `system` writes `core:node` (DS-27.6), and the phone, not
+trusted, writes only as Ana. The publisher ends its branch, and the orchestrator revokes the phone (CL-6.8, CL-6.9,
+CL-12.3).
+
 ## Rationale
 
 - **CL-1.2, CL-6.1** One orchestrator and one publisher keep publication a matter of one copy's order, which every
   other copy can learn by pulling from it. A dataset that outgrows one publisher is a later concern.
+- **CL-1.6** A node that holds secrets and writes as the cluster must be one an admin chose, running where its operator
+  controls it; a browser tab is neither.
+- **CL-1.8** The cluster's records as neurons can be shown and checked like any other data, by every core and every UI.
+- **CL-6.8** Every core refuses forbidden writes (DS-27.7), but only the publisher's refusal holds against a node that
+  is not honest: it decides what every copy reads.
 - **CL-4.1** The CouchDB protocol already carries revision trees, conflicts and checkpoints, and runs in browsers
   and servers alike.
 - **CL-5.1** A time inside the revision id travels wherever the revision does, and needs no record of its own. With
@@ -236,9 +294,7 @@ refuses the revision of it that it would have pushed (CL-9.3, CL-10.2).
 
 ## Deferred
 
-- Who MAY join a dataset, and what a node MAY do: identity, not yet specified.
-- Removing a node from a dataset, and a node that never comes back.
-- Losing the publisher for good, without a holder that pulled everything it published.
+- Losing every trusted node that holds a copy: restoring from a backup.
 - Compacting revision history, and how long ended branches are kept.
 - Encryption between nodes.
 

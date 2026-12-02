@@ -154,7 +154,7 @@ marked *pending*.
   widget needs and neurons cannot express belongs in a core definition, never in code specific to
   one dataset or one widget.
 - **DS-1.5** Every neuron of a dataset is readable and writable by every widget of that dataset.
-  No widget owns a neuron or hides it from another widget.
+  No widget owns a neuron or hides it from another widget. Which *authors* may write a neuron is DS-27.5.
 - **DS-1.6** Authors are end users and AI agents. Every change an author can make to an app
   (creating, changing or removing a widget, its data or its behavior) MUST be expressible as
   creating, updating or deleting neurons. No author action requires changing code.
@@ -2784,7 +2784,8 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
 - **DS-20.2** `@created_at` is the time a core created the neuron, read once from its clock for this key
   and for the neuron's id (DS-11.3). It never changes. A neuron that saving creates (DS-18.10) is
   created when it is saved.
-- **DS-20.3** Only the core sets `@created_at`, `@deleted_at`, `@position` and `@logs`. A core MUST refuse a
+- **DS-20.3** Only the core sets `@created_at`, `@deleted_at`, `@position`, `@logs`, `@created_by` and `@updated_by`
+  (DS-27.4). A core MUST refuse a
   local write in which an author gives one of them a value other than the stored one. Parsing leaves
   them out of its result. Core definitions hold none of them, nor `@parent`, and all read `null` on them.
 - **DS-20.4** When a neuron was last written is the time in its revision id (`cluster.md` CL-5.1), not a key.
@@ -3501,7 +3502,7 @@ deletion is superseded (its entries stay, DS-22.12).
 
 ### Deferred
 
-- `@triggered_by` in a log entry: who triggered it. → identity, not yet specified.
+- `@triggered_by` in a log entry beyond updates (DS-27.8), such as for a function's own entries: who ran it (DS-27.9).
 
 ## §23 UI
 
@@ -4759,3 +4760,84 @@ when it was created (DS-26.7), it is stored as:
 - Inputs of definers other than the space (DS-26.11), and calls with arguments in templates beyond it. Not yet
   specified.
 - More core definers. On demand (DS-10.7).
+
+## §27 Identity and authorship
+
+Who writes a dataset. A dataset whose cluster has users (`cluster.md`) knows who made each write, and lets a definition
+say which of them may write its neurons. Logging in, passwords and tokens are `capabilities.md` (`acl@1`) and
+`cli.md`.
+
+### Users and authors
+
+- **DS-27.1** A **user** is an author (DS-1.6) known to a dataset: a data neuron of `core:user`, with a `username`
+  (`core:member-name`, unique in the dataset) and `roles`, a list of role names (`core:member-name`). An AI agent acts as
+  a user. `admin` is the one role the core knows (`cluster.md`).
+- **DS-27.2** **`system`** is the author of what the cluster writes about itself (DS-27.6). It is no neuron, and only a
+  trusted node (`cluster.md` CL-1.6) writes as it.
+- **DS-27.3** A core acts for one author at a time: the user logged in on it, or the user who owns the node, or
+  `system` on a trusted node writing what the cluster asks. A dataset with no `core:user` neuron has no users: its writes
+  have no author.
+
+### Authorship
+
+- **DS-27.4** Every write gives `@updated_by` the author who makes it: a user's id, `system`, or `null` when there is
+  none (DS-27.3). The write that creates a neuron also gives `@created_by` the same value, which never changes. Only
+  the core sets them (DS-20.3). A neuron written before its dataset had users keeps `null`.
+
+### Who may write
+
+- **DS-27.5** A definition MAY hold `@written_by_roles`, an inline list of role names (`core:member-name`, at most 64).
+  A neuron whose nearest definition in its chain that holds it names some roles MAY be written only by a user with one
+  of them, or by `system`. A definition whose list is empty is written by `system` alone. Without it, every author
+  writes. Deleting, restoring and purging are writes.
+- **DS-27.6** `core:cluster`, `core:node`, `core:capability`, `core:user` and `core:secret` hold `@written_by_roles`
+  `[]`: only `system` writes their neurons (`cluster.md` CL-1.8).
+- **DS-27.7** A core MUST refuse a local write that its author may not make (DS-27.5), with `not_permitted`, offline as
+  well (DS-3.8). The publisher refuses it on arrival (`cluster.md` CL-6.8).
+- **DS-27.8** A definition MAY hold `@log_updates` (`core:boolean`, `false`). When it is `true`, each update of a
+  neuron that implements it also adds a log entry (DS-22.18) with `@event_type` `updated` and `@triggered_by` the
+  author of the update, in the same group (`cluster.md` CL-8.1).
+- **DS-27.9** `@triggered_by`, a field of `core:neuron-log` (`core:user`, nullable), is the user whose write or run
+  added the entry; `null` for `system` or no author.
+
+### Examples
+
+```json
+{ "_id": "def:…invoice", "@extends": "core:neuron", "@name": "invoice", "@written_by_roles": ["accounting"],
+  "@log_updates": true, "@fields": { "total": "core:decimal" } }
+```
+Only users with the role `accounting`, and `system`, write invoices; each update adds a log entry.
+
+```json
+{ "_id": "data:…inv1", "@extends": "def:…invoice", "total": "120.00",
+  "@created_by": "data:…ana", "@updated_by": "data:…luis" }
+```
+Ana created it; Luis made the last update. Luis has the role `accounting`.
+
+```json
+{ "_id": "data:…inv1", "@extends": "def:…invoice", "total": "0.00", "@updated_by": "data:…pau" }
+```
+Refused: Pau has no role `accounting` (DS-27.5). His core refuses it, and so does the publisher if a core sent it
+anyway.
+
+```json
+{ "_id": "data:…ana", "@extends": "core:user", "username": "ana", "roles": ["admin"],
+  "@created_by": "system", "@updated_by": "system" }
+```
+A user, written by `system`. Her password is not here (`capabilities.md`).
+
+### Rationale
+
+- **DS-27.2** The cluster's own records must change only as the cluster decides, never because one user wrote them.
+- **DS-27.4** A write that says who made it can be checked where it is published, and shown to people.
+- **DS-27.5** Roles on definitions say who writes a kind of thing in one place; widgets stay free to read and
+  write everything else (DS-1.5).
+- **DS-27.7** A core that refuses locally keeps an honest device from making a write that would be refused later; the
+  publisher's check is what holds against a device that is not honest.
+
+### Deferred
+
+- Who may read a neuron. Every author reads everything (DS-1.5).
+- Signing revisions, so a trusted node cannot claim another author.
+- Per-user state (§6).
+

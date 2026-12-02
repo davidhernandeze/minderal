@@ -760,7 +760,8 @@ Deferred in phase 7, and built after phase 15, when T5 needed them.
 
 ### Phase 18 · Nodes, joining and presence
 
-- **Spec:** `cluster.md` §1–§4 and §11.
+- **Spec:** CL-1.1–1.5, CL-2.1–2.3, `cluster.md` §3 and §4, CL-11.1–11.3. (The rules added on 2026-12-01 for
+  trusted nodes are phases 21 and 23.)
 - **Work:** most of it is built (joining, channels, relays, notices, client mode, presence). Tests cite its rules,
   and fill what is missing: copying from the publisher on joining (CL-2.2), and the publisher first in client mode
   (CL-3.4).
@@ -772,12 +773,56 @@ Deferred in phase 7, and built after phase 15, when T5 needed them.
   - a request a core makes for a specific node, such as a pull from the copy that sent a notice, goes to that node;
   - the heartbeat and lease of CL-11.1 are the defaults; a cluster MAY be started with shorter ones, as the tests do.
 
+### Phase 19 · Identity and authorship
+
+The design note `docs/design-cli-clustering.md` (2026-12-01) made these rules; phases 19 to 23 build them.
+
+- **Spec:** `dataset.md` §27; CL-6.8, CL-6.9.
+- **Work:**
+  - `core:user`, `@created_by` and `@updated_by` set by the core on every write, `@written_by_roles` and
+    `@log_updates` on definitions, `@triggered_by` in log entries;
+  - the author a core acts for, and the refusal of a write its author may not make (`not_permitted`);
+  - the publisher's check of each revision's author and of the node that sent it, ending forbidden branches first.
+- **Milestones:** the §27 examples; a node that pushes a forbidden write is reported for revocation.
+
+### Phase 20 · The CLI and its orchestrator
+
+- **Spec:** `cli.md` §1, §2, §3, §4, §7 and §8; `spawn@1` (CP-3.1).
+- **Work:** a new package `cli/` with the `minderal` command; the orchestrator mode with its id, operator token,
+  rules, LevelDB state and control API; node tokens on the cluster protocol; spawning and supervising local nodes;
+  restarts that keep everything.
+- **Milestones:** an orchestrator started fresh, restarted, and serving the same clusters; a node process that
+  crashes and is restarted with backoff.
+
+### Phase 21 · acl@1, invitations and attaching
+
+- **Spec:** `capabilities.md` §4; `cli.md` §5 and §6; CL-1.6, CL-1.7, CL-1.8, CL-2.4.
+- **Work:** the main node with `acl@1` (hashes, the cluster's key, sessions), the meta neurons written by `system`,
+  the four invitations, logging in, and attaching a dataset made with `createDataset`.
+- **Milestones:** Ana attaches her dataset, invites Luis, who links his phone; a trusted CLI node joins with a
+  `?trust=` invitation, and a browser that opens one is refused.
+
+### Phase 22 · Capability contracts, targets and secrets
+
+- **Spec:** `capabilities.md` §1, §2, §3 and §5; CL-1.9; DS-24.24–24.29.
+- **Work:** contracts with typed errors and timeouts, `core:function-ask` with `@on`, `@used_by_roles`,
+  `core:secret` and `core:secret-value`, `secrets@1` with encrypted values and approval.
+- **Milestone:** the `capabilities.md` examples: a phone runs a step that fetches on the main node with a secret it
+  never sees.
+
+### Phase 23 · Trusted nodes, revocation and availability
+
+- **Spec:** `cluster.md` §12; CL-3.4, CL-6.1 and CL-11.4 as changed on 2026-12-01.
+- **Work:** leaving, removing and revoking nodes and users; the publisher as the main node, or the first trusted CLI
+  holder; client mode only through trusted holders; what works with which nodes online.
+- **Milestone:** `npm run rules -- --missing` reports nothing outside the deferred and review lists.
+
 ## Deferred, outside these phases
 
-- **Asynchronous functions and permissions** (DS-24.24–24.29) wait for `capabilities.md`.
 - **Formatted text** (UI-3.5–3.6, T7) waits until it is specified.
-- **Binary content** (DS-4.5) waits for the `disk` capability of `capabilities.md`.
-- Schedules, identity, dataset references, and runtimes other than the browser (UI-5.5).
+- **Binary content** (DS-4.5) waits for `storage@1`, and schedules for `scheduling@1`, both deferred in
+  `capabilities.md`.
+- Dataset references, and runtimes other than the browser and the CLI (UI-5.5).
 
 ## Rules checked by review, not by a test
 
@@ -1046,3 +1091,8 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 16 Revisions, publishing, superseded writes | done | 24 | 866ea37 |
 | 17 Groups, purges, received writes | done | 25 | 2459813 |
 | 18 Nodes, joining, presence | done | 26 | 696135c |
+| 19 Identity and authorship | | | |
+| 20 The CLI and its orchestrator | | | |
+| 21 acl@1, invitations and attaching | | | |
+| 22 Capability contracts, targets and secrets | | | |
+| 23 Trusted nodes, revocation and availability | | | |

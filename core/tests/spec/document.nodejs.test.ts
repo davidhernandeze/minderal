@@ -12,6 +12,8 @@ const documents = [
   { file: 'docs/dataset.md', prefix: 'DS' },
   { file: 'docs/core-ui.md', prefix: 'UI' },
   { file: 'docs/cluster.md', prefix: 'CL' },
+  { file: 'docs/capabilities.md', prefix: 'CP' },
+  { file: 'docs/cli.md', prefix: 'CLI' },
 ]
 const PARTS = ['Examples', 'Rationale', 'Deferred', 'Open questions']
 

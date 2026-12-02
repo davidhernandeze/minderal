@@ -21,6 +21,8 @@ const specs = [
   { file: 'docs/dataset.md', prefix: 'DS' },
   { file: 'docs/core-ui.md', prefix: 'UI' },
   { file: 'docs/cluster.md', prefix: 'CL' },
+  { file: 'docs/capabilities.md', prefix: 'CP' },
+  { file: 'docs/cli.md', prefix: 'CLI' },
 ]
 const testRoots = ['core/tests', 'app/tests']
 
@@ -37,7 +39,7 @@ async function definedRules() {
 }
 
 /** Expands `DS-21.9–21.13` and `DS-21.9-21.13` into each id, and keeps single ids. */
-function citations(text, prefixes = ['DS', 'UI', 'CL']) {
+function citations(text, prefixes = ['DS', 'UI', 'CLI', 'CL', 'CP']) {
   const ids = new Set()
   const pattern = new RegExp(`\\b(${prefixes.join('|')})-(\\d+)\\.(\\d+)(?:\\s*[–-]\\s*(?:(\\d+)\\.)?(\\d+))?`, 'g')
   for (const match of text.matchAll(pattern)) {
@@ -90,8 +92,8 @@ async function phaseScope(phase, rules) {
     for (const rule of rules) if (rule.prefix === prefix && rule.section === sectionNumber) scope.add(rule.id)
   }
   // `core-ui.md §1, §3 and §4` lists sections of core-ui.md; every other `§N` is a section of dataset.md
-  spec = spec.replace(/`?(core-ui|cluster)\.md`?\s+§\d+(?:(?:,\s*|\s+and\s+)§\d+|–§\d+)*/g, (list, name) => {
-    const prefix = name === 'cluster' ? 'CL' : 'UI'
+  spec = spec.replace(/`?(core-ui|cluster|capabilities|cli)\.md`?\s+§\d+(?:(?:,\s*|\s+and\s+)§\d+|–§\d+)*/g, (list, name) => {
+    const prefix = { 'core-ui': 'UI', cluster: 'CL', capabilities: 'CP', cli: 'CLI' }[name]
     const numbers = (list.slice(list.indexOf('§')).match(/\d+/g) ?? []).map(Number)
     // `§1–§4` names the sections from one to the other
     for (const range of list.matchAll(/§(\d+)–§(\d+)/g)) for (let n = Number(range[1]); n <= Number(range[2]); n += 1) numbers.push(n)
