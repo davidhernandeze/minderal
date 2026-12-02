@@ -101,7 +101,7 @@
       "output": { "x_tracks": 1, "y_tracks": 1,
         "children": {},
         "fixed": {"a": {"x": 0, "y": 0, "x_span": 2, "y_span": 2}, "b": {"x": 1, "y": 1, "x_span": 2, "y_span": 2}}, "left_out": {} } },
-    { "name": "the output of core:define-two-by-two-grid with two cells: the second line stays empty", "rules": "DS-26.10",
+    { "name": "the output of core:define-ui-grid-two-by-two with two cells: the second line stays empty", "rules": "DS-26.10",
       "input": {"@x_slots": 2, "@y_slots": 2, "@children": {"time": {"@x_size": 1, "@y_size": 1}, "title": {"@order": 1, "@x_size": 1, "@y_size": 1}}},
       "output": { "x_tracks": 2, "y_tracks": 2,
         "children": {"time": {"x": 0, "y": 0, "x_span": 1, "y_span": 1}, "title": {"x": 1, "y": 0, "x_span": 1, "y_span": 1}},

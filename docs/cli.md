@@ -46,6 +46,8 @@ Nodes, trust and publishing are `cluster.md`; what nodes do for others is `capab
 
 - **CLI-3.1** Every route of an orchestrator is under `<base>/<orchestrator id>/`, where `<base>` is where it is
   reached (`--public-url`, or the address it binds). Beyond `localhost`, `<base>` MUST be `https`.
+- **CLI-3.4** `--app-url` names where people use the app (`app.md`). An orchestrator never serves the app and
+  never redirects to it: it only builds the URLs it gives out to point there (CLI-5.1).
 - **CLI-3.2** The **control API** is JSON over HTTP. It allows every origin: tokens travel in the `Authorization`
   header, never in cookies.
 - **CLI-3.3** Its routes, each with who may call it:
@@ -54,14 +56,20 @@ Nodes, trust and publishing are `cluster.md`; what nodes do for others is `capab
   | --- | --- | --- |
   | `GET /` | anyone | that the orchestrator exists; nothing about its clusters |
   | `POST /invitations/<token>` | anyone | what an invitation is for, and to which cluster, without using it |
+  | `POST /invitations` | the operator | a dataset invitation (CLI-2.2) |
   | `POST /datasets` | a dataset invitation | attaches a dataset (§6) |
   | `POST /login` | anyone | sessions for the clusters where the username and password are valid (`acl@1`) |
+  | `POST /sessions/renew` | a renewal token | a new session and renewal token for its cluster (CP-4.2) |
+  | `POST /logout` | a session | ends that session and its renewal token |
   | `GET /clusters` | the operator, or a session | the clusters it may see |
+  | `GET /clusters/<id>` | the operator, or a session of it | the cluster: its endpoint, its rules, when it was made, and the caller's user and roles |
   | `PUT /rules` | the operator | changes its rules (CLI-2.5) |
   | `POST /clusters/<id>/users/invite` | an admin | a user invitation |
   | `POST /clusters/<id>/users` | a user invitation | creates the user (`acl@1`) |
   | `PATCH`, `DELETE /clusters/<id>/users/<user>` | an admin, or the user for their password | changes or removes a user |
   | `POST /clusters/<id>/link` | a session | a device link, for a node of that user |
+  | `GET /clusters/<id>/invitations` | a session | the live invitations of the cluster an admin sees, or the caller's own device links: each by its id, kind, maker, and when it was made and expires, never its token |
+  | `DELETE /clusters/<id>/invitations/<invitation>` | an admin, or the user who made it | ends an invitation before it is used |
   | `POST /clusters/<id>/trusted-nodes/invite` | an admin | a trusted-node invitation |
   | `POST /clusters/<id>/nodes` | an admin | spawns a local node with capabilities (`spawn@1`) |
   | `PATCH /clusters/<id>/nodes/<node>` | an admin | enables or disables a node's capabilities, approves a `secrets@1` node |
@@ -87,8 +95,10 @@ Nodes, trust and publishing are `cluster.md`; what nodes do for others is `capab
 
 ## §5 Invitations
 
-- **CLI-5.1** An **invitation** is a single-use token in a URL, `<base>/<orchestrator id>?<kind>=<token>`. It lasts 24
-  hours unless its maker gives another time, and is used up by the first request that succeeds with it.
+- **CLI-5.1** An **invitation** is a single-use token in a URL, `<base>/<orchestrator id>?<kind>=<token>`, or, with
+  `--app-url`, `<app-url>#/join?orchestrator=<base>/<orchestrator id>&<kind>=<token>` (CLI-3.4). It lasts 24 hours
+  unless its maker gives another time, and is used up by the first request that succeeds with it. Its **id** is the
+  first 16 hexadecimal digits of its hash, which names it without giving it.
 - **CLI-5.2** There are four kinds, made by different callers, each for one thing:
 
   | kind | URL | made by | used for |

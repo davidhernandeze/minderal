@@ -545,7 +545,7 @@ widget's current step (stored in a neuron, synced to every device).
 
 ### Deferred
 
-- Per-user state, such as a user's own preferences. Needs identity, not yet specified.
+- Per-user state, such as a user's own preferences. Identity is §27; per-user state is not yet specified.
 
 ## §7 Core UI
 
@@ -3544,7 +3544,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   - a path, as a string (DS-23.6);
   - `null`, which removes the entry inherited from the chain;
   - a definer value (DS-26.3), which gives an element of the UI definition it defines, with its output as the
-    entry. That UI definition MUST implement the key, except for `core:define-responsive-ui`, whose output is an
+    entry. That UI definition MUST implement the key, except for `core:define-ui-responsive`, whose output is an
     entry of the key where it stands (DS-26.11).
   DS-16.13 does not apply to it: an element is not parsed.
 - **DS-23.6** A string entry is a path (DS-16.6) whose last segment is the id of a UI definition with a call, such
@@ -3653,6 +3653,14 @@ it out, and a core UI draws it (`core-ui.md` §4).
   An open node also shows `core:ui-expanded`, when the tree has a child under that key: the node's own
   `core:ui-expanded` with that child as its layer 1, or the child alone when the node has none. It MAY hold
   another tree.
+- **DS-23.52** A list, a table or a tree with `@search` set to `true` is **searchable**: the core UI shows a box to
+  write in with it. What a person writes there is UI state (DS-4.6), never a neuron, kept for that element on that
+  device. A query in the element's `@of` (DS-25.14) reads it as the name `@search`, as a step reads `@now`
+  (DS-24.9): `${@search}`, the text written, or `""` when there is none. A searchable element whose `@of` is no query
+  shows the box, and nothing reads it.
+- **DS-23.53** When the text of a searchable element changes, the core UI asks for its items again, from the first
+  page (DS-22.15). A core reads `@search` nowhere else: an event, a template outside the query, and a step do not
+  see it.
 
 ### Events
 
@@ -3699,9 +3707,9 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-checkbox` | `core:ui-input` | | no | a box to check |
   | `core:ui-form` | `core:ui` | | yes | the fields of a neuron, to edit |
   | `core:ui-table-row` | `core:ui-row` | | yes | a row of a table |
-  | `core:ui-list` | `core:ui` | `@each`: `core:member-name`?; `@items_ui`: `core:ui-id`, `core:ui-row` | DS-23.20 | the items of a list |
-  | `core:ui-table` | `core:ui` | `@each`: `core:member-name`?; `@items_ui`: `core:ui-id`, `core:ui-table-row`; `@headers`: dictionary of `core:string`, at most 64?; `@page_size`: `core:integer`, 1 to 1,000, `50` | DS-23.21 | the items of a list or a query, in columns |
-  | `core:ui-tree` | `core:ui` | `@each`: `core:member-name`?; `@items_ui`: `core:ui-id`, `core:ui-tree-row`; `@branches`: `core:branches`? | DS-23.20 | nodes that open |
+  | `core:ui-list` | `core:ui` | `@each`: `core:member-name`?; `@items_ui`: `core:ui-id`, `core:ui-row`; `@search`: `core:boolean`, `false` | DS-23.20 | the items of a list |
+  | `core:ui-table` | `core:ui` | `@each`: `core:member-name`?; `@items_ui`: `core:ui-id`, `core:ui-table-row`; `@headers`: dictionary of `core:string`, at most 64?; `@page_size`: `core:integer`, 1 to 1,000, `50`; `@search`: `core:boolean`, `false` | DS-23.21 | the items of a list or a query, in columns |
+  | `core:ui-tree` | `core:ui` | `@each`: `core:member-name`?; `@items_ui`: `core:ui-id`, `core:ui-tree-row`; `@branches`: `core:branches`?; `@search`: `core:boolean`, `false` | DS-23.20 | nodes that open |
   | `core:ui-app` | `core:ui` | | yes | the frame of an app |
   | `core:ui-content` | `core:ui` | `@ui`: `core:ui-id`, `core:ui` | no | what is open on this device |
 
@@ -3844,7 +3852,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   reaches.
 - **DS-23.42** `core:area-threshold-dictionary` is a core primitive: an object of 1 to 32 keys, each the id of a
   threshold, whose values are entries of a UI (DS-23.5), objects or string entries, never `null`. Its code chooses
-  the entry of the best fit for a space. It is the one parameter of `core:define-responsive-ui` (DS-26.11), whose
+  the entry of the best fit for a space. It is the one parameter of `core:define-ui-responsive` (DS-26.11), whose
   output is that entry, read where the definer value stands. A core MUST refuse a local write of a neuron whose
   own dictionary holds a key that is not a threshold, when its definition is in the copy, or a value that is no
   entry.
@@ -3975,7 +3983,7 @@ shows a tree of its members.
 ```
 ```json
 { "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d62", "@extends": "core:app", "@home": "data:…61",
-  "@to": { "core:ui": { "@extends": "core:define-responsive-ui", "core:area-threshold-dictionary": {
+  "@to": { "core:ui": { "@extends": "core:define-ui-responsive", "core:area-threshold-dictionary": {
     "core:area-threshold": { "@extends": "def:…63" },
     "core:area-threshold-md": { "@extends": "def:…65" },
     "core:area-threshold-lg": { "@extends": "def:…66" } } } } }
@@ -3998,7 +4006,7 @@ content. From `md` up, the content takes 9 columns and the menu the other 3, eac
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d60", "@extends": "core:neuron", "@name": "countdown",
   "@fields": { "title": "core:string", "ends_at": "core:timestamp", "color": "core:theme-color" },
-  "@to": { "core:ui": { "@extends": "core:define-responsive-ui", "core:area-threshold-dictionary": {
+  "@to": { "core:ui": { "@extends": "core:define-ui-responsive", "core:area-threshold-dictionary": {
     "core:area-threshold": { "@extends": "def:…64" }, "core:area-threshold-md": { "@extends": "def:…67" } } } } }
 ```
 ```json
@@ -4034,7 +4042,7 @@ up, the title takes one and the time the other three.
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d82", "@extends": "core:neuron", "@name": "task list",
   "@fields": { "name": "core:string", "tasks": "core:list" },
-  "@to": { "core:ui": { "@extends": "core:define-responsive-ui", "core:area-threshold-dictionary": {
+  "@to": { "core:ui": { "@extends": "core:define-ui-responsive", "core:area-threshold-dictionary": {
     "core:area-threshold": { "@extends": "def:…80" }, "core:area-threshold-md": { "@extends": "def:…83" } } } } }
 ```
 ```json
@@ -4049,7 +4057,7 @@ scrolled. `add_task` is a function of `task list` (§24).
   "@fields": { "name": "core:string", "tasks": "core:list", "team": "core:list" },
   "@to": {
     "core:string": "name",
-    "core:ui": { "@extends": "core:define-responsive-ui", "core:area-threshold-dictionary": {
+    "core:ui": { "@extends": "core:define-ui-responsive", "core:area-threshold-dictionary": {
       "core:area-threshold": "core:ui-button()",
       "def:…85": "core:ui-row()",
       "def:…86": { "@extends": "def:…88" },
@@ -4395,7 +4403,6 @@ whose template reads a neuron deleted by the function (empty); `@restore` of a p
 - Core asynchronous functions, such as reading a file or asking an AI agent, and permissions. → `capabilities.md`.
 - Creating a definition from a data neuron (DS-8.23) as a core function. Added on demand (DS-10.7).
 - Running a superseded run again. Not yet specified.
-- Who ran a function. → identity, not yet specified.
 
 ## §25 Queries
 
@@ -4429,14 +4436,21 @@ as one.
 - **DS-25.3** The **candidates** of each kind:
   - of a list query, the items of its list (DS-22.14). It reads all of them first, at most 10,000, and a list with
     more makes it an error. It meets `@where` and orders in memory, and uses no index;
-  - of a table query, the data neurons that implement its definition, directly or not, the custom definitions
-    from `core:def`, and the rows of a composed definition (DS-25.20). It reads them through the index
+  - of a table query, the data neurons that implement its definition, directly or not, the definitions from
+    `core:def` (DS-25.26), and the rows of a composed definition (DS-25.20). It reads them through the index
     (DS-25.10 to DS-25.13), and MUST NOT read every candidate where the index rules some out.
 - **DS-25.4** Deleted, invalid and unresolved neurons are never candidates, and theoretical content is not seen
   (DS-18.15). An outdated value counts as what it reads (DS-14.19).
 - **DS-25.5** A query gives the candidates that meet `@where`, in order, after skipping `@offset` of them, and at
   most `@limit`. Without `@limit`, more than 10,000 is an error. Given the same copy, a query gives the same
   result on every core.
+
+- **DS-25.26** The candidates of a table query from `core:def` are every definition its copy holds: the custom
+  definitions of the dataset and the core definitions of the library its core runs (DS-6.1), each as its stored
+  form. A core finds core definitions in memory, with no index; DS-25.12 counts only the custom ones.
+- **DS-25.27** `core:neuron` has the key `core:chain` in `@to`, given by code: an inline list of the definitions
+  in a neuron's chain (DS-8.4), from the one it extends up to `core:neuron`, and for a definition from itself. With
+  it, a condition finds what implements a definition: `{ "core:chain()": { "@contains": "core:widget" } }`.
 
 ### Conditions
 
@@ -4642,7 +4656,8 @@ here is about UI alone.
 
 - **DS-26.1** `core:define` is an inline definition (DS-8.13). A **definer** is a definition that implements it. Its
   `@fields` are its parameters (DS-8.14), declared and parsed as any field (§14, §19), with their defaults. The
-  ids of core definers start with `core:define-`, and no other core definition's id does.
+  ids of core definers start with `core:define-`, and no other core definition's id does. After it comes what the
+  definer defines, without `core:`, and then its own name: `core:define-ui-grid-stack` defines `core:ui-grid`.
 - **DS-26.2** A definer holds `@to`, whose keys are the inline definitions that it **defines**, such as
   `core:ui-grid`. The value of each is its **output template**: a value of that definition, written as it would be
   written by hand, and for a UI definition an entry (DS-23.5). In it, `${@params.<name>}` reads a parameter of the
@@ -4687,19 +4702,44 @@ here is about UI alone.
 
 ### The core's definers
 
-- **DS-26.10** `core:define-two-by-two-grid` defines `core:ui-grid`. Its parameters are the attributes of
+- **DS-26.10** `core:define-ui-grid-two-by-two` defines `core:ui-grid`. Its parameters are the attributes of
   `core:ui-grid` (DS-23.36) other than `@x_slots` and `@y_slots`, with their defaults, and `@cells`, an object of 1
   to 4 grids (DS-23.35). Its output is a grid with `@x_slots` 2 and `@y_slots` 2 that holds the cells in
   `@children`, each with `@x_size` 1, `@y_size` 1 and `@order` 0 to 3 in the order of DS-23.8, and the attributes it
   was given.
 
-- **DS-26.11** `core:define-responsive-ui` defines `core:ui`, and stands as the entry of any UI key, or as a
+- **DS-26.11** `core:define-ui-responsive` defines `core:ui`, and stands as the entry of any UI key, or as a
   named child (DS-23.7), its output being an entry of that key or that child. Its one parameter is a
   `core:area-threshold-dictionary` (DS-23.42), keyed by its type (DS-14.8), and it reads the **space** where it
   stands (DS-23.40), which no author sets. Its output is the entry of the best fit (DS-23.41), from code. When no
   threshold of the dictionary fits, it has no output, and the element is left out, and reported as
   `does_not_fit`. A custom definer that extends it MAY give its dictionary a default (DS-26.9). In
   `@children` and `@fixed_children` it is no grid (DS-23.35).
+- **DS-26.12** `core:define-ui-grid-stack` defines `core:ui-grid`: its children one after another along an axis.
+  Its parameters are `@items`, an array of up to 64 grids or elements; `@direction`, `x` or `y`, `x` by default;
+  `@gap`, as DS-23.36; and `@align`, `start` or `end`, `start` by default. Its output is a grid that grows along
+  that axis and has one slot across it (DS-23.43), whose `@children` are the items in their order, each taking the
+  length of what it holds, an item that is no grid as the content of a grid of its own (DS-23.34), and with `end`
+  the direction inverted along the axis (DS-23.45).
+- **DS-26.13** `core:define-ui-grid-menu-layout` defines `core:ui-grid`: a top line with a title and actions, and
+  content below. Its parameters are `@title`, a `core:string` template, `null` by default; `@actions`, an array of up
+  to 16 elements, such as buttons; `@content`, an element; and `@aside`, an element, `null` by default. Its output
+  is a grid of two lines: the first holds the title and, at its end, the actions in a stack (DS-26.12); the second
+  takes the rest, and holds the content, with the aside beside it when one is given. Where the space is below the
+  `sm` threshold (DS-23.42), the actions are one button that opens them as a list, and the aside comes below the
+  content.
+- **DS-26.14** `core:define-ui-button-add-new` defines `core:ui-button`: a button that adds a new neuron to a list.
+  Its parameters are `@definition`, a `core:def-id`; `@into`, a `core:source` that gives a list, the thing it shows
+  by default (`${@}`); `@text`, the `@name` of the definition, or its id, by default; and `@place`, as `@add_new`
+  takes it (DS-24.12). Its `@click` runs `@add_new` on the list, with that definition.
+- **DS-26.15** `core:define-query-table-definitions` defines `core:query-table`: the definitions that implement
+  `@implements`, a `core:def-id`, other than itself, ordered by `@name` and then by id. Its output is a query from
+  `core:def` (DS-25.26) whose `@where` holds `core:chain()` (DS-25.27), and, when it stands in a searchable element,
+  the definitions whose `@name` contains `${@search}` (DS-23.52).
+- **DS-26.16** `core:define-ui-list-definition-picker` defines `core:ui-list`: a searchable list of the definitions
+  that implement `@implements` (DS-26.15), a page at a time, whose rows add a new neuron of the one picked to
+  `@into`, a `core:source` that gives a list, the thing it shows by default. Each row shows the definition's
+  `@name`, its `@description` when it has one, and the button of DS-26.14.
 ### Examples
 
 ```json
@@ -4725,7 +4765,7 @@ A notice keeps the definer: it is shown as a grid with a gap of 2, the heading `
 
 ```json
 { "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4d73", "@extends": "core:neuron",
-  "@to": { "core:ui": { "@extends": "core:define-two-by-two-grid", "@gap": 0.5,
+  "@to": { "core:ui": { "@extends": "core:define-ui-grid-two-by-two", "@gap": 0.5,
     "@cells": { "time": { "core:ui-text": { "@text": "${ends_at}" } },
                 "title": { "core:ui-text": { "@text": "${title}" } } } } } }
 ```
@@ -4848,3 +4888,79 @@ A user, written by `system`. Her password is not here (`capabilities.md`).
 - Signing revisions, so a trusted node cannot claim another author.
 - Per-user state (§6).
 
+
+## §28 Widgets
+
+The small things a person keeps in a dataset from its first day: a note, a task, a checklist, and the list that
+holds them. They are core definitions (DS-10.7), shaped by the definers of §26, and a dataset's own definitions MAY
+extend them.
+
+### Widgets and the widget list
+
+- **DS-28.1** `core:widget` extends `core:neuron`, and declares nothing of its own. A **widget** is a data neuron
+  that implements it. A widget is a leaf: no core widget is a list, and one that holds other neurons does so
+  through a relation to a list (DS-28.4).
+- **DS-28.2** A widget is shown in a list by its `core:ui-row`, and opened by its `core:ui`, which is its
+  `core:ui-row` unless its definition says otherwise.
+- **DS-28.3** The core's widgets:
+
+  | widget | fields | its row |
+  | --- | --- | --- |
+  | `core:widget-note` | `text`: `core:string`, at most 10,000 | the text, to edit |
+  | `core:widget-task` | `title`: `core:string`, at most 299; `done`: `core:boolean`, `false` | a checkbox for `done`, and the title to edit |
+  | `core:widget-checklist` | `title`: `core:string`, at most 299; `tasks`: a relation to a `core:list` whose items extend `core:widget-task`, nullable | the title, how many of its tasks are done, and its tasks, open below |
+
+  No field of a core widget has a default but `done` (DS-8.17): a widget is created with what its person writes.
+- **DS-28.4** `core:widget-checklist` declares the function `add_task`: when `tasks` is `null`, it creates the list
+  and sets it; then it adds a new `core:widget-task` to it (DS-24.12). Its row has a button that runs it.
+- **DS-28.5** `core:widget-list` extends `core:list`, its items extending `core:widget`, and declares `title`, a
+  `core:string` of at most 299. Its `core:ui` is a menu layout (DS-26.13): its title; an action for each core
+  widget, a button that adds a new one of it (DS-26.14); its items as content, each in its row; and as its aside, a
+  definition picker (DS-26.16) of the definitions that implement `core:widget`, the dataset's own among them.
+
+### The recommended template
+
+- **DS-28.6** The recommended template (DS-1.13) of this library version gives the app neuron a `@home`: a
+  `core:widget-list` titled `Home`, with no items. It writes no other neuron, no menu and no theme.
+
+### Examples
+
+```json
+{ "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e01", "@extends": "core:widget-list", "title": "Home" }
+```
+The home of a new dataset. Its UI shows `Home`, the buttons Note, Task and Checklist, nothing yet below them, and
+beside it a list of every widget definition to search.
+
+```json
+{ "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e02", "@extends": "core:widget-task",
+  "@parent": "data:…4e01", "title": "Call the plumber", "done": false }
+```
+A task its person added to the home with the Task button.
+
+```json
+{ "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e03", "@extends": "core:widget", "@name": "Recipe",
+  "@fields": { "dish": "core:string", "minutes": "core:count" },
+  "@to": { "core:ui-row": { "dish": { "@extends": "core:ui-text-input", "@value": "${dish}" } } } }
+```
+A widget of the dataset's own. The picker of every widget list finds it by `Rec`.
+
+```json
+{ "core:ui": { "@extends": "core:define-ui-grid-menu-layout", "@title": "${title}",
+    "@actions": [{ "@extends": "core:define-ui-button-add-new", "@definition": "core:widget-note" }],
+    "@content": { "@extends": "core:ui-list", "@of": "${@}" },
+    "@aside": { "@extends": "core:define-ui-list-definition-picker", "@implements": "core:widget" } } }
+```
+A shortened `core:ui` of `core:widget-list`: definers all the way.
+
+### Rationale
+
+- **DS-28.1** A widget that is a list would carry the machinery of a list it rarely needs, and a definition has one
+  chain. Holding other neurons is what the definitions that need it say, by a relation.
+- **DS-28.5** The buttons give the common widgets in one click; the picker gives every one, the dataset's own
+  included, without a list to keep up to date.
+- **DS-28.6** A dataset that opens on an empty home with something to add is one a person can use at once.
+
+### Deferred
+
+- More core widgets, such as a link, a counter or a heading. On demand (DS-10.7).
+- Moving a widget from one list to another by hand.

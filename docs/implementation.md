@@ -926,6 +926,58 @@ The design note `docs/design-cli-clustering.md` (2026-12-01) made these rules; p
   which nodes online.
 - **Milestone:** `npm run rules -- --missing` reports nothing outside the deferred and review lists.
 
+### Phase 24 · Reusable definitions and widgets
+
+The app work of 2026-12-02 made these rules (`app.md`, and `dataset.md` §26 and §28); phases 24 to 29 build them.
+
+- **Spec:** DS-23.52, DS-23.53, DS-25.26, DS-25.27, DS-26.1, DS-26.10 to DS-26.16, `dataset.md` §28.
+- **Work:** the two definers renamed to the convention (code, tests, the dev seed, the grid cases); `core:chain`;
+  core definitions as candidates of `core:def` queries; `@search` and the name it gives queries; the five new
+  definers; `core:widget` and its three widgets, `add_task`, `core:widget-list`; the recommended template's home.
+- **Milestone:** a new dataset opens on Home, and in Node and the browser a test adds a note, a task and a
+  checklist with its tasks, and finds the dataset's own widget definition in the picker by typing part of its name.
+
+### Phase 25 · The CLI for the app
+
+- **Spec:** CLI-3.4, CLI-5.1 as changed on 2026-12-02, the new routes of CLI-3.3; CP-4.2 as changed.
+- **Work:** `--app-url` and join links; dataset invitations by the operator; listing and ending invitations, with
+  their ids and makers; `GET /clusters/<id>`; renewing sessions and logging out (`acl@1` `logout`); and in the core
+  `listDatasets`.
+- **Milestone:** every route the app needs answers in the CLI's tests.
+
+### Phase 26 · The app's shell and kit
+
+- **Spec:** `app.md` §1, §2, §3 and §11.
+- **Work:** the app rebuilt around a router and the kit; the renderer moved onto the kit, drawing the new definers
+  (stacks, menu layouts, searchable lists); the device datasets: create, open, forget; the inspector, kept from
+  the current app, which drops its join form, actions and documents panels; `npm run dev` with a CLI orchestrator
+  on `--app-url http://localhost:5173` next to Vite, and the old dev cluster as `npm run dev:cluster`.
+- **Milestone:** in Chromium, a person creates a dataset, adds widgets on Home, reloads, and finds them; the
+  inspector shows them.
+
+### Phase 27 · Sessions, orchestrators and attaching
+
+- **Spec:** `app.md` §4, §5 and §6.
+- **Work:** logging in, renewing and logging out; orchestrator entries with the operator's screens; Attach, with
+  the admin logged in after it.
+- **Milestone:** in Chromium against a CLI orchestrator, the operator makes a dataset invitation, and Ana attaches
+  the dataset she made and sees its cluster screens.
+
+### Phase 28 · Joining and invitations
+
+- **Spec:** `app.md` §7 and §8.
+- **Work:** the join screen for each kind of invitation; the Invitations screen; join links and QR codes.
+- **Milestone:** Ana invites Luis; in a second browser profile Luis opens the join link and ends on the dataset as
+  a node of his; Ana ends an invitation and it no longer works.
+
+### Phase 29 · Managing the cluster and its users
+
+- **Spec:** `app.md` §9 and §10.
+- **Work:** the Cluster screen (nodes, capabilities, secrets, the publisher, revoked nodes, rules) and the Users
+  screen (roles, removal, passwords).
+- **Milestone:** `npm run rules -- --missing` reports nothing for `app.md`, and Ana does every flow of §9 and §10
+  in Chromium.
+
 ## Deferred, outside these phases
 
 - **Formatted text** (UI-3.5–3.6, T7) waits until it is specified.
@@ -1205,3 +1257,9 @@ Places where the spec is silent or contradicts itself, each with the user's deci
 | 21 acl@1, invitations and attaching | done | 29 | 52d748a |
 | 22 Capability contracts, targets and secrets | done | 30 | 17a7678 |
 | 23 Trusted nodes, revocation and availability | done | 31 | 2ffd82a |
+| 24 Reusable definitions and widgets | | | |
+| 25 The CLI for the app | | | |
+| 26 The app's shell and kit | | | |
+| 27 Sessions, orchestrators and attaching | | | |
+| 28 Joining and invitations | | | |
+| 29 Managing the cluster and its users | | | |

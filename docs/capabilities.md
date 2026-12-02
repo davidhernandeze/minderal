@@ -73,7 +73,8 @@ Nodes, trust and who writes the cluster's records are `cluster.md`; how a node i
   that only `acl@1` and `secrets@1` nodes hold.
 - **CP-4.2** `login(username, password)` gives a **session token** (32 random bytes, base64url) that lasts one hour and
   a renewal token that lasts 30 days, or fails with `not_permitted` after a fixed wait, the same for a wrong username or
-  a wrong password. Tokens are kept hashed (SHA-256).
+  a wrong password. Tokens are kept hashed (SHA-256). `renew(renewal)` gives a new pair for a live renewal token and
+  ends it; `logout(token)` ends a session and the renewal token given with it.
 - **CP-4.3** `create_user`, `remove_user`, `set_password` and `set_roles` change users. Only an admin calls them, but a
   user calls `set_password` for themselves. Each has `system` write the `core:user` neuron (CL-1.8); removing a user
   ends their sessions and removes their nodes (CL-12.4).
