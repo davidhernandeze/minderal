@@ -3,6 +3,13 @@ node_modules
 dist
 coverage
 *.log
+*.tsbuildinfo
+.vite
+.vitest
+
+# Data written by running the CLI or the tests
+minderal-data/
+minderal-test-*/
 
 # Environment
 .env
@@ -20,7 +27,6 @@ coverage
 .claude/settings.local.json
 
 # Local reference material & downloaded binaries — not part of the source
-minderal-app/docs/
 *.pkg
 *.dmg
 *.msi

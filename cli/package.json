@@ -1,0 +1,34 @@
+{
+  "name": "minderal",
+  "version": "0.0.0",
+  "description": "Hosts Minderal orchestrators and runs nodes with server capabilities",
+  "type": "module",
+  "bin": {
+    "minderal": "./dist/main.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "minderal": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@minderal/core": "file:../core",
+    "pouchdb-adapter-leveldb": "^9.0.0",
+    "pouchdb-core": "^9.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "@types/pouchdb-adapter-leveldb": "^6.1.6",
+    "@types/pouchdb-core": "^7.0.15",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.0"
+  }
+}

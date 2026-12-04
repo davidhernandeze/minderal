@@ -1,45 +1,84 @@
-export { Connection } from './Connection.js'
-export { ANONYMOUS_REMOTE_USER } from './RemoteConnection.js'
-export { LOCAL_CONNECTION_USER } from './LocalConnection.js'
-export { ConnectionError } from './ConnectionError.js'
-export { ConnectionFactory } from './ConnectionFactory.js'
-export { Database } from './Database.js'
-export { Replication } from './Replication.js'
-export type {
-  InheritedAttribute,
-  NeuronQueryOptions,
-  ResolvedAttribute,
-  TemplateQueryOptions
-} from './Database.js'
-export type {
-  NeuronChange,
-  NeuronChangeListener,
-  TemplateChange,
-  TemplateChangeListener,
-  WatchHandlers
-} from './NeuronChange.js'
-export type {
-  TemplateAttribute,
-  TemplateAttributeDocument,
-  TemplateDefault,
-  TemplateDocument,
-  TemplateProperties
-} from './Template.js'
-export type {
-  ReplicationOptions,
-  ReplicationStatus,
-  ReplicationStatusListener
-} from './Replication.js'
-export { NeuronError } from './NeuronError.js'
-export { Template, TEMPLATE_ID_PREFIX, TEMPLATE_TYPE, generateTemplateId, isTemplateId } from './Template.js'
-export { NeuronFactory } from './NeuronFactory.js'
-export { Neuron, NEURON_ID_PREFIX, NEURON_ROOT_ID, generateNeuronId, isNeuronId } from './Neuron.js'
-export { StringNeuron, STRING_NEURON_TYPE } from './StringNeuron.js'
-export { BooleanNeuron, BOOLEAN_NEURON_TYPE } from './BooleanNeuron.js'
-export { ObjectNeuron, OBJECT_NEURON_TYPE } from './ObjectNeuron.js'
-export type { NeuronAttribute, NeuronDocument } from './Neuron.js'
-export type { StringNeuronDocument, StringNeuronProperties } from './StringNeuron.js'
-export type { BooleanNeuronDocument, BooleanNeuronProperties } from './BooleanNeuron.js'
-export type { ObjectNeuronDocument, ObjectNeuronProperties } from './ObjectNeuron.js'
-export type { LocalConnection, LocalConnectionOptions } from './LocalConnection.js'
-export type { RemoteConnection, RemoteConnectionOptions } from './RemoteConnection.js'
+export type { AnyCapability, Capability, CapabilityContract } from './capabilities/Capability.js'
+export { capabilities } from './capabilities/catalog.js'
+export type { FetchOptions } from './capabilities/fetch/contract.js'
+export type { AclAnswer, AclRequest } from './capabilities/acl/contract.js'
+export type { SpawnAnswer, SpawnRequest } from './capabilities/spawn/contract.js'
+export type { SecretsAnswer, SecretsRequest } from './capabilities/secrets/contract.js'
+export type { SecretValues } from './Core.js'
+export type { RuntimeCapability } from './capabilities/CapabilitySet.js'
+export type { RefusedReceived } from './dataset/received.js'
+export type { SupersededWrite } from './dataset/superseded.js'
+export type { CapabilityReference } from './capabilities/methods.js'
+export type { ServeOptions } from './capabilities/serve/contract.js'
+export type { ClusterView, NodeSeq } from './cluster/Cluster.js'
+export type { Seq } from './cluster/channel.js'
+export type { ClusterNode, NodeAnnouncement, NodeRole } from './cluster/ClusterDocument.js'
+export type { LinkQuality } from './cluster/QualityLedger.js'
+export type { Core, SyncReport } from './Core.js'
+export {
+  attachDataset,
+  createDataset,
+  joinDataset,
+  openDataset,
+  type AttachOptions,
+  type CreateDatasetOptions,
+  type DatasetOptions,
+  type JoinDatasetOptions,
+  type StorageOptions,
+} from './dataset/lifecycle.js'
+export type { AddOptions, Child, Dataset, Evaluation } from './dataset/Dataset.js'
+export type { Ui, UiOptions, UiPage, UiPart } from './dataset/Ui.js'
+export type { Address, AddressStep, Column, Element, HoldsFor, ItemsOf, Part, Reads, Size, ThingRef } from './model/ui.js'
+export type { Bounds, SpaceValue } from './model/area.js'
+export type { Theme, ThemeChoice } from './model/themes.js'
+export type { Adapted, EditedInstance, EditResult, Editing, SavePlan } from './dataset/Editing.js'
+export { DEFAULT_COLOR } from './model/themes.js'
+export { SPACING } from './library/definitions/app.js'
+export { ICONS } from './library/definitions/ui.js'
+export { contrastRatio, parseColor, readableOn } from './model/contrast.js'
+export type { Cell, GridOutput } from './model/grid.js'
+export type { LeftOut, LeftOutReason, ListItem, Page, PageRequest, Place } from './model/lists.js'
+export { labelOf } from './model/paths.js'
+export type { DocumentChange, NewDocument, StoredDocument } from './dataset/Documents.js'
+export type { Bound, RunReport } from './model/functions.js'
+export type { CreateOptions, Impact, OwnForm as Draft, ParseReport, UpdateOptions } from './model/write.js'
+export { library, type Library } from './library/Library.js'
+export { checkStoredNeuron, keyOwner, MAX_NEURON_BYTES, type Json, type JsonObject, type KeyOwner, type StoredNeuron } from './neurons/format.js'
+export {
+  generateId,
+  idForm,
+  isMalformed,
+  listEntryId,
+  logListId,
+  roleOf,
+  singletonId,
+  type GeneratedId,
+  type IdForm,
+  type Role,
+} from './neurons/ids.js'
+export { isCoreName, isMemberName, parseDefName, type Parsed } from './neurons/names.js'
+export type { PathStep, Refusal, RefusalCode } from './neurons/refusals.js'
+export type { Configured, Declaration, Result } from './parsing/primitives.js'
+export type { NeuronInstance } from './model/instance.js'
+export type { ReadValue, State } from './model/judge.js'
+export type { Missing } from './model/resolve.js'
+export type { MissingReason } from './model/Snapshot.js'
+export {
+  CapabilityUnavailableError,
+  ClusterError,
+  CoreClosedError,
+  CoreError,
+  DatasetNotFoundError,
+  DelegationError,
+  DocumentConflictError,
+  NetworkError,
+  NeuronRefusedError,
+  NotPermittedError,
+  PartialResultError,
+  StorageError,
+  UnsupportedRuntimeError,
+  type DelegationAttempt,
+} from './errors.js'
+export type { Runtime } from './Runtime.js'
+export type { Credentials } from './storage/DatabaseLocation.js'
+export { CORE_VERSION } from './version.js'

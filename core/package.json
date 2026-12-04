@@ -1,40 +1,62 @@
 {
   "name": "@minderal/core",
   "version": "0.0.0",
-  "description": "Core library for the Minderal data ingest model",
+  "description": "Minderal core library",
   "type": "module",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
     }
   },
   "files": [
     "dist"
   ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc",
+    "rules": "node scripts/rules.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "coverage": "vitest run --coverage",
-    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:nodejs": "vitest run --project nodejs",
+    "test:browser": "vitest run --project browser",
+    "test:couchdb": "npm run couchdb:up && MINDERAL_TEST_COUCHDB_URL=http://127.0.0.1:15984 vitest run",
+    "test:dist": "npm run build && MINDERAL_TARGET=dist vitest run",
+    "verify": "npm run typecheck && npm run test:couchdb && npm run test:dist",
+    "setup:browsers": "playwright install chromium",
     "couchdb:up": "docker compose up -d --wait",
-    "couchdb:down": "docker compose down -v"
+    "couchdb:down": "docker compose down"
   },
   "devDependencies": {
-    "@types/node": "^22.10.0",
-    "@types/pouchdb": "^6.4.2",
+    "@types/node": "^22.20.5",
+    "@types/pouchdb-adapter-http": "^6.1.6",
+    "@types/pouchdb-adapter-leveldb": "^6.1.6",
+    "@types/pouchdb-adapter-memory": "^6.1.6",
+    "@types/pouchdb-core": "^7.0.15",
+    "@types/pouchdb-replication": "^6.4.7",
+    "@vitest/browser-playwright": "^5.1.0",
+    "playwright": "^1.65.1",
     "pouchdb-adapter-memory": "^9.0.0",
-    "typescript": "^5.7.0",
-    "vitest": "^2.1.0"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
   },
   "dependencies": {
-    "pouchdb": "^9.0.0",
-    "pouchdb-all-dbs": "^1.1.1",
-    "pouchdb-find": "^9.0.0",
-    "uuid": "^14.0.2"
+    "events": "^3.3.0",
+    "pouchdb-adapter-http": "^9.0.0",
+    "pouchdb-adapter-indexeddb": "^9.0.0",
+    "pouchdb-adapter-leveldb": "^9.0.0",
+    "pouchdb-core": "^9.0.0",
+    "pouchdb-replication": "^9.0.0"
   }
 }

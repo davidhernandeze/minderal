@@ -1,0 +1,233 @@
+# Core UI specification
+
+The engine that shows a dataset on one runtime and turns user interaction into
+neuron writes. Rule ids use the prefix `UI-`. Document conventions follow `dataset.md` §0. What a
+dataset holds for its UI is specified in `dataset.md` §6 and §7.
+
+## §1 The engine
+
+- **UI-1.1** A core UI is an engine for one runtime. It shows a dataset and turns user
+  interaction into neuron writes.
+- **UI-1.2** A core UI uses exactly one core, in its own runtime, and reaches the dataset only
+  through it. It MUST NOT read or write storage directly.
+- **UI-1.3** A core UI declares the UI definitions it supports. For an element of one it does not support, it
+  uses the nearest definition in that one's chain that it does, with the attributes that one declares and,
+  when it takes them, the children. With none, it shows the generic element (`dataset.md` DS-3.16) and says
+  this core UI cannot display it.
+- **UI-1.4** The rules of this document apply to every runtime unless a rule names one. Only the
+  browser runtime is specified for now.
+
+### Rationale
+
+- **UI-1.2** The core enforces the dataset rules (`dataset.md` DS-3.8). A core UI that went around
+  it could store neurons no rule checked.
+- **UI-1.3** Runtimes differ in what they can draw: a CLI cannot show everything a browser can.
+  A danger button drawn as a button still works. Past that,
+  the generic element is one fallback for every case where something cannot be shown.
+
+### Deferred
+
+- The browser runtime's specifics, and other runtimes (CLI, Kotlin, Swift). Planned.
+
+## §2 Themes
+
+- **UI-2.1** The theme variables are those of `dataset.md` DS-7.9, with their names, and those that authors
+  add (`dataset.md` DS-7.6). All are colors.
+- **UI-2.2** A core UI applies exactly one theme at a time to a dataset, chosen as `dataset.md` DS-7.5 says. It
+  MUST let a person pick light, dark or any custom theme that is valid, and go back to none picked.
+- **UI-2.3** Where a neuron styles an element, it references a theme variable by name
+  (`dataset.md` DS-6.5). The core UI shows the value the active theme gives that variable.
+- **UI-2.4** When the active theme has no variable of the referenced name (`dataset.md` DS-7.7), or is not given a
+  value for it, the core UI MUST still show the element, with the default of `core:color`.
+- **UI-2.5** What an element draws over a `@background` that it sets, or over the color of its severity, with no
+  `@color` of its own, has the color of `@text` or `@background` of the theme, whichever has the higher
+  contrast ratio with it as WCAG 2.2 defines it, and `@text` when they are equal. A color that is not
+  opaque is first blended over the theme's `@background`.
+- **UI-2.6** A core UI uses the `@mode` of the theme for what it does not draw itself, such as scroll bars.
+- **UI-2.7** The look of every component uses theme variables for its colors, and no others.
+
+### Rationale
+
+- **UI-2.1** A fixed, named set of variables is what lets any theme work with any dataset: a
+  dataset references `@accent`, and every theme says what `@accent` is.
+- **UI-2.4** Custom variables can be missing from a theme, since keeping themes complete is up to
+  authors. A missing value must never stop an element from showing, and every core UI must show
+  the same thing in its place.
+- **UI-2.5** A variable for the text over each other variable would double the list, and a theme could get any of them
+  wrong.
+
+### Deferred
+
+- Variables that are not colors, such as fonts, spacing and corners. Added on demand (`dataset.md` DS-10.7).
+
+## §3 Safe rendering
+
+A core UI shows dataset values, and dataset values can come from anyone the dataset is shared
+with. These rules keep every value on screen as data. Together with `dataset.md` §13 they make
+up the guarantee that a dataset never runs code.
+
+- **UI-3.1** A core UI renders every dataset string as text. It MUST NOT pass a dataset value to
+  an API that parses markup or code. In the browser these are at least: `innerHTML`,
+  `outerHTML`, `insertAdjacentHTML`, `document.write`, `srcdoc`, `v-html` and its equivalents in
+  other frameworks, and event handler attributes.
+- **UI-3.2** A core UI follows or loads a URL taken from a dataset value only when its scheme is
+  `https`, `http` or `mailto`. Any other URL, such as `javascript:` or `data:`, is shown as text
+  and never followed or loaded.
+- **UI-3.3** A dataset value reaches a style only as the value of a theme variable (`dataset.md`
+  DS-6.5), and only after it has parsed as the variable's type.
+- **UI-3.4** A theme value that does not parse as its variable's type is treated as missing: the
+  core UI uses the type's default (UI-2.4).
+- **UI-3.5** Formatted text is stored as a structured value of a core type: a tree of nodes, each
+  of a kind the core library defines, never as markup. A core UI builds its elements node by node,
+  and renders every string inside a node as text (UI-3.1). Links follow UI-3.2.
+- **UI-3.6** New kinds of formatted text node come only with the core library (`dataset.md`
+  DS-13.2). A core UI that meets a node kind it does not support shows that node's text without
+  formatting.
+
+### Rationale
+
+- **UI-3.1** In a browser, markup is code: one value passed as HTML can run script with the
+  user's full access to the dataset. Rendering as text closes that path entirely.
+- **UI-3.2** A link is code when its scheme is `javascript:`. A short allowlist is easier to keep
+  safe than a blocklist.
+- **UI-3.3, UI-3.4** CSS can load URLs and, in old engines, run code. A value that parsed as a
+  color is a color and nothing else.
+- **UI-3.5, UI-3.6** Authors need bold, links and lists, and markup is how injection happens. A
+  tree of known nodes carries the formatting with no markup to escape. New kinds of formatting
+  arrive the way all behavior does, with the library.
+
+### Deferred
+
+- The formatted text type: its node kinds, their attributes, and whether a core accepts input
+  such as Markdown and converts it into the tree. Not yet specified.
+
+## §4 Drawing
+
+The core works out elements (`dataset.md` §23). A core UI draws them.
+
+- **UI-4.1** A core UI gets elements from its core: their UI definition, attributes, children in order,
+  thing, what was left out, the label of a field in a form (`dataset.md` DS-23.28), and for a grid, the output of the calculator (`dataset.md` DS-23.48). It gives the width and the height of the container when it asks for a part: its space (`dataset.md` DS-23.40). A part asked for at a size says the sizes for which it would be the same, `holds_for`: a least and a greatest width and height, each in rem or `null`, the greatest ones exclusive, from the bounds of every area threshold the core chose by (`dataset.md` DS-23.41), mapped back through the cells and gaps that lie between. It MUST NOT read entries of `@to` by itself.
+- **UI-4.2** A core UI draws each element in its own way on its runtime, following the meaning of its
+  definition (`dataset.md` DS-23.26). Every core UI shows what an icon is read as (`@text`) when it cannot draw
+  the icon, and gives it to assistive technology.
+- **UI-4.3** A core UI draws every child that an element holds, in their order.
+- **UI-4.4** When a neuron that an element read changes in the copy, a core UI asks for that element again,
+  and keeps its UI state, such as which nodes are open.
+- **UI-4.5** Which nodes are open, where each grid is scrolled, and what is open in the content are UI state
+  (`dataset.md` DS-4.6). What is typed in an input is UI state until it is an edit of an instance (`dataset.md`
+  DS-18.9).
+- **UI-4.6** Opening a neuron (`dataset.md` DS-23.24) shows it in a workspace on that device (`dataset.md`
+  DS-23.32, DS-29.7). A core UI MUST let a person go back to what was open before.
+- **UI-4.7** A core UI runs an event only when a person does it, once each time, and shows its report
+  (`dataset.md` DS-24.21). While an asynchronous function waits, it shows that it does and lets the person cancel it.
+  Before it runs a function on a neuron with unsaved edits, it saves them or asks (`dataset.md` DS-24.15).
+- **UI-4.8** A core UI MAY show what an element left out, such as to the author of the definition. It MUST NOT
+  stop showing the rest.
+- **UI-4.9** When an author sets a definer value, as a neuron is created or later, a core UI offers to copy it
+  (`dataset.md` DS-26.7) or keep it, and shows what its output is. In `@fields` and `@from` it only copies
+  (`dataset.md` DS-26.8). Before a copy replaces a definition that was
+  edited, it says so.
+- **UI-4.10** A core UI MAY ask for any representation of a thing at any time, such as its `core:ui-button` for a
+  place too small for what it got. When a part is left out as `does_not_fit` (`dataset.md` DS-26.11), it asks the
+  same thing for its `core:ui-button`, when it has one (`dataset.md` DS-23.27), at the same size.
+
+### Rationale
+
+- **UI-4.1** Layers, paths and limits are the same on every runtime when one place works them out.
+- **UI-4.10** A neuron held in less room than its UI needs still shows, as the smallest form it has, and opens.
+- **UI-4.2** A core UI for a screen reader, a terminal or a phone each need another abstraction. What an
+  element means is fixed, and how it is drawn is theirs.
+
+### Deferred
+
+- How a core UI stores what is open, such as in the address of a browser. → the browser runtime.
+- The icons a core UI must have, and the one shown for a name it lacks. Not yet specified.
+- How a person customizes a UI in place, which writes the `@to` of the neuron shown. Not yet specified.
+
+## §5 Sizes
+
+- **UI-5.1** Every length in a dataset is in **rem**: a `core:size` of 1 is the **base size** of the core UI, in the
+  logical pixels of its runtime (CSS px, Android dp, iOS pt). It is the runtime's default text size, 16 on the web,
+  so it follows what a person set for text on the device. A runtime MAY choose a larger default for a screen seen
+  from afar, such as a television.
+- **UI-5.2** A person MAY change the base size on a device, as far as the device can draw it, and a core UI SHOULD
+  let them. It is UI state (`dataset.md` DS-4.6): it is not replicated and changes no neuron.
+- **UI-5.3** Every length a core UI draws is a multiple of the base size: text, spaces, icons, controls and the
+  settings of a grid. Changing it scales the whole UI, up to one button that fills a screen. Only a line of one
+  device pixel, such as a border, MAY stay as it is.
+- **UI-5.4** A core UI measures a container in rem, its length divided by the base size. Area thresholds apply
+  that way (`dataset.md` DS-23.41), so a larger base size gives the form of a smaller space.
+- **UI-5.5** A runtime without lengths, such as a terminal, maps rem to what it has, such as characters and lines.
+- **UI-5.6** A core UI takes the size of its window from its runtime, or from a setting it is started with, such as
+  an environment variable, that gives the intended width and height in logical pixels. It then draws as for that
+  size, whatever the device.
+- **UI-5.7** A core UI follows the size of its window and of the area of its content. When either leaves the range
+  that the part in it holds for (UI-4.1), it asks for that part again, and keeps the UI state (UI-4.4); within that
+  range it need not. In a desktop app, a person MAY resize a window freely.
+
+### Rationale
+
+- **UI-5.1** The base size is the one setting that people, renderers and devices tune. Nothing in a dataset
+  depends on the pixels of one screen.
+- **UI-5.2** A countdown on a television across a room is a watch seen from far away: one number, in large type.
+- **UI-5.6** A setting at start lets one test or preview a watch layout on a desktop.
+- **UI-5.4** Text twice as large on the same screen leaves room for half as much, so the layout must see half
+  the width.
+- **UI-5.7** A part says how long it holds, so a core UI resized by a pixel asks for nothing, and one that crosses
+  a threshold asks at once.
+
+### Deferred
+
+- The text sizes of the core UI, and which elements MAY set one. Not yet specified.
+- The name and form of the setting of UI-5.6. → each runtime.
+
+## §6 Grids
+
+A core UI draws a grid from the output of the calculator (`dataset.md` DS-23.50), and decides nothing about where
+its children go.
+
+- **UI-6.1** A core UI draws each child of a grid at the cells that the output gives it, and does no ordering,
+  inverting or fitting of its own. A child that is left out is not drawn.
+- **UI-6.2** The tracks of a divided axis are equal, sharing the length of the grid less its gaps. A track of an
+  axis that grows is as long as the longest of its least length and of what each child in it with a `null` length
+  needs. `@gap` lies between tracks, in rem (UI-5.3).
+- **UI-6.3** A core UI clips each grid to its area, and scrolls one that sets `@scroll_x` or `@scroll_y`
+  (`dataset.md` DS-23.46). A divided axis that is given no limit takes the visible length of the nearest grid that
+  scrolls on that axis, or of the window.
+- **UI-6.4** Fixed children are drawn on an overlay of the area that the grid shows, which does not scroll with it,
+  over what the grid holds, the later over the earlier. A cell of the overlay that no fixed child takes lets every
+  input through to what is under it.
+- **UI-6.5** Each runtime draws grids with its own layout tool:
+
+  | runtime | tool |
+  | --- | --- |
+  | browser | CSS grid: `minmax(0, 1fr)` for a divided track, `minmax(<least>rem, auto)` for one that grows, `gap` in rem, `grid-column` and `grid-row` from the output, `overflow` for clipping and scroll, and the overlay as a grid over the area with `pointer-events: none`, its children `auto` |
+  | Android | a Compose `Layout` |
+  | iOS | a SwiftUI `Layout` |
+  | terminal | characters and lines (UI-5.5) |
+
+- **UI-6.6** Every core UI draws the cases of `dataset.md` DS-23.51 at a stated size, with children of set lengths,
+  and the boxes it draws are compared in rem. Cells are the same on every runtime. A drawn length MAY differ by
+  the rounding of one device pixel.
+
+```css
+.grid  { display: grid; gap: 1rem; grid-template-columns: repeat(1, minmax(0, 1fr));
+         grid-template-rows: repeat(12, minmax(0, 1fr)); }
+.title { grid-column: 1 / span 1; grid-row: 1 / span 2; overflow: hidden; }
+.items { grid-column: 1 / span 1; grid-row: 3 / span 10; overflow-y: auto; }
+.over  { position: absolute; inset: 0; display: grid; pointer-events: none;
+         grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(12, minmax(0, 1fr)); }
+.add   { grid-column: 12 / span 1; grid-row: 12 / span 1; pointer-events: auto; }
+```
+The first case of `grid-cases.json`, the titled list, in a browser.
+
+### Rationale
+
+- **UI-6.1** A renderer that placed by itself would differ from the others in the cases no test covers.
+- **UI-6.4** An overlay of twelve by twelve covers the whole grid: without passing input through, one fixed button
+  would make everything under it dead.
+- **UI-6.6** Fonts differ between runtimes, so tests use set lengths: what they compare is placement, not text.
+
+### Deferred
+
+- The tool and the cases of each runtime other than the browser. → each runtime.
