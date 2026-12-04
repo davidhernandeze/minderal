@@ -1,11 +1,9 @@
 import { CapabilityUnavailableError, capabilities, DocumentConflictError, openDataset } from '@minderal/core'
 import { describe, expect, inject, it } from 'vitest'
-import { createTracked, freshHome, joinTracked, track } from '../support/datasets.js'
+import { createTracked, freshHome, joinTracked, templateIds, track } from '../support/datasets.js'
 import { HarnessCluster } from '../support/harness.js'
 import { rawDocuments } from '@minderal/core/testing'
 
-/** Every dataset holds its app neuron from its creation (DS-1.12). */
-const APP = 'data:497ea57d-5866-5e37-934a-bd1f48a830c4'
 
 const runtime = inject('runtime')
 const quickly = { timeout: 8000 }
@@ -41,7 +39,9 @@ describe('client mode: a core without a copy of the dataset', () => {
     const core = await joinTracked(cluster.endpoint, clientMode)
     const first = await rawDocuments(core).put({ _id: 'b', n: 2 })
     await rawDocuments(core).put({ _id: 'a', n: 1 })
-    expect((await rawDocuments(core).list()).map((document) => document._id)).toEqual(['a', 'b', APP])
+    // and what the template wrote (DS-28.6)
+    const template = await templateIds(async (id) => rawDocuments(core).get(id))
+    expect((await rawDocuments(core).list()).map((document) => document._id).sort()).toEqual(['a', 'b', ...template].sort())
 
     await rawDocuments(core).put({ _id: 'b', _rev: first.rev, n: 3 })
     await expect(rawDocuments(core).put({ _id: 'b', _rev: first.rev, n: 4 })).rejects.toThrow(DocumentConflictError)
@@ -49,7 +49,7 @@ describe('client mode: a core without a copy of the dataset', () => {
     const current = await rawDocuments(core).get('b')
     await rawDocuments(core).remove('b', current!._rev)
     expect(await rawDocuments(core).get('b')).toBeUndefined()
-    expect((await rawDocuments(core).list()).map((document) => document._id)).toEqual(['a', APP])
+    expect((await rawDocuments(core).list()).map((document) => document._id).sort()).toEqual(['a', ...template].sort())
   })
 
   it('tells watchers about changes made anywhere', async () => {

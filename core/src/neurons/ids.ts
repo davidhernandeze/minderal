@@ -54,6 +54,19 @@ export function generateId(prefix: 'def' | 'data', now: number = Date.now()): Ge
   return { id: `${prefix}:${uuidV7(now)}`, createdAt: new Date(now).toISOString() }
 }
 
+/** DS-29.12: `local:<uuid>`, a local neuron: kept by one device, never in the copy. */
+export const LOCAL_ID = /^local:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
+/** Whether an id names a local neuron (DS-29.12). */
+export function isLocalId(id: unknown): id is string {
+  return typeof id === 'string' && LOCAL_ID.test(id)
+}
+
+/** A new local neuron id: a UUIDv7 under `local:` (DS-29.12). */
+export function generateLocalId(now: number = Date.now()): string {
+  return `local:${uuidV7(now)}`
+}
+
 /** The id of a singleton neuron created while its definition is a singleton (DS-11.4, DS-2.7). */
 export function singletonId(definitionId: string): string {
   return `data:${uuidV5(SINGLETON_NAMESPACE, definitionId)}`

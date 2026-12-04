@@ -1,10 +1,7 @@
 import { CoreClosedError, DocumentConflictError } from '@minderal/core'
 import { describe, expect, it } from 'vitest'
-import { createTracked } from '../support/datasets.js'
+import { createTracked, templateIds } from '../support/datasets.js'
 import { rawDocuments } from '@minderal/core/testing'
-
-/** Every dataset holds its app neuron from its creation (DS-1.12). */
-const APP = 'data:497ea57d-5866-5e37-934a-bd1f48a830c4'
 
 describe('raw documents (@minderal/core/testing)', () => {
   it('writes, reads, lists and removes documents', async () => {
@@ -13,7 +10,8 @@ describe('raw documents (@minderal/core/testing)', () => {
     await rawDocuments(core).put({ _id: 'neuron:2', title: 'Second' })
 
     expect(await rawDocuments(core).get('neuron:1')).toEqual({ _id: 'neuron:1', _rev: rev, title: 'First' })
-    expect((await rawDocuments(core).list()).map((document) => document._id)).toEqual([APP, 'neuron:1', 'neuron:2'])
+    const template = await templateIds(async (id) => rawDocuments(core).get(id))
+    expect((await rawDocuments(core).list()).map((document) => document._id).sort()).toEqual([...template, 'neuron:1', 'neuron:2'].sort())
 
     await rawDocuments(core).remove('neuron:1', rev)
     expect(await rawDocuments(core).get('neuron:1')).toBeUndefined()
@@ -21,7 +19,9 @@ describe('raw documents (@minderal/core/testing)', () => {
 
   it('never lists or exposes the cluster document', async () => {
     const core = await createTracked()
-    expect((await rawDocuments(core).list()).map((document) => document._id)).toEqual([APP])
+    // what the template wrote, and nothing else (DS-28.6)
+    const template = await templateIds(async (id) => rawDocuments(core).get(id))
+    expect((await rawDocuments(core).list()).map((document) => document._id).sort()).toEqual(template.sort())
     await expect(rawDocuments(core).get('_design/cluster')).rejects.toThrow(TypeError)
     await expect(rawDocuments(core).put({ _id: '_design/cluster' })).rejects.toThrow(TypeError)
   })

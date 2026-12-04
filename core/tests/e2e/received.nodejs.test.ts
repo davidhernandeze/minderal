@@ -5,7 +5,7 @@ import { joinTracked } from '../support/datasets.js'
 import { HarnessCluster } from '../support/harness.js'
 
 /**
- * DS-13.6, T3 on a write received from another copy (gap 20 of docs/implementation.md): a neuron that holds a key
+ * DS-13.6, T3 on a write received from another copy: a neuron that holds a key
  * DS-5.5 forbids is refused where it enters, before storage copies it, and recorded. The harness stores in PouchDB,
  * which cannot hold such a key, so a proxy rewrites its JSON as a peer that can (CouchDB) would send it. Node.js only:
  * it runs an HTTP server.

@@ -48,15 +48,20 @@ export interface Cell {
  * The output of the calculator (DS-23.50). A divided axis gives its count; an axis that grows gives the least
  * length in rem of each of its tracks, from the first.
  */
+/** A track of an axis that grows: its least length in rem, or `fill`, the length the other tracks leave (DS-23.44). */
+export type Track = number | 'fill'
+
 export interface GridOutput {
-  readonly x_tracks: number | readonly number[]
-  readonly y_tracks: number | readonly number[]
+  readonly x_tracks: number | readonly Track[]
+  readonly y_tracks: number | readonly Track[]
   readonly children: Readonly<Record<string, Cell>>
   readonly fixed: Readonly<Record<string, Cell>>
   readonly left_out: Readonly<Record<string, 'does_not_fit'>>
 }
 
 const REST = 0
+/** The size of a child of `@children` that sets none (DS-23.36). */
+const ONE = 1
 
 /** In the order of DS-23.8: `@order`, then the names by code point. */
 function ordered<T extends { readonly '@order'?: number }>(children: Readonly<Record<string, T>> | undefined): [string, T][] {
@@ -81,6 +86,8 @@ export function calculate(input: GridInput): GridOutput | null {
   const yLeast: number[] = []
   let usedX = 0
   let usedY = 0
+  const xFill = new Set<number>()
+  const yFill = new Set<number>()
 
   /** Where a child fits from (x, y), with its size on each axis; a size of 0 takes the rest (DS-23.44). */
   const fit = (x: number, y: number, xSize: number, ySize: number): Cell | undefined => {
@@ -99,9 +106,9 @@ export function calculate(input: GridInput): GridOutput | null {
   }
 
   for (const [name, child] of ordered(input['@children'])) {
-    // on an axis that grows, a child takes one track, and its size there is ignored (DS-23.44)
-    const xSize = growX ? 1 : Math.min(child['@x_size'] ?? REST, columns)
-    const ySize = growY ? 1 : Math.min(child['@y_size'] ?? REST, lines)
+    // on an axis that grows, a child takes one track; a size of 0 there makes that track fill (DS-23.44)
+    const xSize = growX ? 1 : Math.min(child['@x_size'] ?? ONE, columns)
+    const ySize = growY ? 1 : Math.min(child['@y_size'] ?? ONE, lines)
     let cell: Cell | undefined
     if (!growX) {
       // the lines from the first, and in each line the columns from the first (DS-23.45)
@@ -122,13 +129,17 @@ export function calculate(input: GridInput): GridOutput | null {
     // a track on an axis that grows is at least the largest length a child in it sets (DS-23.44, DS-23.50)
     if (growX) xLeast[cell.x] = Math.max(xLeast[cell.x] ?? 0, child['@width'] ?? 0)
     if (growY) yLeast[cell.y] = Math.max(yLeast[cell.y] ?? 0, child['@height'] ?? 0)
+    if (growX && child['@x_size'] === REST) xFill.add(cell.x)
+    if (growY && child['@y_size'] === REST) yFill.add(cell.y)
     placed.push([name, cell])
   }
 
   const countX = growX ? usedX : columns
   const countY = growY ? usedY : lines
-  const xTracks = growX ? Array.from({ length: countX }, (_, index) => xLeast[index] ?? 0) : columns
-  const yTracks = growY ? Array.from({ length: countY }, (_, index) => yLeast[index] ?? 0) : lines
+  // the first track a child fills is the one that takes what the others leave; any other is its least length
+  const track = (least: readonly number[], fill: ReadonlySet<number>, index: number): Track => (index === Math.min(...fill) ? 'fill' : (least[index] ?? 0))
+  const xTracks = growX ? Array.from({ length: countX }, (_, index) => track(xLeast, xFill, index)) : columns
+  const yTracks = growY ? Array.from({ length: countY }, (_, index) => track(yLeast, yFill, index)) : lines
   const invertX = input['@invert_x_direction'] === true
   const invertY = input['@invert_y_direction'] === true
   // inverting puts the first column on the right, the first line at the bottom, and mirrors the tracks (DS-23.45)
@@ -153,8 +164,8 @@ export function calculate(input: GridInput): GridOutput | null {
       leftOut[name] = 'does_not_fit'
       continue
     }
-    const xSize = child['@x_size'] ?? REST
-    const ySize = child['@y_size'] ?? REST
+    const xSize = child['@x_size'] ?? ONE
+    const ySize = child['@y_size'] ?? ONE
     // 0 takes the rest up to the edge, and a size is at most what is left
     fixed[name] = { x, y, x_span: xSize === REST ? fixedColumns - x : Math.min(xSize, fixedColumns - x), y_span: ySize === REST ? fixedLines - y : Math.min(ySize, fixedLines - y) }
   }

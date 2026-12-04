@@ -29,7 +29,7 @@ export function locateDataset(
 }
 
 /**
- * Where a copy keeps its derived system records (decision 3 of docs/implementation.md): a database
+ * Where a copy keeps its derived system records (DS-4.3): a database
  * beside it, on the same engine. CouchDB names take no `.`, so there it ends in `-index`.
  */
 export function locateIndex(copy: DatabaseLocation): DatabaseLocation {

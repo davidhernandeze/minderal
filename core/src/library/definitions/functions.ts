@@ -48,7 +48,8 @@ export const functionDefinitions: readonly StoredNeuron[] = [
 
   // DS-24.12: the core's functions, each with its own parameters
   { _id: 'core:function-set', '@extends': 'core:function', '@fields': { '@values': values() } },
-  { _id: 'core:function-create', '@extends': 'core:function', '@fields': { '@definition': 'core:def-id', '@values': values() } },
+  // DS-29.12: with @local, a local neuron of this device
+  { _id: 'core:function-create', '@extends': 'core:function', '@fields': { '@definition': 'core:def-id', '@values': values(), '@local': { '@extends': 'core:boolean', '@default': false } } },
   { _id: 'core:function-delete', '@extends': 'core:function' },
   { _id: 'core:function-restore', '@extends': 'core:function', '@fields': { '@id': 'core:data-neuron-id' } },
   { _id: 'core:function-log', '@extends': 'core:function', '@fields': { '@event_type': nullable('core:neuron-log-event'), '@message': message() } },
@@ -71,11 +72,31 @@ export const functionDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:function-toggle', '@extends': 'core:function', '@runs_on': 'core:boolean' },
   { _id: 'core:function-check', '@extends': 'core:function', '@fields': { '@that': 'core:condition', '@message': message() } },
   { _id: 'core:function-return', '@extends': 'core:function', '@fields': { '@value': nullable('core:primitive') } },
+  // DS-29.6, DS-29.7: local values, written at once on this device
+  { _id: 'core:function-set-local', '@extends': 'core:function', '@fields': { '@neuron': 'core:neuron-id', '@values': values() } },
+  // DS-29.13: an item added last to, or taken last from, an inline list of local values or of a local neuron
+  { _id: 'core:function-push-local', '@extends': 'core:function', '@fields': { '@neuron': 'core:neuron-id', '@field': 'core:string', '@value': nullable('core:primitive') } },
+  { _id: 'core:function-pop-local', '@extends': 'core:function', '@fields': { '@neuron': 'core:neuron-id', '@field': 'core:string' } },
+  // DS-24.30: a field of its own added to a data neuron, of one of a few kinds, named as a person writes it
+  {
+    _id: 'core:function-add-field',
+    '@extends': 'core:function',
+    '@fields': {
+      '@name': { '@extends': 'core:string', '@max': 100 },
+      '@kind': { '@extends': 'core:string', '@options': ['text', 'long_text', 'number', 'yes_no', 'date', 'link', 'widget'], '@default': 'text' },
+    },
+  },
+  { _id: 'core:function-remove-local', '@extends': 'core:function', '@fields': { '@neuron': 'core:neuron-id', '@field': 'core:string', '@value': nullable('core:primitive') } },
+  {
+    _id: 'core:function-navigate',
+    '@extends': 'core:function',
+    '@fields': { '@router': nullable('core:neuron-id'), '@neuron': { '@extends': 'core:data-neuron-id', '@nullable': true }, '@ui': { '@extends': 'core:ui-id', '@default': 'core:ui' }, '@trace': { '@extends': 'core:boolean', '@default': false } },
+  },
 ]
 
 /** The core functions each definition declares in `@functions`, under their names (DS-24.12, DS-24.22). */
 export const functionDeclarations: ReadonlyMap<string, JsonObject> = new Map<string, JsonObject>([
-  ['core:neuron', { '@set': 'core:function-set()', '@create': 'core:function-create()', '@delete': 'core:function-delete()', '@restore': 'core:function-restore()', '@log': 'core:function-log()' }],
+  ['core:neuron', { '@add_field': 'core:function-add-field()', '@set': 'core:function-set()', '@create': 'core:function-create()', '@delete': 'core:function-delete()', '@restore': 'core:function-restore()', '@log': 'core:function-log()' }],
   ['core:list', { '@add': 'core:function-add()', '@add_new': 'core:function-add-new()', '@remove': 'core:function-remove()', '@move': 'core:function-move()' }],
   ['core:number', { '@increment': 'core:function-increment()', '@decrement': 'core:function-decrement()' }],
   ['core:boolean', { '@toggle': 'core:function-toggle()' }],
@@ -87,4 +108,11 @@ export const ANYWHERE: ReadonlyMap<string, string> = new Map([
   ['@return', 'core:function-return'],
   // DS-25.15
   ['@find', 'core:function-find'],
+  // DS-29.6, DS-29.7
+  ['@set_local', 'core:function-set-local'],
+  ['@navigate', 'core:function-navigate'],
+  // DS-29.13
+  ['@push_local', 'core:function-push-local'],
+  ['@pop_local', 'core:function-pop-local'],
+  ['@remove_local', 'core:function-remove-local'],
 ])

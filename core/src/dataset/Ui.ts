@@ -1,5 +1,6 @@
-import type { Json } from '../neurons/format.js'
-import { singletonId } from '../neurons/ids.js'
+import type { Json, JsonObject } from '../neurons/format.js'
+import { generateLocalId, isLocalId, singletonId } from '../neurons/ids.js'
+import { localDocument, writeLocal } from '../model/localNeurons.js'
 import type { PageRequest } from '../model/lists.js'
 import { Runner, type Bound, type RunReport } from '../model/functions.js'
 import type { RunOptions } from '../model/asking.js'
@@ -37,6 +38,20 @@ export interface UiPage {
  * The elements a core works out for its core UI (dataset.md §23, core-ui.md §4). Each call reads the copy
  * as it is now, and says which neurons it read.
  */
+/** A pane of the app on this device (DS-29.16): its tabs, each with its workspace, and the workspace it shows. */
+interface Pane {
+  readonly id: string
+  readonly tabs: { readonly id: string; readonly workspace: string }[]
+  workspace: string | null
+}
+
+/** The panes of the app on this device, the one in focus, and the workspace it shows (DS-29.16). */
+export interface Panes {
+  readonly panes: readonly Pane[]
+  readonly pane: string | null
+  readonly workspace: string | null
+}
+
 export class Ui {
   private readonly store: () => DocumentStore
   private readonly guard: () => void
@@ -76,7 +91,62 @@ export class Ui {
 
   /** The app neuron as its frame, or the grid its `core:ui` names, shows it (DS-23.31, DS-23.6), in a window of `size`. */
   async app(size?: Size, options: UiOptions = {}): Promise<UiPart> {
+    await this.panes()
     return this.element(this.appId, 'core:ui', size, options)
+  }
+
+  /**
+   * The panes of the app on this device, in order, each with its tabs and the workspace it shows, and the pane in focus
+   * (DS-23.31, DS-29.15, DS-29.16). Panes, tabs or workspaces this device no longer keeps are dropped. A pane with no
+   * tab left gets one on a new workspace, which shows the app's home, and with no pane left the app gets one, so there
+   * is always one of each. A shown workspace that is no tab's is the pane's first tab's; a focus that is no pane's is
+   * the first pane.
+   */
+  async panes(): Promise<Panes> {
+    this.guard()
+    const store = this.store()
+    const locals = store.locals
+    const app = await store.get(this.appId, false)
+    if (locals === undefined || app === undefined || app['@deleted_at'] !== undefined) return { panes: [], pane: null, workspace: null }
+    const now = new Date().toISOString()
+    const make = async (document: JsonObject): Promise<string> => {
+      const id = generateLocalId()
+      await writeLocal(locals, { _id: id, '@created_at': now, ...document })
+      return id
+    }
+    const same = (one: Json | undefined, other: readonly Json[]): boolean => Array.isArray(one) && one.length === other.length && one.every((item, index) => item === other[index])
+    const kept = locals.get(this.appId, 'core:pane-id[]')
+    const panes: Pane[] = []
+    for (const id of Array.isArray(kept) ? kept : []) {
+      const pane = isLocalId(id) ? localDocument(locals, id) : undefined
+      if (pane === undefined || panes.length >= 4) continue
+      const tabs: { id: string; workspace: string }[] = []
+      const tabIds = pane['core:tab-id[]']
+      for (const tabId of Array.isArray(tabIds) ? tabIds : []) {
+        const tab = isLocalId(tabId) ? localDocument(locals, tabId) : undefined
+        const workspace = tab?.['core:workspace-id']
+        if (tab !== undefined && isLocalId(workspace) && localDocument(locals, workspace) !== undefined) tabs.push({ id: tab._id, workspace })
+      }
+      panes.push({ id: pane._id, tabs, workspace: typeof pane['core:workspace-id'] === 'string' ? pane['core:workspace-id'] : null })
+    }
+    if (panes.length === 0) panes.push({ id: await make({ '@extends': 'core:pane' }), tabs: [], workspace: null })
+    for (const pane of panes) {
+      if (pane.tabs.length === 0) {
+        const workspace = await make({ '@extends': 'core:workspace' })
+        pane.tabs.push({ id: await make({ '@extends': 'core:tab', 'core:workspace-id': workspace }), workspace })
+      }
+      const document = localDocument(locals, pane.id) as unknown as Record<string, Json>
+      const shown = pane.tabs.some((tab) => tab.workspace === pane.workspace) ? (pane.workspace as string) : (pane.tabs[0] as { workspace: string }).workspace
+      const tabIds = pane.tabs.map((tab) => tab.id)
+      if (!same(document['core:tab-id[]'], tabIds) || document['core:workspace-id'] !== shown) await writeLocal(locals, { ...document, 'core:tab-id[]': tabIds, 'core:workspace-id': shown })
+      pane.workspace = shown
+    }
+    const ids = panes.map((pane) => pane.id)
+    if (!same(kept, ids)) await locals.set(this.appId, 'core:pane-id[]', ids)
+    const focused = locals.get(this.appId, 'core:pane-id')
+    const pane = panes.find((one) => one.id === focused) ?? (panes[0] as Pane)
+    if (pane.id !== focused) await locals.set(this.appId, 'core:pane-id', pane.id)
+    return { panes, pane: pane.id, workspace: pane.workspace }
   }
 
   /** The content of an app with a neuron open, or with none (DS-23.32, core-ui.md UI-4.6), filling an area of `size`. */
@@ -108,7 +178,7 @@ export class Ui {
 
   /**
    * The themes a person MAY pick (core-ui.md UI-2.2): light, dark and every custom theme that is valid (DS-7.4).
-   * Until indexes (phase 13), custom themes are found by reading the ids of the copy.
+   * Custom themes are found by reading the ids of the copy.
    */
   async themes(): Promise<{ readonly themes: readonly Omit<Theme, 'picked'>[]; readonly reads: Reads }> {
     this.guard()
@@ -129,7 +199,9 @@ export class Ui {
     const on = object['@on'] as Bound | null | undefined
     if (step === undefined || on === null || on === undefined) throw new Error('Not an event that runs a step')
     const names = new Map(Object.entries((object['@names'] as Record<string, Json> | undefined) ?? {}).map(([name, bound]) => [name, bound as Bound | null]))
-    const runner = new Runner(this.store, this.lookups, Date.now, this.runOptions())
+    // an event made inside a workspace runs within it (DS-29.14)
+    const workspace = typeof object['@workspace'] === 'string' ? object['@workspace'] : undefined
+    const runner = new Runner(this.store, this.lookups, Date.now, { ...this.runOptions(), workspace })
     return runner.run(on, typeof step === 'string' ? { '@extends': step } : (step as Record<string, Json>), { names, fill: (object['@fill'] as Bound | null | undefined) ?? null })
   }
 
@@ -195,7 +267,9 @@ export class Ui {
     // what an instance reads beyond what is stored, read as if it were (DS-18.7); its neurons are watched as read
     for (const document of own) neurons.add(document._id)
     const virtual: StoredDocument[] = own.some((document) => document._id === app) || (await store.get(app, false)) !== undefined ? [] : [{ _id: app, _rev: '', '@extends': 'core:app' } as unknown as StoredDocument]
-    const reading = await Reading.start(read, [...virtual, ...own], recorded)
+    const reading = await Reading.start(read, [...virtual, ...own], recorded, [], store.locals)
+    // a local neuron is watched as a stored one is: its changes ask for the part again (DS-29.5, DS-29.12)
+    reading.readsLocal = (id) => neurons.add(id)
     return {
       elements: new Elements(reading),
       reading,

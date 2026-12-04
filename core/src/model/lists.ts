@@ -50,6 +50,8 @@ export interface Page<Item> {
 
 /** Where a page starts: from either end, or after or before an entry or child. */
 export interface PageRequest {
+  /** What a person wrote in the search box of a searchable list, table or tree (DS-23.52). */
+  readonly search?: string
   readonly limit?: number
   readonly after?: string
   readonly before?: string

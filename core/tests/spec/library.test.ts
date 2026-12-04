@@ -43,10 +43,9 @@ describe('§10 the library', () => {
 
   it('DS-10.4, DS-10.6: every definition a core definition extends or references is a core definition, named by its id', () => {
     for (const id of ids) {
+      // every core name a string holds: a definition, a key by type (`core:tab-id[]`), a call (DS-23.6), a path
       for (const value of strings(stored(id))) {
-        // a string entry that converts names its UI with a call (DS-23.6)
-        const named = value.endsWith('()') ? value.slice(0, -2) : value
-        if (named.startsWith('core:')) expect(library.has(named), `${id} names ${value}`).toBe(true)
+        for (const named of value.match(/core:[a-z0-9-]+/g) ?? []) expect(library.has(named), `${id} names ${named} in ${value}`).toBe(true)
       }
     }
   })
@@ -77,8 +76,10 @@ describe('§10 the library', () => {
     for (const id of ids) if (id !== 'core:def') expect(library.chain(id), id).not.toContain('core:def')
   })
 
-  it('DS-16.11: core definitions hold no @name, so each shows by its id', () => {
-    for (const id of ids) expect(stored(id), id).not.toHaveProperty('@name')
+  it('DS-16.11, DS-28.1, DS-28.3: core definitions hold no @name, so each shows by its id, but the widgets, which a picker finds by name', () => {
+    const widgets = ['core:widget', 'core:widget-note', 'core:widget-task', 'core:widget-checklist', 'core:widget-list']
+    for (const id of ids) if (!widgets.includes(id)) expect(stored(id), id).not.toHaveProperty('@name')
+    for (const id of widgets) expect(stored(id), id).toHaveProperty('@name')
   })
 })
 
@@ -146,7 +147,7 @@ describe('§20 keys of a neuron', () => {
 })
 
 describe('§21 core primitives', () => {
-  it('DS-21.1: the table of primitives, what they extend, and their defaults; text, numbers and decimals have none (gap 19)', () => {
+  it('DS-21.1: the table of primitives, what they extend, and their defaults; text, numbers and decimals have none', () => {
     const table: [string, string, Json | undefined][] = [
       ['core:primitive', 'core:inline', undefined],
       ['core:string', 'core:primitive', undefined],
@@ -184,8 +185,8 @@ describe('§21 core primitives', () => {
     expect(library.chain('core:primitive')).toEqual(['core:primitive', 'core:inline', 'core:neuron'])
   })
 
-  it('DS-21.5: core:primitive has @use_default_on_null, false', () => {
-    expect(stored('core:primitive')['@fields']).toEqual({ '@use_default_on_null': { '@extends': 'core:boolean', '@default': false } })
+  it('DS-21.5, DS-29.1: core:primitive has @use_default_on_null and @local, both false', () => {
+    expect(stored('core:primitive')['@fields']).toEqual({ '@use_default_on_null': { '@extends': 'core:boolean', '@default': false }, '@local': { '@extends': 'core:boolean', '@default': false } })
   })
 
   it('DS-21.6: the parameters of core:string', () => {

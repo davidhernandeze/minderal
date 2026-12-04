@@ -1,6 +1,0 @@
-node_modules
-dist
-.dev-cluster
-.dev-cluster-relay
-*.tsbuildinfo
-.vitest

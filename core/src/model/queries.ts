@@ -234,6 +234,18 @@ async function tableCandidates(reading: Reading, lookups: Lookups | undefined, q
   if (lookups === undefined) return failed(refusal('not_valid', 'DS-25.3', [], { reason: 'no index to read' }))
   const definition = query.from as string
   if (idForm(definition) === 'def') await reading.stored(definition)
+  // DS-25.26: the definitions are the dataset's and the library's, these found in memory, with no index
+  if (definition === 'core:def') {
+    const ids: string[] = []
+    for await (const id of membersOf(lookups, definition)) {
+      ids.push(id)
+      if (ids.length > MAX_EXAMINED) return failed(refusal('needs_index', 'DS-25.12', [], { paths: notIndexed(query, new Set()), limit: MAX_EXAMINED }))
+    }
+    const all = [...ids, ...reading.includeCoreDefinitions()]
+    const met = await meeting(reading, all, query)
+    const ordered = query.order.length === 0 ? met.things.sort((a, b) => compareCodePoints(a.id, b.id)) : await ordered_(reading, met.things, query.order)
+    return { ok: true, value: { ids: ordered.map((thing) => thing.id), missed: met.missed } }
+  }
   const indexed = indexedPaths(reading, definition)
   const tooMany = (): { ok: false; refusals: readonly Refusal[] } => failed(refusal('needs_index', 'DS-25.12', [], { paths: notIndexed(query, indexed), limit: MAX_EXAMINED }))
 

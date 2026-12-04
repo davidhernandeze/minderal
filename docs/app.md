@@ -130,9 +130,9 @@ trust and publishing are `cluster.md`; tokens, invitations and the control API a
 ## Examples
 
 ```
-http://localhost:5173/#/join?orchestrator=http://127.0.0.1:7000/q3v7kd2m5x9fjh4tn6pa8wc0rz&invite=Hk2…
+http://localhost:5180/#/join?orchestrator=http://127.0.0.1:7000/q3v7kd2m5x9fjh4tn6pa8wc0rz&invite=Hk2…
 ```
-A join link from an orchestrator started with `--app-url http://localhost:5173`. Luis opens it, chooses `luis` and a
+A join link from an orchestrator started with `--app-url http://localhost:5180`. Luis opens it, chooses `luis` and a
 password, and ends on the dataset, as a node of his.
 
 ```

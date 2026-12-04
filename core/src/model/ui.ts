@@ -1,7 +1,8 @@
 import { TAKES_CHILDREN } from '../library/definitions/ui.js'
+import { SPACING } from '../library/definitions/app.js'
 import { isQueryValue, sourcePath } from '../library/code/ui.js'
 import type { Json, JsonObject } from '../neurons/format.js'
-import { idForm, parseRowKey } from '../neurons/ids.js'
+import { idForm, isLocalId, parseRowKey, singletonId } from '../neurons/ids.js'
 import { isMemberName } from '../neurons/names.js'
 import { isCollectionExpression } from '../neurons/types.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
@@ -10,10 +11,10 @@ import { Lists, type PageRequest } from './lists.js'
 import { bindQuery, runQuery, type BoundQuery } from './queries.js'
 import { labelOf, lastCall, parseTemplate } from './paths.js'
 import { Budget, Reading, type Scope, type Thing } from './represent.js'
-import { calculate, type FixedChildInput, type GridChildInput, type GridOutput } from './grid.js'
+import { calculate, type FixedChildInput, type GridChildInput, type GridOutput, type Track } from './grid.js'
 import { bestFit, dictionaryKeys, steadyRange, type SpaceValue } from './area.js'
 import { chainOf, type Missing } from './resolve.js'
-import { output } from './definers.js'
+import { fieldElement, fieldLabel, output } from './definers.js'
 import { entryProblems } from './uiCheck.js'
 import type { Snapshot } from './Snapshot.js'
 
@@ -28,7 +29,7 @@ import type { Snapshot } from './Snapshot.js'
  * keeps an address keeps its place when the neurons change (UI-4.4).
  */
 
-/** A thing as an element names it: a neuron by its id, or a value with its type (DS-23.2). Drafts come with phase 11. */
+/** A thing as an element names it: a neuron by its id, or a value with its type (DS-23.2). */
 export type ThingRef = { readonly kind: 'neuron'; readonly id: string } | { readonly kind: 'value'; readonly value: Json; readonly type: string }
 
 /** The width and the height of the container a part fills, in rem (DS-23.40, core-ui.md UI-5.4). */
@@ -101,17 +102,18 @@ export interface Element {
   readonly error: readonly Refusal[] | null
   /** The definitions an unresolved neuron misses (DS-3.16). */
   readonly missing?: readonly Missing[]
-  /** The label of a field of a form (DS-23.28, gap 11 of docs/implementation.md). */
+  /** The label of the field it shows or edits (DS-23.28, DS-26.21). */
   readonly label?: string
   /** For an input: the neuron and the field it edits (DS-23.19). */
-  readonly edits?: { readonly neuron: string; readonly field: string }
+  /** What it edits (DS-23.19); a local field is set with `@set_local`, within the workspace it stands in (DS-29.14). */
+  readonly edits?: { readonly neuron: string; readonly field: string; readonly local?: true; readonly workspace?: string }
   readonly items?: ItemsOf
   /**
    * For a node of a tree (DS-23.23): where its branches are, a page at a time as items are, whether it has none, and,
    * when the tree shows `core:ui-expanded`, the part that shows it open.
    */
   readonly node?: { readonly branches: Address; readonly leaf: boolean; readonly expanded?: Address }
-  /** For `core:ui-content`: the part that shows what is open, with null for nothing open (DS-23.32). */
+  /** For `core:ui-router`: the part that shows what is open, with null for nothing open (DS-23.32). */
   readonly content?: Address
   /**
    * For a grid: the output of the calculator (DS-23.48, DS-23.50), whose cells are keyed by the children's
@@ -154,7 +156,7 @@ const CORE_SET = new Set(['@created_at', '@deleted_at', '@position', '@logs'])
 /** Keys of an entry, a child or the root of a UI definition that are neither attributes nor children. */
 const STRUCTURE = new Set(['@extends', '@children', '@fixed_children'])
 
-/** The one parameter of `core:define-responsive-ui`, keyed by its type (DS-14.8, DS-26.11). */
+/** The one parameter of `core:define-ui-responsive`, keyed by its type (DS-14.8, DS-26.11). */
 const DICTIONARY = 'core:area-threshold-dictionary'
 /** How many definer values MAY be inside one another (DS-26.5). */
 const MAX_DEFINERS = 8
@@ -209,6 +211,8 @@ interface Layer {
 
 /** What a list or a table needs to give its items later (DS-23.30). */
 interface ListContext {
+  /** DS-29.14: the workspace it stands in, whose local values its parts read. */
+  readonly workspace?: string | undefined
   readonly kind: 'list'
   /** The space of each item: the width of the list, and no limit down (DS-23.40). */
   readonly area: Area
@@ -216,6 +220,8 @@ interface ListContext {
   readonly sized: boolean
   readonly thing: Thing
   readonly itemsUi: string
+  /** For a grid list: its entry draws each item, reading that item, whatever the item's own entries (DS-23.20). */
+  readonly shaped: boolean
   readonly each: string | null
   readonly itemLayers: readonly Layer[]
   readonly columns: readonly Column[] | undefined
@@ -224,6 +230,8 @@ interface ListContext {
 
 /** What the content of an app needs (DS-23.32). */
 interface ContentContext {
+  /** DS-29.14: the workspace it stands in, whose local values its parts read. */
+  readonly workspace?: string | undefined
   readonly kind: 'content'
   readonly area: Area
   readonly sized: boolean
@@ -237,6 +245,8 @@ interface ContentContext {
  * branches of a node from that node, by `@branches` as written where it was.
  */
 interface TreeContext {
+  /** DS-29.14: the workspace it stands in, whose local values its parts read. */
+  readonly workspace?: string | undefined
   readonly kind: 'tree'
   readonly area: Area
   readonly sized: boolean
@@ -286,6 +296,8 @@ class Stop extends Error {}
 
 export class Elements {
   private readonly ui: Reading
+  /** The text of the search box of the list whose items are asked for (DS-23.52); `""` otherwise. */
+  private search = ''
 
   constructor(reading: Reading) {
     this.ui = reading
@@ -310,10 +322,13 @@ export class Elements {
       if ('error' in level) return { element: level.error }
       const node = address.steps[boundary - 1]
       if (level.context.kind !== 'tree' || node === undefined || !('item' in node)) return { element: generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'no node there' })]) }
+      this.ui.workspace = level.context.workspace
       return this.expanded(level.context, node.item, address)
     }
     const captured = await this.capture(address, boundary)
     if ('error' in captured) return { element: captured.error }
+    // its parts are read within the workspace it stands in (DS-29.14)
+    this.ui.workspace = captured.context.workspace
     if ('item' in step) {
       if (captured.context.kind === 'content') return { element: generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'no list there' })]) }
       return this.item(captured.context, step.item, address)
@@ -328,9 +343,12 @@ export class Elements {
   /** A page of the items of the list or table, or of the nodes of a tree, at an address (DS-23.20, DS-23.21, DS-23.23), each a part (DS-23.30). */
   async items(address: Address, request: PageRequest, size?: Size): Promise<{ items: Part[]; next: string | null; previous: string | null; missed: boolean; behind: boolean } | { error: Element }> {
     if (idForm(address.key) === 'def') await this.ui.stored(address.key)
-    const captured = await this.capture(address, address.steps.length)
+    // the text of its search box, which its query reads as @search (DS-23.52, DS-23.53)
+    this.search = request.search ?? ''
+    const captured = await this.capture(address, address.steps.length).finally(() => (this.search = ''))
     if ('error' in captured) return captured
     const context = captured.context
+    this.ui.workspace = context.workspace
     if (context.kind === 'content') return { error: generic(null, null, [refusal('not_valid', 'DS-23.30', [], { reason: 'no list there' })]) }
     const page = context.kind === 'list' ? await this.itemPage(context.thing, request) : await this.nodePage(context, request, address)
     if ('refusals' in page) return { error: generic(null, null, page.refusals) }
@@ -378,6 +396,8 @@ export class Elements {
     const step = address.steps[start] as AddressStep
     const outer = await this.capture(address, 'expanded' in step ? start - 1 : start)
     if ('error' in outer) return outer
+    // what it holds is evaluated within the workspace it stands in (DS-29.14)
+    this.ui.workspace = outer.context.workspace
     const size = 'size' in step ? step.size : undefined
     const area = size !== undefined ? rootArea(size) : outer.context.area
     const sized = size !== undefined || outer.context.sized
@@ -406,8 +426,10 @@ export class Elements {
     const thing = await this.itemThing(context.thing, id)
     if (thing === null) return generic(null, null, [refusal('nothing_there', 'DS-23.20', [], { item: id })])
     const scope = (layer: Layer): Scope => (context.each === null ? layer.scope : new Map([...layer.scope, [context.each, thing]]))
-    const layers = context.itemLayers.map((layer) => ({ ...layer, scope: scope(layer) }))
-    const built = await this.ask(thing, context.itemsUi, layers, inner, null)
+    // a grid list's entry reads the item it draws, or, when @each names the item, where it is written (DS-23.14, DS-23.20);
+    // a table asks each item for its row
+    const layers = context.itemLayers.map((layer) => ({ ...layer, scope: scope(layer), ...(context.shaped && context.each === null ? { start: thing } : {}) }))
+    const built = context.shaped ? await this.build(context.itemsUi, layers, [], thing, inner, null) : await this.ask(thing, context.itemsUi, layers, inner, null)
     if ('leftOut' in built) return generic(null, refOf(thing), built.leftOut === null ? [] : [built.leftOut])
     if (context.columns === undefined) return built.element
     // a child of a row that is no column is left out (DS-23.21)
@@ -477,9 +499,9 @@ export class Elements {
   }
 
   /**
-   * The output of a definer value where it stands (DS-26.4). `core:define-responsive-ui` gives the entry of the
+   * The output of a definer value where it stands (DS-26.4). `core:define-ui-responsive` gives the entry of the
    * threshold that fits the space of that place best, or nothing when none fits (DS-23.41, DS-26.11). An output
-   * MAY be a definer value again, up to 8 inside one another (DS-26.5). Custom definers come with phase 14.
+   * MAY be a definer value again, up to 8 inside one another (DS-26.5).
    */
   private defined(value: JsonObject, context: Context, at: readonly (string | number)[], wanted = 'core:ui'): { output: Json } | { leftOut: Refusal } | { error: Refusal } {
     let current: Json = value
@@ -489,7 +511,7 @@ export class Elements {
       const definer = current['@extends'] as string
       const chain = chainOf(this.ui.snapshot, definer)
       if (!chain.ok) return { error: refusal('missing_definition', 'DS-26.3', [...at], { id: definer }) }
-      if (!chain.chain.includes('core:define-responsive-ui')) {
+      if (!chain.chain.includes('core:define-ui-responsive')) {
         // any other definer: its output for the key where it stands, which is valid there or an integrity error (DS-26.4, DS-26.5)
         const context = { snapshot: this.ui.snapshot, resolve: (id: string) => this.ui.judge.resolve(id), primitives: this.ui.judge.primitives }
         const given = output(context, current, wanted, at)
@@ -582,14 +604,17 @@ export class Elements {
       }
       const quiet = ui !== key
       const nearest = quiet ? layer1.map((layer) => ({ ...layer, quiet: true })) : layer1
-      const layer2 = (found?.objects ?? []).map((one) => one.layer)
-      // an entry that sets @of shows the thing it names, asked for the same key (DS-23.16, DS-23.17)
+      const router = this.implementsUi(ui, 'core:ui-router')
+      // a router reads its @of, or its core:data-neuron-id, as the id of the neuron it shows (DS-23.32)
+      const layer2 = (found?.objects ?? []).map((one) => (router ? routedLayer(one.layer) : one.layer))
+      // an entry that sets @of shows the thing it names: asked for its own core:ui, or drawn by the entry (DS-23.16, DS-23.17)
       const of = layer2.find((layer) => Object.hasOwn(layer.attributes, '@of'))
       if (of !== undefined) {
         const reached = await this.of(of, context)
         if ('element' in reached) return reached
-        if (reached.thing === null) return this.implementsUi(ui, 'core:ui-content') ? this.contentWithout(ui, [...nearest, ...layer2.map(withoutOf)], thing, context) : leftOut(null)
-        return await this.ask(reached.thing, ui, [...nearest, ...layer2.map(withoutOf)], context, label)
+        if (reached.thing === null) return router ? this.contentWithout(ui, [...nearest, ...layer2.map(withoutOf)], thing, context) : leftOut(null)
+        if (ui === 'core:ui' && !router) return await this.ask(reached.thing, ui, [...nearest, ...layer2.map(withoutOf)], context, label)
+        return await this.build(ui, nearest, layer2.map(withoutOf), reached.thing, context, label)
       }
       return await this.build(ui, nearest, layer2, thing, context, label)
     } finally {
@@ -640,10 +665,13 @@ export class Elements {
    */
   private async entries(thing: Thing, key: string, context: Context): Promise<{ objects: { layer: Layer; extends: string | undefined }[] } | { path: string } | { leftOut: Refusal } | { error: Refusal } | undefined> {
     const objects: { layer: Layer; extends: string | undefined }[] = []
-    for (const raw of this.entriesOf(thing, key)) {
+    for (const raw of this.combined(this.entriesOf(thing, key))) {
       let entry = raw
       if (this.isDefinerValue(entry)) {
-        const defined = this.defined(entry, context, [...context.path, '@to', key], key)
+        const read = await this.readWhereItStands(entry as JsonObject, thing, context)
+        if ('error' in read) return read
+        entry = read.value
+        const defined = this.defined(entry as JsonObject, context, [...context.path, '@to', key], key)
         if (!('output' in defined)) return defined
         entry = defined.output
       }
@@ -658,12 +686,67 @@ export class Elements {
     return objects.length === 0 ? undefined : { objects }
   }
 
+  /**
+   * DS-26.18: a value of a definer that implements `core:define-reading`, each parameter set to exactly one `${path}`
+   * read where it stands, a neuron as its id, so its output is made from what it reads. Any other is as it is.
+   */
+  private async readWhereItStands(value: JsonObject, thing: Thing, context: Context): Promise<{ value: Json } | { error: Refusal }> {
+    const chain = chainOf(this.ui.snapshot, value['@extends'] as string)
+    if (!chain.ok || !chain.chain.includes('core:define-reading')) return { value }
+    const read: Record<string, Json> = {}
+    // a `core:def-id` it declares and is not given is the definition of what it stands on (DS-26.21)
+    const declares = chain.chain.some((id) => {
+      const fields = this.ui.snapshot.storedForm(id)?.['@fields']
+      return isObject(fields) && Object.hasOwn(fields, 'core:def-id')
+    })
+    if (declares && !Object.hasOwn(value, 'core:def-id') && thing.kind === 'neuron') read['core:def-id'] = thing.judged.extends
+    // and the fields it declares of its own, those of a data neuron (DS-24.30)
+    const own = chain.chain.some((id) => {
+      const fields = this.ui.snapshot.storedForm(id)?.['@fields']
+      return isObject(fields) && Object.hasOwn(fields, 'own_fields')
+    })
+    if (own && !Object.hasOwn(value, 'own_fields') && thing.kind === 'neuron' && idForm(thing.id) === 'data') read['own_fields'] = (thing.stored['@fields'] as Json | undefined) ?? null
+    for (const [name, raw] of Object.entries(value)) {
+      const path = name === '@extends' ? undefined : sourcePath(raw as Json)
+      if (path === undefined) {
+        read[name] = raw as Json
+        continue
+      }
+      const reached = await this.ui.reach(thing, path, context.budget)
+      if (!reached.ok) return { error: (reached.refusals[0] as Refusal) ?? refusal('not_valid', 'DS-26.18', [...context.path, name], {}) }
+      const found = reached.value
+      read[name] = found === null ? null : found.kind === 'neuron' ? found.id : found.value
+    }
+    return { value: read }
+  }
+
+  /**
+   * DS-26.20: a definer value and the farther ones of its chain that are values of the same definer, or of one its
+   * definer extends, are one value: the farther give the parameters the nearer do not set, so a definition sets only
+   * what it changes of the UI its chain gives, such as a widget's content (DS-26.19).
+   */
+  private combined(raws: readonly Json[]): Json[] {
+    const out: Json[] = []
+    for (const raw of raws) {
+      const last = out.at(-1)
+      if (last !== undefined && this.isDefinerValue(last) && this.isDefinerValue(raw)) {
+        const chain = chainOf(this.ui.snapshot, (last as JsonObject)['@extends'] as string)
+        if (chain.ok && chain.chain.includes((raw as JsonObject)['@extends'] as string)) {
+          out[out.length - 1] = { ...(raw as JsonObject), ...(last as JsonObject) }
+          continue
+        }
+      }
+      out.push(raw)
+    }
+    return out
+  }
+
   /** The raw entries under a key, nearest first (DS-9.6, DS-16.4, DS-16.5); a code entry is given here (DS-16.3). */
   private entriesOf(thing: Thing, key: string): Json[] {
     const found: Json[] = []
     let chain: readonly string[]
     if (thing.kind === 'neuron') {
-      const isDefinition = idForm(thing.id) !== 'data' && parseRowKey(thing.id) === undefined
+      const isDefinition = idForm(thing.id) !== 'data' && !isLocalId(thing.id) && parseRowKey(thing.id) === undefined
       const own = thing.stored['@to']
       if (!isDefinition && isObject(own) && Object.hasOwn(own, key)) found.push(own[key] as Json)
       chain = isDefinition ? ['core:def', 'core:neuron'] : thing.judged.chain
@@ -693,6 +776,18 @@ export class Elements {
    * each UI definition in its chain, then the defaults its attributes declare.
    */
   private async build(ui: string, layer1: readonly Layer[], layer2: readonly Layer[], thing: Thing, context: Context, label: string | null, preset?: Readonly<Record<string, Json>>): Promise<Built> {
+    // DS-29.14: what a workspace shows is read within it, its local values those kept there
+    if (thing.kind !== 'neuron' || !thing.judged.chain.includes('core:workspace')) return this.built(ui, layer1, layer2, thing, context, label, preset)
+    const outer = this.ui.workspace
+    this.ui.workspace = thing.id
+    try {
+      return await this.built(ui, layer1, layer2, thing, context, label, preset)
+    } finally {
+      this.ui.workspace = outer
+    }
+  }
+
+  private async built(ui: string, layer1: readonly Layer[], layer2: readonly Layer[], thing: Thing, context: Context, label: string | null, preset?: Readonly<Record<string, Json>>): Promise<Built> {
     this.ui.count(context.budget)
     const key = context.path.at(-1) ?? null
     const chain = chainOf(this.ui.snapshot, ui)
@@ -717,21 +812,42 @@ export class Elements {
     const attributes: Record<string, Json> = { ...evaluated.attributes, ...preset }
     if (attributes['@hidden'] === true) return leftOut(null)
 
-    const isList = uiChain.includes('core:ui-list') || uiChain.includes('core:ui-table')
+    const isList = uiChain.includes('core:ui-grid-list') || uiChain.includes('core:ui-table')
     const takes = uiChain.some((id) => TAKES_CHILDREN.has(id))
     const element: { -readonly [K in keyof Element]: Element[K] } = { key, ui, chain: uiChain, attributes, children: [], thing: refOf(thing), left_out: reports, error: null }
     if (label !== null) element.label = label
     if (uiChain.includes('core:ui-input')) {
       const edits = await this.editsOf(layers, context)
       if (edits !== undefined) element.edits = edits
+      this.labelEdited(element, thing)
+    }
+    if (uiChain.includes('core:ui-title-input')) {
+      const edits = await this.titleInput(attributes, context)
+      if (edits !== undefined) element.edits = edits
+    }
+    // DS-29.15: the tabs of the app, each with the name of what its workspace shows, the one shown marked
+    if (uiChain.includes('core:ui-tabs')) attributes['@tabs'] = await this.tabs(attributes['@pane'] ?? null, context)
+    if (uiChain.includes('core:ui-neuron-picker')) {
+      // DS-23.62: what it names, and the list to choose from, its one child
+      const picked = await this.picker(attributes, context)
+      if (picked.edits !== undefined) element.edits = picked.edits
+      if (picked.list !== undefined) element.children = [picked.list]
+      this.labelEdited(element, thing)
+      return { element }
+    }
+    if (uiChain.includes('core:ui-breadcrumb')) {
+      // DS-29.10: a breadcrumb shows from its second crumb on
+      const crumbs = await this.breadcrumb(attributes['@router'] ?? null, context)
+      if (crumbs.length < 2) return leftOut(null)
+      attributes['@crumbs'] = crumbs
     }
 
     if (isGrid) return this.grid(element, layers, thing, context)
     if (uiChain.includes('core:ui-tree')) return this.tree(element, layers, thing, context)
     if (isList) return this.list(element, uiChain, layers, thing, context)
-    if (uiChain.includes('core:ui-content')) {
+    if (uiChain.includes('core:ui-router')) {
       // the content is a part of its own (DS-23.30); with nothing open it shows the thing of @of (DS-23.32)
-      if (context.target === context.path.join('/')) context.captured = { kind: 'content', area: context.area, sized: context.sized, of: thing, ui: attributes['@ui'] as string, asking: [...context.asking] }
+      if (context.target === context.path.join('/')) context.captured = { kind: 'content', workspace: this.ui.workspace, area: context.area, sized: context.sized, of: thing, ui: attributes['@ui'] as string, asking: [...context.asking] }
       element.content = { ...context.address, steps: [...context.address.steps, ...context.path.map((child) => ({ child })), { content: null }] }
       for (const report of this.childReports(layers, ui, context, () => false)) reports.push(report)
       return { element }
@@ -753,22 +869,164 @@ export class Elements {
   }
 
   /**
+   * An element that edits a field of the neuron it shows, with no label of its own, is labelled by that field (DS-26.21),
+   * so what reads it aloud names what it edits.
+   */
+  private labelEdited(element: { -readonly [K in keyof Element]: Element[K] }, thing: Thing): void {
+    const edits = element.edits
+    if (element.label !== undefined || edits === undefined || edits.local === true || thing.kind !== 'neuron' || thing.id !== edits.neuron) return
+    const field = thing.judged.fields.get(edits.field)
+    if (field !== undefined) element.label = fieldLabel(field)
+  }
+
+  /**
    * What an input edits (DS-23.19): when its `@value` is exactly one `${path}` that ends at an inline field, or `${@}`
    * on a value that is in one, that field of that neuron. Not a field that only the core sets (DS-20.3), nor one of a
    * neuron that is not valid, unless all it lacks is what edits may lack on the way (DS-18.9).
    */
-  private async editsOf(layers: readonly Layer[], context: Context): Promise<{ neuron: string; field: string } | undefined> {
+  private async editsOf(layers: readonly Layer[], context: Context): Promise<{ neuron: string; field: string; local?: true; workspace?: string } | undefined> {
     const layer = layers.find((one) => Object.hasOwn(one.attributes, '@value'))
     const value = layer?.attributes['@value']
     if (layer === undefined || typeof value !== 'string') return undefined
     const path = sourcePath(value)
     if (path === undefined) return undefined
     const reached = await this.ui.reach(layer.start, path, context.budget, layer.scope)
-    const origin = reached.ok && reached.value?.kind === 'value' ? reached.value.origin : undefined
+    return this.editable(reached.ok && reached.value?.kind === 'value' ? reached.value.origin : undefined)
+  }
+
+  /** A field a person may edit (DS-23.19): not one only the core sets, nor one of a neuron that is not valid. */
+  private async editable(origin: { neuron: string; field: string } | undefined): Promise<{ neuron: string; field: string; local?: true; workspace?: string } | undefined> {
     if (origin === undefined || CORE_SET.has(origin.field)) return undefined
     const neuron = await this.ui.neuron(origin.neuron)
     if (neuron === undefined || neuron.judged.state === 'unresolved' || neuron.judged.broken.some((one) => one.code !== 'required')) return undefined
-    return origin
+    // a local field is the device's, set with @set_local, within the workspace it is read in (DS-29.6, DS-29.14)
+    if (neuron.judged.fields.get(origin.field)?.declaration['@local'] === true) {
+      return { neuron: origin.neuron, field: origin.field, local: true, ...(this.ui.workspace === undefined ? {} : { workspace: this.ui.workspace }) }
+    }
+    return { neuron: origin.neuron, field: origin.field }
+  }
+
+  /**
+   * The crumbs of a router (DS-29.10): the app's home first, then each neuron of its breadcrumb that is still there,
+   * each with what it is called now (DS-29.10), or the name it was kept with.
+   */
+  private async breadcrumb(id: Json, context: Context): Promise<Json[]> {
+    const router = typeof id === 'string' ? await this.ui.neuron(id) : undefined
+    if (router === undefined) return []
+    const crumbs: Json[] = []
+    // the home every router starts from is the app's (DS-23.31)
+    const home = (await this.ui.neuron(singletonId('core:app')))?.judged.values.get('core:neuron')?.value
+    const first = typeof home === 'string' ? await this.ui.neuron(home) : undefined
+    // each with its icon, when it has one (DS-23.58)
+    const crumbOf = async (thing: Thing & { kind: 'neuron' }): Promise<Json> => {
+      const icon = thing.judged.values.get('@icon')?.value
+      return { id: thing.id, name: await this.ui.label(thing, context.budget), ...(typeof icon === 'string' ? { icon } : {}) }
+    }
+    if (first !== undefined) crumbs.push(await crumbOf(first))
+    const kept = router.judged.values.get('core:breadcrumb')?.value
+    for (const crumb of Array.isArray(kept) ? kept : []) {
+      if (crumb === null || typeof crumb !== 'object' || Array.isArray(crumb) || typeof crumb.id !== 'string') continue
+      const thing = await this.ui.neuron(crumb.id)
+      if (thing !== undefined) crumbs.push(await crumbOf(thing))
+    }
+    return crumbs
+  }
+
+  /**
+   * The tabs of a pane (DS-29.15, DS-29.16): for each tab still there, in order, its id, its workspace, the name of what
+   * that workspace shows (DS-29.10), and whether it is the one the pane shows.
+   */
+  private async tabs(id: Json, context: Context): Promise<Json[]> {
+    const pane = typeof id === 'string' ? await this.ui.neuron(id) : undefined
+    if (pane === undefined) return []
+    const ids = pane.judged.values.get('core:tab-id[]')?.value
+    const shown = pane.judged.values.get('core:workspace-id')?.value
+    const tabs: Json[] = []
+    for (const id of Array.isArray(ids) ? ids : []) {
+      const tab = typeof id === 'string' ? await this.ui.neuron(id) : undefined
+      const workspace = tab?.judged.values.get('core:workspace-id')?.value
+      const space = typeof workspace === 'string' ? await this.ui.neuron(workspace) : undefined
+      if (tab === undefined || space === undefined) continue
+      const page = space.judged.values.get('core:data-neuron-id')?.value
+      const neuron = typeof page === 'string' ? await this.ui.neuron(page) : undefined
+      const name = neuron === undefined ? '' : await this.ui.label(neuron, context.budget)
+      // with the icon of what it shows, when it has one (DS-23.58)
+      const icon = neuron?.judged.values.get('@icon')?.value
+      tabs.push({ id: tab.id, workspace: space.id, name, ...(typeof icon === 'string' ? { icon } : {}), selected: space.id === shown })
+    }
+    return tabs
+  }
+
+  /**
+   * A neuron picker (DS-23.62): `@target` is the neuron the field `@field` of `@neuron` names, with its name and icon,
+   * or null; it edits that field when a person may (DS-23.19). Its one child, `choices`, is a searchable list of the
+   * neurons that implement `@implements`, each a row of its icon and text whose click sets the field to it.
+   */
+  private async picker(attributes: Record<string, Json>, context: Context): Promise<{ edits?: { neuron: string; field: string; local?: true; workspace?: string }; list?: Element }> {
+    const id = attributes['@neuron']
+    const field = attributes['@field']
+    const neuron = typeof id === 'string' ? await this.ui.neuron(id) : undefined
+    attributes['@target'] = null
+    if (neuron === undefined || typeof field !== 'string') return {}
+    const declared = neuron.judged.fields.get(field)
+    if (declared === undefined) return {}
+    const value = neuron.judged.values.get(field)?.value
+    const target = typeof value === 'string' ? await this.ui.neuron(value) : undefined
+    if (target !== undefined) {
+      const icon = await this.ui.represent(target, 'core:icon', context.budget)
+      attributes['@target'] = { id: target.id, name: await this.ui.label(target, context.budget), ...(icon.ok && icon.value?.kind === 'value' && typeof icon.value.value === 'string' ? { icon: icon.value.value } : {}) }
+    }
+    const edits = await this.editable({ neuron: neuron.id, field })
+    // the choices: a relation is set to the neuron, an id field to its id
+    const implementsId = typeof attributes['@implements'] === 'string' ? attributes['@implements'] : 'core:neuron'
+    const chosen = declared.kind === 'relation' ? '${picked}' : '${picked.core:neuron-id()}'
+    const entry: JsonObject = {
+      '@search': true,
+      '@each': 'picked',
+      '@of': { '@extends': 'core:query-table', '@from': implementsId, '@where': { 'core:string()': { '@contains': '${@search}' } } },
+      'core:ui-grid-row': {
+        // the step runs on the neuron whose field it is: the layer starts there
+        '@click': { '@extends': '@set()', '@values': { [field]: chosen } },
+        // its icon and its name, as a widget list's rows show them (DS-28.5)
+        'core:ui-icon': { '@icon': '${picked.core:icon()}', '@text': '' },
+        'core:ui-title-input': { '@order': 1, '@neuron': '${picked.core:neuron-id()}', '@font_size': 1, '@font_weight': 'normal', '@disabled': true },
+      },
+    }
+    const layer: Layer = { attributes: {}, children: { choices: { '@extends': 'core:ui-grid-list', ...entry } }, grid: {}, fixed: {}, start: neuron, scope: new Map(), quiet: false }
+    context.path.push('choices')
+    try {
+      const built = await this.child('choices', [layer], neuron, context, null)
+      return { ...(edits === undefined ? {} : { edits }), ...('element' in built ? { list: built.element } : {}) }
+    } finally {
+      context.path.pop()
+    }
+  }
+
+  /**
+   * A title input (DS-23.57): `@text` is the text of the field, or empty, `@field` of the neuron `@neuron`, and it edits that
+   * field as DS-23.19 says when it is an inline field. With no `@placeholder`, it is the name of the nearest named
+   * definition in the neuron's chain (DS-16.11); either shows only while the field is empty.
+   */
+  private async titleInput(attributes: Record<string, Json>, context: Context): Promise<{ neuron: string; field: string; local?: true; workspace?: string } | undefined> {
+    const id = attributes['@neuron']
+    const field = attributes['@field']
+    const neuron = typeof id === 'string' ? await this.ui.neuron(id) : undefined
+    if (neuron === undefined || typeof field !== 'string') {
+      attributes['@text'] = ''
+      return undefined
+    }
+    const reached = await this.ui.reach(neuron, field, context.budget)
+    // a field that is empty on purpose has no stand-in: it shows nothing (DS-28.1)
+    const empty = reached.ok && reached.value?.kind === 'value' && reached.value.value === ''
+    if (attributes['@placeholder'] === null && !empty) {
+      const named = await this.ui.represent(neuron, 'core:def-name', context.budget)
+      attributes['@placeholder'] = named.ok && named.value?.kind === 'value' && typeof named.value.value === 'string' ? named.value.value : null
+    }
+    const text = await this.ui.text(reached.ok ? reached.value : null, context.budget)
+    attributes['@text'] = text.ok ? (text.value ?? '') : ''
+    // a disabled one is shown as it is, and edits nothing
+    if (attributes['@disabled'] === true) return undefined
+    return this.editable(reached.ok && reached.value?.kind === 'value' ? reached.value.origin : undefined)
   }
 
   /**
@@ -803,7 +1061,13 @@ export class Elements {
    */
   private async grid(element: { -readonly [K in keyof Element]: Element[K] }, layers: readonly Layer[], thing: Thing, context: Context): Promise<Built> {
     const reports = element.left_out as Refusal[]
-    const area = context.area
+    // a grid with @padding lays out inside the theme's standard padding (DS-23.54); its fixed children stay over it all
+    const whole = context.area
+    const padded = element.attributes['@padding'] === true
+    const padX = padded ? SPACING['@padding_x'] * 2 : 0
+    const padY = padded ? SPACING['@padding_y'] * 2 : 0
+    const area: Area = { width: share(whole.width, 1, -padX), height: share(whole.height, 1, -padY) }
+    const inside: Area = { width: share(context.visible.width, 1, -padX), height: share(context.visible.height, 1, -padY) }
     const failed = (reason: string, rule = 'DS-23.34'): Built => ({ element: generic(element.key, refOf(thing), [refusal('not_valid', rule, [...context.path], { reason })]) })
     for (const layer of layers) {
       // an entry holds at most 256 children at each level, @children and @fixed_children included (DS-23.29)
@@ -847,8 +1111,17 @@ export class Elements {
     }
     // on a divided axis, a child's length is its cells less the gaps between them; on one that grows, its own length or no limit (DS-23.40)
     // a divided axis with no limit divides the visible length of the nearest grid that scrolls, or of the part (DS-23.46)
-    const cell = (length: Length, visible: Length, tracks: number | readonly number[], span: number, own: Json): Length => {
-      if (typeof tracks !== 'number') return typeof own === 'number' ? fixedLength(own) : NO_LIMIT
+    const cell = (length: Length, visible: Length, tracks: number | readonly Track[], span: number, own: Json, first: number): Length => {
+      if (typeof tracks !== 'number') {
+        // a track that fills takes the grid's length less the others' and the gaps, when the grid's is known (DS-23.44)
+        if (tracks[first] === 'fill') {
+          const full = length.value === null ? visible : length
+          if (full.value === null) return NO_LIMIT
+          const others = tracks.reduce<number>((sum, one, index) => sum + (index === first || one === 'fill' ? 0 : one), 0)
+          return fixedLength(Math.max(0, full.value - others - gap * (tracks.length - 1)))
+        }
+        return typeof own === 'number' ? fixedLength(own) : NO_LIMIT
+      }
       return share(length.value === null ? visible : length, span / tracks, (span - 1) * gap - (span * gap * (tracks - 1)) / tracks)
     }
     const children: Element[] = []
@@ -856,8 +1129,8 @@ export class Elements {
       const at = output.children[one.name]
       if (at === undefined) continue
       const space: Area = {
-        width: cell(area.width, context.visible.width, output.x_tracks, at.x_span, one.placement['@width'] ?? null),
-        height: cell(area.height, context.visible.height, output.y_tracks, at.y_span, one.placement['@height'] ?? null),
+        width: cell(area.width, inside.width, output.x_tracks, at.x_span, one.placement['@width'] ?? null, at.x),
+        height: cell(area.height, inside.height, output.y_tracks, at.y_span, one.placement['@height'] ?? null, at.y),
       }
       children.push(await this.placed(one, [one.name], space, context, reports))
     }
@@ -866,7 +1139,7 @@ export class Elements {
       const at = output.fixed[one.name]
       if (at === undefined) continue
       // a fixed child has its share of the area the grid shows, with no gaps (DS-23.47)
-      const space: Area = { width: share(area.width, at.x_span / input['@x_fixed_slots'], 0), height: share(area.height, at.y_span / input['@y_fixed_slots'], 0) }
+      const space: Area = { width: share(whole.width, at.x_span / input['@x_fixed_slots'], 0), height: share(whole.height, at.y_span / input['@y_fixed_slots'], 0) }
       shown.push(await this.placed(one, ['@fixed_children', one.name], space, context, reports))
     }
     if (contents.length === 1) {
@@ -876,7 +1149,7 @@ export class Elements {
       const scrollX = attributes['@scroll_x'] === true
       const scrollY = attributes['@scroll_y'] === true
       context.area = { width: scrollX ? NO_LIMIT : area.width, height: scrollY ? NO_LIMIT : area.height }
-      context.visible = { width: scrollX && area.width.value !== null ? area.width : visible.width, height: scrollY && area.height.value !== null ? area.height : visible.height }
+      context.visible = { width: scrollX && area.width.value !== null ? area.width : inside.width, height: scrollY && area.height.value !== null ? area.height : inside.height }
       context.path.push(key)
       try {
         const content = await this.child(key, layers, thing, context, null)
@@ -884,14 +1157,14 @@ export class Elements {
         else if (content.leftOut !== null) reports.push(content.leftOut)
       } finally {
         context.path.pop()
-        context.area = area
+        context.area = whole
         context.visible = visible
       }
     }
     element.children = children
     element.fixed = shown
     element.layout = output
-    element.space = valueOf(area)
+    element.space = valueOf(whole)
     return { element }
   }
 
@@ -967,9 +1240,23 @@ export class Elements {
     }
   }
 
+  /** The key of a grid list's item entry: its first child keyed by a UI definition (DS-23.20). */
+  private itemEntryKey(layers: readonly Layer[]): string | undefined {
+    for (const layer of layers) {
+      for (const key of Object.keys(layer.children)) {
+        const chain = chainOf(this.ui.snapshot, key)
+        if (chain.ok && chain.chain.includes('core:ui')) return key
+      }
+    }
+    return undefined
+  }
+
   /** A list or a table (DS-23.20, DS-23.21): it takes only the child its items take as layer 1. */
   private async list(element: { -readonly [K in keyof Element]: Element[K] }, uiChain: readonly string[], layers: readonly Layer[], thing: Thing, context: Context): Promise<Built> {
-    const itemsUi = element.attributes['@items_ui'] as string
+    // a grid list's one child, keyed by a UI definition, is the entry that draws each item (DS-23.20)
+    const shaped = uiChain.includes('core:ui-grid-list')
+    const itemsUi = shaped ? this.itemEntryKey(layers) : (element.attributes['@items_ui'] as string)
+    if (itemsUi === undefined) return { element: generic(element.key, refOf(thing), [refusal('not_valid', 'DS-23.20', [...context.path], { reason: 'no item entry' })]) }
     const each = (element.attributes['@each'] as string | null) ?? null
     const reports = element.left_out as Refusal[]
     for (const report of this.childReports(layers, element.ui as string, context, (child) => child === itemsUi)) reports.push(report)
@@ -995,7 +1282,7 @@ export class Elements {
       if (columns.length === 0) return leftOut(refusal('not_valid', 'DS-23.21', [...context.path], { reason: 'no columns' }))
     }
     // each item has the width of the list, and no limit down (DS-23.40)
-    if (context.target === context.path.join('/')) context.captured = { kind: 'list', area: { width: context.area.width, height: NO_LIMIT }, sized: context.sized, thing, itemsUi, each, itemLayers, columns, asking: [...context.asking] }
+    if (context.target === context.path.join('/')) context.captured = { kind: 'list', workspace: this.ui.workspace, area: { width: context.area.width, height: NO_LIMIT }, sized: context.sized, thing, itemsUi, shaped, each, itemLayers, columns, asking: [...context.asking] }
     const address: Address = { ...context.address, steps: [...context.address.steps, ...context.path.map((child) => ({ child }))] }
     const pageSize = typeof element.attributes['@page_size'] === 'number' ? element.attributes['@page_size'] : 50
     element.items = columns === undefined ? { address, page_size: pageSize } : { address, page_size: pageSize, columns }
@@ -1017,7 +1304,7 @@ export class Elements {
     const expandedLayers = this.childLayers(layers, EXPANDED, false).layers
     // each node has the width of the tree, and no limit down (DS-23.40)
     if (context.target === context.path.join('/')) {
-      context.captured = { kind: 'tree', area: { width: context.area.width, height: NO_LIMIT }, sized: context.sized, thing, node: null, itemsUi, each, itemLayers, expandedLayers, branches, branchesLayer, asking: [...context.asking] }
+      context.captured = { kind: 'tree', workspace: this.ui.workspace, area: { width: context.area.width, height: NO_LIMIT }, sized: context.sized, thing, node: null, itemsUi, each, itemLayers, expandedLayers, branches, branchesLayer, asking: [...context.asking] }
     }
     element.items = { address: { ...context.address, steps: [...context.address.steps, ...context.path.map((child) => ({ child }))] }, page_size: 50 }
     return { element }
@@ -1136,7 +1423,14 @@ export class Elements {
     const children: Record<string, Json> = {}
     for (const field of thing.judged.fields.values()) {
       if (field.name.startsWith('@') || (field.kind !== 'inline' && field.kind !== 'relation')) continue
-      children[field.name] = { '@extends': field.kind === 'inline' ? 'core:ui-input' : 'core:ui-row', '@of': `\${${field.name}}` }
+      // the element that fits its type, as in a widget's form; an input edits it (DS-23.19). The layer's paths start at
+      // the neuron
+      const element = fieldElement(field, this.ui.snapshot)
+      if (element === undefined) continue
+      // a cell's content is keyed by its UI (DS-23.34); a child says it by @extends, a grid of cells being a grid
+      const keys = Object.keys(element)
+      const only = keys.length === 1 && !keys[0]!.startsWith('@') ? keys[0]! : undefined
+      children[field.name] = only === undefined ? { '@extends': 'core:ui-grid', ...element } : { '@extends': only, ...(element[only] as JsonObject) }
     }
     return { attributes: {}, children, grid: {}, fixed: {}, start: thing, scope: new Map(), quiet: false }
   }
@@ -1214,7 +1508,10 @@ export class Elements {
     let layers = given
     const value = nearest === -1 ? undefined : (given[nearest] as Layer).children[child]
     if (named && value !== undefined && this.isDefinerValue(value as Json)) {
-      const defined = this.defined(value as JsonObject, context, [...context.path])
+      // a definer that reads where it stands reads here first (DS-26.18)
+      const read = await this.readWhereItStands(value as JsonObject, thing, context)
+      if ('error' in read) return { element: generic(child, refOf(thing), [read.error]) }
+      const defined = this.defined(read.value as JsonObject, context, [...context.path])
       if ('leftOut' in defined) return leftOut(defined.leftOut)
       if ('error' in defined) return { element: generic(child, refOf(thing), [defined.error]) }
       // a child is an object (DS-23.7): an output that is a path has no place there
@@ -1222,7 +1519,7 @@ export class Elements {
       const layer = given[nearest] as Layer
       layers = given.map((one, index) => (index === nearest ? { ...layer, children: { ...layer.children, [child]: defined.output } } : one))
     }
-    const { layers: own, extends: extended } = this.childLayers(layers, child, named)
+    let { layers: own, extends: extended } = this.childLayers(layers, child, named)
     if (own.length === 0) return leftOut(null)
     const quiet = own.every((layer) => layer.quiet)
     let ui: string
@@ -1234,18 +1531,21 @@ export class Elements {
       if (!this.ui.isUi(child)) return leftOut(quiet ? null : refusal('not_valid', 'DS-23.7', [...context.path], { reason: 'neither a name nor a UI definition' }))
       ui = child
     }
+    // a router names what it shows by core:data-neuron-id, which it reads as @of (DS-23.32)
+    if (this.implementsUi(ui, 'core:ui-router')) own = own.map(routedLayer)
     const of = own.find((layer) => Object.hasOwn(layer.attributes, '@of'))
     if (of === undefined) return this.build(ui, own, [], thing, context, label)
     const reached = await this.of(of, context)
     if ('element' in reached) return reached
     const rest = own.map(withoutOf)
-    if (this.implementsUi(ui, 'core:ui-content')) {
+    if (this.implementsUi(ui, 'core:ui-router')) {
       // the content of an app is not asked of its @of: its own part asks what it shows for @ui (DS-23.32)
       return reached.thing === null ? this.contentWithout(ui, rest, thing, context) : this.build(ui, rest, [], reached.thing, context, label)
     }
-    // a @of that stops before it reaches anything leaves the element out (DS-23.16)
+    // a @of that stops before it reaches anything leaves the element out (DS-23.16); what it reaches is asked for its own
+    // core:ui, and drawn by the entry for any other UI (DS-23.17)
     if (reached.thing === null) return leftOut(null)
-    return this.ask(reached.thing, ui, rest, context, label)
+    return ui === 'core:ui' ? this.ask(reached.thing, ui, rest, context, label) : this.build(ui, rest, [], reached.thing, context, label)
   }
 
   /** What the `@of` of a layer reaches, from where the layer's paths start (DS-23.14, DS-23.16, DS-23.25). */
@@ -1255,15 +1555,22 @@ export class Elements {
     const source = layer.attributes['@of'] as Json
     if (isQueryValue(source)) {
       // a query goes wherever a list does, bound where it is written (DS-25.14, DS-25.7)
-      const bound = await bindQuery(this.ui, source, layer.start, layer.scope, context.budget)
+      const scope = new Map(layer.scope ?? [])
+      scope.set('@search', { kind: 'value', value: this.search, type: 'core:string', declaration: { '@extends': 'core:string' } })
+      const bound = await bindQuery(this.ui, source, layer.start, scope, context.budget)
       if (!bound.ok) return { element: generic(key, refOf(layer.start), bound.refusals.map((one) => ({ ...one, at: [...context.path, '@of', ...one.at] }))) }
       return { thing: { kind: 'value', value: bound.value as unknown as Json, type: 'core:query', declaration: { '@extends': 'core:query' } } }
     }
+    // a router given an id as it is shows that neuron
+    if (typeof source === 'string' && (idForm(source) === 'data' || isLocalId(source))) return { thing: (await this.ui.neuron(source)) ?? null }
     const path = sourcePath(source)
     if (path === undefined) return { element: generic(key, refOf(layer.start), [refusal('not_valid', 'DS-23.25', [...context.path, '@of'], { type: 'core:source' })]) }
     const reached = await this.ui.reach(layer.start, path, context.budget, layer.scope)
     if (!reached.ok) return { element: generic(key, refOf(layer.start), reached.refusals.map((one) => ({ ...one, at: [...context.path, '@of', ...one.at] }))) }
-    return { thing: reached.value }
+    // a router's path gives the id of the neuron it shows (DS-23.32)
+    const value = reached.value
+    if (routed.has(layer) && value?.kind === 'value') return { thing: typeof value.value === 'string' && (idForm(value.value) === 'data' || isLocalId(value.value)) ? ((await this.ui.neuron(value.value)) ?? null) : null }
+    return { thing: value }
   }
 
   /** A content whose `@of` reaches nothing: it shows what is open, and nothing when nothing is (DS-23.32). */
@@ -1287,6 +1594,8 @@ export class Elements {
     const chain = typeChain.ok ? typeChain.chain : []
     let result: Json
     if (chain.includes('core:event')) {
+      // an event set to null is none: a layer above takes away the one below (DS-23.13)
+      if (value === null) return { value: null }
       if (isObject(value) && Object.hasOwn(value, '@open')) {
         const path = sourcePath(value['@open'] as Json)
         if (path === undefined) return { refusals: [refusal('not_valid', 'DS-23.24', ['@open'], { type: 'core:source' })] }
@@ -1303,7 +1612,9 @@ export class Elements {
         if (innermost === undefined) innermost = item
         names[name] = boundJson(item)
       }
-      return { value: { '@run': value, '@on': boundJson(layer.start), '@names': names, '@fill': boundJson(innermost === undefined ? (shows ?? null) : innermost) } }
+      // made inside a workspace, it runs within it (DS-29.14)
+      const workspace: JsonObject = this.ui.workspace === undefined ? {} : { '@workspace': this.ui.workspace }
+      return { value: { '@run': value, '@on': boundJson(layer.start), '@names': names, '@fill': boundJson(innermost === undefined ? (shows ?? null) : innermost), ...workspace } }
     } else if (chain.includes('core:branches')) {
       // never a template: kept as written, and read at each node (DS-23.23, DS-23.9)
       result = value
@@ -1528,4 +1839,21 @@ function jsonOf(thing: Thing | null): Json {
 function orderOf(element: Element): number {
   const order = element.attributes['@order']
   return typeof order === 'number' ? order : 0
+}
+
+/** The layers of routers: what their @of gives is an id, of the neuron they show. */
+const routed = new WeakSet<object>()
+
+/** A layer of a router, its core:data-neuron-id read as @of (DS-23.32): a key that is no attribute (DS-23.7). */
+function routedLayer(layer: Layer): Layer {
+  // a router's @of gives the id of the neuron it shows
+  if (Object.hasOwn(layer.attributes, '@of')) {
+    routed.add(layer)
+    return layer
+  }
+  if (!Object.hasOwn(layer.children, 'core:data-neuron-id')) return layer
+  const { 'core:data-neuron-id': target, ...children } = layer.children
+  const made: Layer = { ...layer, children, attributes: { ...layer.attributes, '@of': target as Json } }
+  routed.add(made)
+  return made
 }

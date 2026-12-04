@@ -1,3 +1,4 @@
+import type { LocalValues } from './locals.js'
 import type { DocumentStore } from './DocumentStore.js'
 import type { DocumentChange, NewDocument, StoredDocument } from './Documents.js'
 import { entryBounds, entryRow, keysIn, memberBounds, valueRecords, type EntryRange, type EntryRow } from './IndexRecords.js'
@@ -15,6 +16,11 @@ export class StagedStore implements DocumentStore {
   private counter = 0
 
   constructor(private readonly copy: DocumentStore) {}
+
+  /** The local values of the copy it stages over (dataset.md §29): a run reads them as they are. */
+  get locals(): LocalValues | undefined {
+    return this.copy.locals
+  }
 
   /** What the run wrote, each neuron once, as it is now. */
   get written(): readonly StoredDocument[] {

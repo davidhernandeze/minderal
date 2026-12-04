@@ -30,7 +30,7 @@ interface Emitted {
 type Row = { readonly _id: string; readonly _rev?: string; readonly deleted?: boolean }
 
 /**
- * The derived system records of a copy (DS-4.3, decision 3 of docs/implementation.md), in a local
+ * The derived system records of a copy (DS-4.3), in a local
  * database beside it, never replicated: each neuron's place among its parent's children, and the ids it
  * holds. An indexer follows the copy's changes feed; every lookup first catches it up to the copy's
  * current seq, so no lookup misses a write (DS-20.31). Emitting a neuron again gives the same records, so
@@ -339,7 +339,7 @@ export class SystemIndex implements Lookups {
 
   /**
    * Rows that wait to be emitted again, kept as `q/` records too: their own progress, beside the copy's seq, so a core
-   * that stops before it emits them takes them up again when it starts (decision 3 of docs/implementation.md).
+   * that stops before it emits them takes them up again when it starts.
    */
   private async wait(definition: string, firsts: ReadonlySet<string>): Promise<void> {
     const waiting = this.pending.get(definition) ?? new Set<string>()
@@ -432,8 +432,7 @@ export class SystemIndex implements Lookups {
   }
 
   /**
-   * Seeds this index from another holder's on the same library and format version (decision 3 of
-   * docs/implementation.md), instead of emitting every neuron: its records are copied, and one pass over this copy's
+   * Seeds this index from another holder's on the same library and format version, instead of emitting every neuron: its records are copied, and one pass over this copy's
    * feed keeps a neuron's entries when its revision is that of its `n/` record and every key it lists is there, and
    * emits it again otherwise. A record that no `n/` lists is dropped, so an entry that does not match this copy never
    * survives, and the source needs no trust. It gives how many neurons were kept and how many emitted again.

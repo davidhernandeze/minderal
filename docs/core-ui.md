@@ -116,8 +116,8 @@ The core works out elements (`dataset.md` §23). A core UI draws them.
 - **UI-4.5** Which nodes are open, where each grid is scrolled, and what is open in the content are UI state
   (`dataset.md` DS-4.6). What is typed in an input is UI state until it is an edit of an instance (`dataset.md`
   DS-18.9).
-- **UI-4.6** Opening a neuron (`dataset.md` DS-23.24) makes it the content of the app on that device
-  (`dataset.md` DS-23.32). A core UI MUST let a person go back to what was open before.
+- **UI-4.6** Opening a neuron (`dataset.md` DS-23.24) shows it in a workspace on that device (`dataset.md`
+  DS-23.32, DS-29.7). A core UI MUST let a person go back to what was open before.
 - **UI-4.7** A core UI runs an event only when a person does it, once each time, and shows its report
   (`dataset.md` DS-24.21). While an asynchronous function waits, it shows that it does and lets the person cancel it.
   Before it runs a function on a neuron with unsaved edits, it saves them or asks (`dataset.md` DS-24.15).
@@ -129,7 +129,7 @@ The core works out elements (`dataset.md` §23). A core UI draws them.
   edited, it says so.
 - **UI-4.10** A core UI MAY ask for any representation of a thing at any time, such as its `core:ui-button` for a
   place too small for what it got. When a part is left out as `does_not_fit` (`dataset.md` DS-26.11), it asks the
-  same thing for `core:ui-button`, which every neuron has (`dataset.md` DS-23.27), at the same size.
+  same thing for its `core:ui-button`, when it has one (`dataset.md` DS-23.27), at the same size.
 
 ### Rationale
 

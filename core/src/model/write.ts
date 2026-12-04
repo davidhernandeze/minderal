@@ -94,8 +94,8 @@ export interface SaveDraft {
 
 /**
  * Writes neurons, enforcing every rule on the core's own writes and refusing a write that breaks one,
- * leaving the copy unchanged (DS-3.8). Writes run one at a time on each core (decision 4 of
- * docs/implementation.md): everything is parsed and checked before anything is stored.
+ * leaving the copy unchanged (DS-3.8). Writes run one at a time on each core: everything is parsed and checked before
+ * anything is stored.
  */
 /**
  * How a writer writes: `run` for the writes of a function, whose checks wait for its end (DS-24.16) and which may
@@ -471,7 +471,7 @@ export class Writer {
   private async updated(action: string, stored: Document, values: JsonObject, extended: string, asDefinition: boolean, saving = false): Promise<Document> {
     const candidateOwn = { ...stored, ...values, '@extends': extended } as Document
     const reading = await this.readingOver([candidateOwn], new Map([[stored._id, candidateOwn]]))
-    // null for a value the neuron holds under a name its shape no longer declares removes it (DS-12.4, gap 21)
+    // null for a value the neuron holds under a name its shape no longer declares removes it (DS-12.4)
     const removed: string[] = []
     if (!asDefinition && reading.judge.resolve(extended) !== undefined) {
       const shapeAfter = this.dataShape(action, reading.judge, extended, { ...(stored as JsonObject), ...values })
@@ -935,7 +935,7 @@ export class Writer {
   /** A reading of the copy with the definitions some documents name gathered, and `overlay` read as if it were stored. */
   private async readingOver(documents: readonly Json[], overlay: ReadonlyMap<string, Document> = new Map()): Promise<Reading> {
     const store = this.store()
-    return Reading.start(async (id) => (overlay.get(id) as StoredDocument | undefined) ?? store.get(id, false), [...overlay.values()] as unknown as StoredDocument[], this.lookups(), documents)
+    return Reading.start(async (id) => (overlay.get(id) as StoredDocument | undefined) ?? store.get(id, false), [...overlay.values()] as unknown as StoredDocument[], this.lookups(), documents, store.locals)
   }
 
   private async judgeOver(documents: readonly Json[], overlay: ReadonlyMap<string, Document> = new Map()): Promise<Judge> {
@@ -946,7 +946,7 @@ export class Writer {
   private async readOne(id: string): Promise<NeuronInstance> {
     const store = this.store()
     const document = (await store.get(id, false)) as StoredDocument
-    const [instance] = await readNeurons(async (wanted) => store.get(wanted, false), [document])
+    const [instance] = await readNeurons(async (wanted) => store.get(wanted, false), [document], undefined, store.locals)
     return instance as NeuronInstance
   }
 
@@ -987,7 +987,7 @@ export class Writer {
   private async reading(overlay: ReadonlyMap<string, Document> = new Map()): Promise<Reading> {
     const store = this.store()
     // the neurons being written are read as they will be, with the definitions they name gathered
-    return Reading.start(async (id) => (overlay.get(id) as StoredDocument | undefined) ?? store.get(id, false), [...overlay.values()] as unknown as StoredDocument[], this.lookups())
+    return Reading.start(async (id) => (overlay.get(id) as StoredDocument | undefined) ?? store.get(id, false), [...overlay.values()] as unknown as StoredDocument[], this.lookups(), [], store.locals)
   }
 
   /**

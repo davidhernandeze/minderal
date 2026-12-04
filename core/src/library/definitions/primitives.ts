@@ -2,8 +2,7 @@ import type { JsonObject, StoredNeuron } from '../../neurons/format.js'
 
 /**
  * The core primitives (§21, DS-20.9–20.11, DS-20.16, DS-22.18, DS-24.4) with their parameters and the
- * values they set. Their parsers, conversions and `@to` entries are code, and arrive with phase 2 and
- * phase 5. Keys of `@fields` here are parameters (DS-8.14); keys at the root set inherited parameters and
+ * values they set. Their parsers, conversions and `@to` entries are code. Keys of `@fields` here are parameters (DS-8.14); keys at the root set inherited parameters and
  * `@default` (DS-14.6).
  */
 
@@ -13,7 +12,8 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   {
     _id: 'core:primitive',
     '@extends': 'core:inline',
-    '@fields': { '@use_default_on_null': { '@extends': 'core:boolean', '@default': false } },
+    // DS-29.1: a local field keeps its value on each device, never in the neuron
+    '@fields': { '@use_default_on_null': { '@extends': 'core:boolean', '@default': false }, '@local': { '@extends': 'core:boolean', '@default': false } },
   },
   { _id: 'core:null', '@extends': 'core:primitive' },
 
@@ -21,10 +21,10 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   {
     _id: 'core:string',
     '@extends': 'core:primitive',
-    // no default of its own: an optional text says so with @nullable or its own @default (gap 19)
+    // no default of its own: an optional text says so with @nullable or its own @default (DS-21.1)
     '@fields': {
       '@multiline': { '@extends': 'core:boolean', '@default': false },
-      // provisional @max_items and item type: see the workshop questions in docs/implementation.md
+      // one-character strings, up to 1,000 of them (DS-21.6)
       '@remove_any_other_special_characters': nullable('core:inline-list', { '@items_extend': 'core:string', '@max_items': 1000 }),
       '@trim': { '@extends': 'core:boolean', '@default': false },
       '@slice': nullable('core:integer', { '@min': 0 }),
@@ -56,6 +56,8 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:month', '@extends': 'core:integer', '@min': 1, '@max': 12 },
   { _id: 'core:day', '@extends': 'core:integer', '@min': 1, '@max': 31 },
   { _id: 'core:count', '@extends': 'core:integer', '@min': 0 },
+  // DS-16.12: whether a list holds nothing
+  { _id: 'core:empty', '@extends': 'core:boolean' },
   {
     _id: 'core:decimal',
     '@extends': 'core:primitive',
@@ -106,9 +108,18 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:def-key', '@extends': 'core:def-id' },
   { _id: 'core:def-neuron-id', '@extends': 'core:def-id' },
   { _id: 'core:data-neuron-id', '@extends': 'core:neuron-id' },
+  // DS-29.12: a local neuron, kept by one device; a router of the app is one
+  { _id: 'core:local-neuron-id', '@extends': 'core:neuron-id' },
+  { _id: 'core:workspace-id', '@extends': 'core:local-neuron-id' },
+  { _id: 'core:tab-id', '@extends': 'core:local-neuron-id' },
+  { _id: 'core:pane-id', '@extends': 'core:local-neuron-id' },
   { _id: 'core:def-name', '@extends': 'core:string', '@max': 100 },
   { _id: 'core:position', '@extends': 'core:string', '@min': 1, '@max': 256 },
   { _id: 'core:neuron-log-event', '@extends': 'core:string' },
+  // DS-29.10: a step of a breadcrumb, the neuron and what it was called then, and as a crumb shows, its icon; a
+  // breadcrumb, at most 64 of them
+  { _id: 'core:crumb', '@extends': 'core:inline-dictionary', '@values_extend': 'core:string', '@max_items': 3 },
+  { _id: 'core:breadcrumb', '@extends': 'core:inline-list', '@items_extend': 'core:crumb', '@max_items': 64 },
 
   // Declarations and member paths (DS-20.10, DS-20.11, DS-21.4, DS-24.4)
   { _id: 'core:field-declaration', '@extends': 'core:primitive' },

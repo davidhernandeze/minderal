@@ -39,6 +39,8 @@ export interface RunRecords {
 
 /** What a run may do beyond its copy: ask capabilities, be cancelled, and be kept while it waits. */
 export interface RunOptions {
+  /** DS-29.14: the workspace the run was started in, whose local values it reads and writes. */
+  readonly workspace?: string | undefined
   readonly ask?: Asker | undefined
   readonly signal?: AbortSignal | undefined
   readonly records?: RunRecords | undefined

@@ -113,7 +113,7 @@ describe('DS-20.28: the search form', () => {
   })
 })
 
-describe('decision 3 of docs/implementation.md: seeding an index from another holder', () => {
+describe('DS-4.3: seeding an index from another holder', () => {
   it('DS-20.30: a holder keeps the entries whose revision matches, emits the rest again, drops a tampered entry, and ends with the index it would have built', async () => {
     const cluster = await HarnessCluster.start()
     const first = await joinTracked(cluster.endpoint, { name: 'First' })

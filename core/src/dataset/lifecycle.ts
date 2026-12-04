@@ -13,10 +13,11 @@ import type { Platform } from '../platform/Platform.js'
 import { detectRuntime } from '../Runtime.js'
 import type { Credentials, DatabaseLocation } from '../storage/DatabaseLocation.js'
 import type { DatabaseHandle } from '../storage/DatabasePool.js'
-import { locateDataset, locateIndex, type StorageDescriptor } from '../storage/StorageDescriptor.js'
+import { locateDataset, locateIndex, locateRegistry, type StorageDescriptor } from '../storage/StorageDescriptor.js'
 import { CORE_VERSION } from '../version.js'
 import { PENDING_TEMPLATE_ID, recommendedTemplate } from '../library/template.js'
 import { Registry, type RegistryEntry } from './Registry.js'
+import { LocalStore } from './locals.js'
 
 export interface DatasetOptions {
   readonly home?: string
@@ -90,6 +91,7 @@ export async function createDataset(options: CreateDatasetOptions = {}): Promise
       if (template.length > 0) await handle.database.put({ _id: PENDING_TEMPLATE_ID, documents: template })
     } else await writeRevisions(handle.database, template.map((neuron) => ({ ...neuron })))
     await register(platform, home, { datasetId, nodeId: founder.id, storage, bootstrap: [] })
+    const locals = await localsOf(platform, home, datasetId)
     return await start(platform, handle, location, {
       datasetId,
       nodeId: founder.id,
@@ -98,6 +100,7 @@ export async function createDataset(options: CreateDatasetOptions = {}): Promise
       name: undefined,
       holdsData: storage.engine !== 'none',
       presence: presenceOf(options),
+      locals,
       capabilities,
       secrets: options.secrets,
       trust: options.trust,
@@ -128,6 +131,7 @@ export async function openDataset(datasetId: string, options: DatasetOptions = {
       name: options.name,
       holdsData: entry.storage.engine !== 'none',
       presence: presenceOf(options),
+      locals: await localsOf(platform, home, datasetId),
       capabilities: capabilitiesOf(platform, options),
       secrets: options.secrets,
       trust: options.trust,
@@ -191,6 +195,7 @@ export async function joinDataset(endpoint: string, options: JoinDatasetOptions 
       name: undefined,
       holdsData,
       presence: presenceOf(options),
+      locals: await localsOf(platform, home, datasetId),
       capabilities,
       secrets: options.secrets,
       trust: options.trust,
@@ -283,6 +288,11 @@ async function attachRequest(url: string, token: string, body: unknown): Promise
   return value
 }
 
+/** DS-29.3: the device's local values of a dataset, in the store beside its registry. */
+async function localsOf(platform: Platform, home: string, datasetId: string): Promise<LocalStore> {
+  return LocalStore.open(await platform.databases.acquire(locateRegistry(home, platform.localEngine)), datasetId)
+}
+
 async function start(
   platform: Platform,
   handle: DatabaseHandle,
@@ -299,6 +309,7 @@ async function start(
     capabilities?: CapabilitySet<any> | undefined
     secrets?: SecretValues | undefined
     trust?: ((node: NodeAnnouncement) => boolean) | undefined
+    locals?: LocalStore | undefined
     left?: boolean | undefined
     markLeft?: (() => Promise<void>) | undefined
   },

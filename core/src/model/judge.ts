@@ -1,5 +1,5 @@
 import { checkStoredNeuron, FORBIDDEN_KEYS, keyOwner, type Json, type JsonObject, type StoredNeuron } from '../neurons/format.js'
-import { idForm, isMalformed, listEntryId } from '../neurons/ids.js'
+import { idForm, isLocalId, isMalformed, listEntryId } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { Primitives } from '../parsing/primitives.js'
 import { canonicalJson } from '../util/canonicalJson.js'
@@ -21,7 +21,7 @@ export type State = 'valid' | 'invalid' | 'unresolved'
  */
 export interface ReadValue {
   readonly value: Json
-  readonly from: 'stored' | 'default' | 'outdated'
+  readonly from: 'stored' | 'default' | 'outdated' | 'local'
   /** For an outdated value: what is stored, which stays until a write replaces it (DS-14.21). */
   readonly stored?: Json
   /** For an outdated value: whether reading it ran the `core:null` key (DS-14.21). */
@@ -112,7 +112,8 @@ export class Judge {
 
     // the id says the role (DS-8.2); a dataset stores def: and data: neurons only (DS-8.4); a row's key is no id (DS-25.21)
     const row = this.rows.has(document)
-    const form = row ? 'data' : idForm(id)
+    // a local neuron is a data neuron that one device keeps (DS-29.12)
+    const form = row || isLocalId(id) ? 'data' : idForm(id)
     if (form === undefined && !isMalformed(id)) return { ...empty(), missing: [{ id, reason: 'core' }] }
     if (form === undefined) broken.push(refusal('not_valid', 'DS-11.1', ['_id'], { type: id.startsWith('def:') ? 'core:def-neuron-id' : 'core:data-neuron-id' }))
     if (form === 'core') broken.push(refusal('not_allowed', 'DS-8.4', ['_id'], { rule: 'DS-8.4' }))
@@ -387,7 +388,7 @@ export class Judge {
   /**
    * The entries of a neuron's own `@to` (DS-16.2): a member path, or a conversion whose kind is a
    * conversion kind, holds no `@returns`, and sets its parameters to valid values. In a primitive's `@to`
-   * a path is an input path (DS-16.6). UI entries come with phase 7.
+   * a path is an input path (DS-16.6).
    */
   /**
    * DS-25.19, DS-25.22, DS-25.25: a composed definition extends `core:composed` directly and nothing extends it; its

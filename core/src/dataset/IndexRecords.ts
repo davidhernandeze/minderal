@@ -5,7 +5,7 @@ import type { StoredDocument } from './Documents.js'
 import { HIGHEST, type Lookups } from './Lookups.js'
 
 /**
- * The index entries of the copy as system records (dataset.md DS-20.27–20.32, decision 3 of docs/implementation.md):
+ * The index entries of the copy as system records (dataset.md DS-20.27–20.32, DS-4.3):
  * `i/<definition>/<path>/<value>/<neuron>` for each value a neuron emits, under each definition of its chain, and
  * `x/<definition>/<neuron>` for each definition a neuron implements, so the neurons of a definition are read in order
  * of their ids. Unlike the other records, they depend on the definitions, so a definition write emits again every

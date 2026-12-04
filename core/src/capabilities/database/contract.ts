@@ -1,10 +1,9 @@
 import type { CouchRequest, CouchResponse } from '../../database/couchApi.js'
 import { readAll } from '../../util/bytes.js'
-import { defineCapability, type Implementation, type Wire } from '../Capability.js'
+import { defineCapability, type Wire } from '../Capability.js'
 
 export type DatabaseArgs = readonly [request: CouchRequest]
 
-export type DatabaseImplementation = Implementation<DatabaseArgs, CouchResponse>
 
 const databaseWire: Wire<DatabaseArgs, CouchResponse> = {
   encodeArgs([request]) {

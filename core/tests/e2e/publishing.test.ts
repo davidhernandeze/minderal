@@ -154,19 +154,22 @@ describe('cluster.md §8 and §9: groups and purges, across a cluster', () => {
 
   it('CL-9.2, DS-20.22: a purge that reaches the publisher after a restore is superseded, and the copy that purged reads the neuron again', async () => {
     const cluster = await HarnessCluster.start()
-    const phone = await joinTracked(cluster.endpoint)
-    const lamp = await phone.dataset.create('core:neuron', { '@fields': { price: 'core:integer' }, price: 12 })
-    const deleted = await phone.dataset.delete(lamp.id, lamp.rev)
-    await phone.sync()
+    const home = freshHome()
+    const joined = await joinTracked(cluster.endpoint, { home })
+    const lamp = await joined.dataset.create('core:neuron', { '@fields': { price: 'core:integer' }, price: 12 })
+    const deleted = await joined.dataset.delete(lamp.id, lamp.rev)
+    await joined.sync()
     await cluster.stop()
-    await phone.dataset.purge(lamp.id, deleted!.rev)
-    expect(await phone.dataset.read(lamp.id)).toBeUndefined()
+    await joined.dataset.purge(lamp.id, deleted!.rev)
+    expect(await joined.dataset.read(lamp.id)).toBeUndefined()
+    // the phone is away while the desk restores the lamp, so its purge reaches the publisher after the restore
+    await joined.close()
     const remote = (await cluster.get(lamp.id))!
     const { '@deleted_at': _gone, ...restored } = remote
     const { rev } = await cluster.put(lamp.id, restored)
     await cluster.restart()
-    // the restore is published before the purge reaches the publisher
     await until(async () => (await cluster.published(lamp.id)) === rev)
+    const phone = track(await openDataset(joined.datasetId, { home }))
     await phone.sync()
     const state = async () => JSON.stringify({ phone: await rawDocuments(phone).get(lamp.id, { conflicts: true }), desk: await cluster.get(lamp.id), record: await cluster.get(`sys:purge:${lamp.id}`), refused: await phone.refusedReceived() })
     expect((await phone.dataset.read(lamp.id))?.stored['price'], await state()).toBe(12)

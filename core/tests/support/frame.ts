@@ -1,0 +1,74 @@
+import type { Core, Element } from '@minderal/core'
+
+/**
+ * Reading the app's frame as a core UI asks for it (dataset.md DS-23.31): its panes, the workspace each shows, and what
+ * that workspace shows, a widget laid out by `core:define-ui-widget` (DS-26.19).
+ */
+
+export const wide = { width: 80, height: 50 }
+
+/** An element and every element inside it, in order. */
+export const all = (element: Element): Element[] => [element, ...element.children.flatMap(all)]
+
+/** The workspace the focused pane shows on this device: a local neuron, made when the app is first shown (DS-29.16). */
+export async function workspaceOf(core: Core): Promise<string> {
+  return (await core.ui.panes()).workspace as string
+}
+
+/** The app's home, where every workspace starts (DS-23.31). */
+export async function homeOf(core: Core): Promise<string> {
+  return (await core.dataset.read(core.ui.appId))?.stored['core:neuron'] as string
+}
+
+/** What each workspace the app shows shows now, as the core UI asks for it, below its 4 rem of tabs and breadcrumb. */
+export async function shownAll(core: Core, size = wide): Promise<Element[]> {
+  const app = (await core.ui.app(size)).element
+  const shown: Element[] = []
+  for (const router of all(app).filter((one) => one.content !== undefined)) shown.push((await core.ui.content(router.content!, null, { width: size.width, height: size.height - 4 })).element)
+  return shown
+}
+
+/** What the focused workspace shows now. */
+export async function shown(core: Core, size = wide): Promise<Element> {
+  const [first] = await shownAll(core, size)
+  if (first === undefined) throw new Error('no workspace in the frame')
+  return first
+}
+
+/** Shows a neuron in the focused workspace, or its home with `null` (DS-29.7). */
+export async function go(core: Core, neuron: string | null, options: { trace?: boolean } = {}): Promise<void> {
+  const workspace = await workspaceOf(core)
+  const run = await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': neuron, ...(options.trace === true ? { '@trace': true } : {}) })
+  if (!run.ok) throw new Error(JSON.stringify(run.failed))
+}
+
+/** The title of what the focused workspace shows: the title input of its widget (DS-26.19). */
+export async function titleOf(core: Core): Promise<Element | undefined> {
+  return all(await shown(core)).find((one) => one.ui === 'core:ui-title-input')
+}
+
+/** The button of an element with a text. */
+export function buttonOf(element: Element, text: string): Element {
+  const found = all(element).find((one) => one.ui === 'core:ui-button' && one.attributes['@text'] === text)
+  if (found === undefined) throw new Error(`no button ${text}`)
+  return found
+}
+
+/** The field of a widget's form under a label (DS-26.21): the element its cell holds below that label. */
+export function fieldOf(element: Element, label: string): Element | undefined {
+  const cell = all(element).find((one) => one.ui === 'core:ui-grid' && one.children.some((child) => child.key === 'label' && all(child).some((text) => text.ui === 'core:ui-text' && text.attributes['@text'] === label)))
+  const field = cell?.children.find((child) => child.key === 'field')
+  return field === undefined ? undefined : all(field).find((one) => one.ui !== 'core:ui-grid')
+}
+
+/** The keys of a widget list's content: its selector while it is open, and its items (DS-28.5). */
+export function listKeys(element: Element): (string | null)[] | undefined {
+  return all(element).find((one) => one.ui === 'core:ui-grid' && one.children.some((child) => child.key === 'items'))?.children.map((one) => one.key)
+}
+
+/** Adds a new widget of a definition to a widget list, its id the result (DS-28.5). */
+export async function addWidget(core: Core, into: string, definition: string): Promise<string> {
+  const run = await core.dataset.runStep(into, { '@extends': 'add_widget()', definition })
+  if (!run.ok) throw new Error(JSON.stringify(run.failed))
+  return run.result as unknown as string
+}

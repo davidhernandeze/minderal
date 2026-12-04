@@ -1,3 +1,4 @@
+import type { LocalValues } from '../dataset/locals.js'
 import { writtenAt } from '../storage/revisions.js'
 import type { StoredDocument } from '../dataset/Documents.js'
 import type { Lookups } from '../dataset/Lookups.js'
@@ -46,8 +47,8 @@ export interface NeuronInstance {
 export type ReadDocument = (id: string) => Promise<StoredDocument | undefined>
 
 /** Reads neurons of the copy through their definitions, as one reading of it (DS-9.3). */
-export async function readNeurons(read: ReadDocument, documents: readonly StoredDocument[], lookups?: Lookups): Promise<NeuronInstance[]> {
-  const reading = await Reading.start(read, documents, lookups)
+export async function readNeurons(read: ReadDocument, documents: readonly StoredDocument[], lookups?: Lookups, locals?: LocalValues): Promise<NeuronInstance[]> {
+  const reading = await Reading.start(read, documents, lookups, [], locals)
   return Promise.all(documents.map(async (document) => instanceOf(reading, await reading.settled(document))))
 }
 

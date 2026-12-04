@@ -1,4 +1,4 @@
-import { defineCapability, type Implementation } from '../Capability.js'
+import { defineCapability } from '../Capability.js'
 import { jsonWire, text, texts } from '../json.js'
 
 /**
@@ -19,7 +19,6 @@ export interface SpawnAnswer {
 
 export type SpawnArgs = readonly [request: SpawnRequest]
 
-export type SpawnImplementation = Implementation<SpawnArgs, SpawnAnswer>
 
 export const spawnCapability = defineCapability<SpawnArgs, SpawnAnswer>({
   name: 'spawn',

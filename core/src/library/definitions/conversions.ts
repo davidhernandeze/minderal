@@ -26,7 +26,7 @@ export const conversionDefinitions: readonly StoredNeuron[] = [
     '@fields': { '@expression': 'core:string-template' },
   },
   {
-    // DS-17.22, brought forward to phase 7 for the examples of §23
+    // DS-17.22
     _id: 'core:to-choice',
     '@extends': 'core:conversion',
     '@fields': {

@@ -1,8 +1,8 @@
 # Agents that write apps
 
 A plan for agents that turn a person's request ("I want an app to track my reading club") into
-neurons that the core accepts, at the lowest possible cost. This is a working ledger like
-`implementation.md`: it has no rule ids and adds no rules. Rule ids cited here are those of
+neurons that the core accepts, at the lowest possible cost. It is a proposal: it has no rule ids
+and adds no rules. Rule ids cited here are those of
 `dataset.md` on 2026-11-29. The kit described below cites rules through generated data, never
 through ids written by hand (see Risks).
 
@@ -35,7 +35,7 @@ What makes a naive agent expensive:
 - **Context.** `dataset.md` is about 310 KB, roughly 80k tokens, with 705 rules. Most of it is for
   core implementers (replication, search forms, superseded writes), not for authors.
 - **Ids.** Authors cannot choose ids (DS-11.6). A definition cannot name itself before it exists, so a
-  self-relation like `mother` takes a create and then an update (see `app/scripts/seed.ts`). An LLM
+  self-relation like `mother` takes a create and then an update. An LLM
   that has to track generated uuids across a dozen calls wastes turns and gets them wrong.
 - **Retry loops.** Each repair that resends the whole spec and the whole app costs as much as the
   first attempt.
@@ -68,7 +68,7 @@ operations. Everything the spec can express can be written as a bundle.
 
 ```json
 [
-  { "ref": "$book", "create": "core:neuron", "as": "definition", "values": {
+  { "ref": "$book", "create": "core:widget", "as": "definition", "values": {
       "@name": "Book",
       "@fields": {
         "title": { "@extends": "core:string", "@max": 200 },
@@ -78,20 +78,18 @@ operations. Everything the spec can express can be written as a bundle.
       "@to": { "core:string": "title" },
       "@indexed_by": ["title"],
       "@functions": { "finish": { "@extends": "@set()", "@values": { "finished": true } } } } },
-  { "ref": "$member", "create": "core:neuron", "as": "definition", "values": {
+  { "ref": "$member", "create": "core:widget", "as": "definition", "values": {
       "@name": "Member", "@fields": { "name": "core:string" }, "@to": { "core:string": "name" } } },
-  { "ref": "$books", "create": "core:list", "values": { "@items_extend": "$book" } },
-  { "ref": "$members", "create": "core:list", "values": { "@items_extend": "$member" } },
-  { "ref": "$menu", "create": "core:list", "values": {} },
-  { "add": "$menu", "item": "$books" },
-  { "add": "$menu", "item": "$members" },
-  { "update": "$app", "values": { "@home": "$books", "@menu": "$menu" } }
+  { "ref": "$club", "create": "core:list", "values": { "@items_extend": "core:widget" } },
+  { "ref": "$shelf", "create": "core:widget-list", "values": { "@name": "Reading club", "core:list": "$club" } },
+  { "add": "$home", "item": "$shelf" }
 ]
 ```
 
-This is a complete app: the core gives Book a form, a row and a list view, and the app frame shows
-the menu and home (DS-23.27, DS-23.31). `$app` is predefined as the app neuron. For edits, a bundle
-names existing neurons by their real ids and the compiler fetches their revisions.
+This is a complete app: Book and Member are widgets, so each shows the form of its fields (DS-26.19, DS-26.21), and
+the Reading club on the home holds them, its `+ New` adding either (DS-28.5). `$app` is the app neuron and `$home` the
+list of its home's widgets, both predefined. For edits, a bundle names existing neurons by their real ids and the
+compiler fetches their revisions.
 
 ### The sketch: what the planner writes
 
@@ -191,7 +189,7 @@ Sketch → bundle with the recipes. Same sketch, same bundle, every time. No mod
 
 1. **Resolve references.** Order creates topologically by `$name` dependencies. Where a cycle
    exists (a self-relation, two definitions that relate to each other), create without the
-   relation fields first and update after, as `seed.ts` does.
+   relation fields first and update after.
 2. **Dry run** the whole bundle in a scratch copy: a fresh dataset at a temporary home, filled with
    the current dataset's neurons (or empty, for a new app). Collect every refusal.
 3. **Lint** what the core accepts but should not ship. Lints are the SHOULD rules and known smells,
@@ -309,8 +307,8 @@ The smallest thing that lets any agent author apps today.
 
 - Bundle format, reference resolution, cycle handling, scratch copy, one report.
 - Rule index from `rules.mjs`, catalog from the library.
-- Exit: the app of `app/scripts/seed.ts`, rewritten as one bundle, applies with no refusals and
-  gives the same UI.
+- Exit: an app of a dozen related definitions with a self-relation, written as one bundle, applies
+  with no refusals and gives the same UI as its neurons written one by one.
 
 ### Phase B · Tools and benchmark
 

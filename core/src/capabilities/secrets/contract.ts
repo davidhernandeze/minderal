@@ -1,4 +1,4 @@
-import { defineCapability, type Implementation } from '../Capability.js'
+import { defineCapability } from '../Capability.js'
 import { jsonWire, text } from '../json.js'
 
 /**
@@ -24,7 +24,6 @@ export interface SecretsAnswer {
 
 export type SecretsArgs = readonly [request: SecretsRequest]
 
-export type SecretsImplementation = Implementation<SecretsArgs, SecretsAnswer>
 
 function checked(value: Record<string, unknown>): SecretsRequest {
   const op = text(value, 'op')

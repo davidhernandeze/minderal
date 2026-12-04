@@ -17,6 +17,12 @@ function texts(element: Element): string[] {
   return [...own, ...element.children.flatMap(texts)]
 }
 
+/** A node's row, its text and its id, and a tree of it, as the definitions here say they show (DS-23.27). */
+const node = {
+  'core:ui-tree': {},
+  'core:ui-tree-row': { 'core:ui-text': { '@text': '${core:string()}' }, id: { '@extends': 'core:ui-text', '@order': 2, '@text': '${core:neuron-id()}' } },
+}
+
 /** The first nodes of the tree at an address, or the branches of a node. */
 async function nodes(core: Core, address: Address, limit = 50) {
   const page = await core.ui.items(address, { limit })
@@ -32,7 +38,7 @@ async function shown(core: Core, address: Address): Promise<string[][]> {
 /** A person with a name, a mother, and a list of friends, whose text is its name. */
 async function family(core: Core) {
   const data = core.dataset
-  const draft = await data.create('core:neuron', { '@name': 'person', '@fields': { name: 'core:string' }, '@to': { 'core:string': 'name' } }, definition)
+  const draft = await data.create('core:neuron', { '@name': 'person', '@fields': { name: 'core:string' }, '@to': { 'core:string': 'name', ...node } }, definition)
   const person = await data.update(draft.id, draft.rev, {
     '@fields': { name: 'core:string', mother: { '@extends': draft.id, '@nullable': true }, next: { '@extends': draft.id, '@nullable': true }, friends: { '@extends': 'core:list', '@nullable': true } },
   })
@@ -41,11 +47,12 @@ async function family(core: Core) {
 
 describe('§23 trees: what they are', () => {
   it('DS-23.23, DS-23.26: core:ui-tree, its rows and what an open node shows', () => {
-    expect(library.chain('core:ui-tree-row')).toEqual(['core:ui-tree-row', 'core:ui-row', 'core:ui', 'core:inline', 'core:neuron'])
+    expect(library.chain('core:ui-tree-row')).toEqual(['core:ui-tree-row', 'core:ui-grid-row', 'core:ui', 'core:inline', 'core:neuron'])
     expect(library.chain('core:ui-expanded')).toEqual(['core:ui-expanded', 'core:ui', 'core:inline', 'core:neuron'])
     expect(library.storedForm('core:ui-tree')?.['@fields']).toEqual({
       '@each': { '@extends': 'core:member-name', '@nullable': true },
       '@items_ui': { '@extends': 'core:ui-id', '@default': 'core:ui-tree-row' },
+      '@search': { '@extends': 'core:boolean', '@default': false },
       '@branches': { '@extends': 'core:branches', '@nullable': true },
     })
     expect(library.chain('core:branches')).toEqual(['core:branches', 'core:primitive', 'core:inline', 'core:neuron'])
@@ -63,12 +70,12 @@ describe('§23 trees: what they are', () => {
 })
 
 describe('§23 trees: nodes and branches (DS-23.23)', () => {
-  it('first nodes are the items of a list, or else the thing itself; a neuron is a row with its text and its id (DS-23.27)', async () => {
+  it('first nodes are the items of a list, or else the thing itself; each asked for its row (DS-23.20)', async () => {
     const core = await fresh()
     const { data, person } = await family(core)
     const ana = await data.create(person.id, { name: 'Ana' })
     const bo = await data.create(person.id, { name: 'Bo' })
-    const people = await data.create('core:list', { '@items_extend': person.id })
+    const people = await data.create('core:list', { '@items_extend': person.id, '@to': { 'core:ui-tree': {} } })
     await data.add(people.id, ana.id)
     await data.add(people.id, bo.id)
     const ofList = (await core.ui.element(people.id, 'core:ui-tree')).element
@@ -85,9 +92,9 @@ describe('§23 trees: nodes and branches (DS-23.23)', () => {
   it('@branches null: a list node holds its items, and any other neuron its children, by @position', async () => {
     const core = await fresh()
     const data = core.dataset
-    const folder = await data.create('core:neuron', { '@fields': { name: 'core:string' }, '@to': { 'core:string': 'name' }, name: 'Root' })
-    const second = await data.create('core:neuron', { '@fields': { name: 'core:string' }, '@to': { 'core:string': 'name' }, name: 'second', '@parent': folder.id })
-    await data.create('core:neuron', { '@fields': { name: 'core:string' }, '@to': { 'core:string': 'name' }, name: 'first', '@parent': folder.id }, { place: { before: second.id } })
+    const folder = await data.create('core:neuron', { '@fields': { name: 'core:string' }, '@to': { 'core:string': 'name', ...node }, name: 'Root' })
+    const second = await data.create('core:neuron', { '@fields': { name: 'core:string' }, '@to': { 'core:string': 'name', ...node }, name: 'second', '@parent': folder.id })
+    await data.create('core:neuron', { '@fields': { name: 'core:string' }, '@to': { 'core:string': 'name', ...node }, name: 'first', '@parent': folder.id }, { place: { before: second.id } })
     const tree = (await core.ui.element(folder.id, 'core:ui-tree')).element
     const [root] = await nodes(core, tree.items!.address)
     expect(root?.element.node?.leaf).toBe(false)
@@ -157,7 +164,7 @@ describe('§23 trees: nodes and branches (DS-23.23)', () => {
     const pals = open.children.find((child) => child.key === 'pals')!
     expect(await shown(core, pals.items!.address)).toEqual([['Bo', expect.stringMatching(/^data:/)]])
     // a person whose own core:ui-expanded adds a note: the tree's child is its layer 1
-    await data.update(person.id, (await data.read(person.id))!.rev, { '@to': { 'core:string': 'name', 'core:ui-expanded': { note: { '@extends': 'core:ui-text', '@order': 2, '@text': 'a person' } } } })
+    await data.update(person.id, (await data.read(person.id))!.rev, { '@to': { 'core:string': 'name', ...node, 'core:ui-expanded': { note: { '@extends': 'core:ui-text', '@order': 2, '@text': 'a person' } } } })
     const again = (await core.ui.element(root!.element.node!.expanded!)).element
     expect(texts(again)).toEqual(['inside Ana', 'a person'])
     expect(again.children.map((child) => child.key)).toEqual(['core:ui-text', 'pals', 'note'])
@@ -170,8 +177,8 @@ describe('§23 trees: nodes and branches (DS-23.23)', () => {
   it('the §23 example: a tree of projects, each with its text, id and definition, whose open node shows a tree of its members', async () => {
     const core = await fresh()
     const data = core.dataset
-    const project = await data.create('core:neuron', { '@name': 'project', '@fields': { name: 'core:string', members: { '@extends': 'core:list', '@nullable': true } }, '@to': { 'core:string': 'name' } }, definition)
-    const draft = await data.create('core:neuron', { '@name': 'task', '@fields': { name: 'core:string' }, '@to': { 'core:string': 'name' } }, definition)
+    const project = await data.create('core:neuron', { '@name': 'project', '@fields': { name: 'core:string', members: { '@extends': 'core:list', '@nullable': true } }, '@to': { 'core:string': 'name', ...node } }, definition)
+    const draft = await data.create('core:neuron', { '@name': 'task', '@fields': { name: 'core:string' }, '@to': { 'core:string': 'name', ...node } }, definition)
     const task = await data.update(draft.id, draft.rev, { '@fields': { name: 'core:string', project: project.id } })
     const team = await data.create('core:list', {})
     const apollo = await data.create(project.id, { name: 'Apollo', members: team.id })
@@ -194,7 +201,7 @@ describe('§23 trees: nodes and branches (DS-23.23)', () => {
     })
     const tree = (await core.ui.element(board.id, 'core:ui-tree')).element
     const [root] = await nodes(core, tree.items!.address)
-    expect(texts(root!.element)).toEqual(['Apollo', apollo.id, 'project'])
+    expect(texts(root!.element)).toEqual(['Apollo', 'project', apollo.id])
     expect((await shown(core, root!.element.node!.branches)).map((one) => one[0])).toEqual(['Launch'])
     const open = (await core.ui.element(root!.element.node!.expanded!)).element
     expect((await shown(core, open.children[0]!.items!.address)).map((one) => one[0])).toEqual(['Member'])

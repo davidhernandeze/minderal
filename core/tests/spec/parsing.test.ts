@@ -270,7 +270,7 @@ describe('DS-14.8–14.15 declarations and stored values', () => {
   it('DS-14.15, DS-8.16: a field with no default is required; a type default that does not fit the field is no default', () => {
     expect(library.configure('core:timestamp')).toMatchObject({ ok: true, value: { default: undefined } })
     expect(library.configure('core:email')).toMatchObject({ ok: true, value: { default: undefined } })
-    // text, numbers and decimals have no default of their own: a field of one is required unless it says otherwise (gap 19)
+    // text, numbers and decimals have no default of their own: a field of one is required unless it says otherwise (DS-21.1)
     for (const type of ['core:string', 'core:number', 'core:integer', 'core:decimal']) expect(library.configure(type), type).toMatchObject({ ok: true, value: { default: undefined } })
     expect(library.configure({ '@extends': 'core:string', '@default': '' })).toMatchObject({ ok: true, value: { default: '' } })
     expect(library.configure('core:boolean')).toMatchObject({ ok: true, value: { default: false } })

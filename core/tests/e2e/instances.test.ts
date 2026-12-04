@@ -149,24 +149,23 @@ describe('DS-23.19, DS-18.7: inputs edit their field, and a UI reads an instance
     const inputs = Object.fromEntries(form.children.map((child) => [child.key, child.edits]))
     expect(inputs['name']).toEqual({ neuron: luis.id, field: 'name' })
     expect(inputs['nickname']).toEqual({ neuron: luis.id, field: 'nickname' })
-    // a relation is shown as a row, and edits nothing here
-    expect(inputs['boss']).toBeUndefined()
+    // a relation is a picker of what it may name, which sets it (DS-23.62)
+    expect(inputs['boss']).toEqual({ neuron: luis.id, field: 'boss' })
     // a custom input on a path, and one on a field only the core sets
-    const kind = await core.dataset.create('core:neuron', { '@fields': { title: 'core:string' }, '@to': { 'core:string': 'title', 'core:ui-row': { box: { '@extends': 'core:ui-text-input', '@value': '${title}' }, made: { '@extends': 'core:ui-text-input', '@order': 1, '@value': '${@created_at}' }, shout: { '@extends': 'core:ui-text-input', '@order': 2, '@value': '${title.core:uppercase()}' } } } }, definition)
+    const kind = await core.dataset.create('core:neuron', { '@fields': { title: 'core:string' }, '@to': { 'core:string': 'title', 'core:ui-grid-row': { box: { '@extends': 'core:ui-text-input', '@value': '${title}' }, made: { '@extends': 'core:ui-text-input', '@order': 1, '@value': '${@created_at}' }, shout: { '@extends': 'core:ui-text-input', '@order': 2, '@value': '${title.core:uppercase()}' } } } }, definition)
     const one = await core.dataset.create(kind.id, { title: 'Hi' })
-    const row = (await core.ui.element(one.id, 'core:ui-row')).element
+    const row = (await core.ui.element(one.id, 'core:ui-grid-row')).element
     expect(row.children.map((child) => [child.key, child.edits ?? null])).toEqual([
       ['box', { neuron: one.id, field: 'title' }],
-      ['core:ui-text', null],
       ['made', null],
       ['shout', null],
     ])
     // an edit, read through the UI as if it were stored, and by no one else
     const editing = (await core.dataset.edit(one.id))!
     await editing.set('title', 'Hello')
-    const edited = (await core.ui.element(one.id, 'core:ui-row', undefined, { overlay: editing.documents() })).element
+    const edited = (await core.ui.element(one.id, 'core:ui-grid-row', undefined, { overlay: editing.documents() })).element
     expect(edited.children.find((child) => child.key === 'box')?.attributes['@value']).toBe('Hello')
-    expect((await core.ui.element(one.id, 'core:ui-row')).element.children.find((child) => child.key === 'box')?.attributes['@value']).toBe('Hi')
+    expect((await core.ui.element(one.id, 'core:ui-grid-row')).element.children.find((child) => child.key === 'box')?.attributes['@value']).toBe('Hi')
   })
 })
 

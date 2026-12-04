@@ -5,7 +5,7 @@ import { applyPurge } from './purges.js'
 import type { Refusal } from '../neurons/refusals.js'
 
 /**
- * Neurons received from another copy that hold a key DS-5.5 forbids (DS-13.6, gap 20 of docs/implementation.md).
+ * Neurons received from another copy that hold a key DS-5.5 forbids (DS-13.6).
  * Storage would copy such a document key by key, turning `__proto__` into the prototype of the copy and dropping it,
  * so the copy would hold other content than the sender under the same revision (DS-3.3). A core refuses it where it
  * enters, before storage sees it, and records it here instead.

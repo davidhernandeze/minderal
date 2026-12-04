@@ -1,6 +1,6 @@
 import type { StoredNeuron } from '../../neurons/format.js'
 
-/** The core definitions of lists (DS-22.1, DS-22.18). Their behaviour arrives with phase 6. */
+/** The core definitions of lists (DS-22.1, DS-22.18). */
 export const listDefinitions: readonly StoredNeuron[] = [
   {
     _id: 'core:list',

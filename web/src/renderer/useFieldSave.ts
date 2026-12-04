@@ -1,0 +1,102 @@
+import { NeuronRefusedError, type Element } from '@minderal/core'
+import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
+import { useRenderer } from './context'
+
+/**
+ * The saves of each neuron, one after another, whichever input makes them: two inputs of one widget that save at once
+ * would open the same revision, and the second would be refused.
+ */
+const queues = new Map<string, Promise<void>>()
+/** What each input on the page waits to save, to save it now. */
+const flushers = new Set<() => Promise<void>>()
+
+/** Saves what every input waits to save, and waits for every save under way: what runs next reads it (UI-4.7). */
+export async function saveAll(): Promise<void> {
+  await Promise.all([...flushers].map(async (flush) => flush()))
+  await Promise.all([...queues.values()])
+}
+
+/**
+ * Saving as a person goes (dataset.md DS-23.61): the field an input edits (DS-23.19) is saved at once for a pick, or a
+ * moment after they stop writing and when they leave it, each save after the one before. An emptied text is null.
+ * What is stored comes in while they are not writing; a refused value leaves the field as it was, and says why.
+ */
+export function useFieldSave(element: Ref<Element>): {
+  readonly editable: Ref<boolean>
+  readonly refused: Ref<string | undefined>
+  readonly focused: Ref<boolean>
+  /** Saves a value now, as a pick does. */
+  save(value: unknown): Promise<void>
+  /** Saves a value a moment later, unless another comes first. */
+  later(value: unknown): void
+  /** Saves what waits now, as leaving the input does. */
+  flush(): Promise<void>
+} {
+  const { core } = useRenderer()
+  const editable = computed(() => element.value.edits !== undefined && element.value.attributes['@disabled'] !== true)
+  const refused = ref<string>()
+  const focused = ref(false)
+  let waiting: { value: unknown } | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  async function save(value: unknown): Promise<void> {
+    if (timer !== undefined) clearTimeout(timer)
+    timer = undefined
+    waiting = undefined
+    const edits = element.value.edits
+    if (!editable.value || edits === undefined) return
+    const next = value === '' ? null : value
+    const saving = (queues.get(edits.neuron) ?? Promise.resolve()).then(async () => {
+      // a local field is the device's: set with @set_local, within the workspace it is read in (DS-29.6, DS-29.14)
+      if (edits.local === true) {
+        const run = await core.dataset.runStep(edits.neuron, { '@extends': '@set_local()', '@neuron': edits.neuron, '@values': { [edits.field]: next as never } }, new Map(), edits.workspace === undefined ? {} : { workspace: edits.workspace })
+        refused.value = run.skipped.length > 0 ? run.skipped.flatMap((one) => one.refusals).map((refusal) => `${refusal.code} (${refusal.rule})`).join(', ') : undefined
+        return
+      }
+      try {
+        const one = await core.dataset.edit(edits.neuron)
+        if (one === undefined) throw new Error('nothing_there')
+        const set = await one.set(edits.field, next)
+        if (!set.ok) {
+          refused.value = set.refusals.map((refusal) => `${refusal.code} (${refusal.rule})`).join(', ')
+          one.discard()
+          return
+        }
+        if (one.edited) await one.save()
+        refused.value = undefined
+      } catch (error) {
+        refused.value = error instanceof NeuronRefusedError ? error.refusals.map((refusal) => `${refusal.code} (${refusal.rule})`).join(', ') : String(error)
+      }
+    })
+    queues.set(edits.neuron, saving)
+    await saving
+    if (queues.get(edits.neuron) === saving) queues.delete(edits.neuron)
+  }
+
+  function later(value: unknown): void {
+    // a local value costs nothing to keep: it is set as it is written, so what reads it next sees it (DS-29.6)
+    if (element.value.edits?.local === true) {
+      void save(value)
+      return
+    }
+    waiting = { value }
+    if (timer !== undefined) clearTimeout(timer)
+    timer = setTimeout(() => void flush(), 700)
+  }
+
+  async function flush(): Promise<void> {
+    if (waiting !== undefined) await save(waiting.value)
+  }
+
+  flushers.add(flush)
+  onBeforeUnmount(() => {
+    flushers.delete(flush)
+    void flush()
+  })
+  // a value that changed under it, not by this input, ends what waits to be saved only once it is saved
+  watch(
+    () => element.value.edits?.neuron,
+    () => void flush(),
+  )
+  return { editable, refused, focused, save, later, flush }
+}

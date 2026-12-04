@@ -3,13 +3,9 @@
 The core library: one TypeScript package that owns the whole lifecycle of a Minderal
 database. Rewritten from scratch for v5.
 
-Everything before this is in `../legacy/`. It is reference material only — read it for
-ideas and for problems already solved, never import from it, never copy a file wholesale.
-
 ## Why a rewrite
 
-Four previous attempts (`legacy/core`, `legacy/app`, `legacy/minderal-app`, `legacy/pipe`)
-each proved parts of the model and each ran into the same wall: the architecture grew out
+Four previous attempts each proved parts of the model and each ran into the same wall: the architecture grew out
 of the features instead of holding them. v5 starts from the architecture.
 
 ## What this package is
@@ -33,7 +29,7 @@ short:
 - Behaviour comes only from core definitions, which are code in this library. Datasets hold
   data and never code.
 
-How the spec becomes code, phase by phase, is the ledger `../docs/implementation.md`.
+How to build widgets and features on it is `../docs/widgets-and-features.md`.
 
 ## Foundations, decided
 
@@ -58,7 +54,7 @@ How the spec becomes code, phase by phase, is the ledger `../docs/implementation
 
 ## Hard-won rules carried over
 
-From `legacy/core/AGENTS.md`, kept because each one cost real debugging:
+From the previous core, kept because each one cost real debugging:
 
 - PouchDB and CouchDB disagree on Mango `null`: `{field: null}` matches a *missing* field
   on PouchDB adapters but only an explicit `null` on CouchDB. Every field a selector
@@ -610,7 +606,7 @@ core/
     setup/                        local HTTP server, temp homes, CouchDB check, cluster harness
     support/                      fresh homes, core cleanup, harness client, replication suite
   compose.yaml, couchdb/          CouchDB container for integration tests
-  scripts/rules.mjs               rule coverage: `npm run rules`, `npm run rules -- --phase 1`
+  scripts/rules.mjs               rule coverage: `npm run rules`, `npm run rules -- --missing`
   vitest.config.ts                one project per runtime
 ```
 
@@ -621,4 +617,3 @@ browser never loads LevelDB and Node.js never loads IndexedDB.
 process, and closing any instance closes it for all. `DatabasePool` hands out
 reference-counted handles instead, so two cores on one dataset close independently.
 
-The development app in `../app` joins a local dev cluster from Chrome and draws it.

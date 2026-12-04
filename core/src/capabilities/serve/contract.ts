@@ -1,4 +1,4 @@
-import { defineCapability, type Implementation } from '../Capability.js'
+import { defineCapability } from '../Capability.js'
 
 export interface ServeOptions {
   readonly port?: number
@@ -13,7 +13,6 @@ export interface ServeOptions {
 
 export type ServeArgs = readonly [options: ServeOptions]
 
-export type ServeImplementation = Implementation<ServeArgs, string>
 
 export const serveCapability = defineCapability<ServeArgs, string>({
   name: 'serve',

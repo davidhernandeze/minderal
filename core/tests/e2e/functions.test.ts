@@ -270,8 +270,8 @@ describe('DS-23.24: events', () => {
     const current = (await data.read(staffDesk.id))!
     await data.update(staffDesk.id, current.rev, {
       '@to': {
-        'core:ui': 'core:ui-list()',
-        'core:ui-list': { '@of': '${employees}', '@each': 'employee', 'core:ui-row': { 'core:ui-row-options': { '@order': 2, 'core:ui-button': { '@text': 'Mark', '@click': 'mark()' } } } },
+        'core:ui': 'core:ui-grid-list()',
+        'core:ui-grid-list': { '@of': '${employees}', '@each': 'employee', 'core:ui-grid-row': { 'core:ui-row-options': { '@order': 2, 'core:ui-button': { '@text': 'Mark', '@click': 'mark()' } } } },
       },
     })
     const part = await core.ui.element(front.id)

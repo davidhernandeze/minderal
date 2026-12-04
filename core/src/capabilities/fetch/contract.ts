@@ -1,5 +1,5 @@
 import { fromBase64, readStream, toBase64, toStream } from '../../util/bytes.js'
-import { defineCapability, type Implementation, type Wire } from '../Capability.js'
+import { defineCapability, type Wire } from '../Capability.js'
 
 export interface FetchOptions {
   readonly method?: string
@@ -9,7 +9,6 @@ export interface FetchOptions {
 
 export type FetchArgs = readonly [url: string, options: FetchOptions]
 
-export type FetchImplementation = Implementation<FetchArgs, Response>
 
 const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304])
 

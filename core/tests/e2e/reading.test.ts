@@ -162,11 +162,11 @@ describe('DS-14.8, DS-21.23: type expressions, T[] and V<K>, as a field\'s type 
     expect((await refused(data.create(team.id, { [`${person.id}[]`]: [ana.id] })))[0]).toMatch(/^wrong_form /)
     const tasks = await data.create('core:list', {})
     expect((await refused(data.create(team.id, { crew: tasks.id })))[0]).toMatch(/DS-12\.8 crew$/)
-    // in a form it is a row, labelled by the text of its type
+    // in a form it is the list's items (DS-26.21), labelled by the text of its type
     const form = (await core.ui.element(one.id, 'core:ui-form')).element
     expect(form.children.map((child) => [child.key, child.label, child.ui])).toEqual([
-      ['crew', 'Crew', 'core:ui-row'],
-      [`${person.id}[]`, 'Person[]', 'core:ui-row'],
+      ['crew', 'Crew', 'core:ui-grid-list'],
+      [`${person.id}[]`, 'Person[]', 'core:ui-grid-list'],
     ].sort((a, b) => ((a[0] as string) < (b[0] as string) ? -1 : 1)))
   })
 

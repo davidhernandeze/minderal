@@ -1,5 +1,6 @@
 import type { Json } from '../../neurons/format.js'
 import { isCoreName, isMemberName } from '../../neurons/names.js'
+import { DATASET_ID, isLocalId } from '../../neurons/ids.js'
 import { functionPathProblem, stepPath } from './functions.js'
 import { refusal } from '../../neurons/refusals.js'
 import type { PrimitiveCode, RepresentationCode } from '../../parsing/code.js'
@@ -32,7 +33,9 @@ const sourceCode: PrimitiveCode = {
   parsers: [
     parser('@source', [], 'DS-23.25', ({ input, next, reject }) => {
       if (isQueryValue(input)) return next()
-      return sourcePath(input) === undefined ? reject('not_valid', { type: 'core:source', reason: 'exactly one ${path}, or a query' }) : next()
+      // DS-23.25: a neuron named by its id, stored or local, as it is
+      if (typeof input === 'string' && ((input.startsWith('data:') && DATASET_ID.test(input)) || isLocalId(input))) return next()
+      return sourcePath(input) === undefined ? reject('not_valid', { type: 'core:source', reason: 'exactly one ${path}, a query, or the id of a data or local neuron' }) : next()
     }),
   ],
 }
@@ -91,6 +94,23 @@ const cellDictionaryCode: PrimitiveCode = {
       next()
     }),
   ],
+}
+
+/**
+ * DS-26.12, DS-26.19: an element of a UI, an entry or a string entry (DS-23.5), checked as such where the output of
+ * the definer that takes it stands; and a list of up to 64 of them.
+ */
+const elementCode: PrimitiveCode = {
+  form: (value) => isPlainObject(value) || typeof value === 'string',
+  bound: (value) => (JSON.stringify(value).length > 100_000 ? refusal('too_long', 'DS-14.3', [], { limit: 100_000 }) : undefined),
+}
+
+const elementListCode: PrimitiveCode = {
+  form: (value) => Array.isArray(value) && value.every((one) => isPlainObject(one) || typeof one === 'string'),
+  bound: (value) => {
+    if ((value as readonly Json[]).length > 64) return refusal('too_long', 'DS-26.12', [], { limit: 64 })
+    return JSON.stringify(value).length > 100_000 ? refusal('too_long', 'DS-14.3', [], { limit: 100_000 }) : undefined
+  },
 }
 
 /** DS-25.8: 1 to 8 entries, each a member path, or an object with `@path` and `@descending`. */
@@ -213,6 +233,8 @@ export const uiCode: ReadonlyMap<string, PrimitiveCode> = new Map([
   ['core:source', sourceCode],
   ['core:order-list', orderListCode],
   ['core:cell-dictionary', cellDictionaryCode],
+  ['core:element', elementCode],
+  ['core:element-list', elementListCode],
   ['core:part-list', partListCode],
   ['core:event', eventCode],
   ['core:branches', branchesCode],

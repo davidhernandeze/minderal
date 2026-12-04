@@ -1,8 +1,7 @@
 import type { JsonObject, StoredNeuron } from '../../neurons/format.js'
 
 /**
- * The app and its themes (DS-1.10, DS-7.3–7.9, DS-23.31). Their UI entries (the frame, DS-23.31) arrive
- * with phase 7, and what a core UI does with themes with phase 9.
+ * The app, its panes, tabs and workspaces, and its themes (DS-1.10, DS-7.3–7.9, DS-23.31, §29).
  */
 
 const color = 'core:color'
@@ -21,6 +20,12 @@ const variables: readonly (readonly [string, string, string])[] = [
   ['@danger', '#c62828', '#ff8a80'],
 ]
 
+/**
+ * The standard spacing of every theme, in rem: the padding of a grid that asks for one, inline (x) and block (y)
+ * (DS-23.54). The core lays out with these, so a theme does not change them yet.
+ */
+export const SPACING = { '@padding_x': 1, '@padding_y': 0.75 } as const
+
 /** Overrides that give every standard variable its value in one theme (DS-7.8, DS-14.13). */
 function overrides(title: string, mode: string, column: 1 | 2): JsonObject {
   const fields: Record<string, JsonObject> = { '@title': { '@default': title }, '@mode': { '@default': mode } }
@@ -33,11 +38,124 @@ export const appDefinitions: readonly StoredNeuron[] = [
     _id: 'core:app',
     '@unique': true,
     '@fields': {
-      '@home': { '@extends': 'core:neuron', '@nullable': true },
-      '@menu': { '@extends': 'core:list', '@nullable': true },
+      // DS-23.31: its name, which the top bar shows, and what its content shows when nothing is open
+      '@title': { '@extends': 'core:string', '@max': 100, '@default': 'Minderal' },
+      // DS-23.31: its home, where every router starts, keyed by its type (DS-14.8)
+      'core:neuron': { '@nullable': true },
+      // DS-23.31, DS-29.16: the panes this device shows, local neurons, 1 to 4, in order, and the one in focus; the app's
+      // own local values are the device's, as a singleton has them, never a workspace's (DS-29.14)
+      'core:pane-id[]': { '@local': true, '@max_items': 4 },
+      'core:pane-id': { '@local': true, '@nullable': true },
       '@light_theme': { '@extends': 'core:theme', '@nullable': true },
       '@dark_theme': { '@extends': 'core:theme', '@nullable': true },
     },
+    '@functions': {
+      // DS-29.16: one more pane, with one tab on the home, in focus; up to 4
+      add_pane: [
+        {
+          '@if': { 'core:pane-id[].core:count()': { '@under': 4 } },
+          '@extends': '@create()',
+          '@definition': 'core:workspace',
+          '@local': true,
+          '@values': { 'core:data-neuron-id': '${core:neuron.core:neuron-id()}' },
+          '@result': 'space',
+        },
+        { '@if': { space: { '@not': null } }, '@extends': '@create()', '@definition': 'core:tab', '@local': true, '@values': { 'core:workspace-id': '${space.core:neuron-id()}' }, '@result': 'tab' },
+        { '@if': { tab: { '@not': null } }, '@extends': '@create()', '@definition': 'core:pane', '@local': true, '@values': { 'core:workspace-id': '${space.core:neuron-id()}' }, '@result': 'pane' },
+        { '@if': { pane: { '@not': null } }, '@extends': '@push_local()', '@neuron': '${pane.core:neuron-id()}', '@field': 'core:tab-id[]', '@value': '${tab.core:neuron-id()}' },
+        { '@if': { pane: { '@not': null } }, '@extends': '@push_local()', '@neuron': '${core:neuron-id()}', '@field': 'core:pane-id[]', '@value': '${pane.core:neuron-id()}' },
+        { '@if': { pane: { '@not': null } }, '@extends': '@set_local()', '@neuron': '${core:neuron-id()}', '@values': { 'core:pane-id': '${pane.core:neuron-id()}' } },
+      ],
+      // DS-29.16: the last pane taken away and forgotten, with its tabs and their workspaces, down to 1
+      remove_pane: [
+        { '@if': { 'core:pane-id[].core:count()': { '@over': 1 } }, '@extends': '@pop_local()', '@neuron': '${core:neuron-id()}', '@field': 'core:pane-id[]', '@result': 'gone' },
+        { '@if': { gone: { '@not': null } }, '@of': '${gone.core:tab-id[]}', '@each': 'tab', '@extends': 'tab.core:workspace-id.@delete()', '@optional': true },
+        { '@if': { gone: { '@not': null } }, '@of': '${gone.core:tab-id[]}', '@each': 'tab', '@extends': 'tab.@delete()', '@optional': true },
+        { '@if': { gone: { '@not': null } }, '@extends': 'gone.@delete()' },
+      ],
+    },
+  },
+  {
+    // DS-23.32, DS-29.12: shows one neuron at a time, its fields all primitives, so a device may keep one as a local neuron
+    _id: 'core:router',
+    '@description': 'Shows one neuron at a time, as this device chose.',
+    '@fields': {
+      // what it shows; with none, or one no longer there, the app's home (DS-23.32)
+      'core:data-neuron-id': { '@nullable': true },
+      'core:ui-id': { '@default': 'core:ui' },
+      // DS-29.10: the neurons it went through after the home, in order, the one shown last
+      'core:breadcrumb': {},
+    },
+    // DS-23.32: a panel: where it has been, from the second crumb on, and below it what it shows, filling the rest; what
+    // it shows lays itself out, its title, padding and scrolling included, as a widget does (DS-26.19)
+    '@to': {
+      'core:ui': {
+        '@extends': 'core:ui-grid',
+        '@x_slots': 1,
+        '@y_slots': 0,
+        '@gap': 0,
+        '@children': {
+          crumbs: {
+            '@height': 2,
+            '@hidden': '${core:breadcrumb.core:empty()}',
+            '@x_slots': 0,
+            '@y_slots': 1,
+            '@gap': 0,
+            '@align_y': 'end',
+            // the standard padding across on each side (DS-23.54), so the crumbs stand over the title below them
+            '@children': {
+              start: { '@width': 1 },
+              // on a narrow window the crumbs scroll across, whole, the last kept in view (DS-29.10)
+              line: { '@order': 1, '@x_size': 0, '@scroll_x': true, '@scrollbar_hidden': true, 'core:ui-breadcrumb': { '@router': '${core:neuron-id()}' } },
+              end: { '@order': 2, '@width': 1 },
+            },
+          },
+          content: { '@order': 1, '@y_size': 0, 'core:ui-router': { '@of': '${core:data-neuron-id}', '@ui': '${core:ui-id}' } },
+        },
+      },
+    },
+  },
+  {
+    // DS-29.16: a pane of the app on a device: its tabs, and the workspace it shows
+    _id: 'core:pane',
+    '@description': 'A pane of the app on this device: its tabs, and the workspace it shows.',
+    '@fields': {
+      'core:tab-id[]': { '@max_items': 32 },
+      'core:workspace-id': { '@nullable': true },
+    },
+    '@functions': {
+      // DS-29.15: a new tab, on a new workspace, which shows the app's home (DS-23.32), shown at once; up to 32
+      add_tab: [
+        { '@if': { 'core:tab-id[].core:count()': { '@under': 32 } }, '@extends': '@create()', '@definition': 'core:workspace', '@local': true, '@result': 'space' },
+        { '@if': { space: { '@not': null } }, '@extends': '@create()', '@definition': 'core:tab', '@local': true, '@values': { 'core:workspace-id': '${space.core:neuron-id()}' }, '@result': 'tab' },
+        { '@if': { tab: { '@not': null } }, '@extends': '@push_local()', '@neuron': '${core:neuron-id()}', '@field': 'core:tab-id[]', '@value': '${tab.core:neuron-id()}' },
+        { '@if': { space: { '@not': null } }, '@extends': '@set_local()', '@neuron': '${core:neuron-id()}', '@values': { 'core:workspace-id': '${space.core:neuron-id()}' } },
+      ],
+      // DS-29.15: a tab closed, it and its workspace forgotten with the local values kept within it, down to 1; when it
+      // was shown, the first tab is
+      close_tab: {
+        '@fields': { tab: 'core:tab-id' },
+        '@steps': [
+          { '@if': { 'core:tab-id[].core:count()': { '@over': 1 } }, '@extends': '@remove_local()', '@neuron': '${core:neuron-id()}', '@field': 'core:tab-id[]', '@value': '${tab}', '@result': 'gone' },
+          { '@if': { gone: { '@not': null } }, '@extends': 'gone.core:workspace-id.@delete()' },
+          { '@if': { gone: { '@not': null } }, '@extends': 'gone.@delete()' },
+        ],
+      },
+    },
+    // DS-29.16: its tab bar, and below it the workspace it shows
+    '@to': { 'core:ui': { '@extends': 'core:define-ui-tabbed', 'core:workspace-id': '${core:workspace-id}' } },
+  },
+  {
+    // DS-29.15: a tab of the app on a device: the workspace it shows
+    _id: 'core:tab',
+    '@description': 'A tab of the app on this device, which shows a workspace.',
+    '@fields': { 'core:workspace-id': { '@nullable': true } },
+  },
+  {
+    // DS-29.14: a place of the app on a device: its own router and breadcrumb, and the local values of what it shows
+    _id: 'core:workspace',
+    '@extends': 'core:router',
+    '@description': 'A place of the app on this device: what it shows, where it went, and its own local values.',
   },
   {
     _id: 'core:theme',
@@ -45,6 +163,7 @@ export const appDefinitions: readonly StoredNeuron[] = [
       '@title': { '@extends': 'core:string', '@max': 100, '@default': 'Theme' },
       '@mode': { '@extends': 'core:string', '@options': ['light', 'dark'], '@default': 'light' },
       ...Object.fromEntries(variables.map(([name]) => [name, color])),
+      ...Object.fromEntries(Object.entries(SPACING).map(([name, value]) => [name, { '@extends': 'core:size', '@default': value }])),
     },
     '@to': { 'core:string': '@title' },
   },

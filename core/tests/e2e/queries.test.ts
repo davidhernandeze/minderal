@@ -151,7 +151,7 @@ describe('DS-25.14, DS-25.16, DS-25.17: queries wherever a list goes', () => {
     const report = await data.run(marker.id, 'count_us')
     expect([report.ok, (await data.read(marker.id))?.values['seen']?.value]).toEqual([true, 2])
     const board = await data.create('core:neuron', {
-      '@to': { 'core:ui': 'core:ui-list()', 'core:ui-list': { '@of': { '@extends': 'core:query-table', '@from': person.id, '@order_by': ['first_name'] } } },
+      '@to': { 'core:ui': 'core:ui-grid-list()', 'core:ui-grid-list': { '@of': { '@extends': 'core:query-table', '@from': person.id, '@order_by': ['first_name'] }, 'core:ui-grid-row': { 'core:ui-text': { '@text': '${first_name}' } } } },
     })
     const part = await core.ui.element(board.id)
     const first = await core.ui.items(part.element.items!.address, { limit: 2 })

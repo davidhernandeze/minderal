@@ -124,7 +124,7 @@ export class Editing {
     for (const [name, draft] of this.outdated) if (this.edits.get(name) === draft) this.edits.delete(name)
     this.outdated.clear()
     if (this.base === undefined) return
-    const reading = await Reading.start(this.reader(), [this.base], this.lookups())
+    const reading = await Reading.start(this.reader(), [this.base], this.lookups(), [], this.store().locals)
     const thing = await reading.neuron(this.base._id)
     for (const [name, read] of thing?.judged.values ?? []) {
       if (read.from !== 'outdated' || !(read.draft instanceof Draft) || this.edits.has(name)) continue
@@ -192,7 +192,7 @@ export class Editing {
   /** Its content as it reads: stored values with its edits and its theoretical neurons (DS-18.7). */
   async read(): Promise<EditedInstance> {
     const documents = this.documents()
-    const reading = await Reading.start(this.reader(), documents as unknown as StoredDocument[], this.lookups())
+    const reading = await Reading.start(this.reader(), documents as unknown as StoredDocument[], this.lookups(), [], this.store().locals)
     const things = new Map(await Promise.all(documents.map(async (document) => [document._id, await reading.settled(document as unknown as StoredDocument)] as const)))
     const instance = await instanceOf(reading, things.get(this.key) as NeuronThing)
     const drafts: Record<string, NeuronInstance> = {}
@@ -238,7 +238,7 @@ export class Editing {
     if (this.base !== undefined && this.edits.size === 0) {
       const current = await this.store().get(this.base._id, false)
       if (current !== undefined && current._rev === this.base._rev) {
-        const reading = await Reading.start(this.reader(), [current], this.lookups())
+        const reading = await Reading.start(this.reader(), [current], this.lookups(), [], this.store().locals)
         // an outdated value of its own is replaced when an author saves it (DS-14.21)
         const thing = await reading.settled(current)
         if (![...thing.judged.values.values()].some((read) => read.from === 'outdated' && read.dangling !== true)) return instanceOf(reading, thing)
@@ -389,7 +389,7 @@ export class Editing {
   }
 
   private async reading(): Promise<Reading> {
-    return Reading.start(this.reader(), this.documents() as unknown as StoredDocument[], this.lookups())
+    return Reading.start(this.reader(), this.documents() as unknown as StoredDocument[], this.lookups(), [], this.store().locals)
   }
 }
 

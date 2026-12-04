@@ -25,9 +25,9 @@ describe('DS-16.16 member paths, walked by their grammar (DS-13.4)', () => {
   })
 
   it('a call holds named arguments: JSON literals, or paths from where the path starts', () => {
-    expect(parseMemberPath('core:ui-row(width: 8, height: null)')).toMatchObject({
+    expect(parseMemberPath('core:ui-grid-row(width: 8, height: null)')).toMatchObject({
       ok: true,
-      value: [{ kind: 'id', name: 'core:ui-row', call: [{ name: 'width', value: { kind: 'literal', value: 8 } }, { name: 'height', value: { kind: 'literal', value: null } }] }],
+      value: [{ kind: 'id', name: 'core:ui-grid-row', call: [{ name: 'width', value: { kind: 'literal', value: 8 } }, { name: 'height', value: { kind: 'literal', value: null } }] }],
     })
     expect(parseMemberPath('core:x( a:37.5 ,b : "x, y)" , c: true, d: mother.core:email(), e: -2 )')).toMatchObject({
       ok: true,

@@ -1,6 +1,6 @@
 import { NeuronRefusedError } from '../errors.js'
 import { checkJson, type Json, type JsonObject } from '../neurons/format.js'
-import { idForm, listEntryId, singletonId } from '../neurons/ids.js'
+import { idForm, isLocalId, listEntryId, singletonId } from '../neurons/ids.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { instanceOf, readNeurons, type NeuronInstance } from '../model/instance.js'
 import type { ReadValue } from '../model/judge.js'
@@ -87,9 +87,15 @@ export class Dataset {
   async read(id: string): Promise<NeuronInstance | undefined> {
     this.guard()
     const store = this.store()
+    // DS-29.12: a local neuron is read from what this device keeps, as a reading of the copy reads it
+    if (isLocalId(id)) {
+      const reading = await Reading.start(async (wanted) => store.get(wanted, false), [], this.lookups(), [], store.locals)
+      const thing = await reading.neuron(id)
+      return thing === undefined ? undefined : instanceOf(reading, thing)
+    }
     const document = await store.get(id, false)
     if (document === undefined) return undefined
-    const [instance] = await readNeurons(async (wanted) => store.get(wanted, false), [document], this.lookups())
+    const [instance] = await readNeurons(async (wanted) => store.get(wanted, false), [document], this.lookups(), store.locals)
     return instance
   }
 
@@ -97,7 +103,7 @@ export class Dataset {
   async readAll(): Promise<NeuronInstance[]> {
     this.guard()
     const store = this.store()
-    return readNeurons(async (wanted) => store.get(wanted, false), await store.list(), this.lookups())
+    return readNeurons(async (wanted) => store.get(wanted, false), await store.list(), this.lookups(), store.locals)
   }
 
   /** The deleted neurons of the copy, each saying it is deleted (DS-20.19). */
@@ -252,7 +258,7 @@ export class Dataset {
 
   private async reading(): Promise<Reading> {
     const store = this.store()
-    return Reading.start(async (id) => store.get(id, false), [], this.lookups())
+    return Reading.start(async (id) => store.get(id, false), [], this.lookups(), [], store.locals)
   }
 
   private async reported(reading: Reading, evaluated: Evaluated): Promise<Evaluation> {
@@ -421,10 +427,11 @@ export class Dataset {
    * Runs a step on a neuron, as an event does (DS-23.24): its values are templates and paths, which start at the
    * neuron, or at one of `names`.
    */
-  async runStep(id: string, step: Json, names: ReadonlyMap<string, Bound | null> = new Map()): Promise<RunReport> {
+  async runStep(id: string, step: Json, names: ReadonlyMap<string, Bound | null> = new Map(), options: { readonly workspace?: string } = {}): Promise<RunReport> {
     this.guard()
     const object = typeof step === 'string' ? { '@extends': step } : (step as JsonObject)
-    return new Runner(this.store, this.lookups, Date.now, this.runOptions()).run(id, object, { names })
+    // DS-29.14: within a workspace, it reads and writes the local values kept there
+    return new Runner(this.store, this.lookups, Date.now, { ...this.runOptions(), workspace: options.workspace }).run(id, object, { names })
   }
 
   /**

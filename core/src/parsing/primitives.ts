@@ -5,7 +5,7 @@ import { compareCodePoints } from '../util/unicode.js'
 import type { ArgsContext, ConversionCode, ParserCode, PrimitiveCode } from './code.js'
 import { callOnce, OutOfSteps, type Outcome } from './pipe.js'
 
-/** Where definitions and their code come from: the library now, and the copy from phase 3 on. */
+/** Where definitions and their code come from: the library and the copy. */
 export interface DefinitionSource {
   storedForm(id: string): StoredNeuron | undefined
   code(id: string): PrimitiveCode | undefined
@@ -192,9 +192,13 @@ export class Primitives {
     let fallback: Json | undefined
     if (Object.hasOwn(declaration, '@default')) {
       const given = declaration['@default'] as Json
-      const valid = this.checkConfigured(given, withoutDefault)
-      if (!valid.ok) return refused(...at(['@default'], valid.refusals))
-      fallback = given
+      // DS-29.9: a local field's default MAY be exactly one ${field} of the same neuron, read where local values are
+      if (declaration['@local'] === true && typeof given === 'string' && /^\$\{[^${}.()]+\}$/.test(given)) fallback = nullable ? null : undefined
+      else {
+        const valid = this.checkConfigured(given, withoutDefault)
+        if (!valid.ok) return refused(...at(['@default'], valid.refusals))
+        fallback = given
+      }
     } else if (nullable) {
       fallback = null
     } else {

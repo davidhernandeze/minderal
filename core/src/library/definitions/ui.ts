@@ -4,8 +4,11 @@ import type { JsonObject, StoredNeuron } from '../../neurons/format.js'
  * The core's UI definitions and the primitives of their attributes (DS-23.25, DS-23.26). Attributes are
  * the parameters of a UI definition (DS-23.1, DS-8.14), declared in `@fields`; what nothing sets reads
  * the `@default` its declaration gives, or `null` when nullable, and is otherwise required (DS-23.10,
- * DS-23.13, gap 11).
+ * DS-23.13).
  */
+
+/** The core UI's own pictures (DS-23.58). */
+export const ICONS = ['check', 'times', 'plus', 'minus', 'widget', 'note', 'task', 'checklist', 'list', 'brain'] as const
 
 const nullable = (type: string, settings: JsonObject = {}): JsonObject => ({ '@extends': type, '@nullable': true, ...settings })
 /** Every `@text` is multiline, up to 100,000 characters, and has no default: an element's text is required (DS-23.26). */
@@ -22,7 +25,8 @@ export const uiPrimitiveDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:branches', '@extends': 'core:primitive' },
   { _id: 'core:member-name', '@extends': 'core:string' },
   { _id: 'core:ui-id', '@extends': 'core:def-id' },
-  { _id: 'core:icon', '@extends': 'core:string', '@max': 64 },
+  // DS-23.58: the pictures of the core UI's own set
+  { _id: 'core:icon', '@extends': 'core:string', '@max': 64, '@options': [...ICONS] },
   { _id: 'core:size', '@extends': 'core:number', '@min': 0, '@max': 256 },
   {
     _id: 'core:severity',
@@ -47,17 +51,76 @@ export const uiDefinitions: readonly StoredNeuron[] = [
       '@background': nullable('core:theme-color'),
     },
   },
-  { _id: 'core:ui-row', '@extends': 'core:ui', '@description': 'Children side by side.', '@fields': { '@click': nullable('core:event') } },
-  { _id: 'core:ui-row-fluid', '@extends': 'core:ui-row', '@description': 'A row that continues on another line.' },
-  { _id: 'core:ui-tree-row', '@extends': 'core:ui-row', '@description': 'A node of a tree.' },
+  { _id: 'core:ui-grid-row', '@extends': 'core:ui', '@description': 'Children side by side.', '@fields': { '@click': nullable('core:event') } },
+  { _id: 'core:ui-row-fluid', '@extends': 'core:ui-grid-row', '@description': 'A row that continues on another line.' },
+  { _id: 'core:ui-tree-row', '@extends': 'core:ui-grid-row', '@description': 'A node of a tree.' },
   { _id: 'core:ui-row-options', '@extends': 'core:ui', '@description': 'What a person can do with a row.' },
   { _id: 'core:ui-expanded', '@extends': 'core:ui', '@description': 'The inside of an open node.' },
-  { _id: 'core:ui-text', '@extends': 'core:ui', '@description': 'Text.', '@fields': { '@text': text } },
+  {
+    _id: 'core:ui-text',
+    '@extends': 'core:ui',
+    '@description': 'Text.',
+    // DS-23.56: its size in rem, and its weight
+    '@fields': {
+      '@text': text,
+      '@font_size': { '@extends': 'core:size', '@min': 0.5, '@max': 4, '@default': 1 },
+      '@font_weight': { '@extends': 'core:string', '@options': ['normal', 'medium', 'bold'], '@default': 'normal' },
+    },
+  },
+  {
+    _id: 'core:ui-title',
+    '@extends': 'core:ui-text',
+    '@description': 'A title: text, larger and bold.',
+    '@font_size': 1.25,
+    '@font_weight': 'bold',
+  },
+  {
+    _id: 'core:ui-title-input',
+    '@extends': 'core:ui-title',
+    '@description': 'A title that a person clicks to edit: a field of a neuron, or a stand-in text while it is empty.',
+    '@text': '',
+    // DS-23.57: the core reads the field into @text; @placeholder shows while it is empty, by default the name of its definition
+    '@fields': {
+      '@neuron': nullable('core:data-neuron-id'),
+      '@field': { '@extends': 'core:string', '@max': 100, '@default': '@name' },
+      '@placeholder': nullable('core:string'),
+      // shown as it is, never edited
+      '@disabled': { '@extends': 'core:boolean', '@default': false },
+      // DS-23.57: open to write in as soon as it shows, as a name that is being given
+      '@open': { '@extends': 'core:boolean', '@default': false },
+    },
+  },
   {
     _id: 'core:ui-icon',
     '@extends': 'core:ui',
     '@description': "A picture from the core UI's own set.",
     '@fields': { '@icon': 'core:icon', '@text': text },
+  },
+  {
+    _id: 'core:ui-breadcrumb',
+    '@extends': 'core:ui',
+    '@description': 'Where a router has been: its default first, then each neuron this device went through, each to go back to.',
+    // DS-29.10: the core reads @crumbs from the router; it shows only from two crumbs on. Its least width is all its
+    // crumbs, each cut to @crumb_max_width in rem: it never squeezes them, and what holds it scrolls across instead
+    '@fields': {
+      '@router': nullable('core:neuron-id'),
+      '@crumbs': nullable('core:breadcrumb'),
+      '@crumb_max_width': { '@extends': 'core:size', '@min': 1, '@max': 32, '@default': 10 },
+    },
+  },
+  {
+    // DS-29.15: the tabs of a pane: each the name of what its workspace shows, the one shown marked; the core sets @tabs
+    _id: 'core:ui-tabs',
+    '@extends': 'core:ui',
+    '@description': 'The tabs of a pane, to show one, close one or open another.',
+    '@fields': { '@pane': nullable('core:neuron-id'), '@tabs': nullable('core:primitive'), '@tab_max_width': { '@extends': 'core:size', '@min': 1, '@max': 32, '@default': 10 } },
+  },
+  {
+    // DS-23.63: a modal: what it holds over the whole workspace it stands in, with its title and a way to close it
+    _id: 'core:ui-modal',
+    '@extends': 'core:ui',
+    '@description': 'What it holds, over the whole workspace, until a person closes it.',
+    '@fields': { '@title': nullable('core:string'), '@close': nullable('core:event') },
   },
   { _id: 'core:ui-flag', '@extends': 'core:ui', '@description': 'A short mark.', '@fields': { '@text': text, '@severity': severity } },
   {
@@ -71,17 +134,49 @@ export const uiDefinitions: readonly StoredNeuron[] = [
     _id: 'core:ui-input',
     '@extends': 'core:ui',
     '@description': 'The context for editing.',
-    '@fields': { '@value': nullable('core:primitive'), '@disabled': { '@extends': 'core:boolean', '@default': false } },
+    // DS-23.61: what an empty one shows in place of its value, never written: as a checkbox's name beside it
+    '@fields': { '@value': nullable('core:primitive'), '@disabled': { '@extends': 'core:boolean', '@default': false }, '@placeholder': nullable('core:string') },
   },
   { _id: 'core:ui-text-input', '@extends': 'core:ui-input', '@description': 'A box to write in.' },
+  // DS-23.61: a number to write in, and a date to choose
+  { _id: 'core:ui-number-input', '@extends': 'core:ui-input', '@description': 'A number to write in.' },
+  { _id: 'core:ui-date-input', '@extends': 'core:ui-input', '@description': 'A date to choose.' },
+  {
+    // DS-23.61: one of the options of its field
+    _id: 'core:ui-choice',
+    '@extends': 'core:ui-input',
+    '@description': 'One of a few options, to choose.',
+    '@fields': { '@options': nullable('core:primitive') },
+  },
+  {
+    // DS-23.60: text of many lines, with no box around it, filling where it stands; what is shown while it is empty
+    _id: 'core:ui-text-area',
+    '@extends': 'core:ui-input',
+    '@description': 'Text of many lines to write in, filling where it stands, with no box around it.',
+  },
+  {
+    // DS-23.62: the neuron a field of a neuron names, and a searchable list of those of a definition to choose one; the
+    // core sets @target, and the list to choose from is its one child
+    _id: 'core:ui-neuron-picker',
+    '@extends': 'core:ui',
+    '@description': 'The neuron a field names, and those it may name, to choose one.',
+    '@fields': {
+      '@neuron': nullable('core:neuron-id'),
+      '@field': 'core:member-name',
+      '@implements': { '@extends': 'core:def-id', '@default': 'core:neuron' },
+      '@placeholder': nullable('core:string'),
+      '@target': nullable('core:primitive'),
+    },
+  },
   { _id: 'core:ui-checkbox', '@extends': 'core:ui-input', '@description': 'A box to check.' },
   { _id: 'core:ui-form', '@extends': 'core:ui', '@description': 'The fields of a neuron, to edit.' },
-  { _id: 'core:ui-table-row', '@extends': 'core:ui-row', '@description': 'A row of a table.' },
+  { _id: 'core:ui-table-row', '@extends': 'core:ui-grid-row', '@description': 'A row of a table.' },
   {
-    _id: 'core:ui-list',
+    _id: 'core:ui-grid-list',
     '@extends': 'core:ui',
-    '@description': 'The items of a list.',
-    '@fields': { '@each': nullable('core:member-name'), '@items_ui': { '@extends': 'core:ui-id', '@default': 'core:ui-row' } },
+    '@description': 'The items of a list, each drawn by the entry it holds, which reads that item.',
+    // DS-23.20: its one child, keyed by its kind, is the entry of each item; DS-23.52: @search shows a box whose text the query of @of reads
+    '@fields': { '@each': nullable('core:member-name'), '@search': flag() },
   },
   {
     _id: 'core:ui-table',
@@ -92,6 +187,7 @@ export const uiDefinitions: readonly StoredNeuron[] = [
       '@items_ui': { '@extends': 'core:ui-id', '@default': 'core:ui-table-row' },
       '@headers': nullable('core:inline-dictionary', { '@values_extend': 'core:string', '@max_items': 64 }),
       '@page_size': { '@extends': 'core:integer', '@min': 1, '@max': 1000, '@default': 50 },
+      '@search': flag(),
     },
   },
   {
@@ -102,9 +198,9 @@ export const uiDefinitions: readonly StoredNeuron[] = [
       '@each': nullable('core:member-name'),
       '@items_ui': { '@extends': 'core:ui-id', '@default': 'core:ui-tree-row' },
       '@branches': nullable('core:branches'),
+      '@search': flag(),
     },
   },
-  { _id: 'core:ui-app', '@extends': 'core:ui', '@description': 'The frame of an app.' },
   {
     _id: 'core:ui-grid',
     '@extends': 'core:ui',
@@ -114,14 +210,23 @@ export const uiDefinitions: readonly StoredNeuron[] = [
       '@x_slots': slots(0, 1),
       '@y_slots': slots(0, 1),
       '@gap': { '@extends': 'core:size', '@max': 4, '@default': 1 },
+      // DS-23.54: the theme's standard padding inside its edges
+      '@padding': flag(),
+      // DS-23.55: where its children and its content stand in their cells, across and down
+      '@align_x': { '@extends': 'core:string', '@options': ['start', 'center', 'end', 'stretch'], '@default': 'stretch' },
+      '@align_y': { '@extends': 'core:string', '@options': ['start', 'center', 'end', 'stretch'], '@default': 'stretch' },
       '@invert_x_direction': flag(),
       '@invert_y_direction': flag(),
       '@scroll_x': flag(),
       '@scroll_y': flag(),
+      // DS-23.46: it scrolls as it does, with no scrollbar shown
+      '@scrollbar_hidden': flag(),
+      // DS-23.59: a person may drag the lines between its columns and lines; how far is UI state
+      '@resizable': flag(),
       '@x_fixed_slots': slots(1, 12),
       '@y_fixed_slots': slots(1, 12),
-      '@x_size': slots(0, 0),
-      '@y_size': slots(0, 0),
+      '@x_size': slots(0, 1),
+      '@y_size': slots(0, 1),
       '@width': nullable('core:size'),
       '@height': nullable('core:size'),
       '@x': { '@extends': 'core:integer', '@min': 0, '@max': 11, '@default': 0 },
@@ -129,10 +234,11 @@ export const uiDefinitions: readonly StoredNeuron[] = [
     },
   },
   {
-    _id: 'core:ui-content',
+    _id: 'core:ui-router',
     '@extends': 'core:ui',
-    '@description': 'What is open on this device.',
-    '@fields': { '@ui': { '@extends': 'core:ui-id', '@default': 'core:ui' } },
+    '@description': 'The neuron open on this device, or else the one it is given.',
+    // DS-23.32: the neuron it shows when none is open, by an attribute keyed by its type
+    '@fields': { '@ui': { '@extends': 'core:ui-id', '@default': 'core:ui' }, 'core:data-neuron-id': { '@nullable': true } },
   },
 ]
 
@@ -156,15 +262,16 @@ export const areaDefinitions: readonly StoredNeuron[] = [
 ]
 
 /**
- * Definers (DS-26.1), brought forward from phase 14 for the one the space-aware UI needs (DS-26.11). Its output is
- * given by code, from its one parameter, keyed by its type (DS-14.8), and the space where it stands.
+ * The core definers (§26). Each gives its output from code (DS-26.2): the responsive one from its one parameter, keyed
+ * by its type (DS-14.8), and the space where it stands (DS-26.11); the others from their parameters, and a reading one
+ * from what it reads where it stands (DS-26.18).
  */
 export const definerDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:define', '@extends': 'core:inline', '@description': 'Makes a definition from a few parameters.' },
   // DS-26.10: the attributes of a grid besides its slots, and its cells; its output is code
   { _id: 'core:cell-dictionary', '@extends': 'core:primitive', '@description': 'One to four grids, by name.' },
   {
-    _id: 'core:define-two-by-two-grid',
+    _id: 'core:define-ui-grid-two-by-two',
     '@extends': 'core:define',
     '@description': 'A grid of two by two cells.',
     '@fields': {
@@ -175,8 +282,8 @@ export const definerDefinitions: readonly StoredNeuron[] = [
       '@scroll_y': flag(),
       '@x_fixed_slots': slots(1, 12),
       '@y_fixed_slots': slots(1, 12),
-      '@x_size': slots(0, 0),
-      '@y_size': slots(0, 0),
+      '@x_size': slots(0, 1),
+      '@y_size': slots(0, 1),
       '@width': nullable('core:size'),
       '@height': nullable('core:size'),
       '@x': { '@extends': 'core:integer', '@min': 0, '@max': 11, '@default': 0 },
@@ -186,58 +293,105 @@ export const definerDefinitions: readonly StoredNeuron[] = [
     '@to': { 'core:ui-grid': { '@reads': ['@cells'] } },
   },
   {
-    _id: 'core:define-responsive-ui',
+    _id: 'core:define-ui-responsive',
     '@extends': 'core:define',
     '@description': 'The UI entry of the area threshold that fits the space best.',
     '@fields': { 'core:area-threshold-dictionary': {} },
     '@to': { 'core:ui': { '@reads': ['core:area-threshold-dictionary'] } },
   },
+  // DS-26.12: reusable layouts; their outputs are code (model/definers.ts)
+  { _id: 'core:element', '@extends': 'core:primitive', '@description': 'An element of a UI, checked where it is shown.' },
+  { _id: 'core:element-list', '@extends': 'core:primitive', '@description': 'Elements of a UI, in order: up to 64.' },
+  {
+    _id: 'core:define-ui-grid-stack',
+    '@extends': 'core:define',
+    '@description': 'Its items one after another along an axis.',
+    '@fields': {
+      '@items': { '@extends': 'core:element-list', '@default': [] },
+      '@direction': { '@extends': 'core:string', '@options': ['x', 'y'], '@default': 'x' },
+      '@gap': { '@extends': 'core:size', '@max': 4, '@default': 1 },
+      '@align': { '@extends': 'core:string', '@options': ['start', 'end'], '@default': 'start' },
+    },
+    '@to': { 'core:ui-grid': { '@reads': ['@items'] } },
+  },
+  {
+    // DS-26.19: a widget as a UI: its name to edit and its actions on top, its content below, which scrolls down, and an
+    // aside; each layout for the space it stands in
+    _id: 'core:define-ui-widget',
+    '@extends': 'core:define',
+    '@description': 'A widget: its name and actions on top, its content below, laid out for the space it stands in.',
+    '@fields': {
+      '@actions': { '@extends': 'core:element-list', '@default': [] },
+      // with none, the form of its fields (DS-23.28)
+      '@content': nullable('core:element'),
+      '@aside': nullable('core:element'),
+      '@scroll_y': { '@extends': 'core:boolean', '@default': true },
+    },
+    '@to': { 'core:ui': { '@reads': ['@actions', '@content', '@aside', '@scroll_y'] } },
+  },
+  {
+    // DS-26.21: the editable fields of a widget, each as the element that fits its type; a field given in inputs as
+    // the cell to show it in instead, one that is @hidden for none
+    _id: 'core:define-ui-widget-form',
+    '@extends': 'core:define-reading',
+    '@description': 'The fields of a widget, each as an input that fits it, with no box around it.',
+    // own_fields: the fields the widget declares of its own (DS-24.30), shown after its definition's
+    // own_only: only the fields it declares of its own, as below a widget's own content (DS-26.19)
+    '@fields': {
+      'core:def-id': nullable('core:def-id'),
+      own_fields: nullable('core:field-dictionary'),
+      own_only: { '@extends': 'core:boolean', '@default': false },
+      inputs: nullable('core:cell-dictionary'),
+    },
+    '@to': { 'core:ui': { '@reads': ['core:def-id', 'own_fields', 'own_only', 'inputs'] } },
+  },
+  {
+    // DS-26.17: the element that shows a neuron as a UI: what a router shows (DS-23.32)
+    _id: 'core:define-ui-router',
+    '@extends': 'core:define',
+    '@description': 'Shows a neuron as a UI.',
+    // keyed by their types (DS-14.8); each MAY be one ${path}, read where the output stands (DS-26.4)
+    '@fields': { 'core:data-neuron-id': { '@nullable': true }, 'core:ui-id': { '@default': 'core:ui' } },
+    '@to': { 'core:ui': { '@reads': ['core:data-neuron-id', 'core:ui-id'] } },
+  },
+  {
+    // DS-26.18: a definer whose parameters set to one ${path} are read where it stands, before its output is made
+    _id: 'core:define-reading',
+    '@extends': 'core:define',
+    '@description': 'Makes a definition from what it reads where it stands.',
+  },
+  {
+    // DS-23.31: the panes of the app side by side: one; two across; one over two; two over two; their lines a person drags
+    _id: 'core:define-ui-panes',
+    '@extends': 'core:define-reading',
+    '@description': 'Panes in a layout that suits how many there are, their lines a person may drag.',
+    '@fields': { 'core:pane-id[]': { '@max_items': 4 } },
+    '@to': { 'core:ui': { '@reads': ['core:pane-id[]'] } },
+  },
+  {
+    // DS-29.16: a pane: its tabs on top, and below them the workspace it shows, filling the rest
+    _id: 'core:define-ui-tabbed',
+    '@extends': 'core:define-reading',
+    '@description': 'The tabs of a pane on top, and the workspace it shows below them.',
+    '@fields': { 'core:workspace-id': { '@nullable': true } },
+    '@to': { 'core:ui': { '@reads': ['core:workspace-id'] } },
+  },
 ]
 
 /** The UI definitions whose elements hold children (DS-23.26); a list and a table take only their items' child (DS-23.20). */
-export const TAKES_CHILDREN: ReadonlySet<string> = new Set(['core:ui-row', 'core:ui-row-options', 'core:ui-expanded', 'core:ui-form', 'core:ui-app'])
+export const TAKES_CHILDREN: ReadonlySet<string> = new Set(['core:ui-grid-row', 'core:ui-row-options', 'core:ui-expanded', 'core:ui-form', 'core:ui-modal'])
 
 /** The entries of `@to` that core definitions hold as data (DS-23.27). The boolean's icon is code. */
 export const uiEntries: ReadonlyMap<string, JsonObject> = new Map<string, JsonObject>([
-  [
-    'core:primitive',
-    {
-      'core:ui': '@.core:ui-text()',
-      'core:ui-text': { '@text': '${@.core:string()}' },
-      'core:ui-table-row': {},
-      'core:ui-input': '@.core:ui-text-input()',
-      'core:ui-text-input': { '@value': '${@}' },
-    },
-  ],
-  [
-    'core:neuron',
-    {
-      'core:ui': 'core:ui-form()',
-      'core:ui-form': {},
-      'core:ui-row': { 'core:ui-text': { '@text': '${core:string()}' } },
-      // any neuron reduces to a button that opens it (DS-23.27, core-ui.md UI-4.10)
-      'core:ui-button': { '@text': '${core:string()}', '@click': { '@open': '${@}' } },
-      'core:ui-table-row': {},
-      'core:ui-tree': {},
-      // the row, and a child id (DS-23.27)
-      'core:ui-tree-row': { 'core:ui-text': { '@text': '${core:string()}' }, id: { '@extends': 'core:ui-text', '@text': '${core:neuron-id()}' } },
-    },
-  ],
-  ['core:inline-list', { 'core:ui-list': {}, 'core:ui-table': {} }],
-  // a query goes wherever a list does (DS-25.14)
-  ['core:query', { 'core:ui-list': {}, 'core:ui-table': {} }],
-  ['core:boolean', { 'core:ui': '@.core:ui-icon()', 'core:ui-input': '@.core:ui-checkbox()', 'core:ui-checkbox': { '@value': '${@}' } }],
-  ['core:list', { 'core:ui': 'core:ui-list()', 'core:ui-list': {}, 'core:ui-table': {} }],
+  // the core gives no UI to neurons and values by context: widgets and the elements that show them decide (DS-23.27).
+  // Any neuron shows as its form when that is asked (DS-1.7, DS-23.28)
+  ['core:neuron', { 'core:ui-form': {} }],
   [
     'core:app',
     {
-      'core:ui': 'core:ui-app()',
-      // DS-23.31
-      'core:ui-app': {
-        header: { '@extends': 'core:ui-row', 'core:ui-text': { '@text': '${core:string()}' } },
-        menu: { '@extends': 'core:ui-list', '@order': 1, '@of': '${@menu}', '@each': 'entry', 'core:ui-row': { '@click': { '@open': '${entry}' } } },
-        content: { '@extends': 'core:ui-content', '@order': 2, '@of': '${@home}' },
-      },
+      'core:string': '@title',
+      // DS-23.31: the app fills the window with its panes, in a layout that suits how many there are
+      'core:ui': { '@extends': 'core:define-ui-panes', 'core:pane-id[]': '${core:pane-id[]}' },
     },
   ],
 ])

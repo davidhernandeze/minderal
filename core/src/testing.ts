@@ -25,7 +25,7 @@ export function readCounts(core: Core): { readonly documents: number; readonly r
 }
 
 /**
- * Seeds a core's index from another holder's (decision 3 of docs/implementation.md): how many neurons it kept, and
+ * Seeds a core's index from another holder's (DS-4.3): how many neurons it kept, and
  * how many it emitted again. Both hold a copy of the same dataset.
  */
 export async function seedIndex(target: Core, source: Core): Promise<{ readonly kept: number; readonly emitted: number }> {

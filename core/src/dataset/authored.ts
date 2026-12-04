@@ -43,6 +43,7 @@ export function authoredStore(store: DocumentStore, author: () => Author): Autho
     },
     list: async () => store.list(),
     watch: (listener) => store.watch(listener),
+    ...(store.locals === undefined ? {} : { locals: store.locals }),
     author,
   }
 }

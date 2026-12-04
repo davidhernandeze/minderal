@@ -16,6 +16,7 @@ import { allCapabilities } from './capabilities/catalog.js'
 import { AskFailed, type AskRequest, type RunRecords, type WaitingRun } from './model/asking.js'
 import type { Caller } from './cluster/channel.js'
 import { readAll } from './util/bytes.js'
+import { LocalStore } from './dataset/locals.js'
 import { SECRET_MARKER, secretMarker } from './library/code/representations.js'
 import { serveCapability, type ServeOptions } from './capabilities/serve/contract.js'
 import { isPresenceList, parseChangeNotice, type ChangeNotice, type ChannelMessage, type Presence, type PresenceTiming } from './cluster/channel.js'
@@ -84,6 +85,8 @@ export interface CoreContext {
   readonly trust?: ((node: NodeAnnouncement) => boolean) | undefined
   /** It left its cluster, or was removed (CL-12.2): it reaches no orchestrator, and its copy exchanges no more writes. */
   readonly left?: boolean | undefined
+  /** The device's local values for this dataset (dataset.md §29). */
+  readonly locals?: LocalStore | undefined
   /** Records that it left, so it opens as such from then on. */
   readonly markLeft?: (() => Promise<void>) | undefined
 }
@@ -103,7 +106,7 @@ export const startCore: unique symbol = Symbol('startCore')
 
 /** Answers a CouchDB API request from the core's own copy; the `database` capability's implementation. */
 export const answerDatabase: unique symbol = Symbol('answerDatabase')
-/** The derived system records of a core that holds a copy, for tests and tools (decision 3 of docs/implementation.md). */
+/** The derived system records of a core that holds a copy, for tests and tools (DS-4.3). */
 export const systemIndex: unique symbol = Symbol('systemIndex')
 
 const LIVE_SYNC_MAX_BACKOFF_MS = 30_000
@@ -125,7 +128,7 @@ export abstract class Core {
   readonly holdsData: boolean
   protected readonly database: DatabaseHandle
   private readonly index: DatabaseHandle | undefined
-  /** The derived system records of a core that holds a copy (decision 3 of docs/implementation.md). */
+  /** The derived system records of a core that holds a copy (DS-4.3). */
   readonly [systemIndex]: SystemIndex | undefined
   protected readonly presenceTiming: PresenceTiming
   protected readonly platform: Platform
@@ -192,8 +195,11 @@ export abstract class Core {
           },
           this.datasetId,
         )
+    // the device's local values, which readings lay over neurons and whose changes are told as theirs (§29)
+    this.localValues = context.locals
+    const located: DocumentStore = context.locals === undefined ? inner : withLocals(inner, context.locals)
     // every write says who made it, and is refused when its author may not make it (dataset.md §27)
-    const store: DocumentStore = authoredStore(inner, () => this.actingAs)
+    const store: DocumentStore = authoredStore(located, () => this.actingAs)
     this[systemIndex] = this.index === undefined ? undefined : new SystemIndex(this.database.database, this.index.database, this.datasetId, stats)
     const lookups: Lookups = this[systemIndex] ?? scanLookups(() => store)
     this.dataset = new Dataset(
@@ -330,6 +336,7 @@ export abstract class Core {
   }
 
   private readonly secretValues: SecretValues | undefined
+  private readonly localValues: LocalStore | undefined
   private stopPublishingWatch: (() => void) | undefined
   protected readonly trustNodes: ((node: NodeAnnouncement) => boolean) | undefined
 
@@ -681,6 +688,7 @@ export abstract class Core {
       await this.beforeClose()
     } finally {
       await this.index?.release()
+      await this.localValues?.close()
       await this.database.release()
     }
   }
@@ -1198,6 +1206,26 @@ function writtenDocuments(request: CouchRequest): Record<string, unknown>[] {
   if (request.method === 'POST' && request.path.length === 1 && request.path[0] === '_bulk_docs' && Array.isArray(body?.['docs'])) return (body['docs'] as unknown[]).filter((one): one is Record<string, unknown> => typeof one === 'object' && one !== null)
   if (request.method === 'PUT' && request.path.length === 1 && typeof body === 'object' && body !== null) return [{ ...body, _id: request.path[0] }]
   return []
+}
+
+/** A store whose readings see the device's local values, and whose watchers hear of their changes (§29). */
+function withLocals(store: DocumentStore, locals: LocalStore): DocumentStore {
+  return {
+    get: async (id, conflicts) => store.get(id, conflicts),
+    put: async (document) => store.put(document),
+    bulk: async (documents, options) => store.bulk(documents, options),
+    remove: async (id, rev) => store.remove(id, rev),
+    list: async () => store.list(),
+    watch: (listener) => {
+      const stopStored = store.watch(listener)
+      const stopLocal = locals.watch((neuron) => listener({ id: neuron, deleted: false }))
+      return () => {
+        stopStored()
+        stopLocal()
+      }
+    },
+    locals,
+  }
 }
 
 /** The `_local` records of runs that wait, and of those a stop interrupted (DS-24.28). */

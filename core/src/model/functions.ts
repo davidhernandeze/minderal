@@ -7,7 +7,10 @@ import { ANYWHERE } from '../library/definitions/functions.js'
 import { functionPathProblem, splitFunctionPath } from '../library/code/functions.js'
 import { isQueryValue } from '../library/code/ui.js'
 import { checkJson, type Json, type JsonObject, type StoredNeuron } from '../neurons/format.js'
-import { listEntryId } from '../neurons/ids.js'
+import { canonicalJson } from '../util/canonicalJson.js'
+import { isMemberName } from '../neurons/names.js'
+import { generateLocalId, idForm, isLocalId, listEntryId, singletonId } from '../neurons/ids.js'
+import { deleteLocal, localDocument, writeLocal } from './localNeurons.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import { conditionHolds } from './conditions.js'
 import type { NeuronInstance } from './instance.js'
@@ -15,7 +18,7 @@ import { Lists, type Place } from './lists.js'
 import { Draft } from './parse.js'
 import { bindQuery, definedAs, runQuery } from './queries.js'
 import { parseTemplate } from './paths.js'
-import { Budget, Reading, type Scope, type Thing } from './represent.js'
+import { Budget, Reading, type NeuronThing, type Scope, type Thing } from './represent.js'
 import { applyLayer, chainOf, type Field } from './resolve.js'
 import { Writer } from './write.js'
 import { AskFailed, type RunOptions } from './asking.js'
@@ -261,7 +264,10 @@ export class Runner {
       if (!Array.isArray(reached.value)) throw new Failed([refusal('not_valid', 'DS-24.2', ['@of'], { reason: 'a list or an inline list' })], label)
       const type = typeof reached.declaration['@items_extend'] === 'string' ? (reached.declaration['@items_extend'] as string) : 'core:primitive'
       if (reached.value.length > MAX_ITEMS) throw new Failed([refusal('too_long', 'DS-24.19', ['@of'], { limit: MAX_ITEMS })], label)
-      return (reached.value as Json[]).map((value) => ({ kind: 'value', value, type }))
+      // DS-16.22: an item that is the id of a data or local neuron is that neuron, so a step may run on it
+      const chain = chainOf(reading.snapshot, type)
+      const ids = chain.ok && (chain.chain.includes('core:data-neuron-id') || chain.chain.includes('core:local-neuron-id'))
+      return (reached.value as Json[]).map((value) => (ids && typeof value === 'string' ? { kind: 'neuron', id: value } : { kind: 'value', value, type }))
     }
     if (!Lists.isList(reached) || reading.lists === undefined) throw new Failed([refusal('not_valid', 'DS-24.2', ['@of'], { reason: 'a list or an inline list' })], label)
     const items: Bound[] = []
@@ -285,6 +291,14 @@ export class Runner {
       // a path that reaches nothing fails (DS-24.17)
       if (reached === null) throw new Failed([refusal('nothing_there', 'DS-24.17', [], { path })], label)
       target = boundOf(reached)
+      // DS-16.22: one that ends at the id of a data or local neuron runs on that neuron, as a path that goes on does
+      if (target.kind === 'value' && typeof target.value === 'string' && (idForm(target.value) === 'data' || isLocalId(target.value))) {
+        const chain = chainOf(reading.snapshot, target.type)
+        if (chain.ok && (chain.chain.includes('core:data-neuron-id') || chain.chain.includes('core:local-neuron-id'))) {
+          if ((await reading.neuron(target.value)) === undefined) throw new Failed([refusal('nothing_there', 'DS-24.17', [], { path })], label)
+          target = { kind: 'neuron', id: target.value }
+        }
+      }
     }
     const callable = await this.lookup(name, isId, target)
     if (callable === undefined) throw new Failed([refusal('unknown_function', 'DS-24.17', [], { path })], label)
@@ -469,6 +483,16 @@ export class Runner {
     if (raw === null) return null
     const chain = chainOf(reading.snapshot, field.type)
     const types = chain.ok ? chain.chain : []
+    // a neuron named at run time: exactly one ${path}, which gives the id of the neuron it reaches (DS-24.10)
+    if (entry.frame.literal !== true && types.includes('core:neuron-id') && typeof raw === 'string') {
+      const parts = parseTemplate(raw)
+      const [sole] = parts.ok ? parts.value : []
+      if (parts.ok && parts.value.length === 1 && sole?.kind === 'path') {
+        const reached = await this.reach(reading, entry.frame, sole.path, label)
+        if (reached === null) return null
+        return { kind: 'value', value: reached.kind === 'neuron' ? reached.id : (reached.value as Json), type: field.type }
+      }
+    }
     if (entry.frame.literal === true || PLAIN.some((type) => types.includes(type))) return { kind: 'value', value: raw, type: field.type }
     if (typeof raw === 'string') {
       const parts = parseTemplate(raw)
@@ -516,7 +540,7 @@ export class Runner {
     await reading.neuron(target.kind === 'neuron' ? target.id : (target.origin?.neuron ?? ''))
     const fields = new Map([...(reading.judge.resolve(id)?.fields ?? [])].filter(([, field]) => field.declaredBy !== 'core:neuron' && field.declaredBy !== 'core:function'))
     const runsOn = String(reading.snapshot.storedForm(id)?.['@runs_on'] ?? 'core:neuron')
-    if (id !== 'core:function-check' && id !== 'core:function-return' && id !== 'core:function-find') await this.runsOn(reading, runsOn, target, label)
+    if (!['core:function-check', 'core:function-return', 'core:function-find', 'core:function-set-local', 'core:function-navigate', 'core:function-push-local', 'core:function-pop-local', 'core:function-remove-local'].includes(id)) await this.runsOn(reading, runsOn, target, label)
     const param = async (name: string): Promise<Bound | null> => this.input(reading, fields.get(name) as Field, entries.get(name), label)
     const string = async (name: string): Promise<string | null> => {
       const value = await param(name)
@@ -533,9 +557,40 @@ export class Runner {
         case 'core:function-create': {
           const definition = (await string('@definition')) as string
           const values = await this.dictionary(reading, entries.get('@values'), reading.judge.resolve(definition)?.fields ?? new Map(), label)
+          const local = await param('@local')
+          if (local?.kind === 'value' && local.value === true) return this.createLocal(reading, definition, values, label)
           return ref(await this.writer.create(definition, values))
         }
+        case 'core:function-add-field': {
+          // DS-24.30: its key the name in lower case words joined by _, its label the name as written; a key it has, or
+          // no key at all, is refused
+          const name = ((await string('@name')) ?? '').trim()
+          const key = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(?=[0-9])/, 'f_')
+          const neuron = await this.stored(neuronId(target), label)
+          if (key === '' || !isMemberName(key)) throw new Failed([refusal('not_valid', 'DS-24.30', ['@name'], { type: 'core:member-name', name })], label)
+          const thing = await reading.neuron(neuron._id)
+          if (thing?.judged.fields.has(key) === true) throw new Failed([refusal('not_valid', 'DS-24.30', ['@name'], { reason: 'a field of that name', key })], label)
+          const kinds: Record<string, JsonObject> = {
+            text: { '@extends': 'core:string', '@max': 1000 },
+            long_text: { '@extends': 'core:string', '@max': 10000, '@multiline': true },
+            number: { '@extends': 'core:number' },
+            yes_no: { '@extends': 'core:boolean' },
+            date: { '@extends': 'core:date' },
+            link: { '@extends': 'core:neuron' },
+            widget: { '@extends': 'core:widget' },
+          }
+          const kind = kinds[(await string('@kind')) ?? 'text'] ?? kinds['text']!
+          const own = isObject(neuron['@fields']) ? (neuron['@fields'] as JsonObject) : {}
+          const declaration: JsonObject = { ...kind, '@nullable': true, ...(name !== key ? { '@label': name } : {}) }
+          return ref(await this.writer.update(neuron._id, neuron._rev, { '@fields': { ...own, [key]: declaration } }))
+        }
         case 'core:function-delete': {
+          // DS-29.12: a local neuron is forgotten at once, as a local write is (DS-29.6)
+          if (isLocalId(neuronId(target))) {
+            const locals = this.copy().locals
+            if (locals !== undefined) await deleteLocal(locals, neuronId(target))
+            return null
+          }
           const neuron = await this.stored(neuronId(target), label)
           await this.writer.delete(neuron._id, neuron._rev)
           return null
@@ -614,6 +669,47 @@ export class Runner {
           throw new Returned(await param('@value'))
         case 'core:function-ask':
           return this.ask(reading, fields, entries, label)
+        case 'core:function-set-local':
+          return this.setLocal(reading, (await string('@neuron')) ?? '', entries.get('@values'), label)
+        case 'core:function-push-local':
+        case 'core:function-pop-local':
+        case 'core:function-remove-local': {
+          // DS-29.13: the list as it reads now, one item longer or shorter, written as @set_local writes
+          const neuron = (await string('@neuron')) ?? ''
+          const field = (await string('@field')) ?? ''
+          const thing = await reading.neuron(neuron)
+          const current = thing?.judged.values.get(field)?.value
+          const list = Array.isArray(current) ? [...current] : []
+          const push = id === 'core:function-push-local'
+          const bound = id === 'core:function-pop-local' ? null : await param('@value')
+          const value = bound === null ? null : bound.kind === 'neuron' ? bound.id : bound.value
+          let taken: Json | undefined
+          if (id === 'core:function-pop-local') taken = list.pop()
+          else if (id === 'core:function-remove-local') {
+            // the first item that is the value
+            const at = list.findIndex((item) => canonicalJson(item as Json) === canonicalJson(value))
+            taken = at === -1 ? undefined : list.splice(at, 1)[0]
+          }
+          if (push) list.push(value)
+          else if (taken === undefined) return this.skipLocal(label, 'DS-29.13', { id: neuron, field, reason: id === 'core:function-pop-local' ? 'an empty list' : 'not in the list' })
+          await this.setLocal(reading, neuron, { raw: { [field]: list }, frame: { on: target, names: new Map(), fn: callerFn, literal: true } }, label)
+          if (push || taken === undefined) return null
+          // what it took, a neuron when it is the id of one, so that a later step may run on it
+          return isLocalId(taken) || (typeof taken === 'string' && idForm(taken) === 'data') ? { kind: 'neuron', id: taken as string } : { kind: 'value', value: taken as Json, type: 'core:primitive' }
+        }
+        case 'core:function-navigate': {
+          // DS-29.7: what a router shows, and the UI it asks it for
+          // with none given, the workspace the run was started in (DS-29.7, DS-29.14)
+          const router = (await string('@router')) ?? this.options.workspace ?? ''
+          const neuron = await string('@neuron')
+          const shown = neuron === null ? undefined : await reading.neuron(neuron)
+          if (neuron !== null && shown === undefined) return this.skipLocal(label, 'DS-29.8', { id: neuron, reason: 'no such neuron' })
+          const raw: Record<string, Json> = { 'core:data-neuron-id': neuron, 'core:ui-id': (await string('@ui')) ?? 'core:ui' }
+          const traced = await param('@trace')
+          const crumbs = await this.crumbs(reading, router, shown, traced?.kind === 'value' && traced.value === true)
+          if (crumbs !== undefined) raw['core:breadcrumb'] = crumbs
+          return this.setLocal(reading, router, { raw, frame: { on: target, names: new Map(), fn: callerFn, literal: true } }, label)
+        }
         case 'core:function-find': {
           // the first neuron the query gives, bound where the step stands (DS-25.15, DS-25.7)
           const query = entries.get('@query')
@@ -668,6 +764,155 @@ export class Runner {
     }
   }
 
+  /**
+   * DS-29.6, DS-29.8: sets local values of a neuron at once, outside the run's writes. A neuron that is not there, a key
+   * that is no local field of it, or a value that is not valid for one is left as it was and skipped, never failing.
+   */
+  private async setLocal(reading: Reading, id: string, entry: Entry | undefined, label: string): Promise<Bound | null> {
+    const locals = this.copy().locals
+    const neuron = await reading.neuron(id)
+    if (neuron === undefined || locals === undefined) return this.skipLocal(label, 'DS-29.8', { id, reason: neuron === undefined ? 'no such neuron' : 'no local values here' })
+    const values = await this.dictionary(reading, entry, neuron.judged.fields, label)
+    // DS-29.12: a local neuron is local as a whole: each of its inline fields is written in its document
+    const document = isLocalId(id) ? localDocument(locals, id) : undefined
+    if (document !== undefined) {
+      const next: Record<string, Json> = { ...(document as unknown as JsonObject) }
+      for (const [name, value] of Object.entries(values)) {
+        const field = neuron.judged.fields.get(name)
+        if (field === undefined || field.kind !== 'inline' || field.declaredBy === 'core:neuron') {
+          this.skipLocal(label, 'DS-29.8', { id, field: name, reason: 'no field of a local neuron' })
+          continue
+        }
+        if (value === null) {
+          delete next[name]
+          continue
+        }
+        const parsed = await reading.parser.field(value, field)
+        if (!parsed.ok) {
+          this.skipped.push({ step: label, refusals: parsed.refusals.map((one) => ({ ...one, at: [name, ...one.at] })) })
+          continue
+        }
+        next[name] = parsed.value as Json
+      }
+      await writeLocal(locals, next)
+      return { kind: 'neuron', id }
+    }
+    for (const [name, value] of Object.entries(values)) {
+      const field = neuron.judged.fields.get(name)
+      if (field === undefined || field.kind !== 'inline' || field.declaration['@local'] !== true) {
+        this.skipLocal(label, 'DS-29.8', { id, field: name, reason: 'no local field' })
+        continue
+      }
+      // within the workspace the run was started in, but for the app's own (DS-29.14)
+      const scope = id === singletonId('core:app') ? undefined : this.options.workspace
+      if (value === null) {
+        await locals.set(id, name, null, scope)
+        continue
+      }
+      const parsed = await reading.parser.field(value, field)
+      if (!parsed.ok) {
+        this.skipped.push({ step: label, refusals: parsed.refusals.map((one) => ({ ...one, at: [name, ...one.at] })) })
+        continue
+      }
+      await locals.set(id, name, parsed.value as Json, scope)
+    }
+    return { kind: 'neuron', id }
+  }
+
+  /**
+   * DS-29.10: the breadcrumb of a router once it shows a neuron: none for its default, cut after a neuron it holds
+   * already, which is last again, or else with the neuron and what it is called added last, the oldest given way
+   * past 64. Undefined for a router with no breadcrumb.
+   */
+  private async crumbs(reading: Reading, router: string, shown: NeuronThing | undefined, trace: boolean): Promise<Json[] | undefined> {
+    const thing = await reading.neuron(router)
+    if (thing === undefined || !thing.judged.fields.has('core:breadcrumb')) return undefined
+    // the home every router starts from is the app's (DS-23.31)
+    const home = (await reading.neuron(singletonId('core:app')))?.judged.values.get('core:neuron')?.value
+    if (shown === undefined || shown.id === home) return []
+    const kept = thing.judged.values.get('core:breadcrumb')?.value
+    const crumbs = Array.isArray(kept) ? kept.filter((one): one is JsonObject => isObject(one) && typeof one.id === 'string') : []
+    const at = crumbs.findIndex((one) => one.id === shown.id)
+    if (at >= 0) return crumbs.slice(0, at + 1)
+    const crumb = async (one: NeuronThing): Promise<Json> => ({ id: one.id, name: (await reading.label(one)).slice(0, 299) })
+    if (!trace || typeof home !== 'string') return [...crumbs, await crumb(shown)].slice(-64)
+    // DS-29.11: opened with no way there, its way down from the default, as far as what holds what tells it
+    const way: Json[] = []
+    for (const id of await this.trace(reading, home, shown.id)) {
+      const one = await reading.neuron(id)
+      if (one !== undefined) way.push(await crumb(one))
+    }
+    return way.slice(-64)
+  }
+
+  /**
+   * DS-29.11: the neurons from a router's default down to one, the default left out and the neuron last: up from the
+   * neuron, breadth first, through what holds each, a relation to it or to a list it is an item of, so the way is
+   * one of the shortest. With none within 64 steps and 1,000 neurons, the neuron alone.
+   */
+  private async trace(reading: Reading, home: string, target: string): Promise<string[]> {
+    const below = new Map<string, string | null>([[target, null]])
+    let level = [target]
+    for (let depth = 0; level.length > 0 && depth < 64 && below.size < 1000; depth += 1) {
+      const next: string[] = []
+      for (const id of level) {
+        for (const up of await this.holdersOf(reading, id)) {
+          if (below.has(up)) continue
+          below.set(up, id)
+          if (up === home) {
+            const way: string[] = []
+            for (let at = below.get(home) ?? null; at !== null; at = below.get(at) ?? null) way.push(at)
+            return way
+          }
+          next.push(up)
+        }
+      }
+      level = next
+    }
+    return [target]
+  }
+
+  /** What holds a neuron (DS-15.8): a neuron with a relation to it, or to a list it is an item of (DS-22.16). */
+  private async holdersOf(reading: Reading, id: string): Promise<string[]> {
+    const held = [id, ...(reading.lists === undefined ? [] : await reading.lists.listsOf(id))]
+    const found = new Set<string>()
+    for (const one of held) {
+      for (const row of await this.lookups.holders(one)) {
+        if (!row.deleted && row.field !== '@item' && row.field !== '@parent' && row.holder !== id) found.add(row.holder)
+      }
+    }
+    return [...found].sort()
+  }
+
+  /**
+   * DS-29.12: a new local neuron of a definition whose fields, besides those of core:neuron, are all inline: its
+   * values parsed into them, kept on this device at once, outside the writes of the run.
+   */
+  private async createLocal(reading: Reading, definition: string, values: JsonObject, label: string): Promise<Bound> {
+    const locals = this.copy().locals
+    const resolved = reading.judge.resolve(definition)
+    if (locals === undefined || resolved === undefined) throw new Failed([refusal(locals === undefined ? 'not_allowed' : 'missing_definition', 'DS-29.12', ['@definition'], { id: definition })], label)
+    const fields = [...resolved.fields.values()].filter((field) => field.declaredBy !== 'core:neuron')
+    const relation = fields.find((field) => field.kind !== 'inline')
+    if (relation !== undefined) throw new Failed([refusal('not_allowed', 'DS-29.12', ['@definition'], { id: definition, field: relation.name, reason: 'a local neuron holds inline values only' })], label)
+    const document: Record<string, Json> = { _id: generateLocalId(this.clock()), '@extends': definition, '@created_at': this.now }
+    for (const [name, value] of Object.entries(values)) {
+      const field = resolved.fields.get(name)
+      if (field === undefined || field.declaredBy === 'core:neuron') throw new Failed([refusal('unknown_key', 'DS-29.12', ['@values', name], { key: name })], label)
+      if (value === null) continue
+      const parsed = await reading.parser.field(value, field)
+      if (!parsed.ok) throw new Failed(parsed.refusals.map((one) => ({ ...one, at: ['@values', name, ...one.at] })), label)
+      document[name] = parsed.value as Json
+    }
+    await writeLocal(locals, document)
+    return { kind: 'neuron', id: document._id as string }
+  }
+
+  private skipLocal(label: string, rule: string, values: Record<string, unknown>): null {
+    this.skipped.push({ step: label, refusals: [refusal('nothing_there', rule, [], values)] })
+    return null
+  }
+
   /** `@args`: JSON whose strings are templates and whose `@extends` objects are conversions, evaluated where the step runs (CP-2.4). */
   private async askArguments(reading: Reading, entry: Entry | undefined, label: string): Promise<Json> {
     if (entry === undefined || entry.raw === null) return null
@@ -705,7 +950,10 @@ export class Runner {
   // ---- reading
 
   private async reading(): Promise<Reading> {
-    return Reading.start(async (id) => this.staged.get(id, false), [], this.lookups)
+    const reading = await Reading.start(async (id) => this.staged.get(id, false), [], this.lookups, [], this.staged.locals)
+    // the local values of the workspace it was started in (DS-29.14)
+    reading.workspace = this.options.workspace
+    return reading
   }
 
   private async start(reading: Reading, frame: Frame): Promise<Thing> {
@@ -723,7 +971,11 @@ export class Runner {
   }
 
   private async thing(reading: Reading, bound: Bound): Promise<Thing | null> {
-    if (bound.kind === 'neuron') return (await reading.neuron(bound.id)) ?? null
+    if (bound.kind === 'neuron') {
+      // a definition of the library, as a picker's row names it, is read as a neuron like the dataset's own (DS-25.26)
+      if (bound.id.startsWith('core:')) reading.includeCoreDefinitions()
+      return (await reading.neuron(bound.id)) ?? null
+    }
     return bound.origin === undefined ? { kind: 'value', value: bound.value, type: bound.type, declaration: { '@extends': bound.type } } : { kind: 'value', value: bound.value, type: bound.type, declaration: { '@extends': bound.type }, origin: bound.origin }
   }
 
@@ -806,7 +1058,7 @@ export class Runner {
   /** The text of `@report`, evaluated at the run's end on the copy as it then is (DS-24.21). */
   private async reported(): Promise<string | null> {
     if (this.report === undefined) return null
-    const reading = await Reading.start(async (id) => this.copy().get(id, false), [], this.lookups)
+    const reading = await Reading.start(async (id) => this.copy().get(id, false), [], this.lookups, [], this.copy().locals)
     const start = await this.thing(reading, this.report.frame.on)
     if (start === null) return null
     const rendered = await reading.template(start, this.report.template, new Budget(), await this.scope(reading, this.report.frame))
@@ -816,6 +1068,7 @@ export class Runner {
 
 /** The core functions with code, by id (DS-24.12). */
 const CORE = new Set([
+  'core:function-add-field',
   'core:function-set',
   'core:function-create',
   'core:function-delete',
@@ -832,6 +1085,11 @@ const CORE = new Set([
   'core:function-return',
   'core:function-find',
   'core:function-ask',
+  'core:function-set-local',
+  'core:function-navigate',
+  'core:function-push-local',
+  'core:function-pop-local',
+  'core:function-remove-local',
 ])
 
 /** The path of a source: exactly one `${path}` (DS-23.25). */

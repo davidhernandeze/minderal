@@ -4,8 +4,7 @@ import { canonicalJson } from '../../util/canonicalJson.js'
 import { booleanIcon } from './ui.js'
 
 /**
- * The keys of `@to` that core definitions give in code (DS-16.3, DS-16.11, DS-16.12, DS-21.26). UI keys
- * come with phase 7. The count of a `core:list` is read from the system records, so a reading gives it
+ * The keys of `@to` that core definitions give in code (DS-16.3, DS-16.11, DS-16.12, DS-21.26). The count of a `core:list` is read from the system records, so a reading gives it
  * (DS-22.15); what this code gives stands for it in stored form.
  */
 
@@ -44,6 +43,20 @@ export function secretMarker(secret: string): string {
 
 export const SECRET_MARKER = /\u0000minderal-secret:([^\u0000]+)\u0000/g
 
+/** DS-25.27: the definitions of a neuron's chain, from the one it extends, or for a definition from itself. */
+function chainOf(input: RepresentationInput): string[] {
+  const own = stored(input)
+  const chain: string[] = []
+  let current: string | undefined = own._id.startsWith('data:') || own._id.startsWith('local:') ? (typeof own['@extends'] === 'string' ? own['@extends'] : 'core:neuron') : own._id
+  while (current !== undefined && !chain.includes(current) && chain.length < 64) {
+    chain.push(current)
+    if (current === 'core:neuron') break
+    const found: Json | undefined = (current === own._id ? own : input.definition(current))?.['@extends'] as Json | undefined
+    current = typeof found === 'string' ? found : 'core:neuron'
+  }
+  return chain
+}
+
 export const representationCode: ReadonlyMap<string, readonly RepresentationCode[]> = new Map([
   ['core:secret', [entry('core:secret-value', (input) => secretMarker(String(stored(input)._id)))]],
   [
@@ -60,14 +73,51 @@ export const representationCode: ReadonlyMap<string, readonly RepresentationCode
     [
       entry('core:string', (input) => stored(input)._id),
       entry('core:neuron-id', (input) => stored(input)._id),
+      // DS-25.27: the definitions of its chain, from the one it extends, or for a definition from itself
+      entry('core:chain', (input) => chainOf(input)),
+      // DS-25.28: the keys of @to its chain gives, its own first for a data neuron, each once, by code point
+      entry('core:representation-keys', (input) => {
+        const own = stored(input)
+        const keys = new Set<string>()
+        const add = (to: Json | undefined): void => {
+          if (to !== null && typeof to === 'object' && !Array.isArray(to)) for (const key of Object.keys(to)) keys.add(key)
+        }
+        if (own._id.startsWith('data:') || own._id.startsWith('local:')) add(own['@to'] as Json | undefined)
+        for (const id of chainOf(input)) add((id === own._id ? own : input.definition(id))?.['@to'] as Json | undefined)
+        return [...keys].sort()
+      }),
       entry('core:def-id', (input) => (typeof stored(input)['@extends'] === 'string' ? stored(input)['@extends'] : 'core:neuron') as string),
+      // DS-23.58: its icon: a data neuron's own `@icon`, else the nearest `@icon` default of its chain, what a
+      // definition's data neurons have by default; or null
+      entry('core:icon', (input) => {
+        const own = stored(input)
+        if (!own._id.startsWith('core:') && !own._id.startsWith('def:') && typeof own['@icon'] === 'string') return own['@icon']
+        for (const id of chainOf(input)) {
+          const fields = (id === own._id ? own : input.definition(id))?.['@fields']
+          const icon = fields !== null && typeof fields === 'object' && !Array.isArray(fields) ? (fields as Record<string, Json>)['@icon'] : undefined
+          const value = icon !== null && typeof icon === 'object' && !Array.isArray(icon) ? (icon as Record<string, Json>)['@default'] : undefined
+          if (typeof value === 'string') return value
+        }
+        return null
+      }),
+      // DS-16.11: the @name of the nearest definition in its chain that has one
       entry('core:def-name', (input) => {
-        const extended = typeof stored(input)['@extends'] === 'string' ? (stored(input)['@extends'] as string) : 'core:neuron'
-        const name = input.definition(extended)?.['@name']
-        return typeof name === 'string' ? name : null
+        const seen = new Set<string>()
+        let current: string | undefined = typeof stored(input)['@extends'] === 'string' ? (stored(input)['@extends'] as string) : 'core:neuron'
+        while (current !== undefined && !seen.has(current) && seen.size < 64) {
+          seen.add(current)
+          const definition = input.definition(current)
+          const name = definition?.['@name']
+          if (typeof name === 'string' && name !== '') return name
+          if (current === 'core:neuron') break
+          current = typeof definition?.['@extends'] === 'string' ? (definition['@extends'] as string) : 'core:neuron'
+        }
+        return null
       }),
     ],
   ],
+  // DS-28.1: a widget's @name, or else its id
+  ['core:widget', [entry('core:string', (input) => (typeof stored(input)['@name'] === 'string' && stored(input)['@name'] !== '' ? (stored(input)['@name'] as string) : stored(input)._id))]],
   [
     'core:def',
     [
@@ -106,7 +156,7 @@ export const representationCode: ReadonlyMap<string, readonly RepresentationCode
       entry('core:day', (input) => Number((input.value as string).slice(8, 10))),
     ],
   ],
-  ['core:inline-list', [entry('core:count', (input) => (input.value as readonly Json[]).length)]],
+  ['core:inline-list', [entry('core:count', (input) => (input.value as readonly Json[]).length), entry('core:empty', (input) => (input.value as readonly Json[]).length === 0)]],
   ['core:list', [entry('core:count', () => null)]],
   ['core:boolean', [booleanIcon]],
 ])

@@ -7,7 +7,7 @@ import { freshHome, track } from '../support/datasets.js'
 /**
  * The required tests of dataset.md DS-13.10, on every path a dataset value takes: an author's write, a write received
  * from another copy, resolving a definition, parsing an input, evaluating a template, query or function, and the
- * elements a core UI draws. The web renderer's half of T2 and T6 is in app/tests (renderer, themes).
+ * elements a core UI draws. The web renderer's half of T2 and T6 is in web/tests (renderer, themes).
  */
 
 const definition = { as: 'definition' } as const
@@ -64,7 +64,7 @@ async function people(core: Core) {
       },
       '@indexed_by': ['name'],
       '@from': { 'core:string': { '@extends': 'core:parse-into-field', '@field': 'name' } },
-      '@to': { 'core:string': { '@extends': 'core:to-string-template', '@expression': 'Person ${name}' }, 'core:ui-row': { 'core:ui-text': { '@text': '${name}' }, note: { '@extends': 'core:ui-flag', '@order': 1, '@text': 'note: ${note}' } } },
+      '@to': { 'core:string': { '@extends': 'core:to-string-template', '@expression': 'Person ${name}' }, 'core:ui-grid-row': { 'core:ui-text': { '@text': '${name}' }, note: { '@extends': 'core:ui-flag', '@order': 1, '@text': 'note: ${note}' } } },
       '@functions': {
         rename: { '@fields': { to: 'core:string' }, '@report': 'renamed to ${to}', '@steps': [{ '@extends': '@set()', '@values': { name: '${to}' } }, { '@extends': '@log()', '@message': 'now ${to}' }] },
         refuse: [{ '@extends': '@check()', '@that': { name: 'nobody' }, '@message': 'not ${name}' }],
@@ -84,7 +84,7 @@ describe('T2, injection (DS-13.10, DS-6.1, DS-6.2, DS-13.1)', () => {
       expect(one.stored).toMatchObject({ name: payload, note: payload, tags: { [payload]: payload } })
       expect(one.text).toBe(`Person ${payload}`)
       expect(await data.evaluate(one.id, 'note')).toMatchObject({ ok: true, value: { kind: 'value', value: payload, type: 'core:string', origin: { neuron: one.id, field: 'note' } } })
-      const row = (await core.ui.element(one.id, 'core:ui-row')).element
+      const row = (await core.ui.element(one.id, 'core:ui-grid-row')).element
       expect(row.children.map((child) => child.attributes['@text'])).toEqual([payload, `note: ${payload}`])
     }
     expect(ran).toBe(false)
@@ -116,7 +116,7 @@ describe('T2, injection (DS-13.10, DS-6.1, DS-6.2, DS-13.1)', () => {
       await rawDocuments(core).put({ _id: id, '@created_at': '2026-11-28T10:00:00.000Z', '@extends': person.id, name: payload, tags: { [payload]: payload } })
       const read = (await data.read(id)) as NeuronInstance
       expect([read.state, read.text]).toEqual(['valid', `Person ${payload}`])
-      expect((await core.ui.element(id, 'core:ui-row')).element.children[0]?.attributes['@text']).toBe(payload)
+      expect((await core.ui.element(id, 'core:ui-grid-row')).element.children[0]?.attributes['@text']).toBe(payload)
     }
     expect(ran).toBe(false)
   })
@@ -143,16 +143,17 @@ describe('T2, injection (DS-13.10, DS-6.1, DS-6.2, DS-13.1)', () => {
       expect((await data.read(one.id))?.stored['name']).toBe(payload)
       expect((await data.run(one.id, 'refuse')).failed?.refusals[0]?.values).toMatchObject({ message: `not ${payload}` })
       // a value in a query is a template (DS-25.7): a ${ in it is a path, and one that is no path is refused
-      const equal = data.query({ '@extends': 'core:query-table', '@from': person.id, '@where': { name: payload } })
-      const starting = data.query({ '@extends': 'core:query-table', '@from': person.id, '@where': { name: { '@starts_with': payload } } })
+      // each started when it is awaited, so a refusal is never left unhandled meanwhile
+      const equal = () => data.query({ '@extends': 'core:query-table', '@from': person.id, '@where': { name: payload } })
+      const starting = () => data.query({ '@extends': 'core:query-table', '@from': person.id, '@where': { name: { '@starts_with': payload } } })
       if (payload.includes('${')) {
-        expect(await refused(equal)).toEqual(['not_valid DS-16.19'])
-        expect(await refused(starting)).toEqual(['not_valid DS-16.19'])
+        expect(await refused(equal())).toEqual(['not_valid DS-16.19'])
+        expect(await refused(starting())).toEqual(['not_valid DS-16.19'])
         const escaped = payload.split('${').join('$${')
         expect((await data.query({ '@extends': 'core:query-table', '@from': person.id, '@where': { name: escaped } })).ids).toEqual([one.id])
       } else {
-        expect((await equal).ids).toEqual([one.id])
-        expect((await starting).ids).toEqual([one.id])
+        expect((await equal()).ids).toEqual([one.id])
+        expect((await starting()).ids).toEqual([one.id])
       }
       expect(await data.lookup(person.id, 'name', payload)).toEqual([one.id])
       // an event whose one unset input the core UI fills, as with what a person typed
@@ -247,8 +248,8 @@ describe('T4, member lookup (DS-13.10, DS-13.5)', () => {
       expect(await refused(data.create('core:neuron', { '@fields': { a: 'core:string' }, '@to': { 'core:string': { '@extends': 'core:to-string-template', '@expression': `\${${name}}` } } }, definition)), name).not.toEqual(['done'])
       expect(await refused(data.create('core:neuron', { '@fields': { a: 'core:string' }, '@indexed_by': [name] }, definition)), name).not.toEqual(['done'])
       // in a UI, shown as an error
-      const shows = await data.create('core:neuron', { '@fields': { a: 'core:string' }, '@to': { 'core:ui-row': { 'core:ui-text': { '@text': `\${${name}}` } } } }, definition)
-      const row = (await core.ui.element((await data.create(shows.id, { a: 'x' })).id, 'core:ui-row')).element
+      const shows = await data.create('core:neuron', { '@fields': { a: 'core:string' }, '@to': { 'core:ui-grid-row': { 'core:ui-text': { '@text': `\${${name}}` } } } }, definition)
+      const row = (await core.ui.element((await data.create(shows.id, { a: 'x' })).id, 'core:ui-grid-row')).element
       expect(row.children[0]?.error ?? row.error, name).toBeTruthy()
     }
     expect(ran).toBe(false)

@@ -34,7 +34,9 @@ describe('§1 the app neuron', () => {
     const core = await fresh()
     const app = await core.dataset.read(APP)
     expect(app).toMatchObject({ state: 'valid', role: 'data', extends: 'core:app', broken: [] })
-    expect(app?.values['@home']).toEqual({ value: null, from: 'default' })
+    // its home is the template's widget list, named by its icon alone (DS-23.31, DS-28.6)
+    const home = app?.values['core:neuron']?.value as string
+    expect((await core.dataset.read(home))?.stored).toMatchObject({ '@extends': 'core:widget-list', '@name': '', '@icon': 'brain' })
   })
 
   it('DS-1.11, DS-2.5: the app neuron is updated like any other, and only through the rules', async () => {
@@ -42,7 +44,7 @@ describe('§1 the app neuron', () => {
     const app = (await core.dataset.read(APP)) as NeuronInstance
     const { person } = await people(core)
     const home = await core.dataset.create(person.id, { first_name: 'Home' })
-    expect(await core.dataset.update(APP, app.rev, { '@home': home.id })).toMatchObject({ values: { '@home': { value: home.id } } })
+    expect(await core.dataset.update(APP, app.rev, { 'core:neuron': home.id })).toMatchObject({ values: { 'core:neuron': { value: home.id } } })
   })
 
   it('DS-1.12: joining never creates it; a creator without a copy writes it through the first node holding the data', async () => {
@@ -259,12 +261,14 @@ describe('§19 parsing without writing', () => {
   it('DS-19.1–19.4, DS-19.10: an input becomes a draft of a definition’s own form, or every refusal', async () => {
     const core = await fresh()
     const { person } = await people(core)
+    const dated = await core.dataset.create('core:neuron', { '@fields': { born_at: 'core:timestamp' } }, { as: 'definition' })
+    const written = (await rawDocuments(core).list()).length
     expect(await core.dataset.parse({ first_name: 'Ana' }, person.id)).toEqual({ first_name: 'Ana' })
     expect(await refused(core.dataset.parse({ nme: 'Ana' }, person.id))).toEqual(['unknown_key DS-19.4'])
     expect(await refused(core.dataset.parse('Ana', person.id))).toEqual(['no_conversion DS-19.5'])
-    const dated = await core.dataset.create('core:neuron', { '@fields': { born_at: 'core:timestamp' } }, { as: 'definition' })
     expect(await refused(core.dataset.parse({}, dated.id))).toEqual(['required DS-14.15'])
-    expect((await rawDocuments(core).list()).length).toBe(4)
+    // parsing writes nothing
+    expect((await rawDocuments(core).list()).length).toBe(written)
   })
 })
 

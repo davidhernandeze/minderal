@@ -7,8 +7,7 @@ import { compareCodePoints } from '../util/unicode.js'
 import type { Evaluated, Thing } from './represent.js'
 
 /**
- * `core:condition` (DS-25.6), as `core:to-choice` reads it (DS-17.22). Queries read it too from phase 13,
- * with their indexes.
+ * `core:condition` (DS-25.6), as `core:to-choice` reads it (DS-17.22) and queries do.
  */
 
 type Holds = { readonly value: boolean } | { readonly refusals: readonly Refusal[] }

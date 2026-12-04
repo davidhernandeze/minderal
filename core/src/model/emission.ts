@@ -197,7 +197,7 @@ export function encodeIndexed(value: Json, kind: ValueKind): string | undefined 
 }
 
 /**
- * An order-preserving encoding of a value (DS-25.8, decision 3 of docs/implementation.md): booleans, `false` first;
+ * An order-preserving encoding of a value (DS-25.8): booleans, `false` first;
  * other JSON by its text; numbers, and decimals, as numbers; texts by code point. Each kind keeps to its own range.
  */
 export function encodeValue(value: Json, kind: ValueKind): string {
@@ -206,11 +206,6 @@ export function encodeValue(value: Json, kind: ValueKind): string {
   if (kind === 'decimal' && typeof value === 'string' && Number.isFinite(Number(value))) return `n${sortableNumber(Number(value))}`
   if (typeof value === 'string') return `s${value}`
   return `j${encodeURIComponent(canonicalJson(value))}`
-}
-
-/** The kind of value an encoding holds: `b`, `j`, `n` or `s`. */
-export function encodedType(encoded: string): string {
-  return encoded.slice(0, 1)
 }
 
 /** A number as 16 hexadecimal digits that sort as the numbers do. */

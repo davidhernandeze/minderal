@@ -31,7 +31,7 @@ describe('§7 themes: the library', () => {
   it('DS-7.3, DS-7.8, DS-7.9, UI-2.1: core:theme declares the variables; light and dark give each a value', async () => {
     const core = await fresh()
     const fields = library.storedForm('core:theme')?.['@fields'] as Record<string, unknown>
-    expect(Object.keys(fields)).toEqual(['@title', '@mode', '@background', '@surface', '@border', '@text', '@accent', '@neutral', '@info', '@success', '@warning', '@danger'])
+    expect(Object.keys(fields)).toEqual(['@title', '@mode', '@background', '@surface', '@border', '@text', '@accent', '@neutral', '@info', '@success', '@warning', '@danger', '@padding_x', '@padding_y'])
     expect(library.storedForm('core:theme')?.['@to']).toMatchObject({ 'core:string': '@title' })
     const light = await core.ui.theme({ picked: 'core:theme-light', system: null })
     const dark = await core.ui.theme({ picked: 'core:theme-dark', system: null })
@@ -116,7 +116,7 @@ describe('§7 elements refer to variables by name (DS-7.10, DS-21.14, DS-6.5)', 
         '@fields': { status: 'core:string', late: 'core:boolean' },
         '@to': {
           'core:string': 'status',
-          'core:ui-row': {
+          'core:ui-grid-row': {
             'core:ui-flag': { '@text': '${status}', '@color': { '@extends': 'core:to-choice', '@cases': [{ '@if': { late: true }, '@then': '@danger' }], '@else': 'brand' } },
             red: { '@extends': 'core:ui-text', '@order': 1, '@text': '${status}', '@color': 'red' },
           },
@@ -126,13 +126,12 @@ describe('§7 elements refer to variables by name (DS-7.10, DS-21.14, DS-6.5)', 
     )
     const late = await data.create(task.id, { status: 'Late', late: true })
     const fine = await data.create(task.id, { status: 'Fine', late: false })
-    const colors = async (id: string) => (await core.ui.element(id, 'core:ui-row')).element.children.map((child) => child.attributes['@color'])
-    // the text that every neuron's row holds sets no color (DS-23.27)
-    expect(await colors(late.id)).toEqual(['@danger', null, 'red'])
-    expect(await colors(fine.id)).toEqual(['brand', null, 'red'])
+    const colors = async (id: string) => (await core.ui.element(id, 'core:ui-grid-row')).element.children.map((child) => child.attributes['@color'])
+    expect(await colors(late.id)).toEqual(['@danger', 'red'])
+    expect(await colors(fine.id)).toEqual(['brand', 'red'])
     // a name that the light theme has not: the core UI shows the default of core:color (UI-2.4)
     expect((await core.ui.theme({ picked: 'core:theme-light', system: null })).variables['brand']).toBeUndefined()
-    expect(await refused(data.create('core:neuron', { '@fields': { name: 'core:string' }, '@to': { 'core:ui-row': { 'core:ui-text': { '@text': 'x', '@color': '#ff0000' } } } }, definition))).toEqual(['not_valid DS-21.14'])
+    expect(await refused(data.create('core:neuron', { '@fields': { name: 'core:string' }, '@to': { 'core:ui-grid-row': { 'core:ui-text': { '@text': 'x', '@color': '#ff0000' } } } }, definition))).toEqual(['not_valid DS-21.14'])
   })
 
   it('UI-2.5: over a color with no @color of its own, the theme\'s @text or @background, whichever contrasts more; @text when equal; blended when not opaque', async () => {

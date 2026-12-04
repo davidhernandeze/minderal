@@ -7,10 +7,6 @@ const WHITE_SPACE_START = /^\p{White_Space}+/u
 const WHITE_SPACE_END = /\p{White_Space}+$/u
 const LINE_BREAKS = /\r\n|[\n\u000B\u000C\r\u0085\u2028\u2029]/g
 
-export function codePoints(text: string): string[] {
-  return Array.from(text)
-}
-
 export function length(text: string): number {
   let count = 0
   for (const _ of text) count += 1

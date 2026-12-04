@@ -31,7 +31,7 @@ async function notices() {
     'core:define',
     {
       '@name': 'titled grid',
-      // a heading has no default: a text of at least one character (gap 19 of docs/implementation.md)
+      // a heading has no default: a text of at least one character
       '@fields': { heading: { '@extends': 'core:string', '@min': 1 }, spacing: { '@extends': 'core:size', '@default': 1 } },
       '@to': {
         'core:ui-grid': {
@@ -59,7 +59,7 @@ describe('§26 examples', () => {
   it('DS-26.10, DS-26.7: the core’s two-by-two grid, kept and shown; copied when it was created, it is stored as its output', async () => {
     const core = await fresh()
     const data = core.dataset
-    const widget = { '@extends': 'core:define-two-by-two-grid', '@gap': 0.5, '@cells': { time: { 'core:ui-text': { '@text': '${ends_at}' } }, title: { 'core:ui-text': { '@text': '${title}' } } } }
+    const widget = { '@extends': 'core:define-ui-grid-two-by-two', '@gap': 0.5, '@cells': { time: { 'core:ui-text': { '@text': '${ends_at}' } }, title: { 'core:ui-text': { '@text': '${title}' } } } }
     const kept = await data.create('core:neuron', { '@fields': { ends_at: 'core:string', title: 'core:string' }, ends_at: '18:00', title: 'Launch', '@to': { 'core:ui': widget } })
     const { element } = await core.ui.element(kept.id)
     expect([element.ui, element.attributes['@x_slots'], element.attributes['@y_slots'], texts(element)]).toEqual(['core:ui-grid', 2, 2, ['18:00', 'Launch']])
@@ -105,7 +105,7 @@ describe('§26 case table', () => {
 
   it('a definer that defines only a grid is no row (DS-23.5); one that reaches itself is an error (DS-13.7)', async () => {
     const { core, data, titled } = await notices()
-    expect(await refused(data.create('core:neuron', { '@to': { 'core:ui-row': { '@extends': titled.id, heading: 'x' } } }))).toEqual(['not_valid DS-23.5 @to.core:ui-row'])
+    expect(await refused(data.create('core:neuron', { '@to': { 'core:ui-grid-row': { '@extends': titled.id, heading: 'x' } } }))).toEqual(['not_valid DS-23.5 @to.core:ui-grid-row'])
     const draft = await data.create('core:define', { '@to': { 'core:ui': {} } }, definition)
     const looping = await data.update(draft.id, draft.rev, { '@to': { 'core:ui': { '@extends': draft.id } } })
     expect(looping.state).toBe('valid')
@@ -144,7 +144,7 @@ describe('DS-26.9, DS-26.3, DS-26.7: custom definers, definers wherever a value 
     const host = await data.create(notice.id, { description: 'x', '@functions': { describe: [{ '@extends': describing.id, text: 'Described' }] }, '@to': { 'core:string': { '@extends': describing.id, text: 'unused' } } })
     expect((await data.run(host.id, 'describe')).ok).toBe(true)
     expect((await data.evaluate(host.id, 'core:string()'))).toMatchObject({ ok: true, value: { value: 'Described!' } })
-    const responsive = { '@extends': 'core:define-responsive-ui', 'core:area-threshold-dictionary': { 'core:area-threshold': { 'core:ui-text': { '@text': 'x' } } } }
+    const responsive = { '@extends': 'core:define-ui-responsive', 'core:area-threshold-dictionary': { 'core:area-threshold': { 'core:ui-text': { '@text': 'x' } } } }
     expect(await refused(data.create('core:neuron', { '@to': { 'core:ui': responsive } }, { copy: [['@to', 'core:ui']] }))).toEqual(['not_allowed DS-26.7 @to.core:ui'])
     // what a core UI shows before an author keeps or copies one (UI-4.9)
     expect(await data.definerOutput(notice.id, ['@to', 'core:ui'])).toMatchObject({ output: { '@extends': 'core:ui-grid', '@gap': 2 } })

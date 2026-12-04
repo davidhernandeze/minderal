@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { freshHome, track } from '../support/datasets.js'
 
 /**
- * Rules the phases left without a test of their own (docs/implementation.md, phase 15): what a dataset is (§1), the
+ * Rules with no test of their own elsewhere: what a dataset is (§1), the
  * system records beside it (§4), ids, fields and relations as they change (§8, §12, §14, §15), the library (§10), and
  * instances (§18).
  */
@@ -44,8 +44,8 @@ describe('§1 datasets and widgets', () => {
     const counter = await data.create('core:neuron', { '@fields': { count: 'core:integer' }, '@functions': { bump: ['count.@increment()'] }, count: 0 })
     expect((await data.run(counter.id, 'bump')).ok).toBe(true)
     expect((await data.read(counter.id))?.stored['count']).toBe(1)
-    const shown = await data.update(counter.id, (await data.read(counter.id))!.rev, { '@to': { 'core:ui-row': { 'core:ui-text': { '@text': 'Count: ${count}' } } } })
-    expect((await core.ui.element(shown.id, 'core:ui-row')).element.children[0]?.attributes['@text']).toBe('Count: 1')
+    const shown = await data.update(counter.id, (await data.read(counter.id))!.rev, { '@to': { 'core:ui-grid-row': { 'core:ui-text': { '@text': 'Count: ${count}' } } } })
+    expect((await core.ui.element(shown.id, 'core:ui-grid-row')).element.children[0]?.attributes['@text']).toBe('Count: 1')
     // its behavior changes, and it goes, by writes alone
     const changed = await data.update(counter.id, shown.rev, { '@functions': { bump: ['count.@increment()', 'count.@increment()'] } })
     expect((await data.run(changed.id, 'bump')).ok).toBe(true)
@@ -63,12 +63,12 @@ describe('§1 datasets and widgets', () => {
     expect((await data.read(chore.id))?.stored['done']).toBe(true)
   })
 
-  it('DS-1.7, DS-23.27: a core UI shows every neuron of a dataset', async () => {
+  it('DS-1.7, DS-23.28: a core UI shows every neuron of a dataset, at least as its form', async () => {
     const core = await fresh()
     const data = core.dataset
     const kind = await data.create('core:neuron', { '@fields': { a: 'core:string' } }, definition)
     await data.create(kind.id, { a: 'x' })
-    for (const one of await data.readAll()) expect((await core.ui.element(one.id)).element.ui, one.id).not.toBe(null)
+    for (const one of await data.readAll()) expect((await core.ui.element(one.id, 'core:ui-form')).element.ui, one.id).toBe('core:ui-form')
   })
 })
 
@@ -112,7 +112,7 @@ describe('§8, §12, §14, §15: ids, fields and relations as they change', () =
     const read = (await data.read(ana.id)) as NeuronInstance
     expect([read.state, read.stored['name'], read.stored['full_name']]).toEqual(['invalid', 'Ana', undefined])
     expect(read.broken.map((one) => one.rule)).toContain('DS-8.12')
-    // the core moved nothing; an author removes the old value with null, and sets the new one (gap 21)
+    // the core moved nothing; an author removes the old value with null, and sets the new one (DS-12.4)
     const updated = await data.update(ana.id, read.rev, { name: null, full_name: 'Ana' })
     expect([updated.state, Object.hasOwn(updated.stored, 'name'), updated.stored['full_name']]).toEqual(['valid', false, 'Ana'])
     // null for a declared name is a value, judged by its declaration, and for a name never held is unknown

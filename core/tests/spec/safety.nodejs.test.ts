@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
  */
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url))
-const roots = ['core/src', 'app/src']
+const roots = ['core/src', 'web/src']
 
 const forbidden: { readonly name: string; readonly pattern: RegExp; readonly rule: string }[] = [
   { name: 'eval', pattern: /(?<![\w.$])eval\s*\(/, rule: 'DS-13.3' },

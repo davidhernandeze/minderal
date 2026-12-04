@@ -223,7 +223,7 @@ describe('§22 the list table', () => {
     await core.dataset.add(list.id, ana.id)
     await core.dataset.add(other.id, ana.id)
     await core.dataset.remove(other.id, ana.id)
-    // a log list and a log entry, as functions will write them (phase 12)
+    // a log list and a log entry, as functions write them (DS-24.12)
     const raw = rawDocuments(core)
     const logs = logListId(ana.id)
     await raw.put({ _id: logs, '@extends': 'core:log-list', '@created_at': '2026-11-27T00:00:00.000Z' })

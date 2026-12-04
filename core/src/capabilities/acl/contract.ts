@@ -1,4 +1,4 @@
-import { defineCapability, type Implementation } from '../Capability.js'
+import { defineCapability } from '../Capability.js'
 import { jsonWire, text, texts } from '../json.js'
 
 /**
@@ -35,7 +35,6 @@ export interface AclAnswer {
 
 export type AclArgs = readonly [request: AclRequest]
 
-export type AclImplementation = Implementation<AclArgs, AclAnswer>
 
 function checked(value: Record<string, unknown>): AclRequest {
   const op = text(value, 'op')

@@ -9,7 +9,7 @@ import type { Snapshot } from './Snapshot.js'
 /**
  * Definers (dataset.md §26): a definition made from a few parameters. A definer value means its output, where it stands
  * (DS-26.4): its output template with `${@params.<name>}` replaced, or what a core definer's code gives.
- * `core:define-responsive-ui`, which reads the space where it stands, is evaluated by the elements (`ui.ts`).
+ * `core:define-ui-responsive`, which reads the space where it stands, is evaluated by the elements (`ui.ts`).
  */
 
 /** How many definer values MAY be inside one another (DS-26.5). */
@@ -25,6 +25,8 @@ export interface DefinerContext {
 const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value)
 const PARAM = /\$\{@params\.([a-z][a-z0-9_]*)\}/g
 const SOLE_PARAM = /^\$\{@params\.([a-z][a-z0-9_]*)\}$/
+/** A value that is exactly one path, as a parameter that is bound where the output stands. */
+const SOLE_PATH = /^\$\{[^${}]+\}$/
 
 /** Whether a value is a definer value: an object whose `@extends` implements `core:define` (DS-26.3). */
 export function isDefinerValue(snapshot: Snapshot, value: unknown): value is JsonObject {
@@ -36,7 +38,7 @@ export function isDefinerValue(snapshot: Snapshot, value: unknown): value is Jso
 /** Whether a definer reads the space where it stands (DS-26.11): its output holds for one space only. */
 export function readsSpace(snapshot: Snapshot, definer: string): boolean {
   const chain = chainOf(snapshot, definer)
-  return chain.ok && chain.chain.includes('core:define-responsive-ui')
+  return chain.ok && chain.chain.includes('core:define-ui-responsive')
 }
 
 /**
@@ -91,7 +93,8 @@ export function parameterValues(context: DefinerContext, value: JsonObject, at: 
       refusals.push(refusal('unknown_key', 'DS-26.3', [...at, name], { key: name, definer }))
       continue
     }
-    if (parameter.kind !== 'inline') {
+    // exactly one ${path} is read where the output stands, not here (DS-26.4)
+    if (parameter.kind !== 'inline' || (typeof given === 'string' && SOLE_PATH.test(given))) {
       values.set(name, given as Json)
       continue
     }
@@ -112,7 +115,7 @@ export function parameterValues(context: DefinerContext, value: JsonObject, at: 
 /**
  * The output of a definer value for a value of `wanted` (DS-26.4, DS-26.5), its `@extends` the definition it defines:
  * again and again while the output is itself a definer value, at most 8 deep, and never one that reaches itself.
- * A value of `core:define-responsive-ui` is given back as it is: it reads the space where it stands.
+ * A value of `core:define-ui-responsive` is given back as it is: it reads the space where it stands.
  */
 export function output(context: DefinerContext, value: JsonObject, wanted: string, at: readonly PathStep[] = []): { output: Json } | { refusals: Refusal[] } {
   let current: Json = value
@@ -129,9 +132,9 @@ export function output(context: DefinerContext, value: JsonObject, wanted: strin
     const parameters = parameterValues(context, current as JsonObject, at)
     if ('refusals' in parameters) return parameters
     const code = CODE.get(nearestCode(context, definer) ?? '')
-    // code is given the attributes the value sets (DS-26.10); a template reads defaults too (DS-26.4)
+    // code is given the attributes the value sets (DS-26.10), and every parameter; a template reads defaults too (DS-26.4)
     const set = new Map([...parameters.values].filter(([name]) => Object.hasOwn(current as JsonObject, name)))
-    const given = code !== undefined ? code(set) : substitute(templatesOf(context, definer).get(key) ?? null, parameters.values)
+    const given = code !== undefined ? code(set, parameters.values, context) : substitute(templatesOf(context, definer).get(key) ?? null, parameters.values)
     current = isObject(given) && !isDefinerValue(context.snapshot, given) && !Object.hasOwn(given, '@extends') ? { '@extends': key, ...(given as JsonObject) } : given
   }
   return { output: current }
@@ -195,5 +198,285 @@ function orderOf(value: Json): number {
   return isObject(value) && typeof value['@order'] === 'number' ? value['@order'] : 0
 }
 
+type Code = (set: ReadonlyMap<string, Json>, all: ReadonlyMap<string, Json>, context: DefinerContext) => Json
+
+const array = (value: Json | undefined): Json[] => (Array.isArray(value) ? (value as Json[]) : [])
+const text = (value: Json | undefined): string | null => (typeof value === 'string' ? value : null)
+/** A value of an element: one that is a grid takes cells itself; any other is the content of a grid (DS-23.34). */
+const isGrid = (value: Json): boolean => isObject(value) && (value['@extends'] === undefined || value['@extends'] === 'core:ui-grid')
+const cell = (value: Json, order: number): JsonObject => ({ ...(order > 0 ? { '@order': order } : {}), ...(isGrid(value) && isObject(value) ? withoutExtends(value) : { content: value }) })
+function withoutExtends(value: JsonObject): JsonObject {
+  const { '@extends': _grid, ...rest } = value
+  return rest
+}
+
+/** DS-26.12: its items one after another along an axis that grows, each as long as what it holds. */
+function stack(items: readonly Json[], direction: string, gap: Json, align: string): JsonObject {
+  const x = direction !== 'y'
+  // at the end, the direction is inverted: the items are placed last first, so they read in their order
+  const placed = align === 'end' ? [...items].reverse() : items
+  return {
+    '@extends': 'core:ui-grid',
+    '@x_slots': x ? 0 : 1,
+    '@y_slots': x ? 1 : 0,
+    '@gap': gap ?? 1,
+    ...(align === 'end' ? { [x ? '@invert_x_direction' : '@invert_y_direction']: true } : {}),
+    '@children': Object.fromEntries(placed.map((item, index) => [`item_${String(index).padStart(2, '0')}`, cell(item, index)])),
+  }
+}
+
+const stackCode: Code = (_set, all) => stack(array(all.get('@items')), text(all.get('@direction') ?? null) ?? 'x', all.get('@gap') ?? 1, text(all.get('@align') ?? null) ?? 'start')
+
+const responsive = (dictionary: JsonObject): JsonObject => ({ '@extends': 'core:define-ui-responsive', 'core:area-threshold-dictionary': dictionary })
+
+/**
+ * DS-26.19: a widget as a UI. On top, its name as a title input (DS-23.57), and its actions at the end of that line, or
+ * below `sm` on a line of their own under it. Below, its content, the form of its fields by default, with the standard
+ * padding, filling the rest and scrolling down unless `@scroll_y` is false. From `md` the aside stands beside the
+ * content, a third of the width, and below it under `md`.
+ */
+/** DS-28.7: the kinds of field a person adds to a widget, each a button of the field + Field adds. */
+const FIELD_KINDS: readonly (readonly [string, string])[] = [
+  ['text', 'Text'],
+  ['long_text', 'Long text'],
+  ['number', 'Number'],
+  ['yes_no', 'Yes / no'],
+  ['date', 'Date'],
+  ['link', 'Link'],
+  ['widget', 'Widget'],
+]
+
+/**
+ * DS-28.7: + Field, an action of every widget, and the field it adds while it is being added: the last cell of the form,
+ * shaped as a field is, its label the name to write, open to write in, and below it a button for each kind, which adds
+ * the field, and one that cancels.
+ */
+const addField = {
+  action: { '@extends': 'core:ui-button', '@text': '+ Field', '@click': { '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@field_form_hidden': false } } },
+  draft: (order: number): JsonObject => ({
+    '@order': order,
+    '@hidden': '${@field_form_hidden}',
+    '@x_slots': 1,
+    '@y_slots': 0,
+    '@gap': 0.25,
+    '@children': {
+      label: { 'core:ui-title-input': { '@neuron': '${core:neuron-id()}', '@field': '@new_field_name', '@placeholder': 'New field', '@font_size': 0.75, '@font_weight': 'normal', '@open': true } },
+      kinds: {
+        '@order': 1,
+        // on as many lines as they need
+        'core:ui-row-fluid': {
+          ...Object.fromEntries(FIELD_KINDS.map(([kind, text], index) => [kind, { '@extends': 'core:ui-button', '@order': index, '@text': text, '@click': { '@extends': 'add_field()', kind } }])),
+          cancel: { '@extends': 'core:ui-button', '@order': FIELD_KINDS.length, '@text': '×', '@click': { '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@field_form_hidden': true, '@new_field_name': null } } },
+        },
+      },
+    },
+  }),
+}
+
+const widgetCode: Code = (_set, all) => {
+  const actions = [...array(all.get('@actions')), addField.action as unknown as Json]
+  const aside = all.get('@aside') ?? null
+  // the form of its editable fields, by default (DS-26.21); a content of its own, with the fields a person added to the
+  // widget below it (DS-28.7)
+  const given = all.get('@content') ?? null
+  // a form shows them already, its own fields among them (DS-26.21)
+  const form = isObject(given) && given['@extends'] === 'core:define-ui-widget-form'
+  const content =
+    given === null
+      ? { '@extends': 'core:define-ui-widget-form' }
+      : form
+        ? given
+        : { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': { own: { own: given }, added: { '@order': 1, added: { '@extends': 'core:define-ui-widget-form', own_only: true } } } }
+  const scroll = all.get('@scroll_y') !== false
+  // its icon (DS-23.58), then its name
+  const heading = {
+    '@x_slots': 0,
+    '@y_slots': 1,
+    '@gap': 0.5,
+    '@align_y': 'center',
+    '@children': {
+      icon: { 'core:ui-icon': { '@icon': '${@icon}', '@text': '' } },
+      name: { '@order': 1, '@x_size': 0, 'core:ui-title-input': { '@neuron': '${core:neuron-id()}' } },
+    },
+  }
+  const title = { ...heading, '@x_size': 0 }
+  const row: JsonObject = actions.length === 0 ? {} : { actions: { '@order': 1, '@align_y': 'center', actions: stack(actions, 'x', 0.5, 'end') } }
+  const top = (narrow: boolean): JsonObject =>
+    narrow && actions.length > 0
+      ? { '@padding': true, '@x_slots': 1, '@y_slots': 0, '@gap': 0.5, '@children': { title: { ...heading, '@height': 2 }, actions: { '@order': 1, '@height': 2, actions: stack(actions, 'x', 0.5, 'start') } } }
+      : { '@height': 3.5, '@padding': true, '@x_slots': 0, '@y_slots': 1, '@gap': 0.5, '@children': { title, ...row } }
+  const layout = (narrow: boolean, beside: boolean): JsonObject => ({
+    '@extends': 'core:ui-grid',
+    '@x_slots': beside ? 3 : 1,
+    '@y_slots': 0,
+    '@gap': 0,
+    '@children': {
+      top: { ...top(narrow), ...(beside ? { '@x_size': 3 } : {}) },
+      content: { '@order': 1, '@y_size': 0, '@scroll_y': scroll, '@padding': true, ...(beside ? { '@x_size': 2 } : {}), content },
+      ...(aside === null ? {} : { aside: { '@order': 2, '@padding': true, ...(beside ? { '@x_size': 1, '@y_size': 0, '@scroll_y': scroll } : {}), aside } }),
+    },
+  })
+  return responsive({
+    'core:area-threshold': layout(true, false),
+    'core:area-threshold-sm': layout(false, false),
+    ...(aside === null ? {} : { 'core:area-threshold-md': layout(false, true) }),
+  })
+}
+
+/** What a person reads for a field: its `@label`, else its name in words, `due_date` as "Due date" (DS-26.21). */
+export function fieldLabel(field: Field): string {
+  const label = field.declaration['@label']
+  if (typeof label === 'string' && label !== '') return label
+  const words = field.name.replace(/[_-]+/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/**
+ * DS-26.21: the cell of one editable field of a widget's form, its element the one that fits its type, its paths starting
+ * at the widget; undefined for a field the form does not show.
+ */
+function fieldCell(field: Field, order: number, context: DefinerContext): JsonObject | undefined {
+  const content = fieldElement(field, context.snapshot)
+  if (content === undefined) return undefined
+  // a box to check names itself beside it; any other field has its label above it, small and muted
+  if (Object.hasOwn(content, 'core:ui-checkbox')) return { '@order': order, ...content }
+  return {
+    '@order': order,
+    '@x_slots': 1,
+    '@y_slots': 0,
+    '@gap': 0.25,
+    '@children': {
+      label: { 'core:ui-text': { '@text': fieldLabel(field), '@font_size': 0.75, '@color': '@neutral' } },
+      field: { '@order': 1, ...content },
+    },
+  }
+}
+
+/**
+ * DS-23.28, DS-26.21: the element that fits a field's type, its paths starting at the neuron that has it: an input for an
+ * inline field, a picker for a relation, a list's items, a widget nested below its picker. A form and a widget's form
+ * show each field so.
+ */
+export function fieldElement(field: Field, snapshot: Snapshot): JsonObject | undefined {
+  const path = `\${${field.name}}`
+  const chainOfType = chainOf(snapshot, field.type)
+  const chain = chainOfType.ok ? chainOfType.chain : []
+  if (field.kind === 'relation') {
+    const picker = { 'core:ui-neuron-picker': { '@neuron': '${core:neuron-id()}', '@field': field.name, '@implements': field.type } }
+    // a list: its items, nested, each a row of its icon and name that opens it, as a widget list shows its own (DS-28.5)
+    if (chain.includes('core:list')) {
+      return {
+        'core:ui-grid-list': {
+          '@of': path,
+          'core:ui-grid-row': {
+            '@click': { '@open': '${@}' },
+            'core:ui-icon': { '@icon': '${core:icon()}', '@text': '' },
+            'core:ui-title-input': { '@order': 1, '@neuron': '${core:neuron-id()}', '@font_size': 1, '@font_weight': 'normal', '@disabled': true },
+          },
+        },
+      }
+    }
+    // one widget: the one it names to choose, and its own UI nested below it, the widget defining how it shows
+    if (chain.includes('core:widget')) return { '@x_slots': 1, '@y_slots': 0, '@gap': 0.5, '@children': { pick: picker, shown: { '@order': 1, 'core:ui': { '@of': path } } } }
+    // any other neuron: a picker of those it may name (DS-23.62)
+    return picker
+  }
+  if (field.kind !== 'inline') return undefined
+  // an id of a data neuron is a neuron to pick, of any definition
+  if (chain.includes('core:data-neuron-id')) return { 'core:ui-neuron-picker': { '@neuron': '${core:neuron-id()}', '@field': field.name } }
+  if (chain.includes('core:boolean')) return { 'core:ui-checkbox': { '@value': path, '@placeholder': fieldLabel(field) } }
+  if (chain.includes('core:number')) return { 'core:ui-number-input': { '@value': path } }
+  if (chain.includes('core:date')) return { 'core:ui-date-input': { '@value': path } }
+  const options = field.declaration['@options']
+  if (Array.isArray(options)) return { 'core:ui-choice': { '@value': path, '@options': options } }
+  if (chain.includes('core:string')) return { [field.declaration['@multiline'] === true ? 'core:ui-text-area' : 'core:ui-text-input']: { '@value': path } }
+  // any other inline value: what it is, as text, not edited here
+  return { 'core:ui-text': { '@text': path } }
+}
+
+/**
+ * DS-26.21: the form of a widget: each editable field its author declared, in order, as the element that fits its type,
+ * one under another. `inputs` gives a field the cell to show it in instead; a hidden one shows none.
+ */
+const widgetFormCode: Code = (_set, all, context) => {
+  const definition = text(all.get('core:def-id') ?? null)
+  const resolved = definition === null ? undefined : context.resolve(definition)
+  const given = all.get('inputs')
+  const overrides = isObject(given) ? given : {}
+  const children: Record<string, Json> = {}
+  let order = 0
+  // the fields its definition declares, then those it declares of its own (DS-24.30)
+  const fields: Field[] = all.get('own_only') === true ? [] : [...(resolved?.fields.values() ?? [])]
+  const own = all.get('own_fields')
+  for (const [name, declaration] of Object.entries(isObject(own) ? own : {})) {
+    if (fields.some((field) => field.name === name)) continue
+    const written: JsonObject = typeof declaration === 'string' ? { '@extends': declaration } : isObject(declaration) ? declaration : {}
+    const type = typeof written['@extends'] === 'string' ? written['@extends'] : 'core:primitive'
+    const typeChain = chainOf(context.snapshot, type)
+    const inline = !typeChain.ok || typeChain.chain.includes('core:primitive') || typeChain.chain.includes('core:inline')
+    fields.push({ name, declaration: written, type, kind: inline ? 'inline' : 'relation', declaredBy: 'own' } as Field)
+  }
+  for (const field of fields) {
+    // the fields the core declares and the core-reserved ones are no author's (DS-20.3)
+    if (field.name.startsWith('@') || field.declaredBy === 'core:neuron') continue
+    if (field.declaration['@local'] === true) continue
+    order += 1
+    if (Object.hasOwn(overrides, field.name)) {
+      const own = overrides[field.name] as Json
+      if (isObject(own)) children[field.name] = { '@order': order, ...own }
+      continue
+    }
+    const cell = fieldCell(field, order, context)
+    if (cell !== undefined) children[field.name] = cell
+  }
+  // the field + Field is adding, last (DS-28.7)
+  children['new_field'] = addField.draft(order + 1)
+  return { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': children }
+}
+
+/** DS-26.17: the router element, given the neuron it shows and the UI it asks it for; both read where it stands. */
+const routerCode: Code = (_set, all) => ({
+  '@extends': 'core:ui-router',
+  '@ui': text(all.get('core:ui-id') ?? null) ?? 'core:ui',
+  ...(text(all.get('core:data-neuron-id') ?? null) === null ? {} : { '@of': text(all.get('core:data-neuron-id') ?? null) as string }),
+})
+
+/**
+ * DS-23.31: the panes of the app, each a cell that asks its pane for its UI: one fills it; two are side by side; three
+ * are one over two; four are two over two. With more than one, a person may drag the lines between them (DS-23.59).
+ */
+const panesCode: Code = (_set, all) => {
+  const ids = array(all.get('core:pane-id[]')).filter((one): one is string => typeof one === 'string').slice(0, 4)
+  const count = Math.max(ids.length, 1)
+  const children = Object.fromEntries(ids.map((id, index) => [`pane_${index}`, { '@order': index, ...(count === 3 && index === 0 ? { '@x_size': 2 } : {}), 'core:ui': { '@of': id } }]))
+  return { '@extends': 'core:ui-grid', '@x_slots': count === 1 ? 1 : 2, '@y_slots': count > 2 ? 2 : 1, '@gap': 0, '@resizable': count > 1, '@children': children }
+}
+
+/**
+ * DS-29.16: a pane: its tab bar on top, 2.5 rem, and below it the workspace it shows, which asks that workspace for its
+ * UI (DS-23.32), filling the rest.
+ */
+const tabbedCode: Code = (_set, all) => {
+  const shown = text(all.get('core:workspace-id') ?? null)
+  return {
+    '@extends': 'core:ui-grid',
+    '@x_slots': 1,
+    '@y_slots': 0,
+    '@gap': 0,
+    '@children': {
+      tabs: { '@height': 2.5, 'core:ui-tabs': { '@pane': '${core:neuron-id()}' } },
+      ...(shown === null ? {} : { workspace: { '@order': 1, '@y_size': 0, 'core:ui': { '@of': shown } } }),
+    },
+  }
+}
+
 /** The core definers that give their output from code (DS-26.2), besides the responsive one. */
-const CODE: ReadonlyMap<string, (parameters: ReadonlyMap<string, Json>) => Json> = new Map([['core:define-two-by-two-grid', twoByTwo]])
+const CODE: ReadonlyMap<string, Code> = new Map<string, Code>([
+  ['core:define-ui-grid-two-by-two', (set) => twoByTwo(set)],
+  ['core:define-ui-grid-stack', stackCode],
+  ['core:define-ui-router', routerCode],
+  ['core:define-ui-panes', panesCode],
+  ['core:define-ui-tabbed', tabbedCode],
+  ['core:define-ui-widget', widgetCode],
+  ['core:define-ui-widget-form', widgetFormCode],
+])

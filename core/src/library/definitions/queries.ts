@@ -9,6 +9,9 @@ const nullable = (type: string, settings: JsonObject = {}): JsonObject => ({ '@e
 
 export const queryDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:order-list', '@extends': 'core:primitive' },
+  // DS-25.27: the definitions of a neuron's chain, which conditions read to find what implements one
+  { _id: 'core:representation-keys', '@extends': 'core:inline-list', '@items_extend': 'core:def-id', '@max_items': 1000, '@description': 'The keys of @to a neuron has through its chain.' },
+  { _id: 'core:chain', '@extends': 'core:inline-list', '@items_extend': 'core:def-id', '@max_items': 64, '@description': 'The definitions of a chain, from the nearest to core:neuron.' },
   {
     // DS-25.1, DS-25.2; each kind declares its @from
     _id: 'core:query',

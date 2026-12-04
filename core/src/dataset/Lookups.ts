@@ -36,8 +36,8 @@ export interface ReadStats {
 
 /**
  * What a core looks up without reading the whole copy: the children of a parent in order, and the
- * neurons that hold an id. A core holding a copy answers from its system records (decision 3 of
- * docs/implementation.md); a client core, for now, from the documents of the copy it reads through.
+ * neurons that hold an id. A core holding a copy answers from its system records (DS-4.3); a client core from the
+ * documents of the copy it reads through.
  */
 export interface Lookups {
   children(parent: string, range: ChildRange): Promise<ChildRow[]>
@@ -120,7 +120,7 @@ export function inRange(keys: readonly string[], first: string, end: string, ran
 /**
  * Lookups of a client core, which holds no copy: from every document of the copy it reads through.
  * Reading every document for one page is what DS-22.15 forbids; a node holding the copy answers from
- * its system records once a capability serves them (deferred in docs/implementation.md).
+ * its system records once a capability serves them.
  */
 export function scanLookups(store: () => DocumentStore): Lookups {
   const records = async (): Promise<Map<string, { readonly deleted?: boolean }>> => {
@@ -143,7 +143,7 @@ export function scanLookups(store: () => DocumentStore): Lookups {
           return { holder: parts[3] as string, field: parts[2] as string, deleted: value.deleted === true }
         })
     },
-    // a client core reads the index by emitting every neuron of the copy it reads through (decision 2)
+    // a client core reads the index by emitting every neuron of the copy it reads through
     async entries(definition, path, range) {
       const { first, end } = entryBounds(definition, path, range)
       return keysIn([...(await values()).keys()].sort(), first, end, range.after, range.descending === true, range.limit).map(entryRow)

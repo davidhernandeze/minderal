@@ -5,6 +5,7 @@ import { libraryCode } from './code/index.js'
 import { appDefinitions } from './definitions/app.js'
 import { baseDefinitions } from './definitions/base.js'
 import { identityDefinitions, identityPrimitives } from './definitions/identity.js'
+import { widgetDefinitions } from './definitions/widgets.js'
 import { conversionDefinitions } from './definitions/conversions.js'
 import { functionDeclarations, functionDefinitions } from './definitions/functions.js'
 import { queryDefinitions } from './definitions/queries.js'
@@ -40,7 +41,7 @@ export class Library implements DefinitionSource {
 
   /**
    * Parses an input into a declaration of a core primitive (§19, DS-14.10): what a write would store, or
-   * every refusal. Never writes. Declarations of custom primitives come with the copy, from phase 3 on.
+   * every refusal. Never writes. Declarations of custom primitives come with the copy.
    */
   parse(input: unknown, declaration: Declaration): Result<Json> {
     return this.parsing().parse(input, declaration)
@@ -178,6 +179,7 @@ export const library = new Library(
       ...areaDefinitions,
       ...definerDefinitions,
       ...identityDefinitions,
+      ...widgetDefinitions,
     ]),
   ),
   libraryCode,

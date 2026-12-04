@@ -212,7 +212,7 @@ export function expandCollection(snapshot: Snapshot, declaration: JsonObject): {
   if (parsed.kind === 'list') {
     return { declaration: { ...declaration, '@extends': inline ? 'core:inline-list' : 'core:list', '@items_extend': parsed.of } }
   }
-  // a dictionary of neurons has no form yet (design-space-aware-ui.md)
+  // a dictionary of neurons has no form yet
   if (!inline) return { refusal: refusal('not_valid', 'DS-14.8', ['@extends'], { reason: 'a dictionary holds inline values', id: parsed.of }) }
   return { declaration: { ...declaration, '@extends': 'core:inline-dictionary', '@values_extend': parsed.of, '@keys_extend': parsed.key } }
 }

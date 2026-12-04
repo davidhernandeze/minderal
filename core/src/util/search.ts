@@ -1,7 +1,6 @@
 /**
  * The search form of a text (dataset.md DS-20.28), with no language or locale. Full case folding is
- * upper case then lower case, which folds `ß` to `ss` and a final sigma to `σ` as case folding does;
- * phase 13 pins the rest of Unicode's folding with the index.
+ * upper case then lower case, which folds `ß` to `ss` and a final sigma to `σ` as case folding does.
  */
 
 const LATIN_MARK = /(?<=\p{Script=Latin}\p{Mn}*)\p{Mn}/gu

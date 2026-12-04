@@ -1,5 +1,5 @@
 import type { Json } from '../../neurons/format.js'
-import { CORE_ID, idForm } from '../../neurons/ids.js'
+import { CORE_ID, idForm, isLocalId } from '../../neurons/ids.js'
 import { isCoreName, isMemberName, parseDefName } from '../../neurons/names.js'
 import { refusal, type Refusal } from '../../neurons/refusals.js'
 import type { Args, ArgsContext, PrimitiveCode } from '../../parsing/code.js'
@@ -18,6 +18,7 @@ const NO_SLICE = new Set([
   'core:def-key',
   'core:def-neuron-id',
   'core:data-neuron-id',
+  'core:local-neuron-id',
   'core:position',
   'core:member-path',
   'core:email',
@@ -38,7 +39,7 @@ function checkStringArgs(args: Args, context: ArgsContext): Refusal[] {
   if (args['@slice'] !== null && args['@slice'] !== undefined && context.chain.some((id) => NO_SLICE.has(id))) {
     refusals.push(notAllowed(context.chain.includes('core:json') || context.chain.includes('core:base64') || context.chain.includes('core:time') ? 'DS-21.12' : 'DS-21.11', '@slice'))
   }
-  // provisional, until the workshop answers: each kept special character is one character (DS-21.6)
+  // each kept special character is one character (DS-21.6)
   const kept = args['@remove_any_other_special_characters']
   if (Array.isArray(kept)) {
     kept.forEach((item, index) => {
@@ -271,7 +272,8 @@ export const textCode: ReadonlyMap<string, PrimitiveCode> = new Map([
   ['core:position', positionCode],
   ['core:string-template', templateCode],
   ['core:member-path', memberPathCode],
-  ['core:neuron-id', idCode('core:neuron-id', (id) => idForm(id) !== undefined, '@neuron_id')],
+  ['core:neuron-id', idCode('core:neuron-id', (id) => idForm(id) !== undefined || isLocalId(id), '@neuron_id')],
+  ['core:local-neuron-id', idCode('core:local-neuron-id', isLocalId, '@local_neuron_id')],
   ['core:def-id', idCode('core:def-id', (id) => idForm(id) === 'core' || idForm(id) === 'def', '@def_id')],
   ['core:def-key', idCode('core:def-key', (id) => CORE_ID.test(id), '@def_key')],
   ['core:def-neuron-id', idCode('core:def-neuron-id', (id) => idForm(id) === 'def', '@def_neuron_id')],

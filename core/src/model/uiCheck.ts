@@ -19,7 +19,7 @@ import { uiAttributes, uiChainOf } from './ui.js'
 
 const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value)
 const STRUCTURE = new Set(['@extends', '@children', '@fixed_children'])
-/** The one parameter of `core:define-responsive-ui`, keyed by its type (DS-26.11). */
+/** The one parameter of `core:define-ui-responsive`, keyed by its type (DS-26.11). */
 const DICTIONARY = 'core:area-threshold-dictionary'
 const DEFINITION_KEYS = new Set(['_id', '_rev', '@extends', '@fields', '@to', '@functions', '@indexed_by', '@created_at', '@deleted_at', '@parent', '@position', '@logs', '@name', '@description', '@unique', '@from', '@children', '@fixed_children'])
 
@@ -76,9 +76,13 @@ function checkObject(
   const isGrid = uiChain.includes('core:ui-grid')
   // a tree takes the child its nodes take, and what an open node shows (DS-23.20, DS-23.23)
   const isTree = uiChain.includes('core:ui-tree')
-  const isList = isTree || uiChain.includes('core:ui-list') || uiChain.includes('core:ui-table')
+  const isList = isTree || uiChain.includes('core:ui-grid-list') || uiChain.includes('core:ui-table')
   const takes = uiChain.some((id) => TAKES_CHILDREN.has(id))
-  const itemsUi = typeof value['@items_ui'] === 'string' && !value['@items_ui'].includes('${') ? value['@items_ui'] : (declared.get('@items_ui')?.['@default'] as string | undefined)
+  // a grid list's one child, keyed by a UI definition, is the entry of each item (DS-23.20)
+  const gridList = uiChain.includes('core:ui-grid-list')
+  const itemsUi = gridList
+    ? Object.keys(value).find((key) => !key.startsWith('@') && uiChainOf(snapshot, key)?.includes('core:ui') === true)
+    : typeof value['@items_ui'] === 'string' && !value['@items_ui'].includes('${') ? value['@items_ui'] : (declared.get('@items_ui')?.['@default'] as string | undefined)
   for (const [key, inner] of Object.entries(value)) {
     const path = [...at, ...where(key)]
     if (key.startsWith('@')) {
@@ -132,14 +136,13 @@ function isDefiner(value: JsonObject, snapshot: Snapshot): boolean {
 }
 
 /**
- * A value of `core:define-responsive-ui` (DS-26.11, DS-23.42): its one parameter, an area threshold dictionary
+ * A value of `core:define-ui-responsive` (DS-26.11, DS-23.42): its one parameter, an area threshold dictionary
  * whose keys are thresholds and whose values are UI entries of the key where it stands, each checked as one.
- * Other definers come with phase 14.
  */
 function checkDefiner(value: JsonObject, key: string, at: readonly PathStep[], snapshot: Snapshot, primitives: Primitives, refusals: Refusal[], resolve?: (id: string) => Resolved | undefined): void {
   const chain = chainOf(snapshot, value['@extends'] as string)
   if (!chain.ok) return
-  if (!chain.chain.includes('core:define-responsive-ui')) {
+  if (!chain.chain.includes('core:define-ui-responsive')) {
     if (resolve === undefined) return
     // another definer: it defines the key where it stands, or one that implements it, and its parameters hold (DS-26.3)
     const context = { snapshot, resolve, primitives }

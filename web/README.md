@@ -1,0 +1,40 @@
+# @minderal/web
+
+Minderal in a browser. It keeps one dataset on this device and draws its app with the web renderer.
+
+```sh
+npm install
+npm run dev     # http://localhost:5180
+npm test        # the renderer's tests, in Chromium
+npm run build   # typecheck, then a static build in dist/
+```
+
+## What it does
+
+- **One dataset, kept here.** The first visit makes a dataset from the recommended template alone
+  (`docs/dataset.md` DS-1.13, DS-28.6): the app neuron, and its home, an empty widget list. It lives in
+  IndexedDB and comes back on every reload. It holds a copy of its own and joins no cluster.
+- **The app, filling the window.** Panes and their tabs, each tab a workspace that shows a neuron, with its
+  breadcrumb (DS-23.31, §29). On the home, `+ New` adds a widget and `+ Field` adds a field to the widget shown
+  (DS-28.5, DS-28.7).
+- **For development.** `npm run dev` adds a bar on top: **Inspect** shows each neuron as stored, beside the app,
+  with **Pick an element** to see what an element is made of; **Start over** makes a new, empty dataset.
+
+## Layout
+
+```
+web/
+  src/main.ts             mounts the app
+  src/App.vue             the dataset's app, and the inspector in development
+  src/useDataset.ts       the dataset of this browser: made once, reopened after
+  src/renderer/           the web renderer: one component for each UI definition the core gives, grids too
+  src/inspector/          the inspector: a neuron as stored, its local values, and a picked element
+  tests/                  the renderer's tests and the grid cases drawn, in Chromium
+```
+
+The core comes from its source (`../core/src`), so a change there reloads the page. `npm run typecheck` builds
+the core's declarations first and checks the web app against them. Some tests write on another node of the core's
+cluster harness and watch the page change.
+
+How to build widgets and features: `../docs/widgets-and-features.md`. What comes next, the cluster features of the
+app and its end-to-end tests: `../docs/README.md`.

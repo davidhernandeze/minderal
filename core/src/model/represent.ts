@@ -1,7 +1,8 @@
 import type { StoredDocument } from '../dataset/Documents.js'
 import type { Lookups } from '../dataset/Lookups.js'
 import type { Json, JsonObject, StoredNeuron } from '../neurons/format.js'
-import { idForm, parseRowKey } from '../neurons/ids.js'
+import { idForm, isLocalId, parseRowKey, singletonId } from '../neurons/ids.js'
+import { localDocument } from './localNeurons.js'
 import { partsOf } from './composed.js'
 import { refusal, type Refusal } from '../neurons/refusals.js'
 import type { RepresentationCode } from '../parsing/code.js'
@@ -12,6 +13,8 @@ import { Lists } from './lists.js'
 import { Draft, Parser } from './parse.js'
 import { bindQuery, definedAs, runQuery } from './queries.js'
 import { isQueryValue, sourcePath } from '../library/code/ui.js'
+import { library } from '../library/Library.js'
+import type { LocalValues } from '../dataset/locals.js'
 import { decimalOf, divideDecimal, formatDecimal, parseDecimal, sumDecimals } from '../util/decimal.js'
 import { parseInputPath, parseMemberPath, parseTemplate, type Argument } from './paths.js'
 import { chainOf, type Field } from './resolve.js'
@@ -93,6 +96,8 @@ export class Reading {
   /** What the reading looks up without reading the whole copy: children, holders and the index. */
   /** Set while a step evaluates a capability's arguments: a secret's value stays a marker its node fills (CP-2.4). */
   secretsInArguments = false
+  /** The device's local values, laid over the neurons it judges (dataset.md §29); none for the index (DS-29.2). */
+  locals: LocalValues | undefined
   readonly lookups: Lookups | undefined
 
   private constructor(read: ReadStored, snapshot: Snapshot, lookups: Lookups | undefined) {
@@ -109,10 +114,11 @@ export class Reading {
    * A reading of the copy: `documents` are read as if they were stored, and the definitions `gather` names are
    * gathered with theirs, such as those of a write that has no id yet.
    */
-  static async start(read: ReadStored, documents: readonly StoredDocument[] = [], lookups?: Lookups, gather: readonly Json[] = []): Promise<Reading> {
+  static async start(read: ReadStored, documents: readonly StoredDocument[] = [], lookups?: Lookups, gather: readonly Json[] = [], locals?: LocalValues): Promise<Reading> {
     const snapshot = await Snapshot.gather(async (id) => (await read(id)) as unknown as Json | undefined, [...(documents as unknown as Json[]), ...gather])
     const reading = new Reading(read, snapshot, lookups)
-    for (const document of documents) reading.neurons.set(document._id, reading.settled(document))
+    reading.locals = locals
+    for (const document of documents) reading.neurons.set(document._id, reading.settledStored(document))
     return reading
   }
 
@@ -132,10 +138,36 @@ export class Reading {
     return thing === undefined || isDeleted(thing.stored) ? undefined : thing
   }
 
+  /**
+   * The library's definitions, readable as neurons of this reading (DS-25.26): what a query from `core:def` gives besides
+   * the dataset's own. Gives their ids.
+   */
+  includeCoreDefinitions(): string[] {
+    const ids = library.ids()
+    for (const id of ids) {
+      if (this.neurons.has(id)) continue
+      const stored = library.storedForm(id)
+      if (stored === undefined) continue
+      // a definition of the library is valid by what it is: a dataset may not store it (DS-8.4), but it is there
+      const thing = this.thingOf(stored as unknown as StoredDocument)
+      this.neurons.set(id, Promise.resolve({ ...thing, judged: { ...thing.judged, state: 'valid', broken: [], missing: [] } }))
+    }
+    return ids
+  }
+
   /** A stored neuron, deleted or not; undefined when it is not stored. */
   async stored(id: string): Promise<StoredNeuron | undefined> {
     return (await this.load(id))?.stored
   }
+
+  /**
+   * DS-29.14: the workspace the reading is in, whose local values it reads for every neuron but the app and the local
+   * neurons; with none, those kept outside any workspace.
+   */
+  workspace: string | undefined
+
+  /** Called with each local neuron the reading reads, so that a part that read one is asked for again when it changes (DS-29.5). */
+  readsLocal: ((id: string) => void) | undefined
 
   /** Called with each id the reading is asked for, read before or not: how the index tells what a path reads (DS-20.29). */
   watcher: ((id: string) => void) | undefined
@@ -147,16 +179,42 @@ export class Reading {
       known = this.row(id)
       this.neurons.set(id, known)
     }
+    if (known === undefined && isLocalId(id)) {
+      known = this.local(id)
+      this.neurons.set(id, known)
+    }
     if (known === undefined) {
       known = (async () => {
         const document = await this.read(id)
         if (document === undefined) return undefined
         await this.snapshot.include(async (wanted) => (await this.read(wanted)) as unknown as Json | undefined, [document as unknown as Json])
-        return this.settled(document)
+        return this.settledStored(document)
       })()
       this.neurons.set(id, known)
     }
-    return known
+    // its local values are read each time, within the workspace the reading is in now (DS-29.14)
+    const thing = await known
+    return thing === undefined ? undefined : this.localized(thing)
+  }
+
+  /**
+   * A local neuron (DS-29.12): its document as this device keeps it, read through its definitions as any neuron. A
+   * router whose page is no longer there, or that shows nothing, shows the app's home, with no breadcrumb (DS-29.10).
+   */
+  private async local(id: string): Promise<NeuronThing | undefined> {
+    this.readsLocal?.(id)
+    const document = localDocument(this.locals, id)
+    if (document === undefined) return undefined
+    await this.snapshot.include(async (wanted) => (await this.read(wanted)) as unknown as Json | undefined, [document as unknown as Json])
+    const thing = await this.settledStored(document)
+    if (!thing.judged.fields.has('core:breadcrumb') || !thing.judged.fields.has('core:data-neuron-id')) return thing
+    const page = thing.judged.values.get('core:data-neuron-id')?.value
+    if (typeof page === 'string' && (await this.neuron(page)) !== undefined) return thing
+    const home = (await this.neuron(singletonId('core:app')))?.judged.values.get('core:neuron')?.value ?? null
+    const values = new Map(thing.judged.values)
+    values.set('core:data-neuron-id', { value: home, from: 'default' })
+    values.set('core:breadcrumb', { value: [], from: 'default' })
+    return { ...thing, judged: { ...thing.judged, values } }
   }
 
   /**
@@ -193,6 +251,37 @@ export class Reading {
    * refused one breaks the field, and one refused for a missing definition makes the neuron unresolved.
    */
   async settled(document: StoredDocument): Promise<NeuronThing> {
+    return this.localized(await this.settledStored(document))
+  }
+
+  /**
+   * DS-29.2, DS-29.4: a local field reads its local value, parsed into the field, or its default; one stored in the
+   * neuron is refused. The state never depends on a local value: one that does not parse reads as the default.
+   */
+  private async localized(thing: NeuronThing): Promise<NeuronThing> {
+    const local = [...thing.judged.fields.values()].filter((field) => field.kind === 'inline' && field.declaration['@local'] === true)
+    if (local.length === 0) return thing
+    const values = new Map(thing.judged.values)
+    const broken = [...thing.judged.broken]
+    // DS-29.14: the app's own are the device's, as one app has them; any other neuron's are its workspace's
+    const scope = thing.id === singletonId('core:app') ? undefined : this.workspace
+    for (const field of local) {
+      if (Object.hasOwn(thing.stored, field.name)) broken.push(refusal('not_allowed', 'DS-29.2', [field.name], { field: field.name, reason: 'a local value is never stored' }))
+      const kept = this.locals?.get(thing.id, field.name, scope)
+      if (kept === undefined) {
+        // DS-29.9: a local default of exactly one ${field} reads that stored field of the same neuron
+        const from = soleField(field.declaration['@default'])
+        if (from !== undefined && from !== field.name && !local.some((one) => one.name === from)) values.set(field.name, { value: values.get(from)?.value ?? null, from: 'default' })
+        continue
+      }
+      const parsed = await this.parser.field(kept, field)
+      if (parsed.ok && !(parsed.value instanceof Draft)) values.set(field.name, { value: parsed.value, from: 'local' })
+    }
+    const judged = { ...thing.judged, values, broken, ...(broken.length > thing.judged.broken.length && thing.judged.state === 'valid' ? { state: 'invalid' as const } : {}) }
+    return { ...thing, judged }
+  }
+
+  async settledStored(document: StoredDocument): Promise<NeuronThing> {
     const thing = this.thingOf(document)
     const candidates = thing.judged.candidates
     if (candidates === undefined) return thing
@@ -275,6 +364,19 @@ export class Reading {
   }
 
   /** The text of a thing (DS-16.10): its `core:string`, or null for nothing. */
+  /**
+   * DS-29.10: what a person calls a neuron: its `@name`, else the name of its kind (DS-16.11), else its text. A `@name`
+   * that is empty is no name on purpose (DS-28.1): it is called nothing, and shows by its icon.
+   */
+  async label(thing: NeuronThing, budget: Budget = new Budget()): Promise<string> {
+    const name = thing.judged.values.get('@name')?.value
+    if (typeof name === 'string') return name
+    const kind = await this.represent(thing, 'core:def-name', budget)
+    if (kind.ok && kind.value?.kind === 'value' && typeof kind.value.value === 'string' && kind.value.value !== '') return kind.value.value
+    const text = await this.text(thing, budget)
+    return text.ok && text.value !== null ? text.value : thing.id
+  }
+
   async text(thing: Thing | null, budget: Budget = new Budget()): Promise<{ ok: true; value: string | null } | { ok: false; refusals: readonly Refusal[] }> {
     if (thing === null) return { ok: true, value: null }
     const converted = await this.represent(thing, 'core:string', budget)
@@ -368,7 +470,14 @@ export class Reading {
           if (target === undefined) return ok(null)
           current = target
         } else if (field.kind === 'inline') {
-          current = { kind: 'value', value, type: field.type, declaration: field.declaration, origin: { neuron: current.id, field: name } }
+          // DS-16.22: a path that goes on past a data neuron id follows it to the neuron it names, as a relation does
+          const chain = chainOf(this.snapshot, field.type)
+          if (position < parsed.value.length - 1 && segment.indexes.length === 0 && chain.ok && (chain.chain.includes('core:data-neuron-id') || chain.chain.includes('core:local-neuron-id'))) {
+            if (typeof value !== 'string') return ok(null)
+            const named = await this.neuron(value)
+            if (named === undefined) return ok(null)
+            current = named
+          } else current = { kind: 'value', value, type: field.type, declaration: field.declaration, origin: { neuron: current.id, field: name } }
         } else return failed(refusal('missing_definition', 'DS-14.25', [], { id: field.type }))
       }
       for (const index of segment.indexes) {
@@ -509,7 +618,7 @@ export class Reading {
 
   /**
    * Evaluates a conversion in object form (DS-17.11) on an input, with the names of a scope (DS-23.22):
-   * `core:to-string-template` and `core:to-choice`. The other kinds come with phase 11.
+   * `core:to-string-template` and `core:to-choice`.
    */
   async conversion(input: Thing, given: JsonObject, budget: Budget, scope?: Scope, key?: string): Promise<Raw | { readonly refusals: readonly Refusal[] }> {
     // a definer value means its output, a conversion (DS-26.3)
@@ -665,7 +774,7 @@ export class Reading {
     if (thing.kind === 'neuron') {
       if (thing.judged.state === 'unresolved') return undefined
       const own = thing.stored['@to']
-      const isDefinition = idForm(thing.id) !== 'data' && parseRowKey(thing.id) === undefined
+      const isDefinition = idForm(thing.id) !== 'data' && !isLocalId(thing.id) && parseRowKey(thing.id) === undefined
       if (!isDefinition && isObject(own) && Object.hasOwn(own, key)) return { kind: 'stored', value: own[key] as Json, owner: thing.id }
       chain = isDefinition ? ['core:def', 'core:neuron'] : thing.judged.chain
     } else {
@@ -761,3 +870,11 @@ export class Reading {
 function isDeleted(stored: StoredNeuron): boolean {
   return stored['@deleted_at'] !== undefined && stored['@deleted_at'] !== null
 }
+
+/** The field a local default names, when it is exactly one `${name}` (DS-29.9). */
+function soleField(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const match = /^\$\{([^${}.()]+)\}$/.exec(value)
+  return match?.[1]
+}
+
