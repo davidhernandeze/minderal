@@ -1,0 +1,166 @@
+{
+  "name": "crm",
+  "title": "CRM",
+  "description": "Companies holding their contacts, and deals with a stage; win and lose functions; a contact's text from a template. Relations stay one level deep: a form inside a form inside a form passes the UI depth limit (DS-23.29).",
+  "ops": [
+    {
+      "ref": "$contact",
+      "create": "core:widget",
+      "as": "definition",
+      "values": {
+        "@name": "Contact",
+        "@fields": {
+          "first_name": "core:string",
+          "last_name": "core:string",
+          "email": {
+            "@extends": "core:email",
+            "@nullable": true
+          }
+        },
+        "@to": {
+          "core:string": {
+            "@extends": "core:to-string-template",
+            "@expression": "${first_name} ${last_name}"
+          }
+        },
+        "@indexed_by": [
+          "last_name"
+        ]
+      }
+    },
+    {
+      "ref": "$company",
+      "create": "core:widget",
+      "as": "definition",
+      "values": {
+        "@name": "Company",
+        "@fields": {
+          "name": {
+            "@extends": "core:string",
+            "@max": 200
+          },
+          "website": {
+            "@extends": "core:url",
+            "@nullable": true
+          },
+          "contacts": {
+            "@extends": "core:list",
+            "@items_extend": "$contact"
+          }
+        },
+        "@to": {
+          "core:string": "name"
+        },
+        "@indexed_by": [
+          "name"
+        ]
+      }
+    },
+    {
+      "ref": "$deal",
+      "create": "core:widget",
+      "as": "definition",
+      "values": {
+        "@name": "Deal",
+        "@fields": {
+          "title": "core:string",
+          "company": "$company",
+          "contact": {
+            "@extends": "$contact",
+            "@nullable": true
+          },
+          "amount": {
+            "@extends": "core:decimal",
+            "@nullable": true
+          },
+          "stage": {
+            "@extends": "core:string",
+            "@options": [
+              "lead",
+              "proposal",
+              "won",
+              "lost"
+            ],
+            "@default": "lead"
+          }
+        },
+        "@to": {
+          "core:string": "title"
+        },
+        "@indexed_by": [
+          "stage",
+          "company"
+        ],
+        "@functions": {
+          "win": {
+            "@extends": "@set()",
+            "@values": {
+              "stage": "won"
+            }
+          },
+          "lose": {
+            "@extends": "@set()",
+            "@values": {
+              "stage": "lost"
+            }
+          }
+        }
+      }
+    },
+    {
+      "ref": "$sales",
+      "create": "core:list",
+      "values": {
+        "@items_extend": "core:widget"
+      }
+    },
+    {
+      "ref": "$crm",
+      "create": "core:widget-list",
+      "values": {
+        "@name": "CRM",
+        "@icon": "list",
+        "core:list": "$sales"
+      },
+      "in": "$home"
+    },
+    {
+      "ref": "$acme_contacts",
+      "create": "core:list",
+      "values": {
+        "@items_extend": "$contact"
+      }
+    },
+    {
+      "ref": "$acme",
+      "create": "$company",
+      "values": {
+        "name": "Acme",
+        "website": "https://acme.example",
+        "contacts": "$acme_contacts"
+      },
+      "in": "$sales"
+    },
+    {
+      "ref": "$ana",
+      "create": "$contact",
+      "values": {
+        "first_name": "Ana",
+        "last_name": "Pardo",
+        "email": "ana@acme.example"
+      },
+      "in": "$acme_contacts"
+    },
+    {
+      "ref": "$renewal",
+      "create": "$deal",
+      "values": {
+        "title": "Renewal 2027",
+        "company": "$acme",
+        "contact": "$ana",
+        "amount": "1200.00"
+      },
+      "in": "$sales"
+    }
+  ]
+}

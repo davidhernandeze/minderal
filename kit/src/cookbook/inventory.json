@@ -1,0 +1,28 @@
+{
+  "name": "inventory",
+  "title": "Inventory",
+  "description": "Products in a warehouse list; the warehouse converts to the sum of its products' prices with core:to-total.",
+  "ops": [
+    { "ref": "$product", "create": "core:widget", "as": "definition", "values": {
+        "@name": "Product",
+        "@fields": {
+          "name": "core:string",
+          "sku": { "@extends": "core:string", "@max": 40 },
+          "price": "core:decimal",
+          "quantity": { "@extends": "core:integer", "@min": 0, "@default": 0 } },
+        "@to": { "core:string": "name" },
+        "@indexed_by": ["sku", "name"] } },
+    { "ref": "$warehouse", "create": "core:widget", "as": "definition", "values": {
+        "@name": "Warehouse",
+        "@fields": {
+          "location": "core:string",
+          "products": { "@extends": "core:list", "@items_extend": "$product" } },
+        "@to": {
+          "core:string": "location",
+          "core:decimal": { "@extends": "core:to-total", "@of": "${products}", "@path": "price", "@operation": "sum" } } } },
+    { "ref": "$stock", "create": "core:list", "values": { "@items_extend": "$product" } },
+    { "ref": "$main", "create": "$warehouse", "values": { "location": "Main warehouse", "products": "$stock" }, "in": "$home" },
+    { "create": "$product", "values": { "name": "Chair", "sku": "CH-01", "price": "49.90", "quantity": 12 }, "in": "$stock" },
+    { "create": "$product", "values": { "name": "Desk", "sku": "DK-02", "price": "189.00", "quantity": 3 }, "in": "$stock" }
+  ]
+}

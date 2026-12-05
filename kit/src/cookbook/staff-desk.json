@@ -1,0 +1,36 @@
+{
+  "name": "staff-desk",
+  "title": "Staff desk",
+  "description": "The function example of dataset.md §24: mark an employee (a check, a set, a new notification, a log) and mark them all.",
+  "ops": [
+    { "ref": "$employee", "create": "core:widget", "as": "definition", "values": {
+        "@name": "Employee",
+        "@fields": { "name": "core:string", "marked": { "@extends": "core:boolean", "@default": false } },
+        "@to": { "core:string": "name" },
+        "@indexed_by": ["name"] } },
+    { "ref": "$notification", "create": "core:neuron", "as": "definition", "values": {
+        "@name": "Notification",
+        "@fields": { "text": "core:string", "at": "core:timestamp" },
+        "@to": { "core:string": "text" } } },
+    { "ref": "$desk", "create": "core:widget", "as": "definition", "values": {
+        "@name": "Staff desk",
+        "@fields": {
+          "employees": { "@extends": "core:list", "@items_extend": "$employee" },
+          "notifications": { "@extends": "core:list", "@items_extend": "$notification" } },
+        "@functions": {
+          "mark": {
+            "@fields": { "employee": "$employee" },
+            "@report": "${employee} was marked",
+            "@steps": [
+              { "@extends": "@check()", "@that": { "employee.marked": false }, "@message": "Already marked" },
+              { "@extends": "employee.@set()", "@values": { "marked": true } },
+              { "@extends": "notifications.@add_new()", "@result": "note", "@values": { "text": "${employee} was marked", "at": "${@now}" } },
+              { "@extends": "employee.@log()", "@message": "Notified in ${note}" } ] },
+          "mark_all": [ { "@extends": "mark()", "@of": "${employees}", "@each": "one", "employee": "${one}", "@optional": true } ] } } },
+    { "ref": "$employees", "create": "core:list", "values": { "@items_extend": "$employee" } },
+    { "ref": "$notifications", "create": "core:list", "values": { "@items_extend": "$notification" } },
+    { "ref": "$staff", "create": "$desk", "values": { "@name": "Staff desk", "employees": "$employees", "notifications": "$notifications" }, "in": "$home" },
+    { "create": "$employee", "values": { "name": "Eva" }, "in": "$employees" },
+    { "create": "$employee", "values": { "name": "Bo" }, "in": "$employees" }
+  ]
+}

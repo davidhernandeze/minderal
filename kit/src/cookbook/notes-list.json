@@ -1,0 +1,11 @@
+{
+  "name": "notes-list",
+  "title": "Notes",
+  "description": "A widget list of notes and tasks on the home, made of core widgets only: no definitions.",
+  "ops": [
+    { "ref": "$notes", "create": "core:list", "values": { "@items_extend": "core:widget" } },
+    { "ref": "$board", "create": "core:widget-list", "values": { "@name": "Notes", "@icon": "note", "core:list": "$notes" }, "in": "$home" },
+    { "create": "core:widget-note", "values": { "@name": "Groceries", "text": "Milk\nBread\nCoffee" }, "in": "$notes" },
+    { "create": "core:widget-task", "values": { "title": "Call the plumber", "done": false }, "in": "$notes" }
+  ]
+}
