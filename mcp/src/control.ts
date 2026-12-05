@@ -20,16 +20,6 @@ export interface InvitationMade {
   readonly token: string
 }
 
-export interface InvitationSummary {
-  readonly id: string
-  readonly kind: string
-  readonly cluster: string | null
-  readonly maker: string | null
-  readonly owner: string | null
-  readonly made_at: string
-  readonly expires_at: string
-}
-
 export interface ClusterInfo {
   readonly cluster: string
   readonly endpoint: string
@@ -161,77 +151,8 @@ export class Control {
     return this.call('GET', `/clusters/${cluster}`, this.operatorToken !== null && !this.knownClusters().includes(cluster) ? 'operator' : { cluster }) as Promise<ClusterInfo>
   }
 
-  orchestratorRules(): Promise<Record<string, unknown>> {
-    return this.call('GET', '/rules', 'operator') as Promise<Record<string, unknown>>
-  }
-
-  setOrchestratorRules(rules: Record<string, unknown>): Promise<Record<string, unknown>> {
-    return this.call('PUT', '/rules', 'operator', rules) as Promise<Record<string, unknown>>
-  }
-
-  inviteUser(cluster: string, roles: readonly string[]): Promise<InvitationMade> {
-    return this.call('POST', `/clusters/${cluster}/users/invite`, { cluster }, { roles }) as Promise<InvitationMade>
-  }
-
-  changeUser(cluster: string, username: string, change: { roles?: readonly string[]; password?: string }): Promise<unknown> {
-    return this.call('PATCH', `/clusters/${cluster}/users/${encodeURIComponent(username)}`, { cluster }, change)
-  }
-
-  removeUser(cluster: string, username: string): Promise<unknown> {
-    return this.call('DELETE', `/clusters/${cluster}/users/${encodeURIComponent(username)}`, { cluster })
-  }
-
   deviceLink(cluster: string): Promise<InvitationMade> {
     return this.call('POST', `/clusters/${cluster}/link`, { cluster }) as Promise<InvitationMade>
-  }
-
-  /** A dataset invitation made by an admin of a cluster, where the orchestrator's `admins_invite_datasets` allows it. */
-  adminDatasetInvitation(cluster: string): Promise<InvitationMade> {
-    return this.call('POST', `/clusters/${cluster}/datasets/invite`, { cluster }) as Promise<InvitationMade>
-  }
-
-  trustInvitation(cluster: string): Promise<InvitationMade> {
-    return this.call('POST', `/clusters/${cluster}/trusted-nodes/invite`, { cluster }) as Promise<InvitationMade>
-  }
-
-  async invitations(cluster: string): Promise<InvitationSummary[]> {
-    return ((await this.call('GET', `/clusters/${cluster}/invitations`, { cluster })) as { invitations: InvitationSummary[] }).invitations
-  }
-
-  endInvitation(cluster: string, id: string): Promise<{ invitation: InvitationSummary }> {
-    return this.call('DELETE', `/clusters/${cluster}/invitations/${encodeURIComponent(id)}`, { cluster }) as Promise<{ invitation: InvitationSummary }>
-  }
-
-  spawnNode(cluster: string, name: string | undefined, capabilities: readonly string[] | undefined): Promise<{ node: unknown }> {
-    return this.call('POST', `/clusters/${cluster}/nodes`, { cluster }, { ...(name === undefined ? {} : { name }), ...(capabilities === undefined ? {} : { capabilities }) }) as Promise<{ node: unknown }>
-  }
-
-  changeNode(cluster: string, node: string, change: Record<string, unknown>): Promise<unknown> {
-    return this.call('PATCH', `/clusters/${cluster}/nodes/${encodeURIComponent(node)}`, { cluster }, change)
-  }
-
-  removeNode(cluster: string, node: string): Promise<unknown> {
-    return this.call('DELETE', `/clusters/${cluster}/nodes/${encodeURIComponent(node)}`, { cluster })
-  }
-
-  setSecret(cluster: string, name: string, value: string, description: string | undefined): Promise<unknown> {
-    return this.call('PUT', `/clusters/${cluster}/secrets/${encodeURIComponent(name)}`, { cluster }, { value, ...(description === undefined ? {} : { description }) })
-  }
-
-  removeSecret(cluster: string, name: string): Promise<unknown> {
-    return this.call('DELETE', `/clusters/${cluster}/secrets/${encodeURIComponent(name)}`, { cluster })
-  }
-
-  setClusterRules(cluster: string, rules: Record<string, unknown>): Promise<unknown> {
-    return this.call('PUT', `/clusters/${cluster}/rules`, { cluster }, rules)
-  }
-
-  async revoked(cluster: string): Promise<unknown[]> {
-    return ((await this.call('GET', `/clusters/${cluster}/revoked`, { cluster })) as { revoked: unknown[] }).revoked
-  }
-
-  setPublisher(cluster: string, node: string): Promise<unknown> {
-    return this.call('PUT', `/clusters/${cluster}/publisher`, { cluster }, { node })
   }
 
   // ---- transport

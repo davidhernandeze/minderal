@@ -1,7 +1,7 @@
 {
   "name": "@minderal/mcp",
   "version": "0.0.0",
-  "description": "An MCP server that connects AI agents to Minderal datasets on an orchestrator: query, edit, author and administer them.",
+  "description": "An MCP server that connects AI agents to Minderal datasets on an orchestrator: query, edit and author them.",
   "type": "module",
   "bin": {
     "minderal-mcp": "./dist/main.js"

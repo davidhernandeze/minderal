@@ -29,9 +29,9 @@ describe('the plugin', () => {
     expect(stdout).toMatch(/up to date/)
   }, 120_000)
 
-  it('has five skills, each with a name, a description that says when to use it, and the references it cites', async () => {
+  it('has four skills, each with a name, a description that says when to use it, and the references it cites', async () => {
     const all = await skills()
-    expect(all.map((skill) => skill.name)).toEqual(['minderal-admin', 'minderal-author', 'minderal-connect', 'minderal-data', 'minderal-query'])
+    expect(all.map((skill) => skill.name)).toEqual(['minderal-author', 'minderal-connect', 'minderal-data', 'minderal-query'])
     for (const skill of all) {
       const front = /^---\nname: (.+)\ndescription: (.+)\n---\n/.exec(skill.text)
       expect(front, skill.name).not.toBeNull()

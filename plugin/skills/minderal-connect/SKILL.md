@@ -1,6 +1,6 @@
 ---
 name: minderal-connect
-description: Connect to a Minderal dataset hosted on a minderal orchestrator through the minderal MCP server - log in, pick a cluster, join it in client or copy mode, reopen connections, renew sessions, and recover from connection errors. Use when the user wants to connect to, open, join, link or log in to a Minderal dataset, cluster or orchestrator, pastes a Minderal URL (?link=, ?invite=, ?add=), or a minderal tool answers login_needed, not_connected, which_cluster, home_locked or unavailable.
+description: Connect to a Minderal dataset hosted on a minderal orchestrator through the minderal MCP server - log in, pick a cluster, join it in client or copy mode, reopen connections, renew sessions, create a new dataset, and recover from connection errors. Use when the user wants to connect to, open, join, link or log in to a Minderal dataset, cluster or orchestrator, create a new Minderal dataset, pastes a Minderal URL (?link=, ?invite=, ?add=), or a minderal tool answers login_needed, not_connected, which_cluster, home_locked or unavailable.
 ---
 
 # Connecting to Minderal datasets
@@ -47,9 +47,21 @@ user's agreement and `confirm: true`), then connect again.
 - Invitation URLs (`?invite=`, `?link=`, `?trust=`, `?add=`) are credentials. Use one only for what it is for;
   never repeat it elsewhere.
 
+## New datasets
+
+`dataset_create` makes a dataset with the recommended template on the orchestrator, with the operator token
+(`MINDERAL_OPERATOR_TOKEN` in the server environment, never in the conversation) or an `?add=` invitation the user
+gives you. The admin named (`admin_username`, `admin_password`, or the environment) becomes its first admin, and the
+server's node keeps a copy. Then build it with **minderal-author**.
+
+## Administering a cluster
+
+There are no tools for it: users and roles, devices and nodes, invitations, secrets, rules and the publisher are
+managed by the user in the Minderal app. When the user asks for one of those, say so and tell them where to do it
+(for example Devices, to remove an old device or make a device link).
+
 ## When something fails
 
 See `references/troubleshooting.md` for each error code and what to do.
 
-Related skills: **minderal-query** (reading), **minderal-data** (writing), **minderal-author** (building apps),
-**minderal-admin** (users, nodes, invitations).
+Related skills: **minderal-query** (reading), **minderal-data** (writing), **minderal-author** (building apps).

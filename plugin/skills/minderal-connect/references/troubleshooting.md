@@ -13,7 +13,7 @@ Every failing minderal tool answers `{ "error": <code>, "message": ..., ... }`. 
 | `unavailable` | the publisher (or the node holding what was asked) is offline | `dataset_status`; wait, or ask the user to start the dataset's main node |
 | `home_locked` | another minderal-mcp process uses the same home (LevelDB allows one) | stop the other process, give each its own `MINDERAL_MCP_HOME`, or share one server over `--http` |
 | `not_permitted` | the user's roles do not allow it | ask an admin of the dataset |
-| `operator_needed` | an orchestrator-wide action without the operator token | it belongs in `MINDERAL_OPERATOR_TOKEN` of the server environment, set by the user |
+| `operator_needed` | `dataset_create` without the operator token or an `?add=` invitation | ask the user for an `?add=` invitation, or to set `MINDERAL_OPERATOR_TOKEN` in the server environment |
 | `network` | the orchestrator or cluster could not be reached | check the URL and that the orchestrator runs |
 | `closed`, `not_found` (a dataset) | the connection was closed, or is not in this server's home | `dataset_connect` again |
 
@@ -24,7 +24,7 @@ again); 403, the user lacks the role (`cluster_info` shows roles); 404, no such 
 ## Node limit reached
 
 Joining answers a refusal mentioning `max_nodes_per_user`: the user already owns that many nodes. Ask them to
-remove an old device in the app (Devices), or an admin to raise the limit (`rules_set` with scope `cluster`).
+remove an old device in the app (Devices), or an admin of the dataset to raise the limit.
 Never remove nodes yourself without the user's explicit agreement.
 
 ## Sessions

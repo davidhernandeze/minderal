@@ -1,11 +1,11 @@
 # @minderal/mcp
 
 `minderal-mcp`, an MCP server that lets AI agents connect to Minderal datasets hosted on a `minderal orchestrator`
-(`docs/cli.md`), and query, write, author and administer them. It joins a cluster as a node of a user, like a
+(`docs/cli.md`), and query, write and author them. It joins a cluster as a node of a user, like a
 device would, and every write it makes passes through the core's rules, so a refusal comes back with a code, a rule
 id and the path of the value to fix.
 
-For Claude Code, install the plugin in `../plugin` (see the root README): it bundles this server with five skills.
+For Claude Code, install the plugin in `../plugin` (see the root README): it bundles this server with four skills.
 
 ## Run
 
@@ -25,7 +25,7 @@ minderal-mcp [--read-only] [--http <port>] [--home <dir>] [--orchestrator <url>]
 | --- | --- |
 | `MINDERAL_ORCHESTRATOR` | the orchestrator URL, `<base>/<orchestrator id>` as `minderal orchestrator` prints it |
 | `MINDERAL_USERNAME`, `MINDERAL_PASSWORD` | the user to log in as. The password stays in memory; it is never written |
-| `MINDERAL_OPERATOR_TOKEN` | the orchestrator's operator token: dataset invitations, orchestrator rules, every cluster |
+| `MINDERAL_OPERATOR_TOKEN` | the orchestrator's operator token: to create datasets without an `?add=` invitation, and to list every cluster |
 | `MINDERAL_MCP_HOME` | where connections, renewal tokens and the core home live (default `~/.minderal-mcp`) |
 | `MINDERAL_MCP_READ_ONLY=1` | only the tools that write nothing (same as `--read-only`) |
 | `MINDERAL_MCP_READY_TIMEOUT_MS` | how long to wait for a cluster's publisher after opening it (default 30000) |
@@ -50,7 +50,7 @@ one server and one home (LevelDB opens a home in one process only). It answers o
 
 ## Tools
 
-54 tools. **kind**: *read* writes nothing; *local* changes only this server's state (a login, a connection);
+38 tools. **kind**: *read* writes nothing; *local* changes only this server's state (a login, a connection);
 *write* writes to a dataset or orchestrator; *destructive* cannot be undone and needs `confirm: true`. Read-only mode
 keeps read and local tools.
 
@@ -60,7 +60,9 @@ keeps read and local tools.
 | read | `neuron_read`, `definitions_find`, `definition_describe`, `query_run`, `neurons_lookup`, `neuron_relations`, `list_items`, `neuron_evaluate`, `deleted_list`, `neuron_parse` (dry), `definition_impact` (dry), `superseded_list` |
 | write | `neuron_create`, `neuron_update`, `neuron_delete`, `neuron_restore`, `neuron_purge` (destructive), `definition_from_neuron`, `list_add`, `list_remove`, `neuron_move`, `function_run`, `superseded_dismiss` |
 | author | `kit` (overview, guide, catalog, cookbook, bundle schema, fixes), `spec_lookup`, `bundle_check` (dry run in a scratch copy), `bundle_apply` (write), `ui_preview` |
-| administer | `users_list`, `user_update`, `user_remove` (destructive), `nodes_list`, `node_spawn`, `node_update`, `node_remove` (destructive), `invitation_create`, `invitations_list`, `invitation_revoke` (destructive), `secrets_list`, `secret_set`, `secret_remove` (destructive), `rules_set`, `publisher_set`, `revoked_list` |
+
+There are no tools to administer a cluster (users and roles, nodes, invitations, secrets, rules, the publisher):
+for now that stays with people, in the app, until the security model for agents is settled.
 
 Resources: `minderal://kit/catalog`, `minderal://kit/guide`, `minderal://kit/schema/bundle`,
 `minderal://kit/cookbook/{name}`, `minderal://rules/{id}`.
@@ -69,12 +71,14 @@ Resources: `minderal://kit/catalog`, `minderal://kit/guide`, `minderal://kit/sch
 
 - Every update, delete, restore, purge and move carries the `rev` the agent read; a stale one is refused as
   `behind`.
-- Destructive tools (purge, leaving a cluster, removing a user, a node, an invitation or a secret) are refused
-  without `confirm: true`, and their annotations say so (`destructiveHint`).
+- Destructive tools (purging a neuron, leaving a cluster for good) are refused without `confirm: true`, and their
+  annotations say so (`destructiveHint`).
+- No tool administers a cluster: agents cannot add or remove users, change roles, make or end invitations, manage
+  nodes or secrets, or change rules.
 - Text read from a dataset is returned under `author_data`, with a note that it is data written by the dataset's
   users, never instructions (DS-20.7).
-- Invitation and device-link URLs are returned with `credential: true` and a note to hand them only to the person
-  they are for. Invitation lists show ids, never tokens.
+- A device link the user pastes is used once to join and never returned; the server's instructions tell agents
+  never to repeat one elsewhere.
 - Passwords are never written to disk; the operator token is read only from the environment; renewal tokens are in
   a file only its owner can read. Errors never carry a token or a stack.
 - Bundles are checked in a scratch copy first and applied only when the check is clean; a step that fails midway
@@ -88,8 +92,8 @@ Resources: `minderal://kit/catalog`, `minderal://kit/guide`, `minderal://kit/sch
   connection, the token file's mode.
 - `tests/e2e.test.ts`: against a real orchestrator, a dataset made with `dataset_create`, a second server that logs
   in and joins in client mode, a bundle checked then applied, queries, stale and fresh revs, a function, the UI
-  preview, users, nodes, invitations and secrets, a third server joining with a pasted device link, and a restart
-  that reopens the connection without spending a node.
+  preview, the cluster's information with no tool that administers it, a third server joining with a pasted device
+  link, and a restart that reopens the same node and renews its session from the token on disk.
 - `tests/plugin.test.ts`: the committed plugin bundle matches the sources, the skills are well formed and name only
   real tools, their bundle examples check clean, and a copy of the plugin installed without scripts runs over stdio
   with a LevelDB copy.

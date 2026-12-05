@@ -171,7 +171,7 @@ export class Connections {
     }
     await this.store.saveConnection(connection)
     this.open.set(connection.name, member)
-    // a session for the admin tools of the new cluster
+    // a session in the new cluster, for clusters_list and cluster_info
     await control.login(request.admin.username, request.admin.password).catch(() => undefined)
     return { connection, core: member }
   }

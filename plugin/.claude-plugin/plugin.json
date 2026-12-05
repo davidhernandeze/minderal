@@ -1,7 +1,7 @@
 {
   "name": "minderal",
   "version": "0.1.0",
-  "description": "Connect AI agents to Minderal datasets on a minderal orchestrator: query, write, author whole apps with checked bundles, and administer clusters, through the minderal-mcp server and five skills.",
+  "description": "Connect AI agents to Minderal datasets on a minderal orchestrator: query, write and author whole apps with checked bundles, through the minderal-mcp server and four skills.",
   "author": { "name": "Minderal" },
   "license": "UNLICENSED",
   "keywords": ["minderal", "database", "mcp", "neurons", "orchestrator"]

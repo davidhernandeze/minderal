@@ -4,14 +4,15 @@ import { cleanUp, connect, orchestrator, temporary, type Connected } from './sup
 
 /**
  * End to end against a real `minderal orchestrator`: an admin's server makes a dataset, a second server joins it in
- * client mode with a session, a third with a device link pasted by the user; they author, query, write and administer
- * it, and a restart opens the connection again without spending a node.
+ * client mode with a session, a third with a device link pasted by the user; they author, query and write it, and a
+ * restart opens the connection again without spending a node.
  */
 describe('minderal-mcp against an orchestrator', () => {
   let orch: { url: string; operator: string }
   let admin: Connected
   let agent: Connected
   let agentHome: string
+  let agentNode: string
   let cluster: string
   const ana = { MINDERAL_USERNAME: 'ana', MINDERAL_PASSWORD: 'ana-password-1' }
 
@@ -39,6 +40,7 @@ describe('minderal-mcp against an orchestrator', () => {
     expect(JSON.stringify(login)).not.toMatch(/renewal|token/)
     const connected = await agent.call('dataset_connect', { cluster, name: 'remote' })
     expect(connected).toMatchObject({ joined: true, connection: { name: 'remote', copy: false }, publisher: { online: true } })
+    agentNode = connected['node']['id']
     expect((await agent.call('datasets_list'))['datasets']).toEqual([expect.objectContaining({ name: 'remote', open: true })])
   })
 
@@ -82,51 +84,31 @@ describe('minderal-mcp against an orchestrator', () => {
     await expect.poll(async () => (await admin.call('neuron_read', { dataset: 'club', ids: [dune], view: 'values' }))['neurons'][0]['author_data']?.['values']?.['finished'], { timeout: 60_000, interval: 300 }).toBe(true)
   })
 
-  it('administers: users and nodes, invitations as credentials, and destructive tools only with confirm', async () => {
-    expect((await agent.call('users_list'))['users']).toEqual([expect.objectContaining({ username: 'ana', roles: ['admin'] })])
-    const nodes = (await agent.call('nodes_list'))['nodes']
-    expect(nodes.length).toBeGreaterThanOrEqual(3)
-    expect(nodes.filter((node: { name: string }) => node.name === 'minderal-mcp').length).toBe(2)
-    const invite = await agent.call('invitation_create', { kind: 'invite', roles: [] })
-    expect(invite).toMatchObject({ credential: true, url: expect.stringContaining('?invite='), note: expect.stringMatching(/credential/) })
-    const live = (await agent.call('invitations_list'))['invitations']
-    expect(JSON.stringify(live)).not.toContain(new URL(invite['url']).searchParams.get('invite'))
-    const id = live.find((one: { kind: string }) => one.kind === 'invite').id as string
-    expect(await agent.call('invitation_revoke', { invitation: id }, { error: true })).toMatchObject({ error: 'confirm_required' })
-    expect((await agent.call('invitation_revoke', { invitation: id, confirm: true }))['invitation']).toMatchObject({ id, kind: 'invite' })
-    expect((await agent.call('invitations_list'))['invitations'].some((one: { id: string }) => one.id === id)).toBe(false)
-    // a dataset invitation without the operator token: by an admin, only once the operator lets admins (CLI-2.5)
-    expect(await agent.call('invitation_create', { kind: 'add' }, { error: true })).toMatchObject({ error: 'not_permitted' })
-    expect((await admin.call('rules_set', { scope: 'orchestrator', rules: { admins_invite_datasets: true } }))['rules']).toMatchObject({ admins_invite_datasets: true })
-    expect(await agent.call('invitation_create', { kind: 'add' })).toMatchObject({ kind: 'add', cluster, credential: true, url: expect.stringContaining('?add=') })
-    await admin.call('rules_set', { scope: 'orchestrator', rules: { admins_invite_datasets: false } })
-    expect((await agent.call('cluster_info'))).toMatchObject({ cluster, caller: { username: 'ana', roles: ['admin'] } })
-    expect(await agent.call('secret_set', { name: 'api_key', value: 'not-for-agents-1234', description: 'The weather API' })).toEqual({ set: 'api_key' })
-    await expect.poll(async () => JSON.stringify((await agent.call('secrets_list'))['secrets']), { timeout: 30_000, interval: 300 }).toContain('api_key')
-    expect(JSON.stringify(await agent.call('secrets_list'))).not.toContain('not-for-agents-1234')
-    expect(await agent.call('secret_remove', { name: 'api_key' }, { error: true })).toMatchObject({ error: 'confirm_required' })
+  it('shows the cluster and the caller\'s roles, and has no tool that administers it', async () => {
+    expect(await agent.call('cluster_info')).toMatchObject({ cluster, caller: { username: 'ana', roles: ['admin'] } })
+    const names = (await agent.client.listTools()).tools.map((one) => one.name)
+    for (const name of ['users_list', 'user_remove', 'nodes_list', 'node_remove', 'invitation_create', 'invitation_revoke', 'secret_set', 'rules_set', 'publisher_set']) expect(names).not.toContain(name)
   })
 
   it('a third server joins with a device link the user pasted, without any password', async () => {
-    const link = await admin.call('invitation_create', { dataset: 'club', kind: 'link' })
+    // the user makes the device link in the app; here, with Ana's session through the control API
+    const link = await admin.ctx.control().deviceLink(cluster)
     const pasted = await connect({ MINDERAL_MCP_HOME: await temporary() })
-    const joined = await pasted.call('dataset_connect', { link: link['url'], name: 'pasted' })
+    const joined = await pasted.call('dataset_connect', { link: link.url, name: 'pasted' })
     expect(joined).toMatchObject({ joined: true, connection: { cluster, copy: false } })
     expect((await pasted.call('definitions_find', { name: 'member' }))['definitions']).toHaveLength(1)
-    expect(await pasted.call('dataset_connect', { link: link['url'] }, { error: true })).toMatchObject({ error: expect.any(String) })
+    expect(await pasted.call('dataset_connect', { link: link.url }, { error: true })).toMatchObject({ error: expect.any(String) })
     await pasted.close()
   })
 
   it('a restart opens the connection again without joining again: no node is spent', async () => {
-    const before = (await admin.call('nodes_list', { dataset: 'club' }))['nodes'].length
     await agent.close()
     const again = await connect({ MINDERAL_MCP_HOME: agentHome, MINDERAL_ORCHESTRATOR: orch.url })
     const reopened = await again.call('dataset_connect', { cluster })
-    expect(reopened).toMatchObject({ joined: false, connection: { name: 'remote' } })
+    expect(reopened).toMatchObject({ joined: false, connection: { name: 'remote' }, node: { id: agentNode } })
     expect((await again.call('definitions_find', { name: 'book' }))['definitions']).toHaveLength(1)
     // renewal from the token kept on disk: no password in this server
-    expect((await again.call('invitations_list'))['invitations']).toEqual(expect.any(Array))
-    expect((await admin.call('nodes_list', { dataset: 'club' }))['nodes'].length).toBe(before)
+    expect(await again.call('cluster_info', { cluster })).toMatchObject({ caller: { username: 'ana' } })
     agent = again
   })
 })

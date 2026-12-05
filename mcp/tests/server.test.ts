@@ -27,7 +27,7 @@ describe('the server without an orchestrator', () => {
   it('--read-only registers only the tools that write nothing', async () => {
     const server = await connect({ MINDERAL_MCP_HOME: await temporary(), MINDERAL_MCP_READ_ONLY: '1' })
     const names = (await server.client.listTools()).tools.map((one) => one.name)
-    for (const name of ['neuron_create', 'neuron_update', 'neuron_purge', 'bundle_apply', 'function_run', 'user_remove', 'secret_set', 'invitation_create']) expect(names).not.toContain(name)
+    for (const name of ['neuron_create', 'neuron_update', 'neuron_purge', 'bundle_apply', 'function_run', 'dataset_create', 'list_add', 'superseded_dismiss']) expect(names).not.toContain(name)
     for (const name of ['query_run', 'bundle_check', 'ui_preview', 'dataset_connect', 'orchestrator_login', 'kit']) expect(names).toContain(name)
   })
 
