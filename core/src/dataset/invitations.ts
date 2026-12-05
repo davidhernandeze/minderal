@@ -116,9 +116,13 @@ export async function makeInvitation(core: Core, target: InvitationTarget, passw
 
 /**
  * The command that starts a trusted node of a cluster with its invitation (cli.md CLI-7.1): run where the node lives, it
- * joins as trusted and keeps the node token it gets. The token is given with `=`, as one that starts with `-` needs.
+ * joins as trusted and keeps the node token it gets. Its one argument is the orchestrator's URL with the cluster and the
+ * token as parameters, in single quotes, so a shell keeps the `&` and the token whole.
  */
 export function nodeCommand(invitation: Invitation, cluster: string): string {
-  return `minderal node --orchestrator ${invitation.orchestrator} --cluster ${cluster} --token=${invitation.token}`
+  const url = new URL(invitation.orchestrator)
+  url.searchParams.set('cluster', cluster)
+  url.searchParams.set('token', invitation.token)
+  return `minderal node '${url.toString()}'`
 }
 

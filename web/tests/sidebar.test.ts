@@ -51,6 +51,9 @@ describe('core-ui.md UI-4.11: opening a favorite from the sidebar', () => {
   it('on a wide window the sidebar stands beside the main column and stays open', async () => {
     const { core, host, note } = await openAt(1300)
     expect(host.querySelector('[data-cell="sidebar"]')).not.toBeNull()
+    // dataset.md DS-23.31, DS-23.66: its close button is an icon button, the times drawn as lines, read as Close
+    const close = host.querySelector<HTMLButtonElement>('[data-cell="sidebar"] .icon-button[aria-label="Close"]')!
+    expect(close.querySelector('svg.icon-line')).not.toBeNull()
     const row = [...host.querySelectorAll<HTMLElement>('[data-cell="favorites"] .title-input')].find((one) => one.textContent?.includes('Kept'))!
     row.click()
     await expect.poll(async () => shows(core), { timeout: 10_000 }).toBe(note)

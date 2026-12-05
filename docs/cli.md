@@ -133,11 +133,14 @@ Nodes, trust and publishing are `cluster.md`; what nodes do for others is `capab
 
 ## §7 Nodes and processes
 
-- **CLI-7.1** `minderal node --orchestrator <url> --cluster <id> --token <invitation or node token> --capabilities
-  <ids>` runs one node: it joins with an invitation and keeps the node token it gets, or rejoins with that token.
-  `--no-copy` makes it a node without a copy.
-- **CLI-7.2** An orchestrator spawns its local nodes as child processes of its own, each with its own data directory
-  under its `--data`. It restarts a node that stops, after 1 second and then twice as long each time, up to 60 seconds,
+- **CLI-7.1** `minderal node '<url>?cluster=<id>&token=<invitation>' [--data <dir>]` runs one node. Its one argument
+  is the orchestrator's URL with two parameters, `cluster` and `token`; its one option is `--data` (CLI-1.3). On its first start it joins
+  with the invitation and keeps the node token it gets; afterwards it rejoins with that token, and the invitation in
+  the URL, used already, is ignored, as is one left out. It holds a copy, with every capability its runtime
+  implements but `acl@1` and `secrets@1`, which only a node its orchestrator spawns is given (CLI-7.2).
+- **CLI-7.2** An orchestrator spawns its local nodes as child processes of its own, each with `minderal node` and its
+  URL (CLI-7.1) and `--data`, its own data directory under the orchestrator's `--data`, and in the environment
+  variable `MINDERAL_NODE` a JSON object of what that node is: `name`; `capabilities`; and `copy`, whether it holds one. It restarts a node that stops, after 1 second and then twice as long each time, up to 60 seconds,
   back to 1 second once the node has run for 5 minutes. Stopping the orchestrator stops its nodes, each given 10
   seconds to close.
 - **CLI-7.3** A host that keeps the orchestrator itself running (systemd, Docker, a process manager) is the host's to
@@ -170,11 +173,10 @@ Authorization: Bearer Hk2…
 Ana's browser attaches her dataset (§6). The main node copies it, and her browser becomes a member she owns.
 
 ```
-$ minderal node --orchestrator https://minderal.example.org/q3v7kd2m5x9fjh4tn6pa8wc0rz --cluster 8b0c… \
-    --token Zt8… --capabilities database@1,fetch@1,secrets@1
+$ minderal node 'https://minderal.example.org/q3v7kd2m5x9fjh4tn6pa8wc0rz?cluster=8b0c…&token=Zt8…'
 ```
-A CLI node joining with a trusted-node invitation (`?trust=Zt8…`), which Ana made as an admin. It holds a copy, is
-trusted, and receives secrets once Ana approves it.
+A CLI node joining with a trusted-node invitation (`?trust=Zt8…`), which Ana made as an admin and copied from the
+app's `+ Node` (`core-ui.md` UI-7.3). It holds a copy and is trusted.
 
 ## Rationale
 

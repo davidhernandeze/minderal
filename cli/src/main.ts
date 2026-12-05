@@ -4,7 +4,7 @@ import { ControlApi, type Listen } from './api.js'
 import { option, parseArgs, type Parsed } from './args.js'
 import { ClusterHost } from './host.js'
 import { logger } from './log.js'
-import { runNode } from './node.js'
+import { nodeLink, runNode, spawnedNode } from './node.js'
 import { OrchestratorState } from './state.js'
 
 /**
@@ -14,7 +14,7 @@ import { OrchestratorState } from './state.js'
 const USAGE = `minderal orchestrator [--data <dir>] [--host <host>] [--port <port>] [--public-url <url>]
 minderal orchestrator token --reset [--data <dir>]
 minderal orchestrator invite [--data <dir>]
-minderal node --orchestrator <url> --cluster <id> --token=<token> [--capabilities <ids>] [--no-copy] [--name <name>] [--data <dir>]`
+minderal node '<orchestrator url>?cluster=<id>&token=<token>' [--data <dir>]`
 
 /** CLI-1.3: `./minderal-data` unless `--data` names another directory. */
 function dataDir(parsed: Parsed): string {
@@ -76,23 +76,34 @@ async function orchestrator(parsed: Parsed, out: (line: string) => void): Promis
   return -1
 }
 
-/** CLI-7.1: one node of one cluster, until it is stopped. */
+/**
+ * CLI-7.1: one node of one cluster, until it is stopped, from one URL: the orchestrator's, with the cluster and the token
+ * as its parameters, and `--data`, where it keeps its state (CLI-1.3). A node its orchestrator spawns is given its name,
+ * its capabilities and whether it holds a copy in `MINDERAL_NODE` (CLI-7.2); any other has everything its runtime
+ * implements.
+ */
 async function node(parsed: Parsed, out: (line: string) => void): Promise<number> {
-  const orchestratorUrl = option(parsed, 'orchestrator')
-  const cluster = option(parsed, 'cluster')
-  if (orchestratorUrl === undefined || cluster === undefined) throw new Error(USAGE)
+  const [, given, ...rest] = parsed.words
+  if (given === undefined || rest.length > 0 || [...parsed.options.keys()].some((name) => name !== 'data') || parsed.options.get('data') === true) throw new Error(USAGE)
+  let link: ReturnType<typeof nodeLink>
+  try {
+    link = nodeLink(given)
+  } catch (error) {
+    throw new Error(`${error instanceof Error ? error.message : String(error)}\n${USAGE}`)
+  }
+  const spawned = spawnedNode(process.env['MINDERAL_NODE'])
   const dir = dataDir(parsed)
   const log = logger(dir, 'node')
-  const capabilities = option(parsed, 'capabilities')?.split(',').map((id) => id.trim()).filter((id) => id !== '')
+  const cluster = link.cluster
   const running = await runNode(
     {
-      orchestrator: orchestratorUrl,
+      orchestrator: link.orchestrator,
       cluster,
-      token: option(parsed, 'token'),
-      capabilities,
-      copy: parsed.options.get('no-copy') !== true,
+      token: link.token,
+      capabilities: spawned?.capabilities,
+      copy: spawned?.copy ?? true,
       data: dir,
-      name: option(parsed, 'name'),
+      name: spawned?.name,
     },
     log,
   )

@@ -18,6 +18,34 @@ export interface NodeOptions {
   readonly name: string | undefined
 }
 
+/** CLI-7.1: the orchestrator, the cluster and the token of a node's URL; the token may be left out once it joined. */
+export function nodeLink(given: string): { orchestrator: string; cluster: string; token: string | undefined } {
+  let url: URL
+  try {
+    url = new URL(given)
+  } catch {
+    throw new Error(`Not a URL: ${given}`)
+  }
+  const cluster = url.searchParams.get('cluster')
+  if (cluster === null || cluster === '') throw new Error('The URL names no cluster')
+  const token = url.searchParams.get('token')
+  return { orchestrator: `${url.origin}${url.pathname.replace(/\/+$/, '')}`, cluster, token: token === null || token === '' ? undefined : token }
+}
+
+/** CLI-7.2: what an orchestrator gives a node it spawns, in `MINDERAL_NODE`. */
+export interface SpawnedNode {
+  readonly name: string
+  readonly capabilities: readonly string[]
+  readonly copy: boolean
+}
+
+export function spawnedNode(value: string | undefined): SpawnedNode | undefined {
+  if (value === undefined || value === '') return undefined
+  const parsed = JSON.parse(value) as Partial<SpawnedNode>
+  if (typeof parsed.name !== 'string' || !Array.isArray(parsed.capabilities) || typeof parsed.copy !== 'boolean') throw new Error('MINDERAL_NODE is not what an orchestrator gives')
+  return parsed as SpawnedNode
+}
+
 export interface RunningNode {
   readonly core: Core
   stop(): Promise<void>

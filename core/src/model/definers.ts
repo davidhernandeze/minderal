@@ -547,7 +547,7 @@ const panesCode: Code = (_set, all) => {
             zoom_in: { '@order': 1, 'core:ui-zoom': { '@direction': 'in' } },
             theme: { '@order': 2, 'core:ui-theme-switch': {} },
             space: { '@order': 3, '@x_size': 0 },
-            close: { '@order': 4, 'core:ui-button': { '@icon': 'times', '@text': '', '@click': sidebarHidden(true) } },
+            close: { '@order': 4, 'core:ui-icon-button': { '@icon': 'times', '@label': 'Close', '@click': sidebarHidden(true) } },
           },
         },
         // the favorites: a click opens one in the workspace in focus; its buttons, on a new tab or on a new pane

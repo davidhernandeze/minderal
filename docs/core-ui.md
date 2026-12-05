@@ -270,7 +270,7 @@ The first case of `grid-cases.json`, the titled list, in a browser.
   and keeps no session. A wrong password, or a refusal, shows in it and makes nothing. What it gives is shown there once,
   as this app's join link (`app.md` APP-7.1), to copy, and is never written to the dataset, where it would replicate;
   for a trusted node, which only `minderal node` joins with (`cli.md` CLI-5.4), it is the command that starts that node,
-  `minderal node --orchestrator <url> --cluster <id> --token=<invitation>` (CLI-7.1), to copy and run where the node
+  `minderal node '<url>?cluster=<id>&token=<invitation>'` (CLI-7.1), in single quotes for a shell, to copy and run where the node
   lives. Done, its close button, or Escape closes it.
 
 ### Rationale

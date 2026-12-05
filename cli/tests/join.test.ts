@@ -115,14 +115,18 @@ describe('cli.md CLI-5.4, CLI-7.1, app.md APP-8.2: connecting a trusted node', (
     const invitation = await makeInvitation(ana, 'node', 'ana-password-1')
     expect(invitation.kind).toBe('trust')
     const command = nodeCommand(invitation, cluster)
-    expect(command).toBe(`minderal node --orchestrator ${invitation.orchestrator} --cluster ${cluster} --token=${invitation.token}`)
-    // the command as it is given, run where the node lives: its own data, and a name to find it by
-    const [program, ...args] = command.split(' ')
-    expect(program).toBe('minderal')
-    const node = spawn(tsx, [main, ...args, '--name', 'server-3', '--data', await data()], { cwd: root })
+    // one argument: the orchestrator's URL with the cluster and the token, quoted for a shell
+    const quoted = /^minderal node '([^']+)'$/.exec(command)
+    expect(quoted).not.toBeNull()
+    const url = new URL(quoted![1]!)
+    expect([`${url.origin}${url.pathname}`, url.searchParams.get('cluster'), url.searchParams.get('token')]).toEqual([invitation.orchestrator, cluster, invitation.token])
+    // the command as it is given, run where the node lives, which keeps its data there
+    const before = new Set(ana.cluster.nodes.map((one) => one.id))
+    const node = spawn(tsx, [main, 'node', quoted![1]!], { cwd: await data() })
     running.push(node)
-    await expect.poll(() => ana.cluster.nodes.find((one) => one.name === 'server-3')?.trusted, slowly).toBe(true)
-    const id = ana.cluster.nodes.find((one) => one.name === 'server-3')!.id
+    const added = () => ana.cluster.nodes.find((one) => !before.has(one.id))
+    await expect.poll(() => added()?.trusted, slowly).toBe(true)
+    const id = added()!.id
     await expect.poll(() => ana.cluster.isOnline(id), slowly).toBe(true)
     // a wrong password makes none
     await expect(makeInvitation(ana, 'node', 'not her password')).rejects.toThrow(/log in/)

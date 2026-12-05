@@ -5,6 +5,7 @@ import { aclCapability, asServerCore, secretsCapability, spawnCapability, type E
 import type { ClusterRecord, Invitation, LocalNode, OrchestratorState } from './state.js'
 import { Supervisor } from './supervisor.js'
 import { hashToken } from './tokens.js'
+import type { SpawnedNode } from './node.js'
 
 /** An error a route answers with: its status, a code, and why. */
 export class ApiError extends Error {
@@ -416,26 +417,16 @@ export class ClusterHost {
   }
 
   private start(hosted: Hosted, node: LocalNode, invitation: string | undefined): void {
-    const args = [
-      ...this.nodeCommand.args,
-      'node',
-      '--orchestrator',
-      this.url,
-      '--cluster',
-      hosted.record.id,
-      '--data',
-      node.dir,
-      '--name',
-      node.name,
-      '--capabilities',
-      node.capabilities.join(','),
-      ...(node.copy ? [] : ['--no-copy']),
-      // the invitation only for the first start: afterwards the node has its own token (CLI-7.1)
-      // a token may start with '-', so it goes after '='
-      ...(invitation === undefined ? [] : [`--token=${invitation}`]),
-    ]
+    // its URL, as any node's (CLI-7.1): the invitation only for the first start, afterwards it has its own token
+    const link = new URL(this.url)
+    link.searchParams.set('cluster', hosted.record.id)
+    if (invitation !== undefined) link.searchParams.set('token', invitation)
+    // its own data directory under the orchestrator's (CLI-7.2)
+    const args = [...this.nodeCommand.args, 'node', link.toString(), '--data', node.dir]
+    // its name, its capabilities and whether it holds a copy (CLI-7.2)
+    const spawned: SpawnedNode = { name: node.name, capabilities: node.capabilities, copy: node.copy }
     // a node outlives no orchestrator, even one that was killed: it watches for it (CLI-7.2)
-    const supervisor = new Supervisor({ command: this.nodeCommand.command, args, env: { MINDERAL_ORCHESTRATOR_PID: String(process.pid) }, log: join(this.dataDir, 'logs', `node-${hosted.record.id}-${node.name}.log`) })
+    const supervisor = new Supervisor({ command: this.nodeCommand.command, args, env: { MINDERAL_ORCHESTRATOR_PID: String(process.pid), MINDERAL_NODE: JSON.stringify(spawned) }, log: join(this.dataDir, 'logs', `node-${hosted.record.id}-${node.name}.log`) })
     hosted.supervisors.push(supervisor)
     supervisor.start()
   }

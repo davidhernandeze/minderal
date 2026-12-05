@@ -399,7 +399,7 @@ describe('dataset.md DS-23.31, DS-29.15, DS-29.16: the app, its panes and their 
     expect([split.panes.length, split.pane, await focused()]).toEqual([2, split.panes[1]!.id, split.panes[1]!.workspace])
     expect(await shows(await focused())).toBe(note.id)
     // the close button closes it again
-    const close = all((await sidebar(80))!).find((one) => one.ui === 'core:ui-button' && one.attributes['@icon'] === 'times')!
+    const close = all((await sidebar(80))!).find((one) => one.ui === 'core:ui-icon-button' && one.attributes['@icon'] === 'times')!
     expect((await core.ui.run(close.attributes['@click'] ?? null)).ok).toBe(true)
     expect(await sidebar(80)).toBeUndefined()
   })

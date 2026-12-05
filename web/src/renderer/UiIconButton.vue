@@ -2,15 +2,15 @@
 import type { Element } from '@minderal/core'
 import { computed } from 'vue'
 import { useRenderer } from './context'
-import { EMOJIS, UI_ICONS } from './emojis'
+import { EMOJIS, LINES, UI_ICONS } from './emojis'
 import { opens } from './events'
 import Emoji from './Emoji.vue'
 import UiGlyph from './UiGlyph.vue'
 import { runsStep, useRuns } from './runs'
 
 /**
- * An icon button (dataset.md DS-23.66): its short text, such as +, then its icon, with no border. A UI icon is drawn in
- * the theme's `@icon`, `@icon_hover` under the pointer, and `@icon_on` while it is on; an emoji with no UI form in its
+ * An icon button (dataset.md DS-23.66): its short text, such as +, then its icon, with no border. A UI icon, or a control
+ * such as `times` drawn as lines (DS-23.58), is drawn in the theme's `@icon`, `@icon_hover` under the pointer, and `@icon_on` while it is on; an emoji with no UI form in its
  * own colors. It is read as its `@label`, and runs its event as a button does (DS-23.24).
  */
 const props = defineProps<{ element: Element }>()
@@ -42,6 +42,7 @@ function click(): void {
   >
     <span v-if="text !== ''" class="text">{{ text }}</span>
     <UiGlyph v-if="icon && UI_ICONS[icon]" :name="icon" />
+    <svg v-else-if="icon && LINES[icon]" class="icon-line" viewBox="0 0 16 16" aria-hidden="true"><path :d="LINES[icon]" /></svg>
     <Emoji v-else-if="icon && EMOJIS[icon]" :name="icon" />
   </button>
 </template>
@@ -69,6 +70,14 @@ function click(): void {
 }
 .icon-button.on {
   color: var(--icon-on, var(--accent));
+}
+.icon-button .icon-line {
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 .icon-button:disabled {
   opacity: 0.35;

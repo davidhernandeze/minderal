@@ -1,4 +1,5 @@
 import { execSync, spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { attachDataset, createDataset, joinDataset } from '@minderal/core'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -116,19 +117,27 @@ describe('capabilities.md §4 acl@1 and cli.md §5 invitations', () => {
     const link = await call(`${endpoint}/link`, 'POST', session)
     const linked = await call(`${endpoint}/_minderal/join`, 'POST', link.json['token'] as string, { node: { name: 'x', runtime: 'nodejs', coreVersion: '0', capabilities: ['acl@1'] } })
     expect(linked.status).toBe(403)
-    // minderal node joins with it, holding a copy, and keeps its token: stopped and started again, it rejoins
+    // minderal node joins with its one URL, the orchestrator's with the cluster and the token, holding a copy where
+    // --data says, and keeps its token: stopped and started again, it rejoins; it takes no other option
     const dir = await data()
-    const args = [main, 'node', '--orchestrator', started.url, '--cluster', cluster, `--token=${trust.json['token'] as string}`, '--capabilities', 'database@1,fetch@1', '--name', 'server-2', '--data', dir]
+    const url = new URL(started.url)
+    url.searchParams.set('cluster', cluster)
+    url.searchParams.set('token', trust.json['token'] as string)
+    expect((await run(['node', url.toString(), '--name', 'x'])).code).not.toBe(0)
+    const before = new Set(ana.cluster.nodes.map((one) => one.id))
+    const args = [main, 'node', url.toString(), '--data', dir]
     const node = spawn(tsx, args, { cwd: root })
     running.push(node)
-    await expect.poll(() => ana.cluster.nodes.find((one) => one.name === 'server-2')?.trusted, slowly).toBe(true)
-    const id = ana.cluster.nodes.find((one) => one.name === 'server-2')?.id as string
+    const added = () => ana.cluster.nodes.find((one) => !before.has(one.id))
+    await expect.poll(() => added()?.trusted, slowly).toBe(true)
+    const id = added()!.id
     await expect.poll(() => ana.cluster.isOnline(id), slowly).toBe(true)
+    expect(existsSync(join(dir, 'logs'))).toBe(true)
     expect(await stopped(node)).toBe(0)
     const again = spawn(tsx, args, { cwd: root })
     running.push(again)
     await expect.poll(() => ana.cluster.isOnline(id), slowly).toBe(true)
-    expect(ana.cluster.nodes.filter((one) => one.name === 'server-2')).toHaveLength(1)
+    expect(ana.cluster.nodes.filter((one) => !before.has(one.id))).toHaveLength(1)
     // CLI-4.2: the cluster protocol needs a node's token, and a node speaks for itself alone
     expect((await call(`${endpoint}/_changes`, 'GET')).status).toBe(401)
     expect((await call(`${endpoint}/_changes`, 'GET', newToken())).status).toBe(403)
@@ -147,7 +156,7 @@ describe('cli.md §8 persistence', () => {
     expect(await stopped(started.child)).toBe(0)
     await expect.poll(() => ana.cluster.isOnline(main), slowly).toBe(false)
     // CLI-7.2: stopping the orchestrator stopped its nodes
-    await expect.poll(() => execSync('ps -ax -o command').toString().split('\n').filter((line) => line.includes(join(dir, 'nodes'))), slowly).toEqual([])
+    await expect.poll(() => execSync('ps -ax -o command').toString().split('\n').filter((line) => line.includes(`cluster=${ana.datasetId}`)), slowly).toEqual([])
     const invited = await run(['orchestrator', 'invite', '--data', dir])
     const add = invited.out.trim().split(/\s+/).pop() as string
     const restarted = await orchestrator(dir, ['--port', port])

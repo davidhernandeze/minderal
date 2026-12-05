@@ -3851,7 +3851,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   has no icon; `@label`, a nullable
   `core:string`, what it is read as and its tooltip; and `@on`, a `core:boolean`, `false` by default. It runs its
   `@click` as any button does (DS-23.24). A core UI draws it with no border and no background: its text, then its
-  icon, a UI icon (DS-23.58) in the theme's `@icon`, `@icon_hover` under the pointer, and `@icon_on` while it is on.
+  icon, a UI icon or a control (DS-23.58), in the theme's `@icon`, `@icon_hover` under the pointer, and `@icon_on` while it is on.
   The zoom buttons and the theme switch (`core-ui.md` UI-2.2, UI-5.2) are drawn as icon buttons, the switch on while
   the device is dark.
 
@@ -4076,7 +4076,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
     With more than one, `panes` is `@resizable` (DS-23.59).
   - **The sidebar.** `@hidden` while `@sidebar_hidden`, with the background `@surface` and the standard padding: from
     `md` the first column of the frame, below `md` a fixed child over all of it (DS-23.47). On top, the settings of this device, a `core:ui-zoom` out and one in and a `core:ui-theme-switch`
-    (`core-ui.md` UI-2.2, UI-5.2), and at the end a button of the `times` icon that sets `@sidebar_hidden` to `true`.
+    (`core-ui.md` UI-2.2, UI-5.2), and at the end an icon button (`core:ui-icon-button`) of the `times` icon, labelled `Close`, that sets `@sidebar_hidden` to `true`.
     Below, scrolling down, the favorites, the items of `${core:widget-favorites.core:list}` with `@each` (DS-23.22),
     so their steps run on the app: each a row of its icon and its name, a click on which runs `open`, and two icon
     buttons (DS-23.66), the `tab` icon, which runs `open_in_tab`, and `+` and the `pane` icon, which runs

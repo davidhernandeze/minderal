@@ -89,9 +89,10 @@ describe('core-ui.md UI-7.2, UI-7.3: a node\'s status, and invitations', () => {
     await userEvent.keyboard('ana-password-1{Enter}')
     await until(() => host.querySelector('.invite-modal .command') !== null, 30_000)
     const command = (host.querySelector('.invite-modal .command') as HTMLTextAreaElement).value
-    const match = /^minderal node --orchestrator (\S+) --cluster (\S+) --token=(\S+)$/.exec(command)
-    expect(match?.[2]).toBe(inject('joinCluster'))
-    expect(await inspectInvitation({ orchestrator: match![1]!, kind: 'trust', token: match![3]! })).toEqual({ kind: 'trust', cluster: inject('joinCluster') })
+    // one argument: the orchestrator's URL with the cluster and the token
+    const url = new URL(/^minderal node '([^']+)'$/.exec(command)![1]!)
+    expect(url.searchParams.get('cluster')).toBe(inject('joinCluster'))
+    expect(await inspectInvitation({ orchestrator: `${url.origin}${url.pathname}`, kind: 'trust', token: url.searchParams.get('token')! })).toEqual({ kind: 'trust', cluster: inject('joinCluster') })
     expect([...host.querySelectorAll('.invite-modal .actions button')].map((one) => one.textContent?.trim())).toContain('Copy the command')
   })
 
