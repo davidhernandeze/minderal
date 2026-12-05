@@ -34,7 +34,8 @@ describe('cli.md §6 attaching a dataset', () => {
     // the owner comes once the orchestrator recorded it, after the main node made the admin
     await expect.poll(async () => (await ana.dataset.read(own as string))?.stored, slowly).toMatchObject({ owner: admin, trusted: false })
     const [mainNeuron] = await ana.dataset.lookup('core:node', 'node_id', main?.id as string)
-    expect((await ana.dataset.read(mainNeuron as string))?.stored).toMatchObject({ trusted: true, runtime: 'nodejs' })
+    // its picture by its runtime (dataset.md DS-27.10)
+    expect((await ana.dataset.read(mainNeuron as string))?.stored).toMatchObject({ trusted: true, runtime: 'nodejs', '@icon': 'laptop' })
     // what Ana wrote before is the dataset's still, and what she writes now as herself is published (CL-6.8)
     expect((await ana.dataset.read(note.id))?.stored['text']).toBe('before attaching')
     ana.actAs(admin)

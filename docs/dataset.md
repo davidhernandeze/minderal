@@ -4111,7 +4111,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
     shows, filling the rest. What it shows lays itself out, its title, padding and scrolling included, as a widget does
     (DS-26.19), so the panel adds none. The panel is never wider than 48 rem, centered (DS-23.64), so its breadcrumb
     and what it shows stand in one column whatever the window, wide enough for a widget that lays out side by side
-    from `md` (DS-23.38), such as the cluster widget (DS-28.13).
+    from `md` (DS-23.38), such as the cluster's view (DS-28.13).
 
   ```json
   { "@extends": "core:ui-grid", "@x_slots": 1, "@y_slots": 0, "@gap": 0,
@@ -5215,6 +5215,18 @@ here is about UI alone.
   - **Its own way.** A widget gives a field the cell to show it in instead through `inputs`, so it says how its
     nested widgets show: a checklist's tasks are each a task's own row (DS-28.4). A cell that is `@hidden` shows no
     field. A core UI keeps no box around these inputs (DS-23.61).
+- **DS-26.22** `core:define-ui-view` defines `core:ui`: any neuron laid out as a widget is, its parts read, never
+  edited. Its parameters are `@icon` and `@title`, nullable texts; `@actions`, a `core:element-list`, `[]`; `@content`
+  and `@aside`, nullable elements; and `@scroll_y`, a `core:boolean`, `true`. On top, its icon and its title, a
+  `core:ui-title`, and its options at the end of that line, as DS-26.19 lays out a widget's; below, its content, and
+  from `md` its aside beside it. `core:define-ui-widget` lays a widget out the same way, its name a
+  `core:ui-title-input` and its icon opening the icon selector (DS-28.10), with `+ Field` among its options.
+  A definer that extends it gives a kind of neuron its own view with the defaults of its parameters, such as:
+  ```json
+  { "_id": "core:define-ui-user", "@extends": "core:define-ui-view",
+    "@fields": { "@icon": { "@default": "${core:icon()}" }, "@title": { "@default": "${username}" },
+      "@content": { "@default": "…its roles, and the nodes it owns…" } } }
+  ```
 
 ### Examples
 
@@ -5322,6 +5334,22 @@ say which of them may write its neurons. Logging in, passwords and tokens are `c
   author of the update, in the same group (`cluster.md` CL-8.1).
 - **DS-27.9** `@triggered_by`, a field of `core:neuron-log` (`core:user`, nullable), is the user whose write or run
   added the entry; `null` for `system` or no author.
+
+### Views
+
+- **DS-27.10** `core:user`, `core:node`, `core:capability` and `core:cluster` each show as a view of their own
+  (DS-26.22), one neuron with no widget of it, read, never edited, as only `system` writes them (DS-27.6). A
+  user, a node and a capability are named by their `core:string`, their username, name and id; `core:cluster`, which
+  has none, has the `@name` `Cluster`, which names it wherever it is listed, as among the favorites (DS-23.57). Each
+  has an `@icon` field, a `core:icon`
+  (DS-23.58), whose default the definition gives: `person` for a user, `laptop` for
+  a node, `star` for a capability and `cluster` for the cluster. The main node gives a node the icon of its runtime,
+  `phone` for a browser and `laptop` for any other (`cli.md` CLI-6.2). Their views, each its icon and its name on top:
+  - `core:define-ui-user`: its roles, and the `core:node` neurons it owns, each a row of its icon and its name;
+  - `core:define-ui-node`: its runtime, its owner, whether it is trusted and its node id, and its capabilities;
+  - `core:define-ui-capability`: whether it is enabled, and the roles that may use it;
+  - `core:define-ui-cluster`: the cluster (DS-28.13).
+  Each value is a `core:ui-readonly` (DS-23.68), its label above it.
 
 ### Examples
 
@@ -5459,16 +5487,16 @@ extend them.
 - **DS-28.12** `core:widget-graph`, named `Graph`, its `@icon` `cluster`: its fields `center`, a nullable relation,
   `nodes_of`, a nullable `core:def-id`, and `presence`, a `core:boolean`, `false`, are those of its `core:ui-graph`
   (DS-23.69), which fills its content.
-- **DS-28.13** `core:widget-cluster`, named `Cluster`, its `@icon` `cluster`, is the cluster of the dataset. It holds
-  `core:cluster`, `core:widget-graph` and `core:list`, its cards, each a `core:widget-readonly`, keyed by their types.
-  Its `core:ui` is `core:define-ui-widget` with no `+ Field`; its actions are four `core:ui-invite`s, `+ User`,
-  `+ Admin`, `+ Dataset` and `+ Node` (`core-ui.md` UI-7.3); its content, below `md`, its graph, 16 rem tall, then its cards and
-  then its users, one under another, and from `md` its cards, its graph, twice as wide, and its users side by side.
-  Its cards and its graph show what its `core:widget-graph` and its cards say, with `@presence`; its users are a
-  `core:ui-grid-list` of the `core:user` neurons by `username`, each a row of the `person` icon, the username and
-  the roles. The main node makes it once, as `system`, when it sets the cluster up (`cli.md` CLI-6.2): its graph, `Nodes`,
-  of `core:node` around it, its cards `Orchestrator`, `Main node`, `Nodes`, `Users` and `Max nodes per user`, and it
-  among the app's favorites, after the home. A new widget does not offer it as a kind (DS-28.9).
+- **DS-28.13** The cluster of the dataset shows as its `core:cluster` neuron's own view (DS-27.10), with no widget of
+  it: `core:define-ui-cluster`, its title `Cluster` and its icon `cluster`. Its options are four `core:ui-invite`s,
+  `+ User`, `+ Admin`, `+ Dataset` and `+ Node` (`core-ui.md` UI-7.3). Its content, below `md`, is its graph, 16 rem
+  tall, then its cards and then its users, one under another; from `md`, its cards, its graph, twice as wide, and its
+  users side by side. Its graph is a `core:ui-graph` (DS-23.69) with the cluster at its center and the `core:node`
+  neurons around it, with `@presence`. Its cards are `core:ui-readonly` values (DS-23.68): `Orchestrator`,
+  `Main node` and `Max nodes per user` read the cluster's fields, and `Nodes` and `Users` count the neurons of
+  `core:node` and `core:user`. Its users are a `core:ui-grid-list` of the `core:user` neurons by `username`, each a
+  row of its icon, its username and its roles. The main node adds the cluster to the app's favorites once, as
+  `system`, after the home, when it sets the cluster up (`cli.md` CLI-6.2).
 
 ### The recommended template
 

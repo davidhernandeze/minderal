@@ -91,26 +91,20 @@ describe('app.md APP-8.2, cli.md CLI-2.5: invitations an admin makes through the
   })
 })
 
-describe('dataset.md DS-28.13: the cluster widget its main node makes', () => {
-  it('Cluster, after the home among the favorites: its cards, its graph of nodes around the cluster, once', { timeout: 120_000 }, async () => {
+describe('dataset.md DS-28.13: the cluster among the favorites, as its main node sets it up', () => {
+  it('the cluster, after the home among the favorites, once, shown as its own view', { timeout: 120_000 }, async () => {
     const { ana } = await attached()
-    const widgetOf = async () => (await ana.dataset.query({ '@extends': 'core:query-table', '@from': 'core:widget-cluster' })).ids
-    await expect.poll(async () => (await widgetOf()).length, { timeout: 30_000 }).toBe(1)
-    const [widget] = await widgetOf()
-    const stored = (await ana.dataset.read(widget!))!.stored
-    const cluster = (await ana.dataset.query({ '@extends': 'core:query-table', '@from': 'core:cluster' })).ids[0]
-    expect(stored['core:cluster']).toBe(cluster)
-    await expect.poll(async () => (await ana.dataset.read(stored['core:widget-graph'] as string))?.stored, { timeout: 30_000 }).toMatchObject({ '@name': 'Nodes', center: widget, nodes_of: 'core:node', presence: true })
-    const cards = await Promise.all((await ana.dataset.children(stored['core:list'] as string, {})).items.map(async (entry) => (await ana.dataset.read((await ana.dataset.read(entry.id))?.stored['@item'] as string))?.stored['@name']))
-    expect(cards).toEqual(['Orchestrator', 'Main node', 'Nodes', 'Users', 'Max nodes per user'])
+    const clusterOf = async () => (await ana.dataset.query({ '@extends': 'core:query-table', '@from': 'core:cluster' })).ids
+    await expect.poll(async () => (await clusterOf()).length, { timeout: 30_000 }).toBe(1)
+    const [cluster] = await clusterOf()
     // the favorites: the home, then the cluster
     const favorites = (await ana.dataset.read(ana.ui.appId))?.stored['core:widget-favorites'] as string
     const kept = (await ana.dataset.read(favorites))?.stored['core:list'] as string
-    const items = await Promise.all((await ana.dataset.children(kept, {})).items.map(async (entry) => (await ana.dataset.read(entry.id))?.stored['@item']))
-    expect(items).toHaveLength(2)
-    expect(items[1]).toBe(widget)
-    // its name by default, and its icon
-    expect((await ana.dataset.represent(widget!, 'core:icon')).ok).toBe(true)
+    const items = async () => Promise.all((await ana.dataset.children(kept, {})).items.map(async (entry) => (await ana.dataset.read(entry.id))?.stored['@item']))
+    await expect.poll(async () => (await items()).length, { timeout: 30_000 }).toBe(2)
+    expect((await items())[1]).toBe(cluster)
+    // its icon, from its definition (DS-27.13), and no widget of it: it is its own view
+    expect(await ana.dataset.represent(cluster!, 'core:icon')).toMatchObject({ ok: true, value: { value: 'cluster' } })
   })
 })
 

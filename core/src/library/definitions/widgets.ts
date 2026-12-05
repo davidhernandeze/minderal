@@ -187,7 +187,7 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
             '@where': {
               'core:chain()': { '@contains': 'core:widget' },
               'core:representation-keys()': { '@contains': 'core:ui' },
-              '@none': [{ 'core:chain()': { '@contains': 'core:widget-blank' } }, { 'core:chain()': { '@contains': 'core:widget-cluster' } }],
+              '@none': [{ 'core:chain()': { '@contains': 'core:widget-blank' } }],
             },
             '@order_by': ['@name'],
           },
@@ -239,96 +239,6 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
           '@x_slots': 1,
           '@y_slots': 0,
           '@children': { graph: { '@y_size': 0, 'core:ui-graph': { '@center': '${center.core:neuron-id()}', '@nodes_of': '${nodes_of}', '@presence': '${presence}' } } },
-        },
-      },
-    },
-  },
-  {
-    // DS-28.13: the cluster of the dataset, as its main node made it (cluster.md CL-1.8): what can be read of it in
-    // cards, its nodes as a graph around the orchestrator, its users, and the invitations an admin makes
-    _id: 'core:widget-cluster',
-    '@extends': 'core:widget',
-    '@name': 'Cluster',
-    '@description': 'The cluster of the dataset: its nodes, its users, and its invitations.',
-    '@fields': {
-      '@icon': { '@default': 'cluster' },
-      'core:cluster': { '@nullable': true },
-      'core:widget-graph': { '@nullable': true },
-      // its cards, each a read-only value (DS-28.11)
-      'core:list': { '@nullable': true },
-    },
-    '@to': {
-      'core:ui': {
-        '@extends': 'core:define-ui-widget',
-        '@add_field': false,
-        // core-ui.md UI-7.3: each asks for the password of this node's user
-        '@actions': [
-          { '@extends': 'core:ui-invite', '@target': 'user', '@text': '+ User' },
-          { '@extends': 'core:ui-invite', '@target': 'admin', '@text': '+ Admin' },
-          { '@extends': 'core:ui-invite', '@target': 'dataset', '@text': '+ Dataset' },
-          { '@extends': 'core:ui-invite', '@target': 'node', '@text': '+ Node' },
-        ],
-        '@content': {
-          '@extends': 'core:define-ui-responsive',
-          'core:area-threshold-dictionary': {
-            // below md, one under another: the graph, the cards, the users
-            'core:area-threshold': {
-              '@extends': 'core:ui-grid',
-              '@x_slots': 1,
-              '@y_slots': 0,
-              '@gap': 1,
-              '@children': {
-                graph: { '@height': 16, 'core:ui-graph': { '@center': '${core:widget-graph.center.core:neuron-id()}', '@nodes_of': '${core:widget-graph.nodes_of}', '@presence': true } },
-                cards: {
-                  '@order': 1,
-                  'core:ui-grid-list': {
-                    '@of': '${core:list}',
-                    'core:ui-grid-row': { value: { '@extends': 'core:ui-readonly', '@label': '${@name}', '@neuron': '${of.core:neuron-id()}', '@field': '${field}', '@count_of': '${count_of}' } },
-                  },
-                },
-                users: {
-                  '@order': 2,
-                  'core:ui-grid-list': {
-                    '@of': { '@extends': 'core:query-table', '@from': 'core:user', '@order_by': ['username'] },
-                    '@each': 'user',
-                    'core:ui-grid-row': {
-                      icon: { '@extends': 'core:ui-icon', '@icon': 'person', '@text': '' },
-                      name: { '@extends': 'core:ui-text', '@order': 1, '@text': '${user.username}' },
-                      roles: { '@extends': 'core:ui-text', '@order': 2, '@text': '${user.roles}', '@font_size': 0.75, '@color': '@neutral' },
-                    },
-                  },
-                },
-              },
-            },
-            // from md, side by side: the cards, the graph in the middle, twice as wide, and the users
-            'core:area-threshold-md': {
-              '@extends': 'core:ui-grid',
-              '@x_slots': 4,
-              '@y_slots': 1,
-              '@gap': 1,
-              '@children': {
-                cards: {
-                  'core:ui-grid-list': {
-                    '@of': '${core:list}',
-                    'core:ui-grid-row': { value: { '@extends': 'core:ui-readonly', '@label': '${@name}', '@neuron': '${of.core:neuron-id()}', '@field': '${field}', '@count_of': '${count_of}' } },
-                  },
-                },
-                graph: { '@order': 1, '@x_size': 2, 'core:ui-graph': { '@center': '${core:widget-graph.center.core:neuron-id()}', '@nodes_of': '${core:widget-graph.nodes_of}', '@presence': true } },
-                users: {
-                  '@order': 2,
-                  'core:ui-grid-list': {
-                    '@of': { '@extends': 'core:query-table', '@from': 'core:user', '@order_by': ['username'] },
-                    '@each': 'user',
-                    'core:ui-grid-row': {
-                      icon: { '@extends': 'core:ui-icon', '@icon': 'person', '@text': '' },
-                      name: { '@extends': 'core:ui-text', '@order': 1, '@text': '${user.username}' },
-                      roles: { '@extends': 'core:ui-text', '@order': 2, '@text': '${user.roles}', '@font_size': 0.75, '@color': '@neutral' },
-                    },
-                  },
-                },
-              },
-            },
-          },
         },
       },
     },

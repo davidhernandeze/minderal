@@ -153,7 +153,7 @@ export class Acl {
       return made?.id ?? (orchestrator === undefined ? undefined : (await core.dataset.lookup('core:cluster', 'orchestrator', orchestrator))[0])
     })
     if (cluster !== undefined) await this.database.put({ _id: 'cluster', id: cluster })
-    if (cluster !== undefined) await this.asSystem(core, async () => clusterWidget(core, cluster))
+    if (cluster !== undefined) await this.asSystem(core, async () => clusterFavorite(core, cluster))
     const user = await this.createUser(core, admin.username, admin.password, ['admin'])
     return { user, username: admin.username, roles: ['admin'] }
   }
@@ -299,32 +299,15 @@ export class Acl {
 }
 
 /**
- * dataset.md DS-28.13: the cluster's widget, named Cluster, which the main node makes once, as `system`, when it sets the
- * cluster up: its cards, each a read-only value (DS-28.11), and its nodes as a graph around the cluster (DS-28.12); and
- * it among the app's favorites, after the home (DS-28.8). A dataset that has one keeps it.
+ * dataset.md DS-28.13: the cluster among the app's favorites, after the home (DS-28.8), as its main node sets it up; its
+ * own view shows it (DS-27.10). A dataset that has it there keeps it.
  */
-async function clusterWidget(core: Core, cluster: string): Promise<void> {
-  if ((await core.dataset.query({ '@extends': 'core:query-table', '@from': 'core:widget-cluster', '@limit': 1 })).ids.length > 0) return
-  const graph = await core.dataset.create('core:widget-graph', { '@name': 'Nodes', nodes_of: 'core:node', presence: true })
-  const cards = await core.dataset.create('core:list', { '@items_extend': 'core:widget-readonly' })
-  const values: readonly Record<string, unknown>[] = [
-    { '@name': 'Orchestrator', of: cluster, field: 'orchestrator' },
-    { '@name': 'Main node', of: cluster, field: 'main_node' },
-    { '@name': 'Nodes', count_of: 'core:node' },
-    { '@name': 'Users', count_of: 'core:user' },
-    { '@name': 'Max nodes per user', of: cluster, field: 'max_nodes_per_user' },
-  ]
-  for (const value of values) {
-    const card = await core.dataset.create('core:widget-readonly', value)
-    await core.dataset.runStep(cards.id, { '@extends': '@add()', '@item': card.id })
-  }
-  const widget = await core.dataset.create('core:widget-cluster', { 'core:cluster': cluster, 'core:widget-graph': graph.id, 'core:list': cards.id })
-  // the graph's center: the cluster, as its widget, named and with its icon
-  const drawn = (await core.dataset.read(graph.id))!
-  await core.dataset.update(graph.id, drawn.rev, { center: widget.id })
+async function clusterFavorite(core: Core, cluster: string): Promise<void> {
   const app = await core.dataset.read(core.ui.appId)
   const favorites = app?.stored['core:widget-favorites']
   const kept = typeof favorites === 'string' ? (await core.dataset.read(favorites))?.stored['core:list'] : undefined
-  if (typeof kept === 'string') await core.dataset.runStep(kept, { '@extends': '@add()', '@item': widget.id })
+  if (typeof kept !== 'string') return
+  if ((await core.dataset.query({ '@extends': 'core:query-table', '@from': 'core:list-entry', '@where': { '@item': cluster }, '@limit': 1 })).ids.length > 0) return
+  await core.dataset.runStep(kept, { '@extends': '@add()', '@item': cluster })
 }
 

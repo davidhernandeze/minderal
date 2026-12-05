@@ -446,15 +446,13 @@ describe('dataset.md DS-23.68, DS-23.69, DS-28.11, DS-28.12, DS-28.13: values to
     expect(element.attributes['@graph']).toEqual({ center: { id: hub.id, name: 'Hub', icon: 'note' }, nodes: [{ id: phone.id, name: 'Phone', icon: 'phone', node_id: 'n-1' }] })
   })
 
-  it('the cluster widget: invitations as its actions, and its cards, its graph and its users, side by side from md', async () => {
+  it('DS-28.13: the cluster as its own view: invitations as its options, and its cards, its graph and its users, side by side from md', async () => {
     const core = await createTracked()
     const router = await workspaceOf(core)
-    const cards = await core.dataset.create('core:list', { '@items_extend': 'core:widget-readonly' })
-    const card = await core.dataset.create('core:widget-readonly', { '@name': 'Notes', count_of: 'core:widget-note' })
-    await core.dataset.runStep(cards.id, { '@extends': '@add()', '@item': card.id })
-    const graph = await core.dataset.create('core:widget-graph', { nodes_of: 'core:widget-note' })
-    const widget = await core.dataset.create('core:widget-cluster', { 'core:widget-graph': graph.id, 'core:list': cards.id })
-    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': widget.id })
+    core.actAs('system')
+    const cluster = await core.dataset.create('core:cluster', { orchestrator: 'http://127.0.0.1:1/x' })
+    await core.dataset.create('core:user', { username: 'ana', roles: ['admin'] })
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': cluster.id })
     const wide = await shown(core, { width: 80, height: 46 })
     // at the end of the title's line, a flex of them in their order (DS-26.19, DS-23.72)
     expect(all(wide).filter((one) => one.ui === 'core:ui-invite').map((one) => [one.attributes['@target'], one.attributes['@text']])).toEqual([
@@ -465,16 +463,56 @@ describe('dataset.md DS-23.68, DS-23.69, DS-28.11, DS-28.12, DS-28.13: values to
     ])
     const content = all(wide).find((one) => one.ui === 'core:ui-grid' && one.children.some((child) => child.key === 'graph') && one.children.some((child) => child.key === 'users'))!
     expect(content.layout?.children).toMatchObject({ cards: { x: 0, x_span: 1 }, graph: { x: 1, x_span: 2 }, users: { x: 3, x_span: 1 } })
-    // its icon, and its name by default
-    expect(all(wide).find((one) => one.ui === 'core:ui-title-input')?.attributes['@placeholder']).toBe('Cluster')
+    // its icon and its title, read, never edited: a view, not a widget (DS-26.22)
+    expect(all(wide).find((one) => one.ui === 'core:ui-title')?.attributes['@text']).toBe('Cluster')
+    expect(all(wide).some((one) => one.ui === 'core:ui-title-input')).toBe(false)
     expect(all(wide).find((one) => one.ui === 'core:ui-icon')?.attributes['@icon']).toBe('cluster')
+    // its name where it is listed, as a favorite is: its definition's (DS-27.10)
+    expect(await core.dataset.represent(cluster.id, 'core:def-name')).toMatchObject({ ok: true, value: { value: 'Cluster' } })
+    // the graph: the cluster at its center, its nodes around it
+    expect(all(wide).find((one) => one.ui === 'core:ui-graph')?.attributes['@graph']).toMatchObject({ center: { id: cluster.id, icon: 'cluster' }, nodes: [] })
+    // its cards read the cluster itself
+    expect(all(content).filter((one) => one.ui === 'core:ui-readonly').map((one) => [one.attributes['@label'], one.attributes['@value']])).toEqual([
+      ['Orchestrator', 'http://127.0.0.1:1/x'],
+      ['Main node', null],
+      ['Nodes', '0'],
+      ['Users', '1'],
+      ['Max nodes per user', '5'],
+    ])
     // narrow: one under another, the graph first
     const narrow = all(await shown(core, { width: 30, height: 46 })).find((one) => one.ui === 'core:ui-grid' && one.children.some((child) => child.key === 'graph') && one.children.some((child) => child.key === 'users'))!
     expect(narrow.children.map((one) => one.key)).toEqual(['graph', 'cards', 'users'])
-    // the card reads its count
-    const list = all(content.children.find((one) => one.key === 'cards')!).find((one) => one.items !== undefined)!
-    const rows = (await core.ui.items(list.items!.address, {}, { width: 20, height: 46 })).items
-    expect(all(rows[0]!.element).find((one) => one.ui === 'core:ui-readonly')?.attributes).toMatchObject({ '@label': 'Notes', '@value': '0' })
+  })
+
+  it('DS-27.10: a user, a node and a capability, each as its own view: its icon, its name, and what can be read of it', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    core.actAs('system')
+    const ana = await core.dataset.create('core:user', { username: 'ana', roles: ['admin'] })
+    const sync = await core.dataset.create('core:capability', { id: 'fetch@1', enabled: true })
+    const capabilities = await core.dataset.create('core:list', { '@items_extend': 'core:capability' })
+    await core.dataset.runStep(capabilities.id, { '@extends': '@add()', '@item': sync.id })
+    const phone = await core.dataset.create('core:node', { node_id: 'n-1', name: 'Pixel', runtime: 'browser', owner: ana.id, '@icon': 'phone', capabilities: capabilities.id })
+    const view = async (id: string) => {
+      await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': id })
+      return all(await shown(core, { width: 40, height: 46 }))
+    }
+    const head = (elements: Element[]) => [elements.find((one) => one.ui === 'core:ui-icon')?.attributes['@icon'], elements.find((one) => one.ui === 'core:ui-title')?.attributes['@text']]
+    const read = (elements: Element[]) => elements.filter((one) => one.ui === 'core:ui-readonly').map((one) => [one.attributes['@label'], one.attributes['@value']])
+    const user = await view(ana.id)
+    expect(head(user)).toEqual(['person', 'ana'])
+    expect(read(user)).toEqual([['Roles', 'admin']])
+    // the nodes it owns, under their label; and nothing in it left out
+    expect(user.some((one) => one.ui === 'core:ui-text' && one.attributes['@text'] === 'Nodes')).toBe(true)
+    // named by its own text where it is listed, not its definition's (DS-27.10)
+    expect(await core.dataset.represent(ana.id, 'core:def-name')).toMatchObject({ ok: true, value: null })
+    const node = await view(phone.id)
+    expect(head(node)).toEqual(['phone', 'Pixel'])
+    expect(node.some((one) => one.ui === 'core:ui-text' && one.attributes['@text'] === 'Capabilities')).toBe(true)
+    expect(read(node)).toEqual([['Runtime', 'browser'], ['Owner', 'ana'], ['Trusted', 'false'], ['Node id', 'n-1']])
+    const capability = await view(sync.id)
+    expect(head(capability)).toEqual(['star', 'fetch@1'])
+    expect(read(capability)[0]).toEqual(['Enabled', 'true'])
   })
 })
 
@@ -498,11 +536,12 @@ describe('dataset.md DS-23.70, DS-26.12: mobile first, what folds', () => {
     expect(Object.entries(narrow.element.layout!.children).sort(([, a], [, b]) => a.y - b.y).map(([key]) => key)).toEqual(['item_00', 'item_01', 'item_02'])
   })
 
-  it('DS-23.72: the cluster widget: its options a flex at the end of the title line while they fit, else on a line of their own', async () => {
+  it('DS-23.72: the cluster view: its options a flex at the end of the title line while they fit, else on a line of their own', async () => {
     const core = await createTracked()
     const router = await workspaceOf(core)
-    const widget = await core.dataset.create('core:widget-cluster', {})
-    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': widget.id })
+    core.actAs('system')
+    const cluster = await core.dataset.create('core:cluster', {})
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': cluster.id })
     const at = async (width: number) => {
       const top = (await shown(core, { width, height: 40 })).children.find((one) => one.key === 'top')!
       return { top, options: all(top).find((one) => one.ui === 'core:ui-flex')! }

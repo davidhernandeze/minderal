@@ -308,33 +308,20 @@ const iconSelector = {
   } as JsonObject,
 }
 
-const widgetCode: Code = (_set, all) => {
-  // + Field, unless it is turned off, as a list turns it off (DS-28.7)
-  const actions = [...array(all.get('@actions')), ...(all.get('@add_field') === false ? [] : [addField.action as unknown as Json])]
-  const aside = all.get('@aside') ?? null
-  // the form of its editable fields, by default (DS-26.21); a content of its own, with the fields a person added to the
-  // widget below it (DS-28.7)
-  const given = all.get('@content') ?? null
-  // a form shows them already, its own fields among them (DS-26.21)
-  const form = isObject(given) && given['@extends'] === 'core:define-ui-widget-form'
-  const content =
-    given === null
-      ? { '@extends': 'core:define-ui-widget-form' }
-      : form
-        ? given
-        : { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': { own: { own: given }, added: { '@order': 1, added: { '@extends': 'core:define-ui-widget-form', own_only: true } } } }
-  const scroll = all.get('@scroll_y') !== false
-  // its icon (DS-23.58), then its name
+/**
+ * DS-26.22: a neuron as a widget is laid out, any neuron: on top its icon and its title, and its options at the end of
+ * that line while they fit, else on a line of their own under it, a flex (DS-23.72); below, its content, and from md its
+ * aside beside it. `fixed` lies over all of it, as a widget's icon selector does.
+ */
+function viewLayout(parts: { readonly icon: Json; readonly title: Json; readonly actions: readonly Json[]; readonly content: Json; readonly aside: Json | null; readonly scroll: boolean; readonly fixed?: JsonObject }): Json {
+  const { actions, content, aside, scroll } = parts
+  // its icon (DS-23.58), then its title
   const heading = {
     '@x_slots': 0,
     '@y_slots': 1,
     '@gap': 0.5,
     '@align_y': 'center',
-    '@children': {
-      // DS-28.10: a click on it opens the icon selector
-      icon: { 'core:ui-icon': { '@icon': '${@icon}', '@text': 'Change icon', '@click': iconSelector.open } },
-      name: { '@order': 1, '@x_size': 0, ...(isObject(all.get('@title')) ? { content: all.get('@title') as Json } : { 'core:ui-title-input': { '@neuron': '${core:neuron-id()}' } }) },
-    },
+    '@children': { icon: parts.icon, name: { '@order': 1, '@x_size': 0, content: parts.title } },
   }
   // mobile first (DS-23.70): its title and its options on one line while they fit, each 7 rem at most; else the options
   // on a line of their own under the title, a flex that wraps them at its end, each its own width (DS-23.72)
@@ -353,7 +340,7 @@ const widgetCode: Code = (_set, all) => {
     '@x_slots': beside ? 3 : 1,
     '@y_slots': 0,
     '@gap': 0,
-    '@fixed_children': { icons: iconSelector.cell },
+    ...(parts.fixed === undefined ? {} : { '@fixed_children': parts.fixed }),
     '@children': {
       top: { ...top(), ...(beside ? { '@x_size': 3 } : {}) },
       content: { '@order': 1, '@y_size': 0, '@scroll_y': scroll, '@padding': 'x', ...(beside ? { '@x_size': 2 } : {}), content },
@@ -363,6 +350,47 @@ const widgetCode: Code = (_set, all) => {
   return responsive({
     'core:area-threshold': layout(false),
     ...(aside === null ? {} : { 'core:area-threshold-md': layout(true) }),
+  })
+}
+
+/** DS-26.22: any neuron as a widget is laid out, its icon and its title read where the output stands, never edited. */
+const viewCode: Code = (_set, all) => {
+  const icon = all.get('@icon') ?? null
+  const title = all.get('@title') ?? null
+  return viewLayout({
+    icon: icon === null ? { '@width': 0 } : { 'core:ui-icon': { '@icon': icon, '@text': '' } },
+    title: { '@extends': 'core:ui-title', '@text': title ?? '' },
+    actions: array(all.get('@actions')),
+    content: all.get('@content') ?? { '@extends': 'core:ui-grid' },
+    aside: all.get('@aside') ?? null,
+    scroll: all.get('@scroll_y') !== false,
+  })
+}
+
+/** DS-26.19: a widget, as a view (DS-26.22) of its own: its icon opens the icon selector, its name is edited in place. */
+const widgetCode: Code = (_set, all) => {
+  // + Field, unless it is turned off, as a list turns it off (DS-28.7)
+  const actions = [...array(all.get('@actions')), ...(all.get('@add_field') === false ? [] : [addField.action as unknown as Json])]
+  // the form of its editable fields, by default (DS-26.21); a content of its own, with the fields a person added to the
+  // widget below it (DS-28.7)
+  const given = all.get('@content') ?? null
+  // a form shows them already, its own fields among them (DS-26.21)
+  const form = isObject(given) && given['@extends'] === 'core:define-ui-widget-form'
+  const content =
+    given === null
+      ? { '@extends': 'core:define-ui-widget-form' }
+      : form
+        ? given
+        : { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': { own: { own: given }, added: { '@order': 1, added: { '@extends': 'core:define-ui-widget-form', own_only: true } } } }
+  return viewLayout({
+    // DS-28.10: a click on its icon opens the icon selector
+    icon: { 'core:ui-icon': { '@icon': '${@icon}', '@text': 'Change icon', '@click': iconSelector.open } },
+    title: isObject(all.get('@title')) ? (all.get('@title') as Json) : { '@extends': 'core:ui-title-input', '@neuron': '${core:neuron-id()}' },
+    actions,
+    content,
+    aside: all.get('@aside') ?? null,
+    scroll: all.get('@scroll_y') !== false,
+    fixed: { icons: iconSelector.cell },
   })
 }
 
@@ -604,5 +632,6 @@ const CODE: ReadonlyMap<string, Code> = new Map<string, Code>([
   ['core:define-ui-panes', panesCode],
   ['core:define-ui-tabbed', tabbedCode],
   ['core:define-ui-widget', widgetCode],
+  ['core:define-ui-view', viewCode],
   ['core:define-ui-widget-form', widgetFormCode],
 ])

@@ -436,6 +436,21 @@ export const definerDefinitions: readonly StoredNeuron[] = [
     '@to': { 'core:ui-grid': { '@reads': ['@items'] } },
   },
   {
+    // DS-26.22: any neuron laid out as a widget is: its icon and title, its options, its content and aside
+    _id: 'core:define-ui-view',
+    '@extends': 'core:define',
+    '@description': 'A neuron laid out as a widget is: its icon and title on top, its options, its content below.',
+    '@fields': {
+      '@icon': nullable('core:string', { '@max': 200 }),
+      '@title': nullable('core:string', { '@max': 1000 }),
+      '@actions': { '@extends': 'core:element-list', '@default': [] },
+      '@content': nullable('core:element'),
+      '@aside': nullable('core:element'),
+      '@scroll_y': { '@extends': 'core:boolean', '@default': true },
+    },
+    '@to': { 'core:ui': { '@reads': ['@icon', '@title', '@actions', '@content', '@aside', '@scroll_y'] } },
+  },
+  {
     // DS-26.19: a widget as a UI: its name to edit and its actions on top, its content below, which scrolls down, and an
     // aside; each layout for the space it stands in
     _id: 'core:define-ui-widget',

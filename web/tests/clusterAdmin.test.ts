@@ -95,20 +95,20 @@ describe('core-ui.md UI-7.2, UI-7.3: a node\'s status, and invitations', () => {
     expect([...host.querySelectorAll('.invite-modal .actions button')].map((one) => one.textContent?.trim())).toContain('Copy the command')
   })
 
-  it('dataset.md DS-28.13: the cluster widget its main node made: its cards, its nodes as a graph around the cluster with their status, its users, and the invitations', { timeout: 120_000 }, async () => {
+  it('dataset.md DS-28.13: the cluster its main node set up, as its own view: its cards, its nodes as a graph around the cluster with their status, its users, and the invitations', { timeout: 120_000 }, async () => {
     const link = parseInvitation(inject('adminDeviceLinkTwo'))!
     const core = await joinDataset(`${link.orchestrator}/clusters/${inject('joinCluster')}`, { home: `minderal-app-test-${crypto.randomUUID()}`, token: link.token })
     cores.push(core)
-    let widget: string | undefined
+    let cluster: string | undefined
     const deadline = Date.now() + 30_000
-    while (widget === undefined && Date.now() < deadline) {
-      widget = (await core.dataset.query({ '@extends': 'core:query-table', '@from': 'core:widget-cluster' })).ids[0]
-      if (widget === undefined) await new Promise((resolve) => setTimeout(resolve, 200))
+    while (cluster === undefined && Date.now() < deadline) {
+      cluster = (await core.dataset.query({ '@extends': 'core:query-table', '@from': 'core:cluster' })).ids[0]
+      if (cluster === undefined) await new Promise((resolve) => setTimeout(resolve, 200))
     }
-    expect(widget).toBeDefined()
+    expect(cluster).toBeDefined()
     await core.ui.app({ width: 80, height: 40 })
     const workspace = (await core.ui.panes()).workspace!
-    await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': widget! })
+    await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': cluster! })
     const host = document.createElement('div')
     host.style.width = '1400px'
     document.body.append(host)
