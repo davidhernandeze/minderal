@@ -1,6 +1,6 @@
 ---
 name: minderal-connect
-description: Connect to a Minderal dataset hosted on a minderal orchestrator through the minderal MCP server - log in, pick a cluster, join it in client or copy mode, reopen connections, renew sessions, create a new dataset, and recover from connection errors. Use when the user wants to connect to, open, join, link or log in to a Minderal dataset, cluster or orchestrator, create a new Minderal dataset, pastes a Minderal URL (?link=, ?invite=, ?add=), or a minderal tool answers login_needed, not_connected, which_cluster, home_locked or unavailable.
+description: Connect to a Minderal dataset hosted on a minderal orchestrator through the minderal MCP server - log in, pick a cluster, join it in client or copy mode, reopen connections, renew sessions, create a new dataset, and recover from connection errors. Use when the user wants to connect to, open, join, link or log in to a Minderal dataset, cluster or orchestrator, create a new Minderal dataset, asks to invite someone, change roles, remove a device or set a secret (no tools for that: it stays in the app), pastes a Minderal URL (?link=, ?invite=, ?add=), or a minderal tool answers login_needed, not_connected, which_cluster, home_locked or unavailable.
 ---
 
 # Connecting to Minderal datasets
