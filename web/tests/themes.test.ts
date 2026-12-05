@@ -52,30 +52,42 @@ const rgb = (hex: string): string => {
 }
 
 describe('core-ui.md §2 themes', () => {
-  it('UI-2.2, UI-2.3, UI-2.6, DS-7.1, DS-7.2, DS-7.5: a person picks a theme on this device, or none; its variables color the stage and what elements name', async () => {
+  it("UI-2.2, UI-2.3, UI-2.6, DS-7.1, DS-7.2, DS-7.5: a person switches between light and dark, the app's own themes; their variables color the stage and what elements name", async () => {
     const core = await fresh()
     const orange = await core.dataset.create('core:theme-dark', { '@title': 'Orange night', '@accent': '#ff8a3d', '@fields': { brand: 'core:color' }, brand: '#00b894' })
     const kind = await core.dataset.create('core:neuron', { '@fields': { name: 'core:string' }, '@to': { 'core:string': 'name', 'core:ui': { '@extends': 'core:ui-grid-row', mark: { '@extends': 'core:ui-text', '@text': 'brand', '@color': 'brand' }, odd: { '@extends': 'core:ui-text', '@order': 1, '@text': 'red', '@color': 'red' } } } }, definition)
     const one = await core.dataset.create(kind.id, { name: 'One' })
     const app = await core.dataset.readSingleton('core:app')
-    await core.dataset.update(app.id, app.rev, { 'core:neuron': one.id })
+    // the app's dark theme is its own (DS-7.5, DS-23.31)
+    await core.dataset.update(app.id, app.rev, { 'core:neuron': one.id, '@dark_theme': orange.id })
+    // the sidebar open, where the app places the theme switch (DS-23.31)
+    await core.dataset.runStep(core.ui.appId, { '@extends': '@set_local()', '@neuron': core.ui.appId, '@values': { '@sidebar_hidden': false } })
     const host = mount(AppView, { core })
     const stage = host.querySelector('.stage') as HTMLElement
     await until(() => stage.dataset['theme'] !== undefined && host.querySelector('[data-key="mark"] .text, [data-key="mark"]') !== null)
     // none picked: the system setting decides, here light or dark as the browser says
-    const system = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'core:theme-dark' : 'core:theme-light'
-    expect(stage.dataset['theme']).toBe(system)
-    const select = host.querySelector('select.theme') as HTMLSelectElement
-    await until(() => select.options.length === 4)
-    expect([...select.options].map((option) => option.textContent?.trim())).toEqual([`System (${system === 'core:theme-dark' ? 'Dark' : 'Light'})`, 'Light', 'Dark', 'Orange night'])
-    // pick the custom theme: the stage takes its colors, its mode, and its variables by name; the theme is UI state,
-    // so picking it writes no neuron, and every value comes from the core (DS-7.1, DS-7.2)
+    const dark = window.matchMedia('(prefers-color-scheme: dark)').matches
+    expect(stage.dataset['theme']).toBe(dark ? orange.id : 'core:theme-light')
+    // the button shows the sun in light and the moon in dark, and switches to the other
+    await until(() => host.querySelector('button.theme') !== null)
+    const toggle = host.querySelector('button.theme') as HTMLButtonElement
+    const icon = (): string | undefined => toggle.querySelector('svg')?.dataset['icon']
+    expect(icon()).toBe(dark ? 'moon' : 'sun')
+    // switching to dark picks the app's: the stage takes its colors, its mode, and its variables by name; the theme is UI
+    // state, so switching writes no neuron, and every value comes from the core (DS-7.1, DS-7.2)
     const before = JSON.stringify((await rawDocuments(core).list()).map((one) => [one._id, one._rev]))
-    select.value = orange.id
-    select.dispatchEvent(new Event('change'))
+    toggle.click()
+    await until(() => stage.dataset['theme'] === (dark ? 'core:theme-light' : orange.id))
+    if (dark) {
+      expect(icon()).toBe('sun')
+      toggle.click()
+    }
     await until(() => stage.dataset['theme'] === orange.id)
+    await until(() => icon() === 'moon')
+    // the theme colors the whole view, its bar of controls included: the stage inherits its variables
     const style = getComputedStyle(stage)
-    expect([style.getPropertyValue('--tc-accent').trim(), style.getPropertyValue('--tv-brand').trim(), style.colorScheme, style.backgroundColor]).toEqual(['#ff8a3d', '#00b894', 'dark', rgb('#14171a')])
+    const view = getComputedStyle(host.querySelector('.app-view') as HTMLElement)
+    expect([style.getPropertyValue('--tc-accent').trim(), style.getPropertyValue('--tv-brand').trim(), style.colorScheme, view.backgroundColor]).toEqual(['#ff8a3d', '#00b894', 'dark', rgb('#14171a')])
     const colorOf = (key: string): string => getComputedStyle(host.querySelector(`.stage [data-key="${key}"] > :first-child`) as HTMLElement).color
     await until(() => colorOf('mark') === rgb('#00b894'))
     expect(JSON.stringify((await rawDocuments(core).list()).map((one) => [one._id, one._rev]))).toBe(before)
@@ -83,10 +95,9 @@ describe('core-ui.md §2 themes', () => {
     expect(colorOf('odd')).toBe(rgb('#808080'))
     // it is UI state of this device: kept across a reload of the view
     expect(JSON.parse(localStorage.getItem(`minderal-app:ui:${core.datasetId}`) ?? '{}').theme).toBe(orange.id)
-    // back to none picked
-    select.value = select.options[0]?.value ?? ''
-    select.dispatchEvent(new Event('change'))
-    await until(() => stage.dataset['theme'] === system)
+    // and back to light, the core's, since the app has no light theme of its own
+    toggle.click()
+    await until(() => stage.dataset['theme'] === 'core:theme-light')
   })
 
   it('UI-2.5, UI-2.7: over a background with no @color, the theme\'s text or background, whichever contrasts more; components draw in theme variables', async () => {

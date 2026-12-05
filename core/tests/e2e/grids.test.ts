@@ -146,7 +146,7 @@ describe('§23 grids and area thresholds: the library', () => {
     const defaults = Object.fromEntries(Object.entries(fields).map(([name, declaration]) => [name, declaration['@default'] ?? (declaration['@nullable'] === true ? null : undefined)]))
     expect(defaults).toEqual({
       '@x_slots': 1, '@y_slots': 1, '@gap': 1, '@invert_x_direction': false, '@invert_y_direction': false, '@scroll_x': false, '@scroll_y': false,
-      '@scrollbar_hidden': false, '@padding': false, '@resizable': false, '@align_x': 'stretch', '@align_y': 'stretch',
+      '@scrollbar_hidden': false, '@padding': 'none', '@max_width': null, '@resizable': false, '@align_x': 'stretch', '@align_y': 'stretch',
       '@x_fixed_slots': 12, '@y_fixed_slots': 12, '@x_size': 1, '@y_size': 1, '@width': null, '@height': null, '@x': 0, '@y': 0,
     })
     expect([fields['@x_slots']?.['@max'], fields['@gap']?.['@max'], fields['@x_fixed_slots']?.['@min'], fields['@x']?.['@max']]).toEqual([12, 4, 1, 11])
@@ -520,11 +520,13 @@ describe('§23 placement and the calculator', () => {
   })
 })
 describe('dataset.md DS-23.54: the padding of a grid', () => {
-  it("a grid with @padding lays its children out inside the theme's standard padding; its fixed children stay over it all", async () => {
+  it("a grid with @padding lays its children out inside the theme's standard padding, across, down or both; its fixed children stay over it all", async () => {
     const core = await fresh()
-    const grid = (padding: boolean) => ({ '@extends': 'core:ui-grid', '@padding': padding, '@x_slots': 2, '@y_slots': 1, '@gap': 0, '@children': { a: {}, b: {} }, '@fixed_children': { over: { '@x_size': 12, '@y_size': 12 } } })
-    const plain = await core.dataset.create('core:neuron', { '@to': { 'core:ui': grid(false) } })
-    const padded = await core.dataset.create('core:neuron', { '@to': { 'core:ui': grid(true) } })
+    const grid = (padding: string) => ({ '@extends': 'core:ui-grid', '@padding': padding, '@x_slots': 2, '@y_slots': 1, '@gap': 0, '@children': { a: {}, b: {} }, '@fixed_children': { over: { '@x_size': 12, '@y_size': 12 } } })
+    const plain = await core.dataset.create('core:neuron', { '@to': { 'core:ui': grid('none') } })
+    const padded = await core.dataset.create('core:neuron', { '@to': { 'core:ui': grid('both') } })
+    const across = await core.dataset.create('core:neuron', { '@to': { 'core:ui': grid('x') } })
+    const down = await core.dataset.create('core:neuron', { '@to': { 'core:ui': grid('y') } })
     const size = { width: 40, height: 20 }
     const one = (await core.ui.element(plain.id, 'core:ui', size)).element
     const two = (await core.ui.element(padded.id, 'core:ui', size)).element
@@ -532,7 +534,26 @@ describe('dataset.md DS-23.54: the padding of a grid', () => {
     // 1 rem across and 0.75 rem down, at each edge
     expect(two.children.map((child) => child.space)).toEqual([{ width: 19, height: 18.5 }, { width: 19, height: 18.5 }])
     expect(two.fixed?.[0]?.space).toEqual({ width: 40, height: 20 })
+    // across only, or down only
+    expect((await core.ui.element(across.id, 'core:ui', size)).element.children.map((child) => child.space)).toEqual([{ width: 19, height: 20 }, { width: 19, height: 20 }])
+    expect((await core.ui.element(down.id, 'core:ui', size)).element.children.map((child) => child.space)).toEqual([{ width: 20, height: 18.5 }, { width: 20, height: 18.5 }])
     expect(two.space).toEqual({ width: 40, height: 20 })
+  })
+})
+
+describe('dataset.md DS-23.64: the widest a grid is', () => {
+  it('a grid with @max_width lays out at that width when given more, centered, and at what it is given when less; its answer holds on that side', async () => {
+    const core = await fresh()
+    const grid = { '@extends': 'core:ui-grid', '@max_width': 30, '@x_slots': 2, '@y_slots': 1, '@gap': 0, '@children': { a: {}, b: {} } }
+    const capped = await core.dataset.create('core:neuron', { '@to': { 'core:ui': grid } })
+    const wide = await core.ui.element(capped.id, 'core:ui', { width: 80, height: 20 })
+    expect(wide.element.space).toEqual({ width: 80, height: 20 })
+    expect(wide.element.children.map((child) => child.space)).toEqual([{ width: 15, height: 20 }, { width: 15, height: 20 }])
+    // it holds while it is given at least its width
+    expect(wide.holds_for?.min_width).toBe(30)
+    const narrow = await core.ui.element(capped.id, 'core:ui', { width: 20, height: 20 })
+    expect(narrow.element.children.map((child) => child.space)).toEqual([{ width: 10, height: 20 }, { width: 10, height: 20 }])
+    expect(narrow.holds_for?.max_width).toBe(30)
   })
 })
 

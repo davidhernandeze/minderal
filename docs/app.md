@@ -43,15 +43,23 @@ trust and publishing are `cluster.md`; tokens, invitations and the control API a
 
 ## §3 Datasets on this device
 
-- **APP-3.1** The first screen lists the **device datasets**: each dataset this browser holds or reaches through a
-  cluster, with its name (the text of its app neuron), whether it holds a copy, its cluster when it has one, and
-  whether this node left it (CL-12.2). The core gives the list (`listDatasets`).
-- **APP-3.2** **Creating** a dataset makes it in this browser (`createDataset`), with the recommended template
-  (DS-28.6), and opens it. Its one node is trusted until it is attached (CL-1.6).
+- **APP-3.1** The **device datasets** are each dataset this browser holds or reaches through a cluster. The core's
+  `DatasetManager` keeps them, and which of them are **open**, in order, with the one **in front**: the device's own
+  state, kept beside its registry and never replicated (`dataset.md` DS-29.3), so a reload opens the same ones, the
+  same one in front. Each open dataset is its own core, and its app its own view, so several run at once; only the
+  one in front shows. While more than one is open, a small bar on top holds a tab for each, named by its app's title,
+  with the start of its id where two read the same; a tab puts its dataset in front. With one open there is no bar.
+
+  ```json
+  _local/device-state → { "open": ["8b0c…", "41fe…"], "active": "41fe…" }
+  ```
+- **APP-3.2** On a device that holds none, the first visit **creates** one in this browser (`createDataset`), with the
+  recommended template (DS-28.6), and opens it: the onboarding. Its one node is trusted until it is attached (CL-1.6).
+  Another dataset comes to the device by joining one from an invitation (§7).
 - **APP-3.3** **Forgetting** a dataset removes it from this browser after the person confirms, saying what is lost:
   for a dataset that is not attached, all of it. A member that leaves first (`core.leave()`) is offered.
-- **APP-3.4** Opening a dataset shows its app neuron (DS-23.31), and the shell's menu beside it: the dataset's
-  cluster screens (§8 to §10) once it has a cluster, and **Attach** while it has none (§6).
+- **APP-3.4** Opening a dataset shows its app neuron (DS-23.31). Its cloud switch attaches it to an orchestrator
+  (`core-ui.md` UI-7.1), and the member the manager gives takes its place, in the same tab.
 
 ## §4 Sessions
 
@@ -82,26 +90,35 @@ trust and publishing are `cluster.md`; tokens, invitations and the control API a
 
 ## §7 Joining from an invitation
 
-- **APP-7.1** A **join link**, `#/join?orchestrator=<url>&<kind>=<token>`, opens the join screen, and so does an
-  invitation URL the person pastes there. The app asks the orchestrator what the invitation is for
-  (`POST /invitations/<token>`) before anything else, and says when it is used or expired.
+- **APP-7.1** A **join link**, `#/join?orchestrator=<url>&<kind>=<token>`, opens the join screen, the app's own, over
+  the app, once the device's datasets are open (a first visit makes its dataset as always, APP-3.2). The app gives its
+  invitations out as join links of its own address, and reads an orchestrator's invitation URL alike. It asks the
+  orchestrator what the invitation is for (`POST /invitations/<token>`) before anything else, and says when it is used
+  or expired. When this device already has a node of that cluster, it goes back to the app's address, `/`, and does
+  nothing else. Done or cancelled, the address is the app's own again. The core's `DatasetManager` joins (`join`).
+
+  ```
+  https://app.example.org/#/join?orchestrator=https%3A%2F%2Forch.example.org%2Fabc123&invite=Zq…
+  ```
 - **APP-7.2** A **user invitation** (`invite`) asks for a username and a password, typed twice, and creates the user
-  (`POST /clusters/<id>/users`). The app then logs in, makes a device link for this browser, and joins with it, so
-  the person ends on their dataset in one flow.
-- **APP-7.3** A **device link** (`link`) joins this browser as a node of the user who made it (`joinDataset`), keeping
-  a copy unless the person chooses client mode.
-- **APP-7.4** A **trusted-node invitation** (`trust`) cannot be used by a browser (CLI-5.4): the app shows the
-  `minderal node` command that uses it, to copy.
-- **APP-7.5** A **dataset invitation** (`add`) opens Attach (§6), with a dataset to choose from the device datasets
-  that are not attached, or a new one.
+  (`POST /clusters/<id>/users`). The app then logs in once, makes a device link for this browser, and joins with it,
+  so this device is a node the new user owns and the person ends on their dataset, in a tab of its own beside the
+  others, in one flow.
+- **APP-7.3** A **device link** (`link`) asks for nothing, and joins this browser as a node of the user who made it
+  (`joinDataset`), keeping a copy.
+- **APP-7.4** A **trusted-node invitation** (`trust`) cannot be used by a browser (CLI-5.4): the app says so.
+- **APP-7.5** A **dataset invitation** (`add`) asks for the first admin's username and password, makes a new dataset
+  of the template in this browser, and attaches it (§6), in a tab of its own.
 
 ## §8 Invitations
 
 - **APP-8.1** The **Invitations** screen of a cluster lists its live invitations (`GET /clusters/<id>/invitations`):
   an admin sees all of them, and a user their own device links. Each shows its kind, its maker, and when it expires,
   and can be ended (`DELETE`).
-- **APP-8.2** A user makes a device link; an admin also makes user invitations, with the roles they give, and
-  trusted-node invitations. Each new invitation is shown once, as its join link to copy and as a QR code (CLI-5.3).
+- **APP-8.2** A user makes a device link; an admin also makes user and admin invitations, dataset invitations where
+  the operator lets admins (CLI-2.5), and trusted-node invitations. Each is made through the orchestrator's API alone,
+  with the password of the user who owns this node, asked each time (`core-ui.md` UI-7.3, `makeInvitation`), and is
+  shown once, as this app's join link to copy, never written to the dataset.
 
 ## §9 The cluster
 

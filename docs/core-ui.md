@@ -34,7 +34,9 @@ dataset holds for its UI is specified in `dataset.md` §6 and §7.
 - **UI-2.1** The theme variables are those of `dataset.md` DS-7.9, with their names, and those that authors
   add (`dataset.md` DS-7.6). All are colors.
 - **UI-2.2** A core UI applies exactly one theme at a time to a dataset, chosen as `dataset.md` DS-7.5 says. It
-  MUST let a person pick light, dark or any custom theme that is valid, and go back to none picked.
+  MUST let a person switch between light and dark, where the app places a `core:ui-theme-switch` (`dataset.md`
+  DS-23.31); what it picks for each is the theme DS-7.5 gives that system
+  setting, so an app's own `@light_theme` and `@dark_theme` are what a person switches between.
 - **UI-2.3** Where a neuron styles an element, it references a theme variable by name
   (`dataset.md` DS-6.5). The core UI shows the value the active theme gives that variable.
 - **UI-2.4** When the active theme has no variable of the referenced name (`dataset.md` DS-7.7), or is not given a
@@ -118,8 +120,8 @@ The core works out elements (`dataset.md` §23). A core UI draws them.
   DS-18.9).
 - **UI-4.6** Opening a neuron (`dataset.md` DS-23.24) shows it in a workspace on that device (`dataset.md`
   DS-23.32, DS-29.7). A core UI MUST let a person go back to what was open before.
-- **UI-4.7** A core UI runs an event only when a person does it, once each time, and shows its report
-  (`dataset.md` DS-24.21). While an asynchronous function waits, it shows that it does and lets the person cancel it.
+- **UI-4.7** A core UI runs an event only when a person does it, once each time, and shows what its report says
+  (`dataset.md` DS-24.21): its `@report`, or why it failed. A run that ends well with no `@report` needs no word. While an asynchronous function waits, it shows that it does and lets the person cancel it.
   Before it runs a function on a neuron with unsaved edits, it saves them or asks (`dataset.md` DS-24.15).
 - **UI-4.8** A core UI MAY show what an element left out, such as to the author of the definition. It MUST NOT
   stop showing the rest.
@@ -151,7 +153,8 @@ The core works out elements (`dataset.md` §23). A core UI draws them.
   so it follows what a person set for text on the device. A runtime MAY choose a larger default for a screen seen
   from afar, such as a television.
 - **UI-5.2** A person MAY change the base size on a device, as far as the device can draw it, and a core UI SHOULD
-  let them. It is UI state (`dataset.md` DS-4.6): it is not replicated and changes no neuron.
+  let them, where the app places a `core:ui-zoom` (`dataset.md` DS-23.26, DS-23.31): each a step of a quarter larger
+  or smaller. It is UI state (`dataset.md` DS-4.6): it is not replicated and changes no neuron.
 - **UI-5.3** Every length a core UI draws is a multiple of the base size: text, spaces, icons, controls and the
   settings of a grid. Changing it scales the whole UI, up to one button that fills a screen. Only a line of one
   device pixel, such as a border, MAY stay as it is.
@@ -231,3 +234,39 @@ The first case of `grid-cases.json`, the titled list, in a browser.
 ### Deferred
 
 - The tool and the cases of each runtime other than the browser. → each runtime.
+
+## §7 Clusters
+
+- **UI-7.1** Where the app places a `core:ui-cluster-switch` (`dataset.md` DS-23.31), a core UI shows the `cloud` UI
+  icon and a switch beside it: on while the dataset is in a cluster, its orchestrator another node than this core's
+  own (`cluster.md` CL-1.2), and then it cannot be turned off for now. While on and this core cannot reach its
+  orchestrator, as its channel tells (`cluster.md` CL-3.1), the switch, still on, is drawn in the danger color and says
+  `Offline` beside it, until it can again. Off, a click opens the core UI's own form, over
+  the whole app and no part of the dataset: the orchestrator's dataset invitation, `<base>/<orchestrator id>?add=<token>`,
+  and the username and password of the first admin. The core UI checks that the invitation is one before it sends
+  anything, then attaches the dataset (`cli.md` §6) and draws the member core it gives from then on, the switch on.
+  Once the main node writes the cluster's `core:cluster` neuron (`cluster.md` CL-1.8), the core UI adds it to the
+  app's favorites (`dataset.md` DS-28.8), once. Escape, or Cancel, closes the form while nothing is under way, and a
+  refusal shows in it.
+
+- **UI-7.2** Where an element is a `core:ui-node-status` of a `core:node` (`dataset.md` DS-23.26), a core UI shows
+  whether that node is online, since when, and whether its copy publishes, as its core knows from what the orchestrator
+  tells over the channel (`cluster.md` CL-3.1, §11), and shows it again whenever that changes. None of it is written to
+  the dataset. A node the cluster no longer has is shown as gone.
+- **UI-7.3** Where an element is a `core:ui-invite`, a core UI shows a button that makes an invitation of its `@target`:
+  a user, an admin, or a dataset. A click opens a modal over the whole panel of the workspace it stands in, as
+  `core:ui-modal` is drawn (`dataset.md` DS-23.63), which asks for the password of the user who owns this node, by their
+  username, each time; the core logs in with it (`cli.md` CLI-4.3), makes the invitation through the orchestrator's API,
+  and keeps no session. A wrong password, or a refusal, shows in it and makes nothing. What it gives is shown there once,
+  as this app's join link (`app.md` APP-7.1), to copy, and is never written to the dataset, where it would replicate.
+  Done, its close button, or Escape closes it.
+
+### Rationale
+
+- **UI-7.1** Starting a cluster hands the dataset to an orchestrator and changes which core draws it: the core UI,
+  which holds the core, does it, and the dataset only says where its switch stands.
+- **UI-7.2** Presence changes every few seconds: written to the dataset, it would replicate to every copy and stay in
+  its history long after it was true. The orchestrator already tells it to every node.
+- **UI-7.3** Managing a cluster is the orchestrator's: a password asked at each action keeps it so, with no session left
+  on a device that anyone may pick up.
+

@@ -46,7 +46,7 @@ Prefer many small core definitions that each do one thing over one large one tha
   or `target`; the panes of the app are `core:pane-id[]`. A field keyed by its type (DS-14.8) says what it holds, and
   a definer reads it where it stands without being told its name.
 - **Inherit, then change only what differs.** A definer value along a chain combines with the ones before it
-  (DS-26.20). The note says it does not scroll and shows its text as a text area; everything else is
+  (DS-26.20). The note says it does not scroll and shows its text as a neuron text, whose marks are links (DS-23.65); everything else is
   `core:widget`'s.
 - **No backward compatibility yet.** Nothing is released, so a better name or shape replaces the old one everywhere:
   the definitions, the spec, the tests and the seed, in one change.
@@ -57,7 +57,7 @@ A panel left open, a name being typed, which tab is shown: these are about one p
 would pay a write and a sync on every device for each of them (DS-4.6). They are **local values**: fields declared
 with `@local`, which a device sets with `@set_local` and never writes into the neuron (§29). What a device keeps whole,
 such as its panes, tabs and workspaces, are **local neurons**, with `local:` ids (DS-29.12). A **workspace** scopes
-the local values of the neurons it shows (DS-29.14): the home can have its selector open in one pane and closed in
+the local values of the neurons it shows (DS-29.14): a widget can have its + Field form open in one pane and closed in
 another.
 
 ### The spec first, and rules cited by tests
@@ -75,7 +75,8 @@ A widget is a neuron whose definition implements `core:widget` (DS-28.1). From `
 - `+ Field`, which adds a field to this one widget (DS-28.7), with two local fields that run it.
 - Its `core:ui`: `core:define-ui-widget` (DS-26.19). On top, its icon, its name as a title to click and edit, and its
   actions at the end of the line, which move below it in a narrow space. Below, its content, the form of its fields
-  by default, with the theme's standard padding, filling the rest and scrolling down.
+  by default, with the theme's standard padding across, filling the rest and scrolling down. The workspace that shows
+  it is never wider than 20 rem, centered on a wide window (DS-23.32, DS-23.64), so a widget needs no width of its own.
 
 ### A widget of its own
 
@@ -97,8 +98,8 @@ A counter: a number, a step, and a button that adds the step to the number.
 
 Opened, it shows the check and `Push-ups`, with its actions, `+1` and `+ Field`, at the end of the line; below, `Count` and `Step` each above a number box,
 saved as a person types (DS-23.61). Nothing in it is about how to draw a button or a number box: those are the core
-UI's. The `+ New` of any widget list offers `Counter` at once, since it implements `core:widget` and has a `core:ui`
-(DS-28.5).
+UI's. A new widget offers `Counter` as a kind at once, since it implements `core:widget` and has a `core:ui`
+(DS-28.9).
 
 What to notice:
 
@@ -107,7 +108,8 @@ What to notice:
 - **Its behaviour is a function of its own** (§24), run by an event (DS-23.24). A step reads like a sentence: on
   `count`, `@increment`, by `${step}`.
 - **Its fields are its form.** Each is the input that fits its type, under its label (DS-26.21): a number box for an
-  integer, a checkbox for a boolean, a date for a date, a choice for `@options`, a picker for a relation.
+  integer, a checkbox for a boolean, a date for a date, a choice for `@options`, a picker for a relation,
+  a neuron text for a `core:neuron-string`.
 
 ### Changing how its fields show
 
@@ -126,9 +128,9 @@ below that content (DS-26.19).
 
 ### State of the screen, not of the data
 
-Anything that opens, closes or is being typed is a local field. The widget list keeps its selector open or closed in
-`@selector_hidden`, and the name being given to a new widget in `@new_widget_name`, both local: a button runs
-`@set_local`, and the content is hidden by `${@selector_hidden}`.
+Anything that opens, closes or is being typed is a local field. A widget keeps its + Field form open or closed in
+`@field_form_hidden`, and the name being given to a new field in `@new_field_name`, both local: a button runs
+`@set_local`, and the form is hidden by `${@field_form_hidden}`.
 
 ```json
 { "@fields": { "details_hidden": { "@extends": "core:boolean", "@local": true, "@default": true } },
@@ -165,7 +167,7 @@ UI definition that draws one kind of thing, a core function that does one step. 
 
 - definers `core:define-<what it defines>-<name>`: `core:define-ui-widget`, `core:define-ui-panes`;
 - UI definitions `core:ui-<what it is>`: `core:ui-modal`, `core:ui-neuron-picker`, `core:ui-title-input`;
-- core functions `@<verb>`: `@set_local`, `@add_field`, `@navigate`;
+- core functions `@<verb>`: `@set_local`, `@add_field`, `@mention`, `@navigate`;
 - fields of core definitions by their type when one fits (`core:neuron`, `core:pane-id[]`), else by `@<name>`.
 
 ### Step 2: write the rules
@@ -200,8 +202,9 @@ component needs something the element does not say, the core is missing it: add 
 
 ### Step 6: see it
 
-`npm run dev` in `web/` opens the app on an empty dataset. Use **Inspect** to read each neuron as stored and **Pick
-an element** to see what the core gave for any part of the screen. **Start over** makes another empty dataset.
+`npm run dev` in `web/` opens the app on an empty dataset. With `?inspect=true` in the address, a bar on top offers
+**Inspect** to read each neuron as stored and **Pick an element** to see what the core gave for any part of the
+screen. **Start over** makes another empty dataset.
 
 ## 5. Things to avoid
 

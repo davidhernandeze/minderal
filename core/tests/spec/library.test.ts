@@ -77,7 +77,7 @@ describe('§10 the library', () => {
   })
 
   it('DS-16.11, DS-28.1, DS-28.3: core definitions hold no @name, so each shows by its id, but the widgets, which a picker finds by name', () => {
-    const widgets = ['core:widget', 'core:widget-note', 'core:widget-task', 'core:widget-checklist', 'core:widget-list']
+    const widgets = ['core:widget', 'core:widget-note', 'core:widget-task', 'core:widget-checklist', 'core:widget-list', 'core:widget-blank', 'core:widget-favorites', 'core:widget-readonly', 'core:widget-graph', 'core:widget-cluster']
     for (const id of ids) if (!widgets.includes(id)) expect(stored(id), id).not.toHaveProperty('@name')
     for (const id of widgets) expect(stored(id), id).toHaveProperty('@name')
   })

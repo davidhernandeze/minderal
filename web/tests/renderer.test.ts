@@ -1,5 +1,6 @@
 import { createDataset, joinDataset, type Core, type Element, type NeuronInstance } from '@minderal/core'
 import { afterEach, describe, expect, inject, it } from 'vitest'
+import { userEvent } from 'vitest/browser'
 import { createApp, h, nextTick, provide, ref, type App } from 'vue'
 import { HarnessCluster } from '../../core/tests/support/harness.js'
 import { rendererKey } from '../src/renderer/context'
@@ -162,7 +163,7 @@ describe('core-ui.md §1 and §4 drawing', () => {
     const note = (await data.runStep(home, { '@extends': 'add_widget()', definition: 'core:widget-note' })).result as unknown as string
     await data.update(note, (await data.read(note))!.rev, { '@name': 'Shopping', text: 'Milk' })
     let host = mount(AppView, { core })
-    const area = (): string => (host.querySelector('textarea') as HTMLTextAreaElement | null)?.value ?? ''
+    const area = (): string => host.querySelector('.neuron-text .area')?.textContent ?? ''
     const row = (): HTMLElement | null => host.querySelector('.row.clickable')
     await until(() => row()?.textContent?.includes('Shopping') === true, 8000)
     row()!.click()
@@ -174,8 +175,9 @@ describe('core-ui.md §1 and §4 drawing', () => {
     })
     host = mount(AppView, { core })
     await until(() => area() === 'Milk', 8000)
-    // Home goes back to the home
-    ;(host.querySelector('.bar button') as HTMLButtonElement).click()
+    // navigating with no neuron goes back to the home (DS-29.7)
+    const workspace = (await core.ui.panes()).workspace!
+    await data.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': null })
     await until(() => row() !== null && area() === '', 8000)
     // a write to a neuron a part read asks for it again
     await data.update(note, (await data.read(note))!.rev, { '@name': 'Groceries' })
@@ -241,5 +243,126 @@ describe('trees (dataset.md DS-23.23)', () => {
     expect(host.querySelector('[role=treeitem]')?.getAttribute('aria-expanded')).toBe('true')
     ;(host.querySelector('.toggle') as HTMLButtonElement).click()
     await until(() => host.textContent?.includes('Physics') === false)
+  })
+
+  it('DS-29.16: with more than one pane, each shows its tabs; closing the only tab of one closes that pane', async () => {
+    const core = await fresh()
+    await core.ui.app({ width: 80, height: 40 })
+    const host = mount(AppView, { core })
+    await until(() => (host.textContent ?? '') !== '')
+    await settle()
+    // one pane with one tab: no tab bar
+    expect(host.querySelectorAll('[role=tablist]').length).toBe(0)
+    await core.dataset.runStep(core.ui.appId, { '@extends': 'add_pane()' })
+    await until(() => host.querySelectorAll('[role=tablist]').length === 2)
+    const closes = host.querySelectorAll<HTMLButtonElement>('.tabs .close')
+    expect(closes.length).toBe(2)
+    closes[1]!.click()
+    await until(() => host.querySelectorAll('[role=tablist]').length === 0)
+    expect((await core.ui.panes()).panes).toHaveLength(1)
+    await settle()
+  })
+
+  it('DS-23.58, DS-23.66: an icon button is its text and a UI icon, no border, in the icon colors: at rest, under the pointer, on', async () => {
+    const core = await fresh()
+    await core.ui.app({ width: 80, height: 40 })
+    const host = mount(AppView, { core })
+    const plus = (): HTMLButtonElement | null => host.querySelector('.icon-button[aria-label="New widget"]')
+    await until(() => plus() !== null)
+    const button = plus()!
+    expect(button.querySelector('.text')?.textContent).toBe('+')
+    expect(button.querySelector('svg')?.getAttribute('data-icon')).toBe('widget')
+    // solid, in tones of the color it stands in
+    expect([...button.querySelectorAll('svg *')].every((shape) => [shape.getAttribute('fill'), shape.getAttribute('stroke')].includes('currentColor'))).toBe(true)
+    const style = getComputedStyle(button)
+    expect(style.borderStyle).toBe('none')
+    const colorOf = (name: string): string => {
+      const probe = document.createElement('span')
+      probe.style.color = `var(${name})`
+      button.parentElement!.append(probe)
+      const color = getComputedStyle(probe).color
+      probe.remove()
+      return color
+    }
+    expect(style.color).toBe(colorOf('--icon'))
+    button.classList.add('on')
+    expect(getComputedStyle(button).color).toBe(colorOf('--icon-on'))
+    await settle()
+  })
+
+  it('DS-23.62: + and the widget icon beside Choose… make a new blank widget, which the field then names', async () => {
+    const core = await fresh()
+    const kind = (await core.dataset.create('core:widget', { '@name': 'Card', '@fields': { link: { '@extends': 'core:neuron', '@nullable': true } } }, definition)).id
+    const card = await core.dataset.create(kind, { '@name': 'Mine' })
+    await core.ui.app({ width: 80, height: 40 })
+    const workspace = (await core.ui.panes()).workspace!
+    await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': card.id })
+    const host = mount(AppView, { core })
+    await until(() => host.querySelector('.picker .new') !== null)
+    expect(host.querySelector('.picker .new svg')?.getAttribute('data-icon')).toBe('widget')
+    ;(host.querySelector('.picker .new') as HTMLButtonElement).click()
+    await until(() => host.querySelector('.picker .target') !== null)
+    const named = (await core.dataset.read(card.id))?.stored.link as string
+    expect((await core.dataset.read(named))?.extends).toBe('core:widget-blank')
+    await settle()
+  })
+
+  it('DS-28.9: + on the home opens a blank widget, its name in focus; a name and Enter make it a note of that name, still open', async () => {
+    const core = await fresh()
+    await core.ui.app({ width: 80, height: 40 })
+    const host = mount(AppView, { core })
+    await until(() => host.querySelector('.icon-button[aria-label="New widget"]') !== null)
+    ;(host.querySelector('.icon-button[aria-label="New widget"]') as HTMLButtonElement).click()
+    await until(() => document.activeElement?.classList.contains('box') === true)
+    const shows = async () => (await core.dataset.read((await core.ui.panes()).workspace!))?.values['core:data-neuron-id']?.value as string
+    const widget = await shows()
+    expect((await core.dataset.read(widget))?.extends).toBe('core:widget-blank')
+    // the kinds to make it, each a button
+    const kinds = (): string[] => [...host.querySelectorAll('.ui-button')].map((one) => one.textContent?.trim() ?? '')
+    await until(() => kinds().includes('Note'))
+    expect(kinds()).toEqual(expect.arrayContaining(['Checklist', 'Note', 'Task', 'Widget list']))
+    // still in focus once they show
+    expect(document.activeElement?.classList.contains('box')).toBe(true)
+    // "New note", with a note's icon, until it has a name and a kind
+    expect(host.querySelector('.title-input .box')?.getAttribute('placeholder')).toBe('New note')
+    await userEvent.keyboard('Groceries{Enter}')
+    await until(() => host.querySelector('.neuron-text') !== null)
+    // a note now: what the person writes next goes in its text
+    await until(() => document.activeElement === host.querySelector('.neuron-text .area'))
+    await userEvent.keyboard('Milk')
+    await expect.poll(async () => (await core.dataset.read(widget))?.stored.text, { timeout: 5000 }).toBe('Milk')
+    expect((await core.dataset.read(widget))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@name': 'Groceries' })
+    expect(await shows()).toBe(widget)
+    await settle()
+  })
+
+  it('DS-23.67, DS-28.10: a click on a widget\'s icon opens the icon selector over its workspace; a search narrows it, a click sets the icon', async () => {
+    const core = await fresh()
+    const note = await core.dataset.create('core:widget-note', { '@name': 'Pets' })
+    await core.ui.app({ width: 80, height: 40 })
+    const workspace = (await core.ui.panes()).workspace!
+    await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': note.id })
+    const host = mount(AppView, { core })
+    await until(() => host.querySelector('.icon-click[aria-label="Change icon"]') !== null)
+    ;(host.querySelector('.icon-click[aria-label="Change icon"]') as HTMLButtonElement).click()
+    // over the whole panel of its workspace, as a modal, its search in focus
+    await until(() => host.querySelector('.icon-selector') !== null)
+    const selector = host.querySelector('.icon-selector') as HTMLElement
+    expect(getComputedStyle(selector).position).toBe('absolute')
+    const panel = selector.parentElement!.getBoundingClientRect()
+    expect([selector.getBoundingClientRect().width, selector.getBoundingClientRect().height]).toEqual([panel.width, panel.height])
+    expect(panel.width).toBeLessThan(window.innerWidth + 1)
+    await until(() => document.activeElement?.classList.contains('search') === true)
+    const names = (): string[] => [...document.querySelectorAll('.icon-selector .icon')].map((one) => one.getAttribute('data-icon') ?? '')
+    expect(names()).toEqual(expect.arrayContaining(['note', 'cat', 'bird', 'laptop', 'phone', 'house', 'office', 'person', 'people']))
+    // each is the picture alone, with no background
+    expect(getComputedStyle(document.querySelector('.icon-selector .icon')!).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    await userEvent.keyboard('animals')
+    await until(() => names().join() === 'cat,bird')
+    ;(document.querySelector('.icon-selector .icon[data-icon="cat"]') as HTMLButtonElement).click()
+    await until(() => document.querySelector('.icon-selector') === null)
+    await expect.poll(async () => (await core.dataset.read(note.id))?.stored['@icon'], { timeout: 5000 }).toBe('cat')
+    await until(() => host.querySelector('.icon-click svg[data-icon="cat"]') !== null)
+    await settle()
   })
 })

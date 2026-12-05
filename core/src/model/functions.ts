@@ -18,6 +18,7 @@ import { Lists, type Place } from './lists.js'
 import { Draft } from './parse.js'
 import { bindQuery, definedAs, runQuery } from './queries.js'
 import { parseTemplate } from './paths.js'
+import { insertMark } from './mentions.js'
 import { Budget, Reading, type NeuronThing, type Scope, type Thing } from './represent.js'
 import { applyLayer, chainOf, type Field } from './resolve.js'
 import { Writer } from './write.js'
@@ -584,6 +585,46 @@ export class Runner {
           const declaration: JsonObject = { ...kind, '@nullable': true, ...(name !== key ? { '@label': name } : {}) }
           return ref(await this.writer.update(neuron._id, neuron._rev, { '@fields': { ...own, [key]: declaration } }))
         }
+        case 'core:function-mention': {
+          // DS-24.31: the mark put at its place in a neuron string of the neuron, which names a data neuron there is
+          const neuron = await this.stored(neuronId(target), label)
+          const field = (await string('@field')) as string
+          const mentioned = (await string('@target')) as string
+          const at = (await param('@at')) as { value: Json }
+          const thing = await reading.neuron(neuron._id)
+          const declared = thing?.judged.fields.get(field)
+          const types = declared === undefined ? undefined : chainOf(reading.snapshot, declared.type)
+          if (declared?.kind !== 'inline' || types === undefined || !types.ok || !types.chain.includes('core:neuron-string')) {
+            throw new Failed([refusal('not_valid', 'DS-24.31', ['@field'], { type: 'core:neuron-string', field })], label)
+          }
+          const named = await reading.neuron(mentioned)
+          if (named === undefined) throw new Failed([refusal('missing_target', 'DS-24.31', ['@target'], { id: mentioned })], label)
+          // a field it reads is one the neuron has
+          const reads = await string('@reads')
+          if (reads !== null && !named.judged.fields.has(reads)) throw new Failed([refusal('not_valid', 'DS-24.31', ['@reads'], { reason: 'no field of that name', field: reads })], label)
+          const now = thing?.judged.values.get(field)?.value
+          const put = insertMark(typeof now === 'string' ? now : '', at.value as number, mentioned, reads)
+          if (!put.ok) throw new Failed([refusal('not_valid', 'DS-24.31', ['@at'], { reason: put.reason })], label)
+          return ref(await this.writer.update(neuron._id, neuron._rev, { [field]: put.value }))
+        }
+        case 'core:function-set-new': {
+          // DS-24.32: a field that names a neuron, of a type the new one implements
+          const neuron = await this.stored(neuronId(target), label)
+          const field = (await string('@field')) as string
+          const definition = (await string('@definition')) as string
+          const declared = (await reading.neuron(neuron._id))?.judged.fields.get(field)
+          const types = declared === undefined ? undefined : chainOf(reading.snapshot, declared.type)
+          const names = declared !== undefined && types !== undefined && types.ok && (declared.kind === 'relation' || (declared.kind === 'inline' && types.chain.includes('core:data-neuron-id')))
+          if (!names) throw new Failed([refusal('not_valid', 'DS-24.32', ['@field'], { reason: 'no field that names a neuron', field })], label)
+          const made = chainOf(reading.snapshot, definition)
+          if (declared.kind === 'relation' && (!made.ok || !made.chain.includes(declared.type))) {
+            throw new Failed([refusal('not_valid', 'DS-24.32', ['@definition'], { reason: 'not of the type of the field', type: declared.type, definition })], label)
+          }
+          const created = await this.writer.create(definition, {})
+          const now = await this.stored(neuron._id, label)
+          await this.writer.update(now._id, now._rev, { [field]: created.id })
+          return ref(created)
+        }
         case 'core:function-delete': {
           // DS-29.12: a local neuron is forgotten at once, as a local write is (DS-29.6)
           if (isLocalId(neuronId(target))) {
@@ -1069,6 +1110,8 @@ export class Runner {
 /** The core functions with code, by id (DS-24.12). */
 const CORE = new Set([
   'core:function-add-field',
+  'core:function-mention',
+  'core:function-set-new',
   'core:function-set',
   'core:function-create',
   'core:function-delete',

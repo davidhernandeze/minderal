@@ -9,6 +9,8 @@ import { drawnAs } from './registry'
 import { elementLook, useTheme } from './theme'
 import './renderer.css'
 import UiButton from './UiButton.vue'
+import UiIconButton from './UiIconButton.vue'
+import UiIconSelector from './UiIconSelector.vue'
 import UiContent from './UiContent.vue'
 import UiFlag from './UiFlag.vue'
 import UiForm from './UiForm.vue'
@@ -21,9 +23,17 @@ import UiTable from './UiTable.vue'
 import UiText from './UiText.vue'
 import UiTitleInput from './UiTitleInput.vue'
 import UiTextArea from './UiTextArea.vue'
+import UiNeuronText from './UiNeuronText.vue'
 import UiTabs from './UiTabs.vue'
 import UiNeuronPicker from './UiNeuronPicker.vue'
 import UiModal from './UiModal.vue'
+import UiThemeSwitch from './UiThemeSwitch.vue'
+import UiZoom from './UiZoom.vue'
+import UiClusterSwitch from './UiClusterSwitch.vue'
+import UiInvite from './UiInvite.vue'
+import UiGraph from './UiGraph.vue'
+import UiReadonly from './UiReadonly.vue'
+import UiNodeStatus from './UiNodeStatus.vue'
 import UiBreadcrumb from './UiBreadcrumb.vue'
 import UiTree from './UiTree.vue'
 import UiExpanded from './UiExpanded.vue'
@@ -56,8 +66,24 @@ const component = computed(() => {
       return UiGridRow
     case 'core:ui-text-area':
       return UiTextArea
+    case 'core:ui-neuron-text':
+      return UiNeuronText
     case 'core:ui-modal':
       return UiModal
+    case 'core:ui-zoom':
+      return UiZoom
+    case 'core:ui-theme-switch':
+      return UiThemeSwitch
+    case 'core:ui-cluster-switch':
+      return UiClusterSwitch
+    case 'core:ui-node-status':
+      return UiNodeStatus
+    case 'core:ui-invite':
+      return UiInvite
+    case 'core:ui-readonly':
+      return UiReadonly
+    case 'core:ui-graph':
+      return UiGraph
     case 'core:ui-neuron-picker':
       return UiNeuronPicker
     case 'core:ui-number-input':
@@ -67,11 +93,15 @@ const component = computed(() => {
     case 'core:ui-checkbox':
     case 'core:ui-input':
       return UiInput
+    case 'core:ui-icon-button':
+      return UiIconButton
     case 'core:ui-danger-button':
     case 'core:ui-button':
       return UiButton
     case 'core:ui-flag':
       return UiFlag
+    case 'core:ui-icon-selector':
+      return UiIconSelector
     case 'core:ui-icon':
       return UiIcon
     case 'core:ui-title-input':

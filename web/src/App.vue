@@ -1,17 +1,47 @@
 <script setup lang="ts">
-import type { Element } from '@minderal/core'
-import { onBeforeUnmount, provide, ref } from 'vue'
+import type { Core, Element } from '@minderal/core'
+import { onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import InspectorPanel from './inspector/InspectorPanel.vue'
 import AppView from './renderer/AppView.vue'
 import { elementMapKey } from './renderer/inspector'
-import { useDataset } from './useDataset'
+import JoinScreen from './JoinScreen.vue'
+import { useDatasets } from './useDatasets'
 
 /**
- * Minderal in this browser: its dataset's app, filling the window. A development build also offers the inspector beside
- * it, whose divider is dragged to try other sizes; with Pick on, a click picks the element under it.
+ * Minderal in this browser: the apps of its open datasets, each its own view, the one in front filling the window
+ * (app.md §3). While more than one is open, a small bar of their tabs on top switches between them. With
+ * `?inspect=true` in the address, a bar on top offers the inspector beside it, whose divider is dragged to try other
+ * sizes; with Pick on, a click picks the element under it.
  */
-const { core, error, startOver } = useDataset()
-const develop = import.meta.env.DEV
+/** `home`: where this device keeps its datasets, the platform's default unless given, as a test gives its own. */
+const props = defineProps<{ home?: string }>()
+const datasets = useDatasets(props.home === undefined ? {} : { home: props.home })
+const { cores, current: core, error, startOver } = datasets
+/** A view per core: an attached dataset's member is another core of the same dataset, drawn afresh (UI-7.1). */
+const keyOf = (one: Core): string => `${one.datasetId}:${one.nodeId}`
+/** Each open dataset's name in its tab: its app's title, with its id's start where two read the same. */
+const titles = shallowRef(new Map<string, string>())
+watch(
+  cores,
+  async (all) => {
+    const read = await Promise.all(all.map(async (one) => [one.datasetId, String((await one.dataset.read(one.ui.appId))?.values['@title']?.value ?? 'Minderal')] as const))
+    const counts = new Map<string, number>()
+    for (const [, title] of read) counts.set(title, (counts.get(title) ?? 0) + 1)
+    titles.value = new Map(read.map(([id, title]) => [id, (counts.get(title) ?? 0) > 1 ? `${title} · ${id.slice(0, 4)}` : title]))
+  },
+  { immediate: true },
+)
+/**
+ * A join link opened here (app.md APP-7.1), `#/join?…`: its screen, over the app, once this device's datasets are open;
+ * done, the address goes back to the app's own, `/`.
+ */
+const joining = ref(location.hash.startsWith('#/join?') ? location.href : undefined)
+function joined(): void {
+  joining.value = undefined
+  history.replaceState(history.state, '', `${location.pathname}${location.search}`)
+}
+const attachOf = (one: Core) => (invitation: string, admin: { username: string; password: string }) => datasets.attach(one.datasetId, invitation, admin)
+const inspectable = new URLSearchParams(location.search).get('inspect') === 'true'
 const inspecting = ref(false)
 const picking = ref(false)
 const picked = ref<Element>()
@@ -66,14 +96,30 @@ onBeforeUnmount(stopDrag)
 
 <template>
   <section class="web">
-    <p v-if="develop" class="bar">
+    <p v-if="inspectable" class="bar">
       <span v-if="core" class="mono muted">{{ core.datasetId.slice(0, 8) }}</span>
       <span class="spacer" />
       <label class="check"><input v-model="inspecting" type="checkbox" /> Inspect</label>
       <label v-if="inspecting" class="check"><input v-model="picking" type="checkbox" /> Pick an element</label>
       <button class="quiet" @click="startOver">Start over</button>
     </p>
+    <!-- the open datasets, as tabs, while there is more than one (APP-3.1) -->
+    <nav v-if="cores.length > 1" class="datasets" role="tablist" aria-label="Datasets">
+      <button
+        v-for="one in cores"
+        :key="one.datasetId"
+        type="button"
+        role="tab"
+        class="dataset"
+        :class="{ active: one === core }"
+        :aria-selected="one === core"
+        @click="datasets.activate(one.datasetId)"
+      >
+        {{ titles.get(one.datasetId) ?? one.datasetId.slice(0, 8) }}
+      </button>
+    </nav>
     <p v-if="error" class="error">{{ error }}</p>
+    <JoinScreen v-if="joining && cores.length > 0" :link="joining" :datasets="datasets" @done="joined" />
     <div
       v-if="core"
       ref="container"
@@ -82,11 +128,14 @@ onBeforeUnmount(stopDrag)
       :style="{ gridTemplateColumns: inspecting ? `${split}px 10px minmax(200px, 1fr)` : '1fr' }"
     >
       <div class="stage" @click.capture="pick">
-        <AppView :key="core.datasetId" :core="core" />
+        <!-- each open dataset's app runs at once; only the one in front shows -->
+        <div v-for="one in cores" v-show="one === core" :key="keyOf(one)" class="app" :data-dataset="one.datasetId">
+          <AppView :core="one" :active="one === core" :attach="attachOf(one)" />
+        </div>
       </div>
       <template v-if="inspecting">
         <div class="divider" role="separator" aria-orientation="vertical" title="Drag to resize" @pointerdown="startDrag" @pointermove="drag" @pointerup="stopDrag" @pointercancel="stopDrag" />
-        <InspectorPanel :key="core.datasetId" :core="core" :element="picked" />
+        <InspectorPanel :key="keyOf(core)" :core="core" :element="picked" />
       </template>
     </div>
     <p v-else-if="!error" class="center muted">Opening…</p>
@@ -107,6 +156,33 @@ onBeforeUnmount(stopDrag)
   padding: 6px 16px;
   font-size: 12px;
   border-bottom: 1px solid var(--border);
+}
+/* the tabs of the open datasets: one small line, the one in front marked */
+.datasets {
+  display: flex;
+  gap: 2px;
+  padding: 2px 8px 0;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.dataset {
+  padding: 3px 12px;
+  font: inherit;
+  color: var(--muted);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dataset.active {
+  color: var(--text);
+  border-bottom-color: var(--accent, #7fa6ff);
+}
+.app {
+  height: 100%;
 }
 .spacer {
   flex: 1;

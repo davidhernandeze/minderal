@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { Core, HoldsFor, Json, Size, Theme, UiPart } from '@minderal/core'
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
-import { rendererKey, spaceKey, useWatchedReads } from './context'
+import { rendererKey, settingsKey, spaceKey, useWatchedReads } from './context'
 import ElementView from './ElementView.vue'
 import { baseSize, doesNotFit, measure, sameSize, windowSetting, within } from './sizes'
 import { themeKey, themeStyle } from './theme'
 import { createRuns, describeRun, runsKey } from './runs'
+import ClusterForm from './ClusterForm.vue'
+import { attachAlone, inCluster, type Attach } from '../cluster'
 
 /**
  * The App tab: the app neuron drawn from the elements its core works out (dataset.md §23, core-ui.md §4).
@@ -14,7 +16,15 @@ import { createRuns, describeRun, runsKey } from './runs'
  * grid with `@scroll_y` does (DS-23.46), and its size in rem is what the app's grid is asked for at
  * (DS-23.42, UI-5.4, UI-5.7).
  */
-const props = defineProps<{ core: Core }>()
+/**
+ * `active`: whether it is the dataset in front (app.md APP-3.1). Several are drawn at once, each its own view; only the one
+ * in front sets the page's base size and follows the window's, and one put in front measures it again.
+ */
+const props = withDefaults(defineProps<{ core: Core; home?: string; active?: boolean; attach?: Attach }>(), { active: true, home: undefined, attach: undefined })
+/** How starting a cluster attaches this dataset: the page's manager of datasets, else this core by itself (UI-7.1). */
+const attaching = computed<Attach>(() => props.attach ?? attachAlone(props.core, props.home === undefined ? {} : { home: props.home }))
+/** A cluster was started (core-ui.md UI-7.1): the member core this view's core became, which the page draws from now on. */
+const emit = defineEmits<{ clustered: [member: Core] }>()
 
 interface State {
   /** The base size in CSS px a person chose, or null for the renderer's default, DEFAULT_BASE (UI-5.1, UI-5.2). */
@@ -64,7 +74,7 @@ async function openNeuron(id: string, trace = false, given?: string): Promise<vo
  * The address MAY name a neuron to open, as `?neuron=<id>` (DS-23.32): it opens once, with its breadcrumb traced, and
  * leaves the address, so a reload resumes where the person went from there (DS-29.10).
  */
-const addressed = new URLSearchParams(location.search).get('neuron')
+const addressed = props.active ? new URLSearchParams(location.search).get('neuron') : null
 if (addressed !== null && addressed !== '') {
   void openNeuron(addressed, true).finally(() => {
     const url = new URL(location.href)
@@ -75,32 +85,44 @@ if (addressed !== null && addressed !== '') {
 
 provide(rendererKey, { core: props.core, openNeuron: (id: string, router?: string) => void openNeuron(id, false, router) })
 
-/** Dev: one more pane, or one less, as the app's own functions do (DS-29.16): its layout follows. */
-async function changePanes(step: 'add_pane()' | 'remove_pane()'): Promise<void> {
-  await props.core.dataset.runStep(props.core.ui.appId, { '@extends': step })
-}
-
-
 /** Events that run steps and their reports (DS-23.24, UI-4.7). */
 const runs = createRuns(props.core)
 provide(runsKey, runs)
 
-/** The base size scales every length the renderer draws, which are all in rem (UI-5.3): 20 px unless a person chose another. */
-const DEFAULT_BASE = 20
+/**
+ * The base size scales every length the renderer draws, which are all in rem (UI-5.3): 20 px unless a person chose
+ * another. Zooming in or out takes it a step of a quarter up or down, from 4 to 400 px; reset goes back to the default.
+ */
+const DEFAULT_BASE = 22
+const ZOOM = 1.25
+function zoom(by: number): void {
+  const next = Math.round((base.value ?? DEFAULT_BASE) * by)
+  base.value = Math.min(Math.max(next, 4), 400)
+}
 const base = ref<number | null>(typeof state.value.base === 'number' ? state.value.base : null)
 watch(
   base,
   (value) => {
     const valid = typeof value === 'number' && value >= 4 && value <= 400 ? value : null
-    document.documentElement.style.fontSize = `${valid ?? DEFAULT_BASE}px`
+    if (props.active) document.documentElement.style.fontSize = `${valid ?? DEFAULT_BASE}px`
     state.value = { ...state.value, base: valid }
     save()
     queueMicrotask(resized)
   },
   { immediate: true },
 )
+// put in front: its base size is the page's, and the window is measured again for it
+watch(
+  () => props.active,
+  (now) => {
+    if (!now) return
+    const value = base.value
+    document.documentElement.style.fontSize = `${typeof value === 'number' && value >= 4 && value <= 400 ? value : DEFAULT_BASE}px`
+    queueMicrotask(resized)
+  },
+)
 onBeforeUnmount(() => {
-  document.documentElement.style.fontSize = ''
+  if (props.active) document.documentElement.style.fontSize = ''
 })
 
 /**
@@ -108,6 +130,11 @@ onBeforeUnmount(() => {
  * when either changes, or a neuron it read does (UI-2.2, UI-4.4).
  */
 const picked = ref<string | null>(typeof state.value.theme === 'string' ? state.value.theme : null)
+/** Light or dark, the other of the one shown: the app's theme for it, else the core's, as DS-7.5 chooses one (UI-2.2). */
+async function switchTheme(): Promise<void> {
+  const other = theme.value?.mode === 'dark' ? 'light' : 'dark'
+  picked.value = (await props.core.ui.theme({ picked: null, system: other })).id
+}
 const dark = window.matchMedia('(prefers-color-scheme: dark)')
 const system = ref<'light' | 'dark'>(dark.matches ? 'dark' : 'light')
 const followSystem = (event: MediaQueryListEvent): void => {
@@ -116,15 +143,13 @@ const followSystem = (event: MediaQueryListEvent): void => {
 dark.addEventListener('change', followSystem)
 onBeforeUnmount(() => dark.removeEventListener('change', followSystem))
 const theme = ref<Theme>()
-const themes = ref<readonly Omit<Theme, 'picked'>[]>([])
 provide(themeKey, theme)
 const followTheme = useWatchedReads(props.core, () => void loadTheme())
 async function loadTheme(): Promise<void> {
   try {
-    const [next, offered] = await Promise.all([props.core.ui.theme({ picked: picked.value, system: system.value }), props.core.ui.themes()])
+    const next = await props.core.ui.theme({ picked: picked.value, system: system.value })
     theme.value = next
-    themes.value = offered.themes
-    followTheme({ neurons: [...next.reads.neurons, ...offered.reads.neurons], parents: [...next.reads.parents, ...offered.reads.parents] })
+    followTheme(next.reads)
   } catch (error) {
     failure.value = error instanceof Error ? error.message : String(error)
   }
@@ -138,10 +163,28 @@ watch(
   },
   { immediate: true },
 )
-const stageStyle = computed(() => ({
-  ...(theme.value === undefined ? {} : themeStyle(theme.value)),
-  ...(fixedWindow ? { width: `${fixedWindow.width}px`, height: `${fixedWindow.height}px` } : {}),
-}))
+/** Whether the dataset is in a cluster, and the form that starts one while it is not (UI-7.1). */
+const clustered = ref(inCluster(props.core))
+const clusterForm = ref(false)
+function started(member: Core): void {
+  clusterForm.value = false
+  clustered.value = true
+  emit('clustered', member)
+}
+/** The settings of this device that the app places in its sidebar (core-ui.md UI-2.2, UI-5.2, UI-7.1). */
+provide(settingsKey, {
+  zoom: (direction) => zoom(direction === 'in' ? ZOOM : 1 / ZOOM),
+  canZoom: (direction) => (direction === 'in' ? (base.value ?? DEFAULT_BASE) < 400 : (base.value ?? DEFAULT_BASE) > 4),
+  mode: computed(() => theme.value?.mode ?? 'light'),
+  switchTheme: () => void switchTheme(),
+  clustered,
+  startCluster: () => {
+    if (!clustered.value) clusterForm.value = true
+  },
+})
+/** The theme colors the whole view, its bar of controls and the window below it (UI-2.2, UI-2.3). */
+const themed = computed(() => (theme.value === undefined ? {} : themeStyle(theme.value)))
+const stageStyle = computed(() => (fixedWindow ? { width: `${fixedWindow.width}px`, height: `${fixedWindow.height}px` } : {}))
 
 /** A window size given at start draws as for that size, whatever the device (UI-5.6). */
 const fixedWindow = windowSetting(location.search)
@@ -178,7 +221,8 @@ async function load(): Promise<void> {
  * the new size is within the range the app holds for (UI-5.7).
  */
 function resized(): void {
-  if (stage.value === undefined) return
+  // one behind is not drawn, so it has no size of its own to ask for
+  if (stage.value === undefined || !props.active) return
   const next = measure(stage.value, baseSize())
   if (size.value !== undefined && sameSize(size.value, next)) return
   size.value = next
@@ -195,87 +239,44 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <main class="app-view">
-    <nav class="bar" aria-label="App">
-      <button class="quiet" @click="openNeuron(core.ui.appId)">Home</button>
-      <button class="quiet" title="One more pane, up to 4, with a tab on the home (dataset.md DS-29.16)" @click="changePanes('add_pane()')">+ Pane</button>
-      <button class="quiet" title="The last pane closed, with its tabs, down to 1 (dataset.md DS-29.16)" @click="changePanes('remove_pane()')">− Pane</button>
-      <span class="spacer" />
-      <label class="setting" title="The base size: 1 rem, in CSS pixels (core-ui.md UI-5.2)">
-        Base size
-        <input v-model.number="base" class="base" type="number" min="4" max="400" step="1" placeholder="20" />
-        px
-      </label>
-      <button class="quiet" :disabled="base === null" @click="base = null">Reset</button>
-      <label class="setting" title="The theme on this device (dataset.md DS-7.5, core-ui.md UI-2.2)">
-        Theme
-        <select v-model="picked" class="theme">
-          <option :value="null">System{{ theme && !theme.picked ? ` (${theme.title})` : '' }}</option>
-          <option v-for="one in themes" :key="one.id" :value="one.id">{{ one.title }}</option>
-        </select>
-      </label>
-      <span v-if="size" class="open mono size" :title="fixedWindow ? 'set by ?window= in the address (UI-5.6)' : 'the window, measured'">
-        {{ size.width.toFixed(1) }} × {{ size.height.toFixed(1) }} rem{{ fixedWindow ? ' · ?window' : '' }}
-      </span>
-    </nav>
-    <div v-if="runs.last.value !== undefined || runs.running.value" class="runs" role="status">
+  <main class="app-view" :style="themed">
+    <div v-if="runs.running.value || (runs.last.value && describeRun(runs.last.value) !== null)" class="runs" role="status">
       <span v-if="runs.running.value" class="muted">Running…</span>
-      <template v-else-if="runs.last.value">
-        <span class="report" :class="{ failed: !runs.last.value.ok }">{{ describeRun(runs.last.value) }}</span>
-        <button class="quiet" @click="runs.last.value = undefined">Dismiss</button>
-      </template>
+      <span v-else-if="runs.last.value" class="report" :class="{ failed: !runs.last.value.ok }">{{ describeRun(runs.last.value) }}</span>
     </div>
     <div ref="stage" class="stage" :class="{ fixed: fixedWindow }" :style="stageStyle" :data-theme="theme?.id">
       <ElementView v-if="part" :element="part.element" />
       <p v-if="failure" class="failure">{{ failure }}</p>
     </div>
+    <ClusterForm v-if="clusterForm" :attach="attaching" @close="clusterForm = false" @started="started" />
   </main>
 </template>
 
 <style scoped>
 .app-view {
+  background: var(--bg);
+  color: var(--text);
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 58px);
+  /* the window, or the container it is drawn in when that is smaller */
+  height: 100dvh;
+  max-height: 100%;
   box-sizing: border-box;
-}
-/* the dev controls keep their room; the window below them reaches every edge */
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 12px 20px 10px;
-  flex-wrap: wrap;
-}
-.spacer {
-  flex: 1;
-}
-.setting {
-  color: var(--muted);
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.base {
-  width: 78px;
-}
-.open {
-  color: var(--muted);
-  font-size: 11px;
-}
-.mono {
-  font-family: var(--mono);
 }
 /* the window: it scrolls down as a grid with @scroll_y does (dataset.md DS-23.46) */
 .stage {
   flex: 1;
   min-height: 0;
   /* text is a multiple of the base size too (core-ui.md UI-5.3) */
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   overflow-x: hidden;
   overflow-y: auto;
   position: relative;
+}
+/* the sidebar of the frame (dataset.md DS-23.31): its text a step smaller than the rest, as the tabs are */
+.stage :deep([data-cell='sidebar']),
+.stage :deep([data-fixed='sidebar']) {
+  font-size: 0.75rem;
 }
 .stage.fixed {
   flex: none;

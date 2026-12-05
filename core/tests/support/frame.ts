@@ -8,7 +8,7 @@ import type { Core, Element } from '@minderal/core'
 export const wide = { width: 80, height: 50 }
 
 /** An element and every element inside it, in order. */
-export const all = (element: Element): Element[] => [element, ...element.children.flatMap(all)]
+export const all = (element: Element): Element[] => [element, ...element.children.flatMap(all), ...(element.fixed ?? []).flatMap(all)]
 
 /** The workspace the focused pane shows on this device: a local neuron, made when the app is first shown (DS-29.16). */
 export async function workspaceOf(core: Core): Promise<string> {
@@ -51,6 +51,13 @@ export async function titleOf(core: Core): Promise<Element | undefined> {
 export function buttonOf(element: Element, text: string): Element {
   const found = all(element).find((one) => one.ui === 'core:ui-button' && one.attributes['@text'] === text)
   if (found === undefined) throw new Error(`no button ${text}`)
+  return found
+}
+
+/** The icon button of an element with an icon, or read as a label (DS-23.66). */
+export function iconButtonOf(element: Element, icon: string): Element {
+  const found = all(element).find((one) => one.ui === 'core:ui-icon-button' && (one.attributes['@icon'] === icon || one.attributes['@label'] === icon))
+  if (found === undefined) throw new Error(`no icon button ${icon}`)
   return found
 }
 

@@ -18,6 +18,10 @@ const variables: readonly (readonly [string, string, string])[] = [
   ['@success', '#1a7a3c', '#5cc983'],
   ['@warning', '#946200', '#e3b341'],
   ['@danger', '#c62828', '#ff8a80'],
+  // DS-7.9, DS-23.58: the tones of one color UI icons are drawn in, at rest, under the pointer, and on
+  ['@icon', '#5b636d', '#a3abb5'],
+  ['@icon_hover', '#1b1f24', '#eceff2'],
+  ['@icon_on', '#2457d6', '#7fa6ff'],
 ]
 
 /**
@@ -46,10 +50,37 @@ export const appDefinitions: readonly StoredNeuron[] = [
       // own local values are the device's, as a singleton has them, never a workspace's (DS-29.14)
       'core:pane-id[]': { '@local': true, '@max_items': 4 },
       'core:pane-id': { '@local': true, '@nullable': true },
+      // DS-23.31: the workspace in focus on this device, the one the pane in focus shows, else the first pane's; the core
+      // keeps it
+      'core:workspace-id': { '@local': true, '@nullable': true },
+      // DS-23.31: its favorites, which its sidebar shows, keyed by its type (DS-14.8); stored, so every device has them
+      'core:widget-favorites': { '@nullable': true },
+      // DS-23.31: whether the sidebar is closed on this device
+      '@sidebar_hidden': { '@extends': 'core:boolean', '@local': true, '@default': true },
       '@light_theme': { '@extends': 'core:theme', '@nullable': true },
       '@dark_theme': { '@extends': 'core:theme', '@nullable': true },
     },
     '@functions': {
+      // DS-23.31: a neuron opened in the workspace in focus
+      open: { '@fields': { neuron: 'core:data-neuron-id' }, '@steps': [{ '@extends': '@navigate()', '@router': '${core:workspace-id}', '@neuron': '${neuron}' }] },
+      // DS-23.31: a neuron opened on a new tab of the pane in focus, which is then the workspace in focus
+      open_in_tab: {
+        '@fields': { neuron: 'core:data-neuron-id' },
+        '@steps': [
+          { '@extends': 'core:pane-id.add_tab()' },
+          { '@extends': '@set_local()', '@neuron': '${core:neuron-id()}', '@values': { 'core:workspace-id': '${core:pane-id.core:workspace-id}' } },
+          { '@extends': '@navigate()', '@router': '${core:workspace-id}', '@neuron': '${neuron}' },
+        ],
+      },
+      // DS-23.31: a neuron opened on a new pane, which is then in focus; with 4 already, in the workspace in focus
+      open_in_pane: {
+        '@fields': { neuron: 'core:data-neuron-id' },
+        '@steps': [
+          { '@extends': 'add_pane()' },
+          { '@extends': '@set_local()', '@neuron': '${core:neuron-id()}', '@values': { 'core:workspace-id': '${core:pane-id.core:workspace-id}' } },
+          { '@extends': '@navigate()', '@router': '${core:workspace-id}', '@neuron': '${neuron}' },
+        ],
+      },
       // DS-29.16: one more pane, with one tab on the home, in focus; up to 4
       add_pane: [
         {
@@ -66,6 +97,16 @@ export const appDefinitions: readonly StoredNeuron[] = [
         { '@if': { pane: { '@not': null } }, '@extends': '@push_local()', '@neuron': '${core:neuron-id()}', '@field': 'core:pane-id[]', '@value': '${pane.core:neuron-id()}' },
         { '@if': { pane: { '@not': null } }, '@extends': '@set_local()', '@neuron': '${core:neuron-id()}', '@values': { 'core:pane-id': '${pane.core:neuron-id()}' } },
       ],
+      // DS-29.16: a pane taken away and forgotten, with its tabs and their workspaces, down to 1
+      close_pane: {
+        '@fields': { pane: 'core:pane-id' },
+        '@steps': [
+          { '@if': { 'core:pane-id[].core:count()': { '@over': 1 } }, '@extends': '@remove_local()', '@neuron': '${core:neuron-id()}', '@field': 'core:pane-id[]', '@value': '${pane}', '@result': 'gone' },
+          { '@if': { gone: { '@not': null } }, '@of': '${gone.core:tab-id[]}', '@each': 'tab', '@extends': 'tab.core:workspace-id.@delete()', '@optional': true },
+          { '@if': { gone: { '@not': null } }, '@of': '${gone.core:tab-id[]}', '@each': 'tab', '@extends': 'tab.@delete()', '@optional': true },
+          { '@if': { gone: { '@not': null } }, '@extends': 'gone.@delete()' },
+        ],
+      },
       // DS-29.16: the last pane taken away and forgotten, with its tabs and their workspaces, down to 1
       remove_pane: [
         { '@if': { 'core:pane-id[].core:count()': { '@over': 1 } }, '@extends': '@pop_local()', '@neuron': '${core:neuron-id()}', '@field': 'core:pane-id[]', '@result': 'gone' },
@@ -87,13 +128,16 @@ export const appDefinitions: readonly StoredNeuron[] = [
       'core:breadcrumb': {},
     },
     // DS-23.32: a panel: where it has been, from the second crumb on, and below it what it shows, filling the rest; what
-    // it shows lays itself out, its title, padding and scrolling included, as a widget does (DS-26.19)
+    // it shows lays itself out, its title, padding and scrolling included, as a widget does (DS-26.19). The whole panel
+    // is never wider than 48 rem, centered: wide enough for a widget laid out side by side from md, as the cluster's,
+    // and not as wide as a large window (DS-23.64)
     '@to': {
       'core:ui': {
         '@extends': 'core:ui-grid',
         '@x_slots': 1,
         '@y_slots': 0,
         '@gap': 0,
+        '@max_width': 48,
         '@children': {
           crumbs: {
             '@height': 2,
@@ -122,6 +166,8 @@ export const appDefinitions: readonly StoredNeuron[] = [
     '@fields': {
       'core:tab-id[]': { '@max_items': 32 },
       'core:workspace-id': { '@nullable': true },
+      // DS-29.16: whether its tab bar shows with one tab, as it does while the app has more than one pane; the core keeps it
+      '@tab_bar': { '@extends': 'core:boolean', '@default': false },
     },
     '@functions': {
       // DS-29.15: a new tab, on a new workspace, which shows the app's home (DS-23.32), shown at once; up to 32
@@ -142,8 +188,8 @@ export const appDefinitions: readonly StoredNeuron[] = [
         ],
       },
     },
-    // DS-29.16: its tab bar, and below it the workspace it shows
-    '@to': { 'core:ui': { '@extends': 'core:define-ui-tabbed', 'core:workspace-id': '${core:workspace-id}' } },
+    // DS-29.16: its tab bar when it has more than one tab, or the app more than one pane, and below it the workspace it shows
+    '@to': { 'core:ui': { '@extends': 'core:define-ui-tabbed', 'core:workspace-id': '${core:workspace-id}', 'core:tab-id[]': '${core:tab-id[]}', '@tab_bar': '${@tab_bar}' } },
   },
   {
     // DS-29.15: a tab of the app on a device: the workspace it shows

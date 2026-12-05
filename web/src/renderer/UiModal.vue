@@ -22,7 +22,7 @@ const rest = computed(() => props.element.children.filter((child) => child !== h
 const closable = computed(() => props.element.attributes['@close'] !== null && props.element.attributes['@close'] !== undefined)
 
 function close(): void {
-  if (closable.value) runs?.run(props.element.attributes['@close'] ?? null)
+  if (closable.value) void runs?.run(props.element.attributes['@close'] ?? null)
 }
 function escape(event: KeyboardEvent): void {
   if (event.key === 'Escape') close()

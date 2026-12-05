@@ -28,6 +28,22 @@ export const modalHostKey: InjectionKey<() => HTMLElement | undefined> = Symbol(
  */
 export const spaceKey: InjectionKey<Ref<Size | undefined>> = Symbol('space')
 
+/**
+ * The settings of this device that the core places in the app (core-ui.md UI-2.2, UI-5.2, UI-7.1): zooming its base
+ * size a step in or out, switching between light and dark, and whether the dataset is in a cluster, with the way to
+ * start one. The view that draws the app keeps them.
+ */
+export interface Settings {
+  zoom(direction: 'in' | 'out'): void
+  canZoom(direction: 'in' | 'out'): boolean
+  readonly mode: Ref<'light' | 'dark'>
+  switchTheme(): void
+  readonly clustered: Ref<boolean>
+  startCluster(): void
+}
+
+export const settingsKey: InjectionKey<Settings> = Symbol('settings')
+
 export function useRenderer(): Renderer {
   const renderer = inject(rendererKey)
   if (renderer === undefined) throw new Error('An element is drawn outside the renderer')

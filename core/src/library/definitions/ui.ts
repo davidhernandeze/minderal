@@ -8,7 +8,27 @@ import type { JsonObject, StoredNeuron } from '../../neurons/format.js'
  */
 
 /** The core UI's own pictures (DS-23.58). */
-export const ICONS = ['check', 'times', 'plus', 'minus', 'widget', 'note', 'task', 'checklist', 'list', 'brain'] as const
+/** DS-23.58: the emojis, the icons of widgets, each in its category, which an icon selector searches by (DS-23.67). */
+export const EMOJI_ICONS: readonly (readonly [string, string])[] = [
+  ['widget', 'widgets'],
+  ['note', 'widgets'],
+  ['task', 'widgets'],
+  ['checklist', 'widgets'],
+  ['list', 'widgets'],
+  ['brain', 'widgets'],
+  ['star', 'widgets'],
+  ['cat', 'animals'],
+  ['bird', 'animals'],
+  ['laptop', 'technology'],
+  ['phone', 'technology'],
+  ['cluster', 'technology'],
+  ['house', 'buildings'],
+  ['office', 'buildings'],
+  ['person', 'humans'],
+  ['people', 'humans'],
+]
+
+export const ICONS = ['check', 'times', 'plus', 'minus', 'menu', ...EMOJI_ICONS.map(([name]) => name), 'zoom-in', 'zoom-out', 'sun', 'moon', 'tab', 'pane', 'cloud'] as const
 
 const nullable = (type: string, settings: JsonObject = {}): JsonObject => ({ '@extends': type, '@nullable': true, ...settings })
 /** Every `@text` is multiline, up to 100,000 characters, and has no default: an element's text is required (DS-23.26). */
@@ -88,13 +108,24 @@ export const uiDefinitions: readonly StoredNeuron[] = [
       '@disabled': { '@extends': 'core:boolean', '@default': false },
       // DS-23.57: open to write in as soon as it shows, as a name that is being given
       '@open': { '@extends': 'core:boolean', '@default': false },
+      // DS-23.57: what pressing Enter in it runs, once what was written is saved
+      '@enter': nullable('core:event'),
     },
   },
   {
     _id: 'core:ui-icon',
     '@extends': 'core:ui',
     '@description': "A picture from the core UI's own set.",
-    '@fields': { '@icon': 'core:icon', '@text': text },
+    // DS-23.58: with no icon, nothing shows; what a click on it runs, if anything
+    '@fields': { '@icon': nullable('core:icon'), '@text': text, '@click': nullable('core:event') },
+  },
+  {
+    // DS-23.67: the emojis to choose one from, over its workspace as a modal, searched by name and category; choosing one runs
+    // @selected with it as `icon`, and the close button @close
+    _id: 'core:ui-icon-selector',
+    '@extends': 'core:ui',
+    '@description': 'The icons to choose one from, over its workspace, with a search.',
+    '@fields': { '@title': nullable('core:string'), '@selected': nullable('core:event'), '@close': nullable('core:event'), '@icons': nullable('core:primitive') },
   },
   {
     _id: 'core:ui-breadcrumb',
@@ -127,9 +158,64 @@ export const uiDefinitions: readonly StoredNeuron[] = [
     _id: 'core:ui-button',
     '@extends': 'core:ui',
     '@description': 'A button.',
-    '@fields': { '@text': text, '@click': 'core:event', '@severity': severity, '@disabled': { '@extends': 'core:boolean', '@default': false } },
+    // its icon, one of the core UI's own (DS-23.58), stands before its text
+    '@fields': { '@icon': nullable('core:icon'), '@text': text, '@click': 'core:event', '@severity': severity, '@disabled': { '@extends': 'core:boolean', '@default': false } },
   },
   { _id: 'core:ui-danger-button', '@extends': 'core:ui-button', '@description': 'A button that warns.', '@severity': 'danger' },
+  {
+    // DS-23.66: a button that is its icon, with no border, drawn as a UI icon in the theme's icon colors: a short text
+    // before it, such as +, what it is read as, and whether it is on, which draws it highlighted; with no icon, its text
+    _id: 'core:ui-icon-button',
+    '@extends': 'core:ui-button',
+    '@description': 'A button that is its icon, with no border; on or off.',
+    '@fields': {
+      '@text': { '@extends': 'core:string', '@max': 100, '@default': '' },
+      '@label': nullable('core:string', { '@max': 100 }),
+      '@on': flag(),
+    },
+  },
+  // core-ui.md UI-5.2: a button that makes the base size of this device a step larger, or smaller
+  {
+    _id: 'core:ui-zoom',
+    '@extends': 'core:ui',
+    '@description': 'Makes everything larger or smaller on this device.',
+    '@fields': { '@direction': { '@extends': 'core:string', '@options': ['in', 'out'], '@default': 'in' } },
+  },
+  // core-ui.md UI-2.2: a button that switches this device between light and dark
+  { _id: 'core:ui-theme-switch', '@extends': 'core:ui', '@description': 'Switches this device between light and dark.' },
+  // core-ui.md UI-7.1: the cloud and a switch, on while the dataset is in a cluster; the core UI starts one when it is off
+  { _id: 'core:ui-cluster-switch', '@extends': 'core:ui', '@description': 'Whether this dataset is in a cluster, and the way to start one.' },
+  // core-ui.md UI-7.2: whether a node is online, since when, and whether it publishes, as the orchestrator tells over the
+  // channel; none of it is in the dataset
+  {
+    _id: 'core:ui-node-status',
+    '@extends': 'core:ui',
+    '@description': 'Whether a node of the cluster is online, and whether it publishes.',
+    '@fields': { '@node': nullable('core:data-neuron-id') },
+  },
+  // DS-23.68: one value read: a field of a neuron, its name with none, or how many neurons a definition has
+  {
+    _id: 'core:ui-readonly',
+    '@extends': 'core:ui',
+    '@description': 'One value of the dataset, read, never edited.',
+    // what it is, shown small above it
+    '@fields': { '@label': nullable('core:string', { '@max': 200 }), '@neuron': nullable('core:data-neuron-id'), '@field': nullable('core:string', { '@max': 100 }), '@count_of': nullable('core:def-id'), '@value': nullable('core:primitive') },
+  },
+  // DS-23.69: neurons as a graph around a center, each a node linked to it; with @presence, each node's status as the
+  // channel tells it (core-ui.md UI-7.2)
+  {
+    _id: 'core:ui-graph',
+    '@extends': 'core:ui',
+    '@description': 'Neurons as a graph around a center.',
+    '@fields': { '@center': nullable('core:data-neuron-id'), '@nodes_of': nullable('core:def-id'), '@presence': { '@extends': 'core:boolean', '@default': false }, '@graph': nullable('core:primitive') },
+  },
+  // core-ui.md UI-7.3: an invitation an admin makes through the orchestrator's API, their password asked each time
+  {
+    _id: 'core:ui-invite',
+    '@extends': 'core:ui',
+    '@description': 'Makes an invitation through the orchestrator, asking for the password of the user who owns this node.',
+    '@fields': { '@target': { '@extends': 'core:string', '@options': ['user', 'admin', 'dataset'], '@default': 'user' }, '@text': nullable('core:string', { '@max': 100 }) },
+  },
   {
     _id: 'core:ui-input',
     '@extends': 'core:ui',
@@ -166,7 +252,17 @@ export const uiDefinitions: readonly StoredNeuron[] = [
       '@implements': { '@extends': 'core:def-id', '@default': 'core:neuron' },
       '@placeholder': nullable('core:string'),
       '@target': nullable('core:primitive'),
+      // DS-23.62: the event that makes a new widget the field names, which the core sets where one fits
+      '@new': nullable('core:primitive'),
     },
+  },
+  {
+    // DS-23.65: a neuron string to write in, each mark a link; the core sets @parts and @mention, and the list of the
+    // neurons a mark may name is its one child
+    _id: 'core:ui-neuron-text',
+    '@extends': 'core:ui-input',
+    '@description': 'Text that names neurons, each a link, to write in.',
+    '@fields': { '@parts': nullable('core:primitive'), '@mention': nullable('core:primitive'), '@neuron_fields': nullable('core:primitive') },
   },
   { _id: 'core:ui-checkbox', '@extends': 'core:ui-input', '@description': 'A box to check.' },
   { _id: 'core:ui-form', '@extends': 'core:ui', '@description': 'The fields of a neuron, to edit.' },
@@ -210,8 +306,10 @@ export const uiDefinitions: readonly StoredNeuron[] = [
       '@x_slots': slots(0, 1),
       '@y_slots': slots(0, 1),
       '@gap': { '@extends': 'core:size', '@max': 4, '@default': 1 },
-      // DS-23.54: the theme's standard padding inside its edges
-      '@padding': flag(),
+      // DS-23.54: the theme's standard padding inside its edges: none, across, down, or both
+      '@padding': { '@extends': 'core:string', '@options': ['none', 'x', 'y', 'both'], '@default': 'none' },
+      // DS-23.64: never wider than this, in rem, centered across where it stands
+      '@max_width': nullable('core:size'),
       // DS-23.55: where its children and its content stand in their cells, across and down
       '@align_x': { '@extends': 'core:string', '@options': ['start', 'center', 'end', 'stretch'], '@default': 'stretch' },
       '@align_y': { '@extends': 'core:string', '@options': ['start', 'center', 'end', 'stretch'], '@default': 'stretch' },
@@ -326,8 +424,12 @@ export const definerDefinitions: readonly StoredNeuron[] = [
       '@content': nullable('core:element'),
       '@aside': nullable('core:element'),
       '@scroll_y': { '@extends': 'core:boolean', '@default': true },
+      // DS-28.7: whether it offers + Field; a list does not, so what it holds is not confused with fields of its own
+      '@add_field': { '@extends': 'core:boolean', '@default': true },
+      // DS-26.19: the title input of its name in place of the plain one, such as one open to write in
+      '@title': nullable('core:element'),
     },
-    '@to': { 'core:ui': { '@reads': ['@actions', '@content', '@aside', '@scroll_y'] } },
+    '@to': { 'core:ui': { '@reads': ['@actions', '@content', '@aside', '@scroll_y', '@add_field', '@title'] } },
   },
   {
     // DS-26.21: the editable fields of a widget, each as the element that fits its type; a field given in inputs as
@@ -369,12 +471,13 @@ export const definerDefinitions: readonly StoredNeuron[] = [
     '@to': { 'core:ui': { '@reads': ['core:pane-id[]'] } },
   },
   {
-    // DS-29.16: a pane: its tabs on top, and below them the workspace it shows, filling the rest
+    // DS-29.16: a pane: its tabs on top when it has more than one, or `@tab_bar` is true, and below them the workspace it
+    // shows, filling the rest
     _id: 'core:define-ui-tabbed',
     '@extends': 'core:define-reading',
     '@description': 'The tabs of a pane on top, and the workspace it shows below them.',
-    '@fields': { 'core:workspace-id': { '@nullable': true } },
-    '@to': { 'core:ui': { '@reads': ['core:workspace-id'] } },
+    '@fields': { 'core:workspace-id': { '@nullable': true }, 'core:tab-id[]': { '@max_items': 32 }, '@tab_bar': { '@extends': 'core:boolean', '@default': false } },
+    '@to': { 'core:ui': { '@reads': ['core:workspace-id', 'core:tab-id[]', '@tab_bar'] } },
   },
 ]
 

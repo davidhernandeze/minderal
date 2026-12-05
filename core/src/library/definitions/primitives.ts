@@ -40,6 +40,8 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:json', '@extends': 'core:string', '@multiline': true, '@max': 100000 },
   { _id: 'core:base64', '@extends': 'core:string', '@multiline': true, '@max': 100000 },
   { _id: 'core:time', '@extends': 'core:string' },
+  // DS-21.27: text that names data neurons by marks, which a core UI shows as links
+  { _id: 'core:neuron-string', '@extends': 'core:string', '@multiline': true, '@max': 100000 },
   { _id: 'core:color', '@extends': 'core:string', '@trim': true, '@default': '#808080' },
   { _id: 'core:theme-color', '@extends': 'core:string' },
 

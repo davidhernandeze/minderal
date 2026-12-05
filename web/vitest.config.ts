@@ -18,7 +18,7 @@ export default defineConfig({
   server: { fs: { allow: ['..'] } },
   test: {
     include: ['tests/**/*.test.ts'],
-    globalSetup: ['../core/tests/setup/clusterHarness.ts'],
+    globalSetup: ['../core/tests/setup/clusterHarness.ts', './tests/setup/orchestrator.ts'],
     provide: { runtime: 'browser' },
     browser: {
       enabled: true,

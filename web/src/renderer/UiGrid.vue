@@ -70,6 +70,11 @@ const lines = computed(() => {
   return found
 })
 const frame = ref<HTMLElement>()
+/** Never wider than its `@max_width`, centered across where it stands (dataset.md DS-23.64). */
+const frameStyle = computed(() => {
+  const most = attributes.value['@max_width']
+  return typeof most === 'number' ? { maxWidth: `${most}rem`, marginInline: 'auto' } : undefined
+})
 function drag(event: PointerEvent, axis: 'x' | 'y', index: number): void {
   const box = frame.value?.getBoundingClientRect()
   if (box === undefined) return
@@ -114,7 +119,10 @@ function tracks(value: number | readonly (number | 'fill')[] | undefined, split?
 const gridStyle = computed(() => {
   const output = layout.value
   // the theme's standard padding, which the core laid out inside (dataset.md DS-23.54)
-  const padding = attributes.value['@padding'] === true ? `${SPACING['@padding_y']}rem ${SPACING['@padding_x']}rem` : undefined
+  const sides = attributes.value['@padding']
+  const across = sides === 'x' || sides === 'both' ? SPACING['@padding_x'] : 0
+  const down = sides === 'y' || sides === 'both' ? SPACING['@padding_y'] : 0
+  const padding = across === 0 && down === 0 ? undefined : `${down}rem ${across}rem`
   // where children and content stand in their cells (dataset.md DS-23.55)
   const alignment = { justifyItems: align(attributes.value['@align_x']), alignItems: align(attributes.value['@align_y']) }
   // a content that scrolls has no limit on that axis, and is at least what the grid shows (DS-23.46)
@@ -152,9 +160,9 @@ const overlayStyle = computed(() => ({
 </script>
 
 <template>
-  <div ref="frame" class="grid-frame" :data-grid="element.key ?? undefined">
+  <div ref="frame" class="grid-frame" :data-grid="element.key ?? undefined" :style="frameStyle">
     <div class="grid" :class="{ barless }" :style="gridStyle">
-      <div v-if="content" class="cell content-cell">
+      <div v-if="content" class="cell content-cell" :class="{ 'grows-y': scrollY }">
         <ElementView :element="content" />
       </div>
       <div v-for="child in placed" :key="child.key ?? ''" class="cell" :data-cell="child.key ?? undefined" :style="place(layout?.children[child.key ?? ''])">
@@ -213,6 +221,18 @@ const overlayStyle = computed(() => ({
 .content-cell {
   display: flex;
   flex-direction: column;
+}
+/* a content that scrolls down has no limit down (dataset.md DS-23.46): a grid it is takes the height it needs, at
+   least what the grid shows, so what is longer scrolls rather than squeezes */
+.grows-y > :deep(.element > .grid-frame) {
+  height: auto;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.grows-y > :deep(.element > .grid-frame > .grid) {
+  flex: 1 0 auto;
+  height: auto;
 }
 /* the lines a person drags between the columns and lines of a resizable grid: thin, wider to grab */
 .split-line {

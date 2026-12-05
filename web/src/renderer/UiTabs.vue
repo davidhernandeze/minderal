@@ -6,8 +6,8 @@ import Emoji from './Emoji.vue'
 
 /**
  * The tabs of a pane (dataset.md DS-29.15, DS-29.16): each the name of what its workspace shows, cut to the width of a
- * tab, the one shown marked. A click shows its workspace, × closes it (but the last), and + opens a new one on the home;
- * each puts the pane in focus. One line, never squeezed: on a narrow window it scrolls across, with no scrollbar, the
+ * tab, the one shown marked. A click shows its workspace, × closes it, and + opens a new one on the home; each puts the
+ * pane in focus. The bar shows with one tab only while the app has more than one pane: closing that tab closes the pane. One line, never squeezed: on a narrow window it scrolls across, with no scrollbar, the
  * one shown kept in view.
  */
 const props = defineProps<{ element: Element }>()
@@ -41,7 +41,11 @@ async function run(step: Record<string, unknown>): Promise<void> {
   await core.dataset.runStep(core.ui.appId, { '@extends': '@set_local()', '@neuron': core.ui.appId, '@values': { 'core:pane-id': pane.value } })
 }
 const choose = (tab: Tab): Promise<void> => run({ '@extends': '@set_local()', '@neuron': pane.value, '@values': { 'core:workspace-id': tab.workspace } })
-const close = (tab: Tab): Promise<void> => run({ '@extends': 'close_tab()', tab: tab.id })
+/** The last tab closes the pane, which the app does; the focus then goes to a pane still there (DS-29.16). */
+async function close(tab: Tab): Promise<void> {
+  if (tabs.value.length > 1) return run({ '@extends': 'close_tab()', tab: tab.id })
+  if (pane.value !== undefined) await core.dataset.runStep(core.ui.appId, { '@extends': 'close_pane()', pane: pane.value } as never)
+}
 const open = (): Promise<void> => run({ '@extends': 'add_tab()' })
 
 /** The tab shown is kept in view when the bar scrolls, and when it changes width. */
@@ -68,7 +72,7 @@ watch(tabs, () => nextTick(showSelected), { immediate: true, flush: 'post' })
         <button type="button" class="name" role="tab" :aria-selected="tab.selected" :title="tab.name || tab.icon" :aria-label="tab.name || tab.icon" @click="choose(tab)">
           <Emoji :name="tab.icon" /><span v-if="tab.name !== ''" class="text">{{ tab.name }}</span>
         </button>
-        <button v-if="tabs.length > 1" type="button" class="close" :aria-label="`Close ${tab.name || tab.icon}`" title="Close" @click.stop="close(tab)">×</button>
+        <button type="button" class="close" :aria-label="`Close ${tab.name || tab.icon}`" title="Close" @click.stop="close(tab)">×</button>
       </div>
     </div>
     <button type="button" class="add" aria-label="New tab" title="New tab, on the home" @click="open">+</button>
@@ -82,7 +86,7 @@ watch(tabs, () => nextTick(showSelected), { immediate: true, flush: 'post' })
   width: 100%;
   height: 100%;
   border-bottom: 1px solid var(--border);
-  font-size: 0.8125rem;
+  font-size: 0.6875rem;
 }
 /* one line, never squeezed: it scrolls across, with no scrollbar */
 .strip {
@@ -115,7 +119,7 @@ watch(tabs, () => nextTick(showSelected), { immediate: true, flush: 'post' })
   max-width: var(--tab-max);
   overflow: hidden;
   white-space: nowrap;
-  padding: 0 0.75rem;
+  padding: 0 0.625rem;
   height: 100%;
   font: inherit;
   color: inherit;
@@ -145,7 +149,7 @@ watch(tabs, () => nextTick(showSelected), { immediate: true, flush: 'post' })
 .add {
   flex-shrink: 0;
   font: inherit;
-  font-size: 1rem;
+  font-size: 0.875rem;
   color: var(--muted);
   background: none;
   border: none;

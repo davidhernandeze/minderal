@@ -15,7 +15,7 @@ const step = computed(() => runsStep(props.element.attributes['@click']))
 const clickable = computed(() => typeof target.value === 'string' || step.value)
 function click(): void {
   if (typeof target.value === 'string') openNeuron(target.value)
-  else if (step.value) runs?.run(props.element.attributes['@click'] ?? null)
+  else if (step.value) void runs?.run(props.element.attributes['@click'] ?? null)
 }
 </script>
 

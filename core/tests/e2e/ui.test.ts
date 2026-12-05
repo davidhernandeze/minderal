@@ -142,6 +142,17 @@ describe('§23 UI definitions', () => {
     expect([parsed('employee', 'core:member-name'), parsed('Employee', 'core:member-name')]).toEqual(['ok', 'not_valid'])
   })
 
+  it('DS-23.58, DS-23.66: UI icons are icons a neuron may name; an icon button is a button of an icon, a short text, a label and on or off', () => {
+    expect(library.chain('core:ui-icon-button')).toEqual(['core:ui-icon-button', 'core:ui-button', 'core:ui', 'core:inline', 'core:neuron'])
+    // its icon, nullable, as a button's: with none, it is its text, such as +
+    expect(library.storedForm('core:ui-icon-button')?.['@fields']).toEqual({
+      '@text': { '@extends': 'core:string', '@max': 100, '@default': '' },
+      '@label': { '@extends': 'core:string', '@nullable': true, '@max': 100 },
+      '@on': { '@extends': 'core:boolean', '@default': false },
+    })
+    for (const icon of ['zoom-in', 'zoom-out', 'sun', 'moon', 'tab', 'pane']) expect(library.parse(icon, { '@extends': 'core:icon' }).ok, icon).toBe(true)
+  })
+
   it('DS-23.27: the entries of @to that core definitions hold', () => {
     const to = (id: string): Record<string, unknown> => library.storedForm(id)?.['@to'] as Record<string, unknown>
     const ui = (id: string) => Object.keys(to(id) ?? {}).filter((key) => key.startsWith('core:ui'))
@@ -154,13 +165,49 @@ describe('§23 UI definitions', () => {
     expect(to('core:boolean')).toEqual({ 'core:ui-icon': { '@reads': [] } })
     expect(to('core:composed')).toMatchObject({ 'core:ui-table-row': { '@reads': [] } })
     expect(to('core:app')['core:ui']).toEqual({ '@extends': 'core:define-ui-panes', 'core:pane-id[]': '${core:pane-id[]}' })
-    expect(to('core:pane')['core:ui']).toEqual({ '@extends': 'core:define-ui-tabbed', 'core:workspace-id': '${core:workspace-id}' })
+    expect(to('core:pane')['core:ui']).toEqual({ '@extends': 'core:define-ui-tabbed', 'core:workspace-id': '${core:workspace-id}', 'core:tab-id[]': '${core:tab-id[]}', '@tab_bar': '${@tab_bar}' })
     expect(to('core:router')['core:ui']).toMatchObject({ '@extends': 'core:ui-grid', '@children': { crumbs: {}, content: {} } })
     expect(to('core:widget')['core:ui']).toEqual({ '@extends': 'core:define-ui-widget' })
   })
 })
 
 describe('§23 elements', () => {
+  it('DS-23.63: a modal holds its children, titled, with the event that closes it; a hidden cell shows none', async () => {
+    const core = await fresh()
+    const kind = await core.dataset.create('core:widget', {
+      '@name': 'Dialog',
+      '@fields': { closed: { '@extends': 'core:boolean', '@local': true, '@default': false } },
+      '@to': { 'core:ui': { '@extends': 'core:ui-grid', '@children': { dialog: { '@hidden': '${closed}', 'core:ui-modal': { '@title': 'Hello', '@close': { '@extends': '@set_local()', '@neuron': '${@}', '@values': { closed: true } }, 'core:ui-text': { '@text': 'Inside' } } } } } },
+    }, { as: 'definition' })
+    const one = await core.dataset.create(kind.id, {})
+    const modal = async () => all((await core.ui.element(one.id, 'core:ui', { width: 40, height: 40 })).element).find((element) => element.ui === 'core:ui-modal')
+    const open = (await modal())!
+    expect(open.attributes['@title']).toBe('Hello')
+    expect(all(open).some((element) => element.ui === 'core:ui-text' && element.attributes['@text'] === 'Inside')).toBe(true)
+    // its close runs the event it is given, which hides the cell it is written in
+    expect((await core.ui.run(open.attributes['@close'] as never)).ok).toBe(true)
+    expect(await modal()).toBeUndefined()
+  })
+
+  it('DS-23.52, DS-23.53: a searchable list reads what is written as @search in its query, and nothing else sees it', async () => {
+    const core = await fresh()
+    const kind = await core.dataset.create('core:widget', {
+      '@name': 'Finder',
+      '@to': { 'core:ui': { '@extends': 'core:ui-grid', '@children': { list: { 'core:ui-grid-list': { '@search': true, '@each': 'found', '@of': { '@extends': 'core:query-table', '@from': 'core:widget-note', '@where': { '@name': { '@contains': '${@search}' } } }, 'core:ui-grid-row': { 'core:ui-text': { '@text': '${found.@name}' } } } } } } },
+    }, { as: 'definition' })
+    await core.dataset.create('core:widget-note', { '@name': 'Apples' })
+    await core.dataset.create('core:widget-note', { '@name': 'Pears' })
+    const one = await core.dataset.create(kind.id, {})
+    const list = all((await core.ui.element(one.id, 'core:ui', { width: 40, height: 40 })).element).find((element) => element.items !== undefined)!
+    expect(list.attributes['@search']).toBe(true)
+    const names = async (search?: string) => (await core.ui.items(list.items!.address, search === undefined ? {} : { search }, { width: 40, height: 40 })).items.map((item) => all(item.element).find((element) => element.ui === 'core:ui-text')?.attributes['@text']).sort()
+    // nothing written reads as "", so every one; what is written, those that hold it, from the first page again
+    expect(await names()).toEqual(['Apples', 'Pears'])
+    expect(await names('pea')).toEqual(['Pears'])
+    // a step does not see it
+    expect((await core.dataset.runStep(one.id, { '@extends': '@return()', '@value': '${@search}' })).result ?? null).toBeNull()
+  })
+
   it('DS-23.2, DS-23.13–23.15, DS-23.20, DS-23.22, DS-23.24, DS-17.22: an employee\'s row is composed from two definitions; the staff desk draws each with its own', async () => {
     const { core, front, back, ana, luis, contact } = await office()
     // the row of person, and the flag employee adds to it (DS-23.15)
@@ -530,7 +577,8 @@ describe('§23 elements', () => {
     const core = await fresh()
     expect((await rawDocuments(core).get(core.ui.appId))?.['@to']).toBeUndefined()
     // the panes of DS-23.31
-    expect((await core.ui.app({ width: 80, height: 50 })).element.layout?.children).toEqual({ pane_0: { x: 0, y: 0, x_span: 1, y_span: 1 } })
+    const frame = (await core.ui.app({ width: 80, height: 50 })).element
+    expect(all(frame).find((child) => child.key === 'panes')?.layout?.children).toEqual({ pane_0: { x: 0, y: 0, x_span: 1, y_span: 1 } })
     const app = (await core.dataset.read(core.ui.appId)) as NeuronInstance
     await core.dataset.update(app.id, app.rev, { '@to': { 'core:ui': { '@extends': 'core:ui-text', '@text': 'Office' } } })
     expect(lines((await core.ui.app({ width: 80, height: 50 })).element)).toEqual(['text "Office"'])

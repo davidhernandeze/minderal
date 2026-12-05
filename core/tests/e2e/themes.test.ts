@@ -31,19 +31,23 @@ describe('§7 themes: the library', () => {
   it('DS-7.3, DS-7.8, DS-7.9, UI-2.1: core:theme declares the variables; light and dark give each a value', async () => {
     const core = await fresh()
     const fields = library.storedForm('core:theme')?.['@fields'] as Record<string, unknown>
-    expect(Object.keys(fields)).toEqual(['@title', '@mode', '@background', '@surface', '@border', '@text', '@accent', '@neutral', '@info', '@success', '@warning', '@danger', '@padding_x', '@padding_y'])
+    expect(Object.keys(fields)).toEqual(['@title', '@mode', '@background', '@surface', '@border', '@text', '@accent', '@neutral', '@info', '@success', '@warning', '@danger', '@icon', '@icon_hover', '@icon_on', '@padding_x', '@padding_y'])
     expect(library.storedForm('core:theme')?.['@to']).toMatchObject({ 'core:string': '@title' })
     const light = await core.ui.theme({ picked: 'core:theme-light', system: null })
     const dark = await core.ui.theme({ picked: 'core:theme-dark', system: null })
     expect([light.title, light.mode, light.variables['@background'], light.variables['@danger']]).toEqual(['Light', 'light', '#ffffff', '#c62828'])
     expect([dark.title, dark.mode, dark.variables['@background'], dark.variables['@accent']]).toEqual(['Dark', 'dark', '#14171a', '#7fa6ff'])
-    expect(Object.keys(light.variables).sort()).toEqual(['@accent', '@background', '@border', '@danger', '@info', '@neutral', '@success', '@surface', '@text', '@warning'])
+    expect(Object.keys(light.variables).sort()).toEqual(['@accent', '@background', '@border', '@danger', '@icon', '@icon_hover', '@icon_on', '@info', '@neutral', '@success', '@surface', '@text', '@warning'])
     // DS-7.9 rationale: every text color has a contrast of 4.5 with @background and @surface, and the border of 3
     for (const theme of [light, dark]) {
       for (const text of ['@text', '@accent', '@neutral', '@info', '@success', '@warning', '@danger']) {
         for (const under of ['@background', '@surface']) expect(contrastRatio(theme.variables[text] as string, theme.variables[under] as string), `${theme.id} ${text} on ${under}`).toBeGreaterThanOrEqual(4.5)
       }
       expect(contrastRatio(theme.variables['@border'] as string, theme.variables['@background'] as string)).toBeGreaterThanOrEqual(3)
+      // the icon colors, each of 3 on @background and @surface, as a picture needs
+      for (const icon of ['@icon', '@icon_hover', '@icon_on']) {
+        for (const under of ['@background', '@surface']) expect(contrastRatio(theme.variables[icon] as string, theme.variables[under] as string), `${theme.id} ${icon} on ${under}`).toBeGreaterThanOrEqual(3)
+      }
     }
   })
 

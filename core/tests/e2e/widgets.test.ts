@@ -1,7 +1,7 @@
 import { type Core, type Element } from '@minderal/core'
 import { describe, expect, it } from 'vitest'
 import { createTracked } from '../support/datasets.js'
-import { addWidget, all, buttonOf, fieldOf, go, homeOf, listKeys, shown, titleOf, workspaceOf } from '../support/frame.js'
+import { addWidget, all, buttonOf, fieldOf, iconButtonOf, go, homeOf, listKeys, shown, titleOf, workspaceOf } from '../support/frame.js'
 
 /**
  * Widgets (dataset.md §28) and the definers that show them (DS-26.19 to DS-26.21): the home, a widget list; adding
@@ -58,61 +58,66 @@ describe('dataset.md DS-23.20, DS-28.5: the home', () => {
 })
 
 describe('dataset.md DS-28.5: adding widgets to the home', () => {
-  it('+ New shows the selector of widgets on this device; picking one adds a new widget of it to the home and hides it', async () => {
+  it('DS-28.5, DS-28.9: + adds a blank widget to the home and opens it: its name open to write in, and the kinds to make it', async () => {
     const core = await createTracked()
     const size = { width: 40, height: 46 }
     const router = await workspaceOf(core)
     const home = await homeOf(core)
     const grid = async () => shown(core, { width: 40, height: 50 })
-    const keys = async () => listKeys(await grid())
-    // + New is an action of the widget, at the end of its title (DS-26.19)
-    expect(await keys()).toEqual(['items'])
-    const button = buttonOf(await grid(), '+ New')
-    expect((await core.ui.run(button.attributes['@click'] as never)).ok).toBe(true)
-    expect(await keys()).toEqual(['selector', 'items'])
-    // it is a modal over the workspace (DS-23.63), titled, whose close closes it without adding anything; + New opens
-    // it again
-    const modal = all(await grid()).find((one) => one.ui === 'core:ui-modal')!
-    expect(modal.attributes['@title']).toBe('New widget')
-    // its title is the name of the widget to add, to write, "New widget" while it is empty
-    expect(all(modal).find((one) => one.ui === 'core:ui-title-input')?.attributes).toMatchObject({ '@text': '', '@placeholder': 'New widget' })
-    expect((await core.ui.run(modal.attributes['@close'] as never)).ok).toBe(true)
-    expect(await keys()).toEqual(['items'])
-    expect((await core.ui.run(button.attributes['@click'] as never)).ok).toBe(true)
-    expect(await keys()).toEqual(['selector', 'items'])
-    // the selector: every definition that implements core:widget and has a core:ui, by name (DS-28.5, DS-25.28); each
-    // has one now, the one core:widget gives (DS-26.19)
-    const selector = all(await grid()).find((one) => one.items !== undefined)!
-    const rows = await core.ui.items(selector.items!.address, {}, size)
-    const nameOf = (row: Element) => row.children.find((one) => one.ui === 'core:ui-text')?.attributes['@text']
-    expect(rows.items.map((one) => nameOf(one.element))).toEqual(['Checklist', 'Note', 'Task', 'Widget', 'Widget list'])
-    // each with the icon a widget of it has by default (DS-23.58)
-    expect(rows.items.map((one) => one.element.children.find((child) => child.ui === 'core:ui-icon')?.attributes['@icon'])).toEqual(['checklist', 'note', 'task', 'widget', 'list'])
-    // the dataset's own widgets too (DS-25.26), found by what a person writes in its search box (DS-23.52, DS-23.53)
-    await core.dataset.create('core:widget', { '@name': 'Recipe' }, { as: 'definition' })
-    const found = async (search: string) => (await core.ui.items(selector.items!.address, { search }, size)).items.map((one) => nameOf(one.element))
-    expect(await found('rec')).toEqual(['Recipe'])
-    expect(await found('list')).toEqual(['Checklist', 'Widget list'])
-    expect(await found('nothing like it')).toEqual([])
-    const picked = rows.items.find((one) => nameOf(one.element) === 'Widget list')!
-    const workspace = (picked.element.attributes['@click'] as { '@workspace'?: string })['@workspace']
-    await core.dataset.runStep(home, { '@extends': '@set_local()', '@neuron': home, '@values': { '@new_widget_name': 'Groceries' } }, new Map(), workspace === undefined ? {} : { workspace })
-    const run = await core.ui.run(picked.element.attributes['@click'] as never)
+    // + and the widget icon is an action of the widget, at the end of its title (DS-26.19)
+    expect(listKeys(await grid())).toEqual(['items'])
+    const button = iconButtonOf(await grid(), 'widget')
+    expect(button.attributes).toMatchObject({ '@text': '+', '@label': 'New widget' })
+    const run = await core.ui.run(button.attributes['@click'] as never)
     expect(run.ok, JSON.stringify(run.failed)).toBe(true)
-    // the new widget is in the home's list, and the workspace it was added from shows it (DS-28.5, DS-29.7)
+    // the new widget is in the home's list, a blank one, and the workspace it was added from shows it (DS-29.7)
     const items = (await core.dataset.read(home))?.stored['core:list'] as string
     const entries = (await core.dataset.children(items, {})).items
     expect(entries).toHaveLength(1)
-    const widget = { id: (await core.dataset.read(entries[0]!.id))?.stored['@item'] as string }
-    // named as the title said
-    expect((await core.dataset.read(widget.id))?.stored).toMatchObject({ '@extends': 'core:widget-list', '@name': 'Groceries' })
-    expect((await grid()).thing).toEqual({ kind: 'neuron', id: widget.id })
-    expect((await core.dataset.read(router))?.values['core:breadcrumb']?.value).toEqual([{ id: widget.id, name: 'Groceries' }])
-    // the home, where it was added from, has its selector closed
+    const widget = (await core.dataset.read(entries[0]!.id))?.stored['@item'] as string
+    expect(run.result).toBe(widget)
+    expect((await core.dataset.read(widget))?.stored['@extends']).toBe('core:widget-blank')
+    expect((await grid()).thing).toEqual({ kind: 'neuron', id: widget })
+    // its name, open to write in, "New note" while it has none, with a note's icon, since Enter makes it a note
+    const title = all(await grid()).find((one) => one.ui === 'core:ui-title-input')!
+    expect(title.attributes).toMatchObject({ '@text': '', '@placeholder': 'New note', '@open': true })
+    expect(all(await grid()).find((one) => one.ui === 'core:ui-icon')?.attributes['@icon']).toBe('note')
+    expect(title.edits).toEqual({ neuron: widget, field: '@name' })
+    // the kinds: every definition that implements core:widget and has a core:ui, but the blank one, by name, each a
+    // button of its icon and name (DS-25.28, DS-23.58)
+    const kinds = all(await grid()).find((one) => one.items !== undefined)!
+    const rows = await core.ui.items(kinds.items!.address, {}, size)
+    const buttons = rows.items.map((one) => one.element.children.find((child) => child.ui === 'core:ui-button')!)
+    expect(buttons.map((one) => [one.attributes['@text'], one.attributes['@icon']])).toEqual([
+      ['Checklist', 'checklist'],
+      ['Favorites', 'star'],
+      ['Graph', 'cluster'],
+      ['Note', 'note'],
+      ['Read-only value', 'list'],
+      ['Task', 'task'],
+      ['Widget', 'widget'],
+      ['Widget list', 'list'],
+    ])
+    // the dataset's own widgets too (DS-25.26)
+    await core.dataset.create('core:widget', { '@name': 'Recipe' }, { as: 'definition' })
+    expect((await core.ui.items(kinds.items!.address, {}, size)).items).toHaveLength(9)
+    // a person names it and presses Enter: it is a note of that name, the same neuron, still open where it was
+    await core.dataset.update(widget, (await core.dataset.read(widget))!.rev, { '@name': 'Groceries' })
+    expect((await core.ui.run(title.attributes['@enter'] as never)).ok).toBe(true)
+    expect((await core.dataset.read(widget))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@name': 'Groceries' })
+    expect((await grid()).thing).toEqual({ kind: 'neuron', id: widget })
+    expect(all(await grid()).some((one) => one.ui === 'core:ui-neuron-text')).toBe(true)
+    // or a person adds another and chooses a kind: it becomes one of that kind, still open where it was
     await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': null })
-    expect(await keys()).toEqual(['items'])
-    // a definition's keys of @to, its chain's included: what the selector reads
-    expect(await core.dataset.represent(widget.id, 'core:representation-keys')).toMatchObject({ ok: true, value: { value: expect.arrayContaining(['core:ui', 'core:string']) } })
+    const other = (await core.ui.run(iconButtonOf(await grid(), 'widget').attributes['@click'] as never)).result as string
+    const otherKinds = all(await grid()).find((one) => one.items !== undefined)!
+    const list = (await core.ui.items(otherKinds.items!.address, {}, size)).items.map((one) => one.element.children.find((child) => child.ui === 'core:ui-button')!).find((one) => one.attributes['@text'] === 'Widget list')!
+    const picked = await core.ui.run(list.attributes['@click'] as never)
+    expect(picked.ok, JSON.stringify(picked.failed)).toBe(true)
+    expect((await core.dataset.read(other))?.stored['@extends']).toBe('core:widget-list')
+    expect((await grid()).thing).toEqual({ kind: 'neuron', id: other })
+    // a definition's keys of @to, its chain's included: what the kinds read
+    expect(await core.dataset.represent(widget, 'core:representation-keys')).toMatchObject({ ok: true, value: { value: expect.arrayContaining(['core:ui', 'core:string']) } })
     const plain = await core.dataset.create('core:neuron', {})
     expect(((await core.dataset.represent(plain.id, 'core:representation-keys')) as unknown as { value: { value: string[] } }).value.value).not.toContain('core:ui')
   })
@@ -159,8 +164,8 @@ describe('dataset.md DS-26.19, DS-26.20: core:define-ui-widget', () => {
     // the widget list sets its actions and content; core:widget gives the rest (DS-26.20)
     expect(wide.layout?.y_tracks).toEqual([3.5, 'fill'])
     expect(top(wide).layout?.x_tracks).toEqual(['fill', 0])
-    // its own action, then + Field, which every widget has (DS-28.7)
-    expect(all(top(wide)).filter((one) => one.ui === 'core:ui-button').map((one) => one.attributes['@text']).sort()).toEqual(['+ Field', '+ New'])
+    // its own action, and no + Field: a list offers none, so its widgets are not confused with fields (DS-28.7)
+    expect(all(top(wide)).filter((one) => one.ui === 'core:ui-button' || one.ui === 'core:ui-icon-button').map((one) => [one.attributes['@text'], one.attributes['@icon'], one.attributes['@label']])).toEqual([['+', 'widget', 'New widget']])
     const narrow = await at(core, 15)
     expect(top(narrow).layout?.y_tracks).toEqual([2, 2])
     expect(narrow.children.find((one) => one.key === 'content')?.attributes['@scroll_y']).toBe(true)
@@ -227,12 +232,10 @@ describe('dataset.md DS-26.21, DS-26.18, DS-23.61, DS-23.62: the form of a widge
     expect([element('size').ui, label('size'), element('size').edits?.field]).toEqual(['core:ui-number-input', 'Size', 'size'])
     expect(element('mood')).toMatchObject({ ui: 'core:ui-choice', attributes: { '@options': ['good', 'bad'] } })
     expect(label('mood')).toBe('Mood')
-    // a relation to any neuron: a picker; to a widget: a picker, and the widget's own UI nested below it
+    // a relation to any neuron, or to a widget: a picker, and nothing of the widget below it
     expect(element('any')).toMatchObject({ ui: 'core:ui-neuron-picker', attributes: { '@implements': 'core:neuron', '@target': null }, edits: { neuron: link.id, field: 'any' } })
     expect(element('note')).toMatchObject({ ui: 'core:ui-neuron-picker', attributes: { '@implements': 'core:widget-note' } })
-    // naming none, nothing is nested
-    const nested = all(form.children.find((one) => one.key === 'note')!).find((one) => one.key === 'shown')!
-    expect(nested.children).toEqual([])
+    expect(all(form.children.find((one) => one.key === 'note')!).some((one) => one.key === 'shown')).toBe(false)
     // a field's label, or its name in words
     expect(label('due_date')).toBe('When')
   })
@@ -248,9 +251,25 @@ describe('dataset.md DS-26.21, DS-26.18, DS-23.61, DS-23.62: the form of a widge
     expect((await core.ui.run(page.items[0]!.element.attributes['@click'] as never)).ok).toBe(true)
     expect((await core.dataset.read(link.id))?.stored.note).toBe(note.id)
     expect((await picker()).attributes['@target']).toEqual({ id: note.id, name: 'Shopping', icon: 'note' })
-    // the widget it names shows below, as it shows itself: the note's text area (DS-28.3)
-    const shown = await formOf(core, link.id)
-    expect(all(shown).find((one) => one.ui === 'core:ui-text-area')?.attributes['@value']).toBe('Milk')
+    // the widget it names does not show below it
+    expect(all(await formOf(core, link.id)).some((one) => one.ui === 'core:ui-neuron-text')).toBe(false)
+  })
+
+  it('DS-23.62, DS-24.32: where a widget fits the field, @new makes a new blank widget, which the field then names', async () => {
+    const core = await createTracked()
+    const link = await core.dataset.create((await definition(core)).id, {})
+    const pickerOf = async (field: string) => all(await formOf(core, link.id)).find((one) => one.ui === 'core:ui-neuron-picker' && one.edits?.field === field)!
+    // a note does not fit a field of notes: no @new there
+    expect((await pickerOf('note')).attributes['@new']).toBeNull()
+    const made = await core.ui.run((await pickerOf('any')).attributes['@new'] as never)
+    expect(made.ok, JSON.stringify(made)).toBe(true)
+    const named = (await core.dataset.read(link.id))?.stored.any as string
+    expect(await core.dataset.read(named)).toMatchObject({ extends: 'core:widget-blank' })
+    expect((await pickerOf('any')).attributes['@target']).toMatchObject({ id: named, icon: 'note' })
+    // refused: a field that names no neuron, and a definition not of the field's type
+    const refused = async (step: Record<string, unknown>) => (await core.dataset.runStep(link.id, { '@extends': '@set_new()', ...step } as never)).failed?.refusals.map((one) => [one.code, one.rule])
+    expect(await refused({ '@field': 'size', '@definition': 'core:widget' })).toContainEqual(['not_valid', 'DS-24.32'])
+    expect(await refused({ '@field': 'note', '@definition': 'core:widget-blank' })).toContainEqual(['not_valid', 'DS-24.32'])
   })
 
   it("a widget sets how a field shows, or none, by inputs; a checklist shows its tasks as each task's own row", async () => {
@@ -279,7 +298,8 @@ describe('dataset.md DS-24.30, DS-28.7: adding fields to a widget', () => {
     await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': task.id })
     const view = async () => shown(core)
     const draftOf = async () => all(await view()).find((one) => one.key === 'new_field')
-    const plus = buttonOf(await view(), '+ Field')
+    // a task is no list: it offers + Field (DS-28.7)
+    const plus = iconButtonOf(await view(), 'Add a field')
     expect(await draftOf()).toBeUndefined()
     expect((await core.ui.run(plus.attributes['@click'] as never)).ok).toBe(true)
     // the last cell of the form, after its fields
@@ -310,28 +330,148 @@ describe('dataset.md DS-24.30, DS-28.7: adding fields to a widget', () => {
     await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': null })
     expect(fieldOf(await view(), 'Budget')?.ui).toBe('core:ui-number-input')
     expect(listKeys(await view())).toEqual(['items'])
+    // a list offers no + Field, though it may still be given fields (DS-28.7): the widget list and the checklist
+    const listView = await view()
+    expect(() => iconButtonOf(listView, 'Add a field')).toThrow()
+    const checklist = await core.dataset.create('core:widget-checklist', { title: 'Trip' })
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': checklist.id })
+    const checklistView = await view()
+    expect(buttonOf(checklistView, '+ Task').attributes['@text']).toBe('+ Task')
+    expect(() => iconButtonOf(checklistView, 'Add a field')).toThrow()
   })
 })
 
-describe('dataset.md DS-23.60, DS-28.3: the note', () => {
-  it('a note shows its text as a text area that fills it, with no label, a placeholder while it is empty, editing its text', async () => {
+describe('dataset.md DS-23.60, DS-26.21: a text of many lines', () => {
+  it('shows as a text area, with no box, editing its field', async () => {
+    const core = await createTracked()
+    const definition = await core.dataset.create('core:widget', { '@name': 'Diary', '@fields': { entry: { '@extends': 'core:string', '@multiline': true, '@max': 10000, '@nullable': true } } }, { as: 'definition' })
+    const diary = await core.dataset.create(definition.id, { entry: 'Rain\nSun' })
+    await go(core, diary.id)
+    const area = all(await shown(core)).find((one) => one.ui === 'core:ui-text-area')
+    expect(area).toMatchObject({ attributes: { '@value': 'Rain\nSun' }, edits: { neuron: diary.id, field: 'entry' } })
+  })
+})
+
+describe('dataset.md DS-23.65, DS-28.3: the note', () => {
+  it('a note shows its text as a neuron text as tall as it needs, with no label, a placeholder while it is empty, editing its text', async () => {
     const core = await createTracked()
     const router = await workspaceOf(core)
     const note = await core.dataset.create('core:widget-note', {})
     await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': note.id })
     const view = await shown(core)
-    const area = all(view).find((one) => one.ui === 'core:ui-text-area')
-    expect(area?.attributes).toMatchObject({ '@value': null, '@placeholder': 'Write something…' })
+    const area = all(view).find((one) => one.ui === 'core:ui-neuron-text')
+    expect(area?.attributes).toMatchObject({ '@value': null, '@placeholder': 'Write something…', '@parts': [] })
     expect(area?.edits).toEqual({ neuron: note.id, field: 'text' })
     // no label shows over it; what reads it aloud names the field it edits
     expect(area?.label).toBe('Text')
-    // it fills the widget, and scrolls inside itself (DS-26.19)
-    expect(view.children.find((one) => one.key === 'content')?.attributes['@scroll_y']).toBe(false)
+    // as tall as what is written, so what follows it stands right below; the widget scrolls down as it grows (DS-26.19)
+    expect(view.children.find((one) => one.key === 'content')?.attributes['@scroll_y']).toBe(true)
+    const cell = all(view).find((one) => one.ui === 'core:ui-grid' && one.children.some((child) => child === area || all(child).includes(area!)) && one.key === 'text')
+    expect(cell?.attributes['@y_size'] ?? null).not.toBe(0)
     // a text of many lines
     const editing = (await core.dataset.edit(note.id))!
     expect((await editing.set('text', 'Milk\nEggs')).ok).toBe(true)
     await editing.save()
-    const again = all(await shown(core)).find((one) => one.ui === 'core:ui-text-area')
+    const again = all(await shown(core)).find((one) => one.ui === 'core:ui-neuron-text')
     expect(again?.attributes['@value']).toBe('Milk\nEggs')
+    expect(again?.attributes['@parts']).toEqual([{ text: 'Milk\nEggs' }])
   })
 })
+
+describe('dataset.md DS-23.67, DS-28.10: the icon of a widget', () => {
+  it('a click on its icon opens the icon selector of the emojis, by category; choosing one sets it, and the selector closes', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const note = await core.dataset.create('core:widget-note', { '@name': 'Pets' })
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': note.id })
+    const selector = async () => all(await shown(core)).find((one) => one.ui === 'core:ui-icon-selector')
+    expect(await selector()).toBeUndefined()
+    const icon = all(await shown(core)).find((one) => one.ui === 'core:ui-icon' && one.attributes['@click'] !== null && one.attributes['@click'] !== undefined)!
+    expect(icon.attributes).toMatchObject({ '@icon': 'note', '@text': 'Change icon' })
+    expect((await core.ui.run(icon.attributes['@click'] as never)).ok).toBe(true)
+    const open = (await selector())!
+    expect(open.attributes['@title']).toBe('Icon')
+    // the emojis, two of each new category among them (DS-23.58)
+    const icons = open.attributes['@icons'] as { name: string; category: string }[]
+    for (const [category, names] of [['animals', ['cat', 'bird']], ['technology', ['laptop', 'phone', 'cluster']], ['buildings', ['house', 'office']], ['humans', ['person', 'people']]] as const) {
+      expect(icons.filter((one) => one.category === category).map((one) => one.name)).toEqual(names)
+    }
+    expect(icons.map((one) => one.name)).toContain('note')
+    // the widget's UI says what choosing does: set_icon, given the icon chosen
+    const chosen = await core.ui.run(open.attributes['@selected'] as never, { icon: 'cat' })
+    expect(chosen.ok, JSON.stringify(chosen.failed)).toBe(true)
+    expect((await core.dataset.read(note.id))?.stored['@icon']).toBe('cat')
+    expect(await selector()).toBeUndefined()
+    // its close closes it, and an icon that is none of the core UI's is refused
+    await core.ui.run(icon.attributes['@click'] as never)
+    expect((await core.ui.run((await selector())!.attributes['@close'] as never)).ok).toBe(true)
+    expect(await selector()).toBeUndefined()
+    expect((await core.dataset.runStep(note.id, { '@extends': 'set_icon()', icon: 'dragon' } as never)).ok).toBe(false)
+  })
+})
+
+describe('dataset.md DS-23.68, DS-23.69, DS-28.11, DS-28.12, DS-28.13: values to read, graphs, and the cluster widget', () => {
+  it('a read-only value is a field of a neuron, its name with no field, or a count; never edited', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const note = await core.dataset.create('core:widget-note', { '@name': 'Plans', text: 'Movies' })
+    await core.dataset.create('core:widget-note', { '@name': 'Other' })
+    const valueOf = async (values: Record<string, unknown>) => {
+      const card = await core.dataset.create('core:widget-readonly', { '@name': 'Card', ...values })
+      await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': card.id })
+      const element = all(await shown(core)).find((one) => one.ui === 'core:ui-readonly')!
+      expect(element.edits).toBeUndefined()
+      return element.attributes['@value']
+    }
+    expect(await valueOf({ of: note.id, field: 'text' })).toBe('Movies')
+    expect(await valueOf({ of: note.id })).toBe('Plans')
+    expect(await valueOf({ count_of: 'core:widget-note' })).toBe('2')
+    // a field it has not, or no neuron: nothing
+    expect(await valueOf({ of: note.id, field: 'missing' })).toBeNull()
+    expect(await valueOf({})).toBeNull()
+  })
+
+  it('a graph is its center and the neurons of a definition, each by its name and icon, with its node_id when it has one', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const hub = await core.dataset.create('core:widget-note', { '@name': 'Hub' })
+    const kind = (await core.dataset.create('core:widget', { '@name': 'Device', '@fields': { node_id: { '@extends': 'core:string', '@nullable': true } } }, { as: 'definition' })).id
+    const phone = await core.dataset.create(kind, { '@name': 'Phone', '@icon': 'phone', node_id: 'n-1' })
+    const graph = await core.dataset.create('core:widget-graph', { '@name': 'Devices', center: hub.id, nodes_of: kind, presence: true })
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': graph.id })
+    const element = all(await shown(core)).find((one) => one.ui === 'core:ui-graph')!
+    expect(element.attributes['@presence']).toBe(true)
+    expect(element.attributes['@graph']).toEqual({ center: { id: hub.id, name: 'Hub', icon: 'note' }, nodes: [{ id: phone.id, name: 'Phone', icon: 'phone', node_id: 'n-1' }] })
+  })
+
+  it('the cluster widget: invitations as its actions, and its cards, its graph and its users, side by side from md', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const cards = await core.dataset.create('core:list', { '@items_extend': 'core:widget-readonly' })
+    const card = await core.dataset.create('core:widget-readonly', { '@name': 'Notes', count_of: 'core:widget-note' })
+    await core.dataset.runStep(cards.id, { '@extends': '@add()', '@item': card.id })
+    const graph = await core.dataset.create('core:widget-graph', { nodes_of: 'core:widget-note' })
+    const widget = await core.dataset.create('core:widget-cluster', { 'core:widget-graph': graph.id, 'core:list': cards.id })
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': widget.id })
+    const wide = await shown(core, { width: 80, height: 46 })
+    // at the end of the title's line, read in their order: placed last first in an inverted row (DS-26.19)
+    expect(all(wide).filter((one) => one.ui === 'core:ui-invite').map((one) => [one.attributes['@target'], one.attributes['@text']]).reverse()).toEqual([
+      ['user', '+ User'],
+      ['admin', '+ Admin'],
+      ['dataset', '+ Dataset'],
+    ])
+    const content = all(wide).find((one) => one.ui === 'core:ui-grid' && one.children.some((child) => child.key === 'graph') && one.children.some((child) => child.key === 'users'))!
+    expect(content.layout?.children).toMatchObject({ cards: { x: 0, x_span: 1 }, graph: { x: 1, x_span: 2 }, users: { x: 3, x_span: 1 } })
+    // its icon, and its name by default
+    expect(all(wide).find((one) => one.ui === 'core:ui-title-input')?.attributes['@placeholder']).toBe('Cluster')
+    expect(all(wide).find((one) => one.ui === 'core:ui-icon')?.attributes['@icon']).toBe('cluster')
+    // narrow: one under another, the graph first
+    const narrow = all(await shown(core, { width: 30, height: 46 })).find((one) => one.ui === 'core:ui-grid' && one.children.some((child) => child.key === 'graph') && one.children.some((child) => child.key === 'users'))!
+    expect(narrow.children.map((one) => one.key)).toEqual(['graph', 'cards', 'users'])
+    // the card reads its count
+    const list = all(content.children.find((one) => one.key === 'cards')!).find((one) => one.items !== undefined)!
+    const rows = (await core.ui.items(list.items!.address, {}, { width: 20, height: 46 })).items
+    expect(all(rows[0]!.element).find((one) => one.ui === 'core:ui-readonly')?.attributes).toMatchObject({ '@label': 'Notes', '@value': '0' })
+  })
+})
+

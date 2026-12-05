@@ -58,6 +58,10 @@ export function themeStyle(theme: Theme): Record<string, string> {
     '--border': core('@border'),
     '--border-strong': core('@border'),
     '--accent': core('@accent'),
+    // the tones UI icons are drawn in, at rest, under the pointer and on (dataset.md DS-23.58)
+    '--icon': core('@icon'),
+    '--icon-hover': core('@icon_hover'),
+    '--icon-on': core('@icon_on'),
     // what is drawn over the accent, with no color of its own (UI-2.5)
     '--on-accent': readableOn(themeValue(theme, '@accent'), theme),
     '--info': core('@info'),

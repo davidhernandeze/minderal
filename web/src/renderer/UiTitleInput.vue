@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { NeuronRefusedError, type Element } from '@minderal/core'
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRenderer } from './context'
+import { runsStep, useRuns } from './runs'
 
 /**
  * A title a person clicks to edit (dataset.md DS-23.57): the text of a field, or its stand-in while the field is
  * empty. Enter or leaving the box saves the field at once; Escape leaves it as it was. Emptied, the field is null.
+ * Enter then runs its `@enter`, once the field is saved. One open as a name being given that gives way to a plain
+ * title of the same neuron, as a new widget's does once it has a kind, puts the first field of the widget in focus.
  */
 const props = defineProps<{ element: Element }>()
 const { core } = useRenderer()
+const runs = useRuns()
 const text = computed(() => (typeof props.element.attributes['@text'] === 'string' ? props.element.attributes['@text'] : ''))
 const placeholder = computed(() => (typeof props.element.attributes['@placeholder'] === 'string' ? props.element.attributes['@placeholder'] : ''))
 const editable = computed(() => props.element.edits !== undefined)
@@ -48,18 +52,19 @@ async function setLocal(): Promise<void> {
   await core.dataset.runStep(edits.neuron, { '@extends': '@set_local()', '@neuron': edits.neuron, '@values': { [edits.field]: next === '' ? null : next } }, new Map(), edits.workspace === undefined ? {} : { workspace: edits.workspace })
 }
 
-async function commit(): Promise<void> {
+/** Saves what is written; whether it was saved. */
+async function commit(): Promise<boolean> {
   const edits = props.element.edits
-  if (!editing.value || saving || edits === undefined) return
+  if (!editing.value || saving || edits === undefined) return false
   if (edits.local === true) {
     await setLocal()
     editing.value = false
-    return
+    return true
   }
   const next = typed.value.trim()
   if (next === text.value) {
     editing.value = false
-    return
+    return true
   }
   saving = true
   try {
@@ -69,21 +74,53 @@ async function commit(): Promise<void> {
     if (!set.ok) {
       refused.value = set.refusals.map((refusal) => `${refusal.code} (${refusal.rule})`).join(', ')
       one.discard()
-      return
+      return false
     }
     await one.save()
     editing.value = false
+    return true
   } catch (error) {
     refused.value = error instanceof NeuronRefusedError ? error.refusals.map((refusal) => `${refusal.code} (${refusal.rule})`).join(', ') : String(error)
+    return false
   } finally {
     saving = false
   }
 }
 
-// one that is open is written in as soon as it shows, as a name being given (dataset.md DS-23.57)
-onMounted(() => {
-  if (props.element.attributes['@open'] === true) void start()
-})
+const root = ref<HTMLElement>()
+const FIELD = '[contenteditable="true"], textarea, input:not([type="checkbox"]):not([disabled])'
+/** The first field of the widget whose title this is, in focus, once its content shows it; for a note, its text. */
+async function focusFirstField(): Promise<void> {
+  const started = performance.now()
+  while (performance.now() - started < 3000) {
+    const top = root.value?.closest('[data-cell="top"]')
+    const field = top?.parentElement?.querySelector(':scope > [data-cell="content"]')?.querySelector<HTMLElement>(FIELD)
+    if (field !== null && field !== undefined) {
+      field.focus()
+      return
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+}
+
+/** Enter saves, then runs `@enter` (DS-23.57). */
+async function enter(): Promise<void> {
+  if (!(await commit())) return
+  const event = props.element.attributes['@enter'] ?? null
+  if (runsStep(event)) await runs?.run(event)
+}
+
+// one that is open is written in as soon as it shows, as a name being given (dataset.md DS-23.57): also when it takes
+// the place of another title, as the page of a new widget takes that of the list it was added from
+watch(
+  () => [props.element.attributes['@open'] === true, props.element.edits?.neuron, props.element.edits?.field] as const,
+  ([open], before) => {
+    if (open && (before === undefined || !before[0] || before[1] !== props.element.edits?.neuron || before[2] !== props.element.edits?.field)) void start()
+    // a widget just given a kind (dataset.md DS-28.9): what a person writes next goes in its first field
+    else if (!open && before !== undefined && before[0] && before[1] === props.element.edits?.neuron) void focusFirstField()
+  },
+  { immediate: true },
+)
 
 /** A click on an editable title edits it, and does not reach the row it is in; on one that is not, it does. */
 function clicked(event: MouseEvent): void {
@@ -99,7 +136,7 @@ function cancel(): void {
 </script>
 
 <template>
-  <span class="title-input">
+  <span ref="root" class="title-input">
     <input
       v-if="editing"
       ref="box"
@@ -110,7 +147,7 @@ function cancel(): void {
       :placeholder="placeholder"
       :aria-label="element.label ?? placeholder"
       :aria-invalid="refused !== undefined"
-      @keydown.enter.prevent.stop="commit()"
+      @keydown.enter.prevent.stop="enter()"
       @keydown.esc.prevent.stop="cancel()"
       @input="setLocal()"
       @blur="commit()"

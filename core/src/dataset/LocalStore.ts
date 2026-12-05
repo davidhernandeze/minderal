@@ -3,7 +3,7 @@ import type { WrittenChange } from '../database/couchApi.js'
 import { DocumentConflictError, StorageError } from '../errors.js'
 import type { DocumentStore } from './DocumentStore.js'
 import type { ReadStats } from './Lookups.js'
-import type { NewDocument, StoredDocument } from './Documents.js'
+import type { DocumentChange, NewDocument, StoredDocument } from './Documents.js'
 import { GROUP_PREFIX, readCurrent, writeRevisions, type WriteResult } from '../storage/revisions.js'
 import { noteOwnWrite } from './superseded.js'
 
@@ -101,11 +101,38 @@ export function localStore(
     },
 
     watch(listener) {
-      const feed = database.changes({ since: 'now', live: true })
-      feed.on('change', (change) => listener({ id: change.id, deleted: change.deleted === true }))
-      feed.on('error', () => undefined)
-      return () => feed.cancel()
+      return watchShared(database, listener)
     },
+  }
+}
+
+/**
+ * The changes of a copy, told to every listener through one live feed of it, opened for the first and cancelled after
+ * the last: a feed for each would add a listener to the copy for each part a UI draws, past what PouchDB expects.
+ */
+const shared = new WeakMap<PouchDB.Database, { readonly listeners: Set<(change: DocumentChange) => void>; readonly cancel: () => void }>()
+
+function watchShared(database: PouchDB.Database, listener: (change: DocumentChange) => void): () => void {
+  let entry = shared.get(database)
+  if (entry === undefined) {
+    const listeners = new Set<(change: DocumentChange) => void>()
+    const feed = database.changes({ since: 'now', live: true })
+    feed.on('change', (change) => {
+      const told: DocumentChange = { id: change.id, deleted: change.deleted === true }
+      for (const one of [...listeners]) one(told)
+    })
+    feed.on('error', () => undefined)
+    entry = { listeners, cancel: () => feed.cancel() }
+    shared.set(database, entry)
+  }
+  const current = entry
+  current.listeners.add(listener)
+  return () => {
+    current.listeners.delete(listener)
+    if (current.listeners.size === 0 && shared.get(database) === current) {
+      shared.delete(database)
+      current.cancel()
+    }
   }
 }
 

@@ -2,7 +2,7 @@ import { openDataset, type Core, type Json } from '@minderal/core'
 import { rawDocuments } from '@minderal/core/testing'
 import { describe, expect, it } from 'vitest'
 import { createTracked, freshHome, track } from '../support/datasets.js'
-import { addWidget, all, buttonOf, go, homeOf, listKeys, shown, titleOf, workspaceOf } from '../support/frame.js'
+import { addWidget, all, buttonOf, go, iconButtonOf, homeOf, listKeys, shown, titleOf, workspaceOf } from '../support/frame.js'
 
 /**
  * Local values and local neurons (dataset.md §29): what each device keeps of its own, the workspaces that scope it
@@ -123,19 +123,23 @@ describe('dataset.md DS-29.14: workspaces', () => {
     const home = await homeOf(core)
     // what a workspace reads of a local field: a step run within it
     const hidden = async (workspace: string | undefined) =>
-      (await core.dataset.runStep(home, { '@extends': '@return()', '@value': '${@selector_hidden}' }, new Map(), workspace === undefined ? {} : { workspace })).result
+      (await core.dataset.runStep(home, { '@extends': '@return()', '@value': '${@field_form_hidden}' }, new Map(), workspace === undefined ? {} : { workspace })).result
+    const showing = async (workspace: string) => (await core.dataset.read(workspace))?.values['core:data-neuron-id']?.value ?? null
     // + New, pressed in the first pane's workspace, carries that workspace in its event
     const app = (await core.ui.app(size)).element
     const contents = all(app).filter((element) => element.content !== undefined)
     expect(contents).toHaveLength(2)
     const shownIn = async (index: number) => (await core.ui.content(contents[index]!.content!, null, { width: 40, height: 46 })).element
-    const button = buttonOf(await shownIn(0), '+ New')
+    const button = iconButtonOf(await shownIn(0), 'widget')
     expect((button.attributes['@click'] as { '@workspace'?: string })['@workspace']).toBe(one)
-    expect((await core.ui.run(button.attributes['@click'] as never)).ok).toBe(true)
-    // the home is the same neuron in both, but its selector is open in the first only
+    // the home is the same neuron in both, but a local value set within the first is the first's only
+    await core.dataset.runStep(home, { '@extends': '@set_local()', '@neuron': home, '@values': { '@field_form_hidden': false } }, new Map(), { workspace: one! })
     expect([await hidden(one), await hidden(two), await hidden(undefined)]).toEqual([false, true, true])
-    expect(listKeys(await shownIn(0))).toEqual(['selector', 'items'])
-    expect(listKeys(await shownIn(1))).toEqual(['items'])
+    // and + opens the widget it adds in the first only
+    const added = await core.ui.run(button.attributes['@click'] as never)
+    expect(added.ok).toBe(true)
+    expect(await showing(one!)).toBe(added.result)
+    expect(await showing(two!)).not.toBe(added.result)
     // the app's own local values are read the same in any workspace
     const count = async (workspace: string) => (await core.dataset.runStep(core.ui.appId, { '@extends': '@return()', '@value': '${core:pane-id[].core:count()}' }, new Map(), { workspace })).result
     expect([await count(one!), await count(two!)]).toEqual([2, 2])
@@ -148,8 +152,8 @@ describe('dataset.md DS-29.14: workspaces', () => {
     await core.dataset.runStep(pane, { '@extends': 'add_tab()' })
     const tab = (await core.ui.panes()).panes[0]!.tabs[1]!
     const home = await homeOf(core)
-    await core.dataset.runStep(home, { '@extends': '@set_local()', '@neuron': home, '@values': { '@selector_hidden': false } }, new Map(), { workspace: tab.workspace })
-    const hidden = async () => (await core.dataset.runStep(home, { '@extends': '@return()', '@value': '${@selector_hidden}' }, new Map(), { workspace: tab.workspace })).result
+    await core.dataset.runStep(home, { '@extends': '@set_local()', '@neuron': home, '@values': { '@field_form_hidden': false } }, new Map(), { workspace: tab.workspace })
+    const hidden = async () => (await core.dataset.runStep(home, { '@extends': '@return()', '@value': '${@field_form_hidden}' }, new Map(), { workspace: tab.workspace })).result
     expect(await hidden()).toBe(false)
     await core.dataset.runStep(pane, { '@extends': 'close_tab()', tab: tab.id })
     expect(await core.dataset.read(tab.workspace)).toBeUndefined()
@@ -171,28 +175,39 @@ describe('dataset.md DS-23.31, DS-29.15, DS-29.16: the app, its panes and their 
     expect(panes).toHaveLength(1)
     expect(panes[0]!.tabs).toHaveLength(1)
     expect([pane, workspace]).toEqual([panes[0]!.id, panes[0]!.tabs[0]!.workspace])
-    expect(app.layout?.children).toEqual({ pane_0: { x: 0, y: 0, x_span: 1, y_span: 1 } })
-    // the pane: its tab bar, then the workspace it shows, filling the rest
+    // from md, the frame is a row: the sidebar, closed here, so taking no space, and the main column, filling it
+    expect(app.layout?.x_tracks).toEqual(['fill'])
+    // the main column: the panes, filling it, and over them at the bottom left, where scrolling never moves it, the
+    // button that opens the sidebar; below md, it stands in a line of 2.5 rem on top instead
+    const main = app.children.find((child) => child.key === 'main')!
+    expect(main.layout?.y_tracks).toEqual(['fill'])
+    expect(main.fixed?.map((one) => one.key)).toEqual(['menu'])
+    expect(main.layout?.fixed['menu']).toEqual({ x: 0, y: 11, x_span: 2, y_span: 1 })
+    const narrowMain = (await core.ui.app({ width: 30, height: 40 })).element
+    expect([narrowMain.layout?.y_tracks, narrowMain.children.map((one) => one.key)]).toEqual([[2.5, 'fill'], ['top', 'panes']])
+    expect(main.children.find((child) => child.key === 'panes')?.layout?.children).toEqual({ pane_0: { x: 0, y: 0, x_span: 1, y_span: 1 } })
+    // the pane: with one tab, no tab bar, and the workspace it shows filling it
     const shownPane = all(app).find((one) => one.thing?.kind === 'neuron' && one.thing.id === pane && one.key === 'core:ui')
-    expect(shownPane?.layout?.y_tracks).toEqual([2.5, 'fill'])
-    // the home is named nothing on purpose, and shows by its icon, the brain (DS-23.58, DS-28.6)
-    expect(await bars(core)).toEqual([[{ id: panes[0]!.tabs[0]!.id, workspace, name: '', icon: 'brain', selected: true }]])
+    expect(shownPane?.layout?.y_tracks).toEqual(['fill'])
+    expect(await bars(core)).toEqual([])
     // the workspace's panel: its breadcrumb, hidden at the home, and what it shows filling the rest (DS-23.32)
     const panel = all(app).find((one) => one.thing?.kind === 'neuron' && one.thing.id === workspace && one.key === 'core:ui')
     expect(panel?.layout?.y_tracks).toEqual(['fill'])
+    // never wider than 48 rem, centered: its breadcrumb and what it shows in one column (DS-23.32, DS-23.64)
+    expect(panel?.attributes['@max_width']).toBe(48)
     // what it shows lays itself out: a widget's top bar of 3.5 rem with its title, larger and bold (DS-23.56, DS-23.57),
     // and its content with the standard padding, which scrolls down (DS-26.19)
     const view = await shown(core)
     expect(view.layout?.y_tracks).toEqual([3.5, 'fill'])
-    // its title is its icon, then its name, here none, and no stand-in for it (DS-26.19, DS-23.57)
-    expect((await titleOf(core))?.attributes).toMatchObject({ '@text': '', '@placeholder': null, '@font_size': 1.25, '@font_weight': 'bold' })
+    // its title is its icon, then its name, mind. (DS-26.19, DS-23.57, DS-28.6)
+    expect((await titleOf(core))?.attributes).toMatchObject({ '@text': 'mind.', '@font_size': 1.25, '@font_weight': 'bold' })
     expect(all(view.children.find((one) => one.key === 'top')!).find((one) => one.ui === 'core:ui-icon')?.attributes['@icon']).toBe('brain')
-    expect(view.children.find((one) => one.key === 'content')?.attributes).toMatchObject({ '@padding': true, '@scroll_y': true })
+    expect(view.children.find((one) => one.key === 'content')?.attributes).toMatchObject({ '@padding': 'x', '@scroll_y': true })
     // with nothing chosen, it shows the app's home, a widget list with no padding of its own (DS-28.5)
     const home = await homeOf(core)
     // its icon is the brain, an emoji of the core UI's own (DS-23.58, DS-28.6)
     expect((await core.dataset.read(home))?.values['@icon']?.value).toBe('brain')
-    expect(await shown(core)).toMatchObject({ ui: 'core:ui-grid', thing: { kind: 'neuron', id: home }, attributes: { '@padding': false } })
+    expect(await shown(core)).toMatchObject({ ui: 'core:ui-grid', thing: { kind: 'neuron', id: home }, attributes: { '@padding': 'none' } })
     const other = await core.dataset.create('core:list', {})
     await core.dataset.runStep(workspace!, { '@extends': '@navigate()', '@router': workspace!, '@neuron': other.id })
     expect((await shown(core)).thing).toEqual({ kind: 'neuron', id: other.id })
@@ -210,22 +225,28 @@ describe('dataset.md DS-23.31, DS-29.15, DS-29.16: the app, its panes and their 
     await run({ '@extends': 'add_tab()' })
     const { tabs, workspace } = await tabsOf()
     expect(tabs).toHaveLength(2)
+    // with two, the pane shows its tab bar, 2 rem, above the workspace it shows
+    const shownPane = all((await core.ui.app(size)).element).find((one) => one.thing?.kind === 'neuron' && one.thing.id === pane && one.key === 'core:ui')
+    expect(shownPane?.layout?.y_tracks).toEqual([2, 'fill'])
+    // the home is mind., with the brain (DS-23.58, DS-28.6)
+    expect((await bars(core))[0]![0]).toEqual({ id: first.id, workspace: first.workspace, name: 'mind.', icon: 'brain', selected: false })
     expect(workspace).toBe(tabs[1]!.workspace)
     // a new workspace shows the app's home (DS-23.32)
     expect((await core.dataset.read(tabs[1]!.workspace))?.values['core:data-neuron-id']?.value).toBe(await homeOf(core))
     // each tab is named by what its workspace shows; the one shown is marked
     const list = await addWidget(core, await homeOf(core), 'core:widget-list')
     await core.dataset.runStep(tabs[1]!.workspace, { '@extends': '@navigate()', '@router': tabs[1]!.workspace, '@neuron': list })
-    expect((await bars(core))[0]!.map((tab) => [tab.name, tab.selected])).toEqual([['', false], ['Widget list', true]])
+    expect((await bars(core))[0]!.map((tab) => [tab.name, tab.selected])).toEqual([['mind.', false], ['Widget list', true]])
     expect((await titleOf(core))?.attributes['@placeholder']).toBe('Widget list')
     // choosing a tab is setting the workspace its pane shows
     await run({ '@extends': '@set_local()', '@neuron': pane, '@values': { 'core:workspace-id': first.workspace } })
     expect((await bars(core))[0]!.map((tab) => tab.selected)).toEqual([true, false])
-    expect((await titleOf(core))?.attributes['@text']).toBe('')
+    expect((await titleOf(core))?.attributes['@text']).toBe('mind.')
     // closing the one shown shows the first; it and its workspace are forgotten
     await run({ '@extends': '@set_local()', '@neuron': pane, '@values': { 'core:workspace-id': tabs[1]!.workspace } })
     await run({ '@extends': 'close_tab()', tab: tabs[1]!.id })
     expect(await tabsOf()).toMatchObject({ tabs: [first], workspace: first.workspace })
+    expect(await bars(core)).toEqual([])
     expect(await core.dataset.read(tabs[1]!.workspace)).toBeUndefined()
     expect(await core.dataset.read(tabs[1]!.id)).toBeUndefined()
     // the last tab stays
@@ -237,16 +258,18 @@ describe('dataset.md DS-23.31, DS-29.15, DS-29.16: the app, its panes and their 
   it('add_pane and remove_pane keep 1 to 4 panes, last in and first out, each new one in focus; the layout follows their count', async () => {
     const core = await createTracked()
     const run = async (step: string) => expect((await core.dataset.runStep(core.ui.appId, { '@extends': step })).ok).toBe(true)
-    const cells = async () => (await core.ui.app(size)).element.layout?.children
+    const panesOf = async () => all((await core.ui.app(size)).element).find((child) => child.key === 'panes')
+    const cells = async () => (await panesOf())?.layout?.children
     await core.ui.app(size)
     const first = (await core.ui.panes()).panes[0]!
     await run('add_pane()')
     // two side by side, their line one a person may drag (DS-23.59), the new one in focus with its own tab on the home
     expect(await cells()).toEqual({ pane_0: { x: 0, y: 0, x_span: 1, y_span: 1 }, pane_1: { x: 1, y: 0, x_span: 1, y_span: 1 } })
-    expect((await core.ui.app(size)).element.attributes['@resizable']).toBe(true)
+    expect((await panesOf())?.attributes['@resizable']).toBe(true)
     const state = await core.ui.panes()
     expect(state.pane).toBe(state.panes[1]!.id)
-    expect((await bars(core)).map((bar) => bar.map((tab) => tab.name))).toEqual([[''], ['']])
+    // with more than one pane, each shows its tab bar, though it has one tab (DS-29.16)
+    expect((await bars(core)).map((tabs) => tabs.length)).toEqual([1, 1])
     await run('add_pane()')
     // one over two
     expect(await cells()).toEqual({ pane_0: { x: 0, y: 0, x_span: 2, y_span: 1 }, pane_1: { x: 0, y: 1, x_span: 1, y_span: 1 }, pane_2: { x: 1, y: 1, x_span: 1, y_span: 1 } })
@@ -266,6 +289,98 @@ describe('dataset.md DS-23.31, DS-29.15, DS-29.16: the app, its panes and their 
     expect((await core.ui.panes()).pane).toBe(first.id)
     for (let index = 0; index < 4; index += 1) await run('remove_pane()')
     expect((await core.ui.panes()).panes.map((pane) => pane.id)).toEqual([first.id])
+    // one pane with one tab: no tab bar again
+    expect(await bars(core)).toEqual([])
+  })
+
+  it('close_pane takes a pane away and forgets it, with its tabs and their workspaces, down to 1; the focus goes to one still there', async () => {
+    const core = await createTracked()
+    await core.ui.app(size)
+    const first = (await core.ui.panes()).panes[0]!
+    expect((await core.dataset.runStep(core.ui.appId, { '@extends': 'add_pane()' })).ok).toBe(true)
+    expect((await core.dataset.runStep(core.ui.appId, { '@extends': 'add_pane()' })).ok).toBe(true)
+    const middle = (await core.ui.panes()).panes[1]!
+    expect((await core.dataset.runStep(core.ui.appId, { '@extends': '@set_local()', '@neuron': core.ui.appId, '@values': { 'core:pane-id': middle.id } })).ok).toBe(true)
+    expect((await core.dataset.runStep(core.ui.appId, { '@extends': 'close_pane()', pane: middle.id } as never)).ok).toBe(true)
+    const state = await core.ui.panes()
+    expect(state.panes.map((pane) => pane.id)).not.toContain(middle.id)
+    expect(state.panes).toHaveLength(2)
+    expect([await core.dataset.read(middle.id), await core.dataset.read(middle.tabs[0]!.id), await core.dataset.read(middle.tabs[0]!.workspace)]).toEqual([undefined, undefined, undefined])
+    expect(state.pane).toBe(first.id)
+    // down to 1: the last pane stays, and shows no tab bar
+    for (const pane of state.panes) await core.dataset.runStep(core.ui.appId, { '@extends': 'close_pane()', pane: pane.id } as never)
+    expect((await core.ui.panes()).panes).toHaveLength(1)
+    expect(await bars(core)).toEqual([])
+  })
+
+  it('the sidebar: closed until the menu opens it; the settings of this device and the favorites, each opened in the workspace in focus, on a new tab or on a new pane', async () => {
+    const core = await createTracked()
+    const app = core.ui.appId
+    const frameAt = async (width: number) => (await core.ui.app({ width, height: 40 })).element
+    const sidebar = async (width: number) => {
+      const frame = await frameAt(width)
+      return [...frame.children, ...(frame.fixed ?? [])].find((one) => one.key === 'sidebar')
+    }
+    // closed: no sidebar, and the menu at the start of the top line opens it (DS-23.31)
+    expect(await sidebar(80)).toBeUndefined()
+    const menu = buttonOf((await core.ui.app(size)).element, '')
+    expect(menu.attributes['@icon']).toBe('menu')
+    expect((await core.ui.run(menu.attributes['@click'] ?? null)).ok).toBe(true)
+    // from md, a column of the frame, 14 rem, beside the main column, which takes the rest; below md, over all of it
+    expect([(await sidebar(80))?.space?.width, (await sidebar(48))?.space?.width, (await sidebar(30))?.space?.width]).toEqual([14, 14, 30])
+    expect((await frameAt(80)).layout?.x_tracks).toEqual([14, 'fill'])
+    expect(((await frameAt(30)).fixed ?? []).map((one) => one.key)).toEqual(['sidebar'])
+    const open = (await sidebar(80))!
+    expect(all(open).filter((one) => ['core:ui-zoom', 'core:ui-theme-switch'].includes(one.ui ?? '')).map((one) => [one.ui, one.attributes['@direction'] ?? null])).toEqual([
+      ['core:ui-zoom', 'out'],
+      ['core:ui-zoom', 'in'],
+      ['core:ui-theme-switch', null],
+    ])
+    // the favorites hold the home (DS-28.8); each row opens it, and its buttons open it on a new tab or a new pane
+    const home = await homeOf(core)
+    const list = all(open).find((one) => one.items !== undefined)!
+    const rows = (await core.ui.items(list.items!.address, {}, { width: 20, height: 40 })).items
+    expect(rows).toHaveLength(1)
+    const row = rows[0]!.element
+    expect(row.attributes['@click']).toMatchObject({ '@run': { '@extends': 'open()' } })
+    // a favorite that is no widget, with no @icon, as the cluster's neuron: no icon, and nothing refused
+    const plain = await core.dataset.create('core:neuron', {})
+    const kept = (await core.dataset.read((await core.dataset.read(app))?.stored['core:widget-favorites'] as string))?.stored['core:list'] as string
+    expect((await core.dataset.runStep(kept, { '@extends': '@add()', '@item': plain.id })).ok).toBe(true)
+    const both = (await core.ui.items(list.items!.address, {}, { width: 20, height: 40 })).items
+    expect(both).toHaveLength(2)
+    expect(both.flatMap((one) => all(one.element)).flatMap((one) => [...(one.error ?? []), ...one.left_out])).toEqual([])
+    const iconOf = (index: number) => all(both[index]!.element).find((one) => one.ui === 'core:ui-icon')?.attributes['@icon']
+    // the home first, a favorite added later after it (DS-28.6, DS-22.6)
+    expect([iconOf(0), iconOf(1)]).toEqual(['brain', null])
+    await core.dataset.runStep(kept, { '@extends': '@remove()', '@item': plain.id })
+    // its name, a step smaller than the rest, and nothing in it refused
+    expect(all(row).find((one) => one.ui === 'core:ui-title-input')?.attributes['@font_size']).toBe(0.75)
+    expect(all(row).flatMap((one) => one.error ?? [])).toEqual([])
+    // icon buttons, with no border (DS-23.66): the tab icon alone, and + and the pane icon
+    expect(all(row).filter((one) => one.ui === 'core:ui-icon-button').map((one) => [one.attributes['@text'], one.attributes['@icon'], (one.attributes['@click'] as { '@run': { '@extends': string } })['@run']['@extends']])).toEqual([
+      ['', 'tab', 'open_in_tab()'],
+      ['+', 'pane', 'open_in_pane()'],
+    ])
+    // the workspace in focus is a local value of the app, which the core keeps (DS-23.31)
+    const focused = async () => (await core.dataset.read(app))?.values['core:workspace-id']?.value
+    const shows = async (workspace: unknown) => (await core.dataset.read(workspace as string))?.values['core:data-neuron-id']?.value ?? null
+    expect(await focused()).toBe((await core.ui.panes()).workspace)
+    const note = await core.dataset.create('core:widget-note', { text: 'Hi' })
+    expect((await core.dataset.runStep(app, { '@extends': 'open()', neuron: note.id })).ok).toBe(true)
+    expect(await shows(await focused())).toBe(note.id)
+    expect((await core.dataset.runStep(app, { '@extends': 'open_in_tab()', neuron: home })).ok).toBe(true)
+    const tabbed = await core.ui.panes()
+    expect([tabbed.panes[0]!.tabs.length, await focused()]).toEqual([2, tabbed.panes[0]!.tabs[1]!.workspace])
+    expect(await shows(await focused())).toBe(home)
+    expect((await core.dataset.runStep(app, { '@extends': 'open_in_pane()', neuron: note.id })).ok).toBe(true)
+    const split = await core.ui.panes()
+    expect([split.panes.length, split.pane, await focused()]).toEqual([2, split.panes[1]!.id, split.panes[1]!.workspace])
+    expect(await shows(await focused())).toBe(note.id)
+    // the close button closes it again
+    const close = all((await sidebar(80))!).find((one) => one.ui === 'core:ui-button' && one.attributes['@icon'] === 'times')!
+    expect((await core.ui.run(close.attributes['@click'] ?? null)).ok).toBe(true)
+    expect(await sidebar(80)).toBeUndefined()
   })
 
   it('with no pane or tab it can use, the app gets one on the home', async () => {
@@ -292,9 +407,9 @@ describe('dataset.md DS-16.22, DS-23.57, DS-29.9: the title follows the router',
     const title = async () => titleOf(core)
     const router = await workspaceOf(core)
     const home = await homeOf(core)
-    // the home is named 🧠 (DS-16.11, DS-28.6), and the title edits that name
+    // the home is named mind. (DS-16.11, DS-28.6), and the title edits that name
     const first = await title()
-    expect(first?.attributes['@text']).toBe('')
+    expect(first?.attributes['@text']).toBe('mind.')
     expect(first?.attributes['@font_weight']).toBe('bold')
     expect(first?.edits).toEqual({ neuron: home, field: '@name' })
     const named = await core.dataset.create('core:widget', { '@name': 'Groceries' })
@@ -351,13 +466,13 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     const groceries = await widget('Groceries')
     const plain = await widget(null, 'core:widget-note')
     await go(groceries)
-    expect(await names(core)).toEqual(['', 'Groceries'])
+    expect(await names(core)).toEqual(['mind.', 'Groceries'])
     // each crumb with its icon (DS-23.58): the home's brain, a widget list's list
     expect((await crumbsOf(core))?.map((one) => (one as { icon?: string }).icon)).toEqual(['brain', 'list'])
     expect(await panel()).toEqual([2, 'fill'])
     await go(plain)
     // a neuron with no name goes by the name of its kind (DS-16.11)
-    expect(await names(core)).toEqual(['', 'Groceries', 'Note'])
+    expect(await names(core)).toEqual(['mind.', 'Groceries', 'Note'])
     // the router keeps the neurons after the default, with what each was called
     expect((await core.dataset.read(router))?.values['core:breadcrumb']?.value).toEqual([
       { id: groceries, name: 'Groceries' },
@@ -365,7 +480,7 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     ])
     // what a crumb shows is what its neuron is called now
     await core.dataset.update(groceries, (await core.dataset.read(groceries))!.rev, { '@name': 'Shopping' })
-    expect(await names(core)).toEqual(['', 'Shopping', 'Note'])
+    expect(await names(core)).toEqual(['mind.', 'Shopping', 'Note'])
   })
 
   it('going to a neuron it holds cuts it there; the default, or null, clears it; it follows where a person went, not relations', async () => {
@@ -374,14 +489,14 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     await go(a)
     await go(b)
     await go(c)
-    expect(await names(core)).toEqual(['', 'A', 'B', 'C'])
+    expect(await names(core)).toEqual(['mind.', 'A', 'B', 'C'])
     await go(b)
-    expect(await names(core)).toEqual(['', 'A', 'B'])
+    expect(await names(core)).toEqual(['mind.', 'A', 'B'])
     // B is held by no one, and A holds C: the breadcrumb is where this device went
     const run = await core.dataset.runStep(a, { '@extends': 'add_widget()', definition: 'core:widget-note' })
     expect(run.ok).toBe(true)
     await go(c)
-    expect(await names(core)).toEqual(['', 'A', 'B', 'C'])
+    expect(await names(core)).toEqual(['mind.', 'A', 'B', 'C'])
     const home = await homeOf(core)
     await go(home)
     expect(await crumbsOf(core)).toBeUndefined()
@@ -405,22 +520,22 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     const note = await addWidget(core, inner, 'core:widget-note')
     await core.dataset.update(outer, (await core.dataset.read(outer))!.rev, { '@name': 'Outer' })
     // through the lists that hold each widget, and the widget lists that hold those lists
-    expect(await trace(note)).toEqual(['', 'Outer', 'Widget list', 'Note'])
+    expect(await trace(note)).toEqual(['mind.', 'Outer', 'Widget list', 'Note'])
     // a checklist holds its tasks by a relation to its own list
     const checklist = await addWidget(core, home, 'core:widget-checklist')
     expect((await core.dataset.runStep(checklist, { '@extends': 'add_task()' })).ok).toBe(true)
     const tasks = (await core.dataset.read(checklist))?.stored.tasks as string
     const entry = (await core.dataset.children(tasks, {})).items[0]!.id
     const task = (await core.dataset.read(entry))?.stored['@item'] as string
-    expect(await trace(task)).toEqual(['', 'Checklist', 'Task'])
+    expect(await trace(task)).toEqual(['mind.', 'Checklist', 'Task'])
     // held by nothing that leads to the default: the default and the neuron
     const loose = (await core.dataset.create('core:widget-note', {})).id
-    expect(await trace(loose)).toEqual(['', 'Note'])
+    expect(await trace(loose)).toEqual(['mind.', 'Note'])
     // what the breadcrumb holds already is cut, as any navigation does (DS-29.10)
     await go(null)
     await go(outer)
     await go(inner)
-    expect(await trace(outer)).toEqual(['', 'Outer'])
+    expect(await trace(outer)).toEqual(['mind.', 'Outer'])
   })
 
   it('a reopened app resumes at its page and breadcrumb; when its page is gone, at the default with none', async () => {
@@ -432,7 +547,7 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     await core.close()
     const again = track(await openDataset(core.datasetId, { home }))
     expect((await again.dataset.read(router))?.values['core:data-neuron-id']?.value).toBe(b)
-    expect(await names(again)).toEqual(['', 'A', 'B'])
+    expect(await names(again)).toEqual(['mind.', 'A', 'B'])
     await again.dataset.delete(b, (await again.dataset.read(b))!.rev)
     await again.close()
     const last = track(await openDataset(core.datasetId, { home }))

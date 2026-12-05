@@ -100,7 +100,7 @@ export class Ui {
    * (DS-23.31, DS-29.15, DS-29.16). Panes, tabs or workspaces this device no longer keeps are dropped. A pane with no
    * tab left gets one on a new workspace, which shows the app's home, and with no pane left the app gets one, so there
    * is always one of each. A shown workspace that is no tab's is the pane's first tab's; a focus that is no pane's is
-   * the first pane.
+   * the first pane. Each pane shows its tab bar, `@tab_bar`, while there is more than one.
    */
   async panes(): Promise<Panes> {
     this.guard()
@@ -138,7 +138,10 @@ export class Ui {
       const document = localDocument(locals, pane.id) as unknown as Record<string, Json>
       const shown = pane.tabs.some((tab) => tab.workspace === pane.workspace) ? (pane.workspace as string) : (pane.tabs[0] as { workspace: string }).workspace
       const tabIds = pane.tabs.map((tab) => tab.id)
-      if (!same(document['core:tab-id[]'], tabIds) || document['core:workspace-id'] !== shown) await writeLocal(locals, { ...document, 'core:tab-id[]': tabIds, 'core:workspace-id': shown })
+      const bar = panes.length > 1
+      if (!same(document['core:tab-id[]'], tabIds) || document['core:workspace-id'] !== shown || (document['@tab_bar'] === true) !== bar) {
+        await writeLocal(locals, { ...document, 'core:tab-id[]': tabIds, 'core:workspace-id': shown, '@tab_bar': bar })
+      }
       pane.workspace = shown
     }
     const ids = panes.map((pane) => pane.id)
@@ -146,6 +149,8 @@ export class Ui {
     const focused = locals.get(this.appId, 'core:pane-id')
     const pane = panes.find((one) => one.id === focused) ?? (panes[0] as Pane)
     if (pane.id !== focused) await locals.set(this.appId, 'core:pane-id', pane.id)
+    // the workspace in focus, which the app keeps for its steps (DS-23.31)
+    if (locals.get(this.appId, 'core:workspace-id') !== pane.workspace) await locals.set(this.appId, 'core:workspace-id', pane.workspace)
     return { panes, pane: pane.id, workspace: pane.workspace }
   }
 
@@ -191,8 +196,10 @@ export class Ui {
   /**
    * Runs an event that a person did (DS-23.24, core-ui.md UI-4.7): the step an element's event attribute carries,
    * where its paths start, with the names it sees. It gives the run's report (DS-24.21). `{ "@open" }` is no run.
+   * `given` are the inputs that what the person did gives, such as where a mark goes (DS-23.65): each one the step
+   * does not set itself.
    */
-  async run(event: Json): Promise<RunReport> {
+  async run(event: Json, given: Readonly<Record<string, Json>> = {}): Promise<RunReport> {
     this.guard()
     const object = event !== null && typeof event === 'object' && !Array.isArray(event) ? (event as Record<string, Json>) : {}
     const step = object['@run']
@@ -202,7 +209,9 @@ export class Ui {
     // an event made inside a workspace runs within it (DS-29.14)
     const workspace = typeof object['@workspace'] === 'string' ? object['@workspace'] : undefined
     const runner = new Runner(this.store, this.lookups, Date.now, { ...this.runOptions(), workspace })
-    return runner.run(on, typeof step === 'string' ? { '@extends': step } : (step as Record<string, Json>), { names, fill: (object['@fill'] as Bound | null | undefined) ?? null })
+    const written = typeof step === 'string' ? { '@extends': step } : (step as Record<string, Json>)
+    const inputs = Object.fromEntries(Object.entries(given).filter(([name]) => name !== '@extends' && !Object.hasOwn(written, name)))
+    return runner.run(on, { ...written, ...inputs }, { names, fill: (object['@fill'] as Bound | null | undefined) ?? null })
   }
 
   /**

@@ -1,4 +1,4 @@
-import { TAKES_CHILDREN } from '../library/definitions/ui.js'
+import { EMOJI_ICONS, TAKES_CHILDREN } from '../library/definitions/ui.js'
 import { SPACING } from '../library/definitions/app.js'
 import { isQueryValue, sourcePath } from '../library/code/ui.js'
 import type { Json, JsonObject } from '../neurons/format.js'
@@ -10,6 +10,7 @@ import { byCodePoint } from '../library/Library.js'
 import { Lists, type PageRequest } from './lists.js'
 import { bindQuery, runQuery, type BoundQuery } from './queries.js'
 import { labelOf, lastCall, parseTemplate } from './paths.js'
+import { markOf, parseNeuronString } from './mentions.js'
 import { Budget, Reading, type Scope, type Thing } from './represent.js'
 import { calculate, type FixedChildInput, type GridChildInput, type GridOutput, type Track } from './grid.js'
 import { bestFit, dictionaryKeys, steadyRange, type SpaceValue } from './area.js'
@@ -821,10 +822,21 @@ export class Elements {
       if (edits !== undefined) element.edits = edits
       this.labelEdited(element, thing)
     }
+    if (uiChain.includes('core:ui-neuron-text')) {
+      // DS-23.65: its parts, each mark a link, and what puts a mark in it, with the neurons a mark may name
+      const list = await this.neuronText(attributes, element.edits, context)
+      if (list !== undefined) element.children = [list]
+      return { element }
+    }
     if (uiChain.includes('core:ui-title-input')) {
       const edits = await this.titleInput(attributes, context)
       if (edits !== undefined) element.edits = edits
     }
+    // DS-23.68, DS-23.69: a value read, and a graph of neurons, which the core works out
+    if (uiChain.includes('core:ui-readonly')) attributes['@value'] = await this.readonlyValue(attributes, context)
+    if (uiChain.includes('core:ui-graph')) attributes['@graph'] = await this.graphOf(attributes, context)
+    // DS-23.67: the emojis an icon selector offers, each with its category
+    if (uiChain.includes('core:ui-icon-selector')) attributes['@icons'] = EMOJI_ICONS.map(([name, category]) => ({ name, category }))
     // DS-29.15: the tabs of the app, each with the name of what its workspace shows, the one shown marked
     if (uiChain.includes('core:ui-tabs')) attributes['@tabs'] = await this.tabs(attributes['@pane'] ?? null, context)
     if (uiChain.includes('core:ui-neuron-picker')) {
@@ -977,6 +989,13 @@ export class Elements {
       attributes['@target'] = { id: target.id, name: await this.ui.label(target, context.budget), ...(icon.ok && icon.value?.kind === 'value' && typeof icon.value.value === 'string' ? { icon: icon.value.value } : {}) }
     }
     const edits = await this.editable({ neuron: neuron.id, field })
+    // DS-23.62: a new widget, which the field then names, where a widget fits it
+    attributes['@new'] = null
+    const widget = chainOf(this.ui.snapshot, 'core:widget')
+    if (edits !== undefined && (declared.kind !== 'relation' || (widget.ok && widget.chain.includes(declared.type)))) {
+      const made = await this.attribute({ '@extends': '@set_new()', '@field': field, '@definition': 'core:widget-blank' }, { '@extends': 'core:event' }, this.startingAt(neuron), context.budget)
+      if ('value' in made) attributes['@new'] = made.value
+    }
     // the choices: a relation is set to the neuron, an id field to its id
     const implementsId = typeof attributes['@implements'] === 'string' ? attributes['@implements'] : 'core:neuron'
     const chosen = declared.kind === 'relation' ? '${picked}' : '${picked.core:neuron-id()}'
@@ -1000,6 +1019,173 @@ export class Elements {
     } finally {
       context.path.pop()
     }
+  }
+
+  /**
+   * A neuron text (DS-23.65): `@parts` is its value in parts, a text as it is and a mark as the neuron it names, its id, its
+   * name or the field the mark reads, its icon, and an event that opens it in a new tab of the pane in focus; a neuron
+   * that is not there is unknown. Where it edits a field (DS-23.19), `@mention` is the step that puts a mark in it, which
+   * a core UI runs with `@target` and `@at`, and its one child, `choices`, is a searchable list of the data neurons a
+   * mark may name, those with an `@name` other than the app, each row its icon and name. `@neuron_fields` lists the fields
+   * of the neuron it edits, as a mark of its name lists them, but the field it edits.
+   */
+  private async neuronText(attributes: Record<string, Json>, edits: Element['edits'], context: Context): Promise<Element | undefined> {
+    const value = attributes['@value']
+    const parsed = parseNeuronString(typeof value === 'string' ? value : '')
+    const app = await this.ui.neuron(singletonId('core:app'))
+    const parts: Json[] = []
+    for (const part of parsed.ok ? parsed.value : [{ kind: 'text' as const, text: typeof value === 'string' ? value : '' }]) {
+      if (part.kind === 'text') {
+        parts.push({ text: part.text })
+        continue
+      }
+      const mark = markOf(part.id, part.field)
+      const target = await this.ui.neuron(part.id)
+      if (target === undefined) {
+        parts.push({ mark, id: part.id, name: null })
+        continue
+      }
+      const name = await this.ui.label(target, context.budget)
+      const icon = await this.ui.represent(target, 'core:icon', context.budget)
+      const opened = app === undefined ? undefined : await this.attribute({ '@extends': 'open_in_tab()', neuron: target.id }, { '@extends': 'core:event' }, this.startingAt(app), context.budget)
+      const common = {
+        mark,
+        id: target.id,
+        name,
+        ...(icon.ok && icon.value?.kind === 'value' && typeof icon.value.value === 'string' ? { icon: icon.value.value } : {}),
+        open: opened !== undefined && 'value' in opened ? opened.value : { '@open': target.id },
+      }
+      if (part.field === null) {
+        parts.push({ ...common, fields: await this.markFields(target, context) })
+        continue
+      }
+      // a mark that reads a field: its value as text, or null when it has none
+      const declared = target.judged.fields.get(part.field)
+      const read = declared === undefined ? undefined : await this.ui.template(target, `\${${part.field}}`, context.budget)
+      const value = read !== undefined && read.ok && read.value !== null && read.value !== '' ? read.value : null
+      parts.push({ ...common, field: part.field, label: declared === undefined ? part.field : fieldLabel(declared), value })
+    }
+    attributes['@parts'] = parts
+    attributes['@mention'] = null
+    attributes['@neuron_fields'] = null
+    if (edits === undefined || edits.local === true || attributes['@disabled'] === true) return undefined
+    const neuron = await this.ui.neuron(edits.neuron)
+    if (neuron === undefined) return undefined
+    // the fields of the neuron it edits, which a mark of it may read: not the one it edits
+    attributes['@neuron_fields'] = (await this.markFields(neuron, context)).filter((field) => (field as JsonObject).name !== edits.field)
+    const mention = await this.attribute({ '@extends': '@mention()', '@field': edits.field }, { '@extends': 'core:event' }, this.startingAt(neuron), context.budget)
+    if ('value' in mention) attributes['@mention'] = mention.value
+    const entry: JsonObject = {
+      '@search': true,
+      '@each': 'picked',
+      // by their @name: a neuron with none is not one a person names, and nor is the app
+      '@of': { '@extends': 'core:query-table', '@from': 'core:neuron', '@where': { '@name': { '@contains': '${@search}' }, '@none': [{ 'core:chain()': { '@contains': 'core:app' } }] } },
+      'core:ui-grid-row': {
+        'core:ui-icon': { '@icon': '${picked.core:icon()}', '@text': '${picked.@name}' },
+      },
+    }
+    const layer: Layer = { ...this.startingAt(neuron), children: { choices: { '@extends': 'core:ui-grid-list', ...entry } } }
+    context.path.push('choices')
+    try {
+      const built = await this.child('choices', [layer], neuron, context, null)
+      return 'element' in built ? built.element : undefined
+    } finally {
+      context.path.pop()
+    }
+  }
+
+  /**
+   * The fields a mark of a neuron may read (DS-23.65): its own and its definition's, by name, not core names nor local
+   * ones, each with its label and, for a value of one line, the value as text; 64 at most. A relation, or a data neuron
+   * id, names a neuron instead: it has `target`, that neuron, with its name as its value and its icon, and one that
+   * names none on this copy is left out.
+   */
+  private async markFields(target: Thing & { kind: 'neuron' }, context: Context): Promise<Json[]> {
+    const fields: Json[] = []
+    for (const [name, field] of target.judged.fields) {
+      if (fields.length >= 64) break
+      if (!isMemberName(name) || field.declaration['@local'] === true || (field.kind !== 'inline' && field.kind !== 'relation')) continue
+      const value = target.judged.values.get(name)?.value
+      const types = chainOf(this.ui.snapshot, field.type)
+      const names = field.kind === 'relation' || (types.ok && types.chain.includes('core:data-neuron-id'))
+      if (names) {
+        const named = typeof value === 'string' && idForm(value) === 'data' ? await this.ui.neuron(value) : undefined
+        if (named === undefined) continue
+        const icon = await this.ui.represent(named, 'core:icon', context.budget)
+        fields.push({
+          name,
+          label: fieldLabel(field),
+          value: await this.ui.label(named, context.budget),
+          target: named.id,
+          ...(icon.ok && icon.value?.kind === 'value' && typeof icon.value.value === 'string' ? { icon: icon.value.value } : {}),
+        })
+        continue
+      }
+      const shown = typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value).split('\n')[0]!.slice(0, 80) : null
+      fields.push({ name, label: fieldLabel(field), value: shown === '' ? null : shown })
+    }
+    return fields
+  }
+
+  /**
+   * DS-23.68: the value a read-only element shows, as text: how many neurons implement `@count_of`, `1000+` past that; or
+   * the field `@field` of `@neuron`, a relation as the text of the neuron it names, and its text with no field; or null.
+   */
+  private async readonlyValue(attributes: Record<string, Json>, context: Context): Promise<Json> {
+    const counted = attributes['@count_of']
+    if (typeof counted === 'string') {
+      const ids = await this.neuronsOf(counted, 1001, context)
+      return ids === undefined ? null : ids.length > 1000 ? '1000+' : String(ids.length)
+    }
+    const id = attributes['@neuron']
+    const neuron = typeof id === 'string' ? await this.ui.neuron(id) : undefined
+    if (neuron === undefined) return null
+    const field = attributes['@field']
+    if (typeof field !== 'string') return await this.ui.label(neuron, context.budget)
+    if (!neuron.judged.fields.has(field)) return null
+    const read = await this.ui.template(neuron, `\${${field}}`, context.budget)
+    return read.ok && read.value !== null && read.value !== '' ? read.value : null
+  }
+
+  /**
+   * DS-23.69: a graph: `@center`, by its id, name and icon, and the neurons that implement `@nodes_of`, 64 at most, each
+   * the same, and its `node_id` when it has one, which a core UI with `@presence` shows the status of (core-ui.md UI-7.2).
+   */
+  private async graphOf(attributes: Record<string, Json>, context: Context): Promise<Json> {
+    const describe = async (neuron: Thing & { kind: 'neuron' }): Promise<JsonObject> => {
+      const icon = await this.ui.represent(neuron, 'core:icon', context.budget)
+      const node = neuron.judged.values.get('node_id')?.value
+      return {
+        id: neuron.id,
+        name: await this.ui.label(neuron, context.budget),
+        ...(icon.ok && icon.value?.kind === 'value' && typeof icon.value.value === 'string' ? { icon: icon.value.value } : {}),
+        ...(typeof node === 'string' ? { node_id: node } : {}),
+      }
+    }
+    const centerId = attributes['@center']
+    const center = typeof centerId === 'string' ? await this.ui.neuron(centerId) : undefined
+    const kind = attributes['@nodes_of']
+    const nodes: JsonObject[] = []
+    for (const id of typeof kind === 'string' ? ((await this.neuronsOf(kind, 64, context)) ?? []) : []) {
+      const neuron = await this.ui.neuron(id)
+      if (neuron !== undefined) nodes.push(await describe(neuron))
+    }
+    return { center: center === undefined ? null : await describe(center), nodes }
+  }
+
+  /** The ids of the neurons that implement a definition, up to `limit`, as a query of the app gives them (DS-25.14). */
+  private async neuronsOf(definition: string, limit: number, context: Context): Promise<string[] | undefined> {
+    const app = await this.ui.neuron(singletonId('core:app'))
+    if (app === undefined) return undefined
+    const bound = await bindQuery(this.ui, { '@extends': 'core:query-table', '@from': definition }, app, new Map(), context.budget)
+    if (!bound.ok) return undefined
+    const page = await runQuery(this.ui, this.ui.lookups, bound.value, { offset: 0, limit })
+    return page.ok ? [...page.value.ids] : undefined
+  }
+
+  /** A layer of nothing but where its paths start. */
+  private startingAt(start: Thing): Layer {
+    return { attributes: {}, children: {}, grid: {}, fixed: {}, start, scope: new Map(), quiet: false }
   }
 
   /**
@@ -1063,11 +1249,19 @@ export class Elements {
     const reports = element.left_out as Refusal[]
     // a grid with @padding lays out inside the theme's standard padding (DS-23.54); its fixed children stay over it all
     const whole = context.area
-    const padded = element.attributes['@padding'] === true
-    const padX = padded ? SPACING['@padding_x'] * 2 : 0
-    const padY = padded ? SPACING['@padding_y'] * 2 : 0
-    const area: Area = { width: share(whole.width, 1, -padX), height: share(whole.height, 1, -padY) }
-    const inside: Area = { width: share(context.visible.width, 1, -padX), height: share(context.visible.height, 1, -padY) }
+    const padding = element.attributes['@padding']
+    const padX = padding === 'x' || padding === 'both' ? SPACING['@padding_x'] * 2 : 0
+    const padY = padding === 'y' || padding === 'both' ? SPACING['@padding_y'] * 2 : 0
+    // a grid with @max_width is never wider, centered across what it is given (DS-23.64); its answer holds on the same
+    // side of that width as it was asked
+    const most = element.attributes['@max_width']
+    const capped = (length: Length): Length => (typeof most === 'number' && (length.value === null || length.value > most) ? fixedLength(most) : length)
+    if (typeof most === 'number' && whole.width.value !== null) {
+      if (whole.width.value > most) this.holdWithin(context, 'width', whole.width, most, null)
+      else this.holdWithin(context, 'width', whole.width, null, most)
+    }
+    const area: Area = { width: share(capped(whole.width), 1, -padX), height: share(whole.height, 1, -padY) }
+    const inside: Area = { width: share(capped(context.visible.width), 1, -padX), height: share(context.visible.height, 1, -padY) }
     const failed = (reason: string, rule = 'DS-23.34'): Built => ({ element: generic(element.key, refOf(thing), [refusal('not_valid', rule, [...context.path], { reason })]) })
     for (const layer of layers) {
       // an entry holds at most 256 children at each level, @children and @fixed_children included (DS-23.29)
@@ -1622,10 +1816,14 @@ export class Elements {
       const parts = parseTemplate(value)
       if (!parts.ok) return { refusals: [refusal('not_valid', 'DS-16.19', [], { type: 'core:string-template', reason: parts.reason })] }
       const [only] = parts.value
-      if (parts.value.length === 1 && only?.kind === 'path' && !chain.includes('core:string')) {
+      const alone = parts.value.length === 1 && only?.kind === 'path'
+      if (alone && !chain.includes('core:string')) {
         const reached = await this.ui.reach(layer.start, only.path, budget, layer.scope)
         if (!reached.ok) return reached
         result = jsonOf(reached.value)
+      } else if (alone && declaration['@nullable'] === true && (await this.reachesNull(layer, only.path, budget))) {
+        // DS-23.10: a nullable text that one path gives is null when the path reaches nothing, not empty text
+        result = null
       } else {
         const rendered = await this.ui.template(layer.start, value, budget, layer.scope)
         if (!rendered.ok) return rendered
@@ -1639,6 +1837,12 @@ export class Elements {
     if (result === null) return { value: null }
     const parsed = this.ui.judge.primitives.parse(result, declaration)
     return parsed.ok ? { value: parsed.value } : { refusals: parsed.refusals }
+  }
+
+  /** Whether a path reaches nothing: a `null`, or no value at all. */
+  private async reachesNull(layer: Layer, path: string, budget: Budget): Promise<boolean> {
+    const reached = await this.ui.reach(layer.start, path, budget, layer.scope)
+    return reached.ok && (reached.value === null || (reached.value.kind === 'value' && reached.value.value === null))
   }
 
   private attributesOf(uiChain: readonly string[]): Map<string, JsonObject> {

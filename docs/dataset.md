@@ -596,6 +596,9 @@ The engine itself is specified in `core-ui.md`. This section says what the datas
   | `@success` | `core:color` | `#1a7a3c` | `#5cc983` | the severity `success` |
   | `@warning` | `core:color` | `#946200` | `#e3b341` | the severity `warning` |
   | `@danger` | `core:color` | `#c62828` | `#ff8a80` | the severity `danger` |
+  | `@icon` | `core:color` | `#5b636d` | `#a3abb5` | UI icons at rest (DS-23.58) |
+  | `@icon_hover` | `core:color` | `#1b1f24` | `#eceff2` | UI icons under the pointer |
+  | `@icon_on` | `core:color` | `#2457d6` | `#7fa6ff` | UI icons of an icon button that is on (DS-23.66) |
 
 - **DS-7.10** A neuron refers to a theme variable by its name, in an attribute or a field of type
   `core:theme-color` (DS-21.14). A core MUST NOT refuse a theme because of how its colors look together.
@@ -643,7 +646,7 @@ deleted (the core's dark); a `def:` that extends `core:theme-light` (not offered
   it follows, not a property of the app. An app with a look of its own offers one for each, and what a
   person picked still comes first.
 - **DS-7.9** Every text color of light and dark has a contrast of at least 4.5 with `@background` and with `@surface`,
-  and the border of 3. Only colors are variables for now (DS-10.7).
+  and the border and each icon color of 3, as a picture needs. Only colors are variables for now (DS-10.7).
 
 ### Deferred
 
@@ -2926,6 +2929,7 @@ may hold (DS-8.7). This section lists them, gives their types, and says what del
 - **DS-20.27** A neuron emits, for each path that applies to it, the search form (DS-20.28) of:
   - each item, when it is a field whose value is an inline list;
   - the id it holds, whether or not it dangles, when it is a relation;
+  - its text without its marks, and each id it names, when it is a `core:neuron-string` (DS-21.27);
   - the value the path gives (DS-16.17), a default (DS-8.16) included, in any other case.
   Equal search forms for one path are one entry. An index stores search forms only.
 - **DS-20.28** The **search form** of a text, which is a value of `core:string` or of a primitive that
@@ -3139,6 +3143,7 @@ Conversions and `@self` run as §17 and §19 say.
   | `core:inline-dictionary` | `core:primitive` | object | `{}` |
   | `core:uppercase`, `core:lowercase`, `core:json`, `core:base64` | `core:string` | string | none |
   | `core:time` | `core:string` | string | none |
+  | `core:neuron-string` | `core:string` | string | none |
   | `core:year`, `core:month`, `core:day` | `core:integer` | number | none |
   | `core:count` | `core:integer` | number | none |
   | `core:color` | `core:string` | string | `"#808080"` |
@@ -3194,7 +3199,8 @@ Conversions and `@self` run as §17 and §19 say.
   - `mailto:` followed by a valid `core:email`. It writes the scheme in lowercase.
   Any other scheme is refused, `javascript` included.
 - **DS-21.11** `core:def-name` sets `@max` to 100. A declaration or a primitive that sets `@slice` on an id type
-  (DS-20.9), `core:position`, `core:member-path`, `core:email`, `core:url`, `core:color` or `core:theme-color` is invalid.
+  (DS-20.9), `core:position`, `core:member-path`, `core:email`, `core:url`, `core:color`, `core:theme-color` or
+  `core:neuron-string` is invalid.
 
 - **DS-21.12** These texts set `@multiline` to `true` and `@max` to 100,000. After the parsers of `core:string`:
   - `core:uppercase` and `core:lowercase` apply the full case mapping of Unicode 16.0, for no language;
@@ -3209,6 +3215,17 @@ Conversions and `@self` run as §17 and §19 say.
   `#rrggbbaa`. Any other text is refused, such as `red` or `rgb(0,0,0)`.
 - **DS-21.14** `core:theme-color` is the name of a theme variable: a name (DS-12.1) or a core name (DS-12.2).
   Nothing checks that a theme has it (`core-ui.md` UI-2.4).
+- **DS-21.27** `core:neuron-string` is text that names data neurons. It sets `@multiline` to `true` and `@max` to
+  100,000. After the parsers of `core:string`, it accepts text in which each `{{` opens a **mark**: the id of a data
+  neuron, then optionally `.` and the name or core name of one of its fields, then `}}`. `{{{{` writes `{{` as text.
+  Any other `{{` is refused, and so are more than 256 marks. A mark names a neuron that may be deleted or not on this
+  copy, and the text is valid all the same. A mark with no field reads the neuron's name (DS-29.10); with one, that
+  field. Where its parts are counted, as `@mention` counts them (DS-24.31), each character of its text is one, `{{`
+  written as `{{{{` two, and each mark one.
+
+  ```json
+  { "text": "Movies with {{data:2b41…}}, who wrote from {{data:2b41….email}}" }
+  ```
 
 ### Booleans
 
@@ -3586,7 +3603,9 @@ it out, and a core UI draws it (`core-ui.md` §4).
   - any other JSON value, as it is.
   An attribute whose type is `core:source`, `core:event` or `core:branches` is never a template or a
   conversion (DS-23.25).
-- **DS-23.10** The result is parsed into the declaration of the attribute. An attribute that nothing sets
+- **DS-23.10** The result is parsed into the declaration of the attribute. A nullable attribute whose value is
+  exactly one path that reaches `null` is `null`, even one of a text type, which would otherwise read it as empty
+  text: so `${favorite.core:icon()}` gives no icon for a neuron that has none. An attribute that nothing sets
   reads its default, found as DS-23.13 says. One that is neither nullable nor has a default is
   **required**: an element whose required attribute is missing or `null` is left out, and reported.
 - **DS-23.11** An attribute that the UI definition of an element does not declare, or a child of an element
@@ -3681,22 +3700,27 @@ it out, and a core UI draws it (`core-ui.md` §4).
 - **DS-23.53** When the text of a searchable element changes, the core UI asks for its items again, from the first
   page (DS-22.15). A core reads `@search` nowhere else: an event, a template outside the query, and a step do not
   see it.
-- **DS-23.54** A grid with `@padding` set to `true` has the **standard padding** of the themes inside its edges:
-  `@padding_x` at its start and end across, and `@padding_y` at its top and bottom, in rem, fields of `core:theme`
-  whose defaults are 1 and 0.75. Its children and its content are laid out in what is left (DS-23.40); its fixed
-  children stay over its whole area (DS-23.47). The core lays out with these defaults, so a theme does not change
-  them yet.
+- **DS-23.54** A grid's `@padding` says on which axes it has the **standard padding** of the themes inside its
+  edges: `none`, `x`, `y` or `both`. Across (`x`), it is `@padding_x` at its start and end; down (`y`), `@padding_y`
+  at its top and bottom; in rem, fields of `core:theme` whose defaults are 1 and 0.75. Its children and its content
+  are laid out in what is left (DS-23.40); its fixed children stay over its whole area (DS-23.47). The core lays out
+  with these defaults, so a theme does not change them yet.
 - **DS-23.55** `@align_x` and `@align_y` say where the children and the content of a grid stand in the cells they
   take: at the start, the center or the end of that axis, taking only the length they need, or stretched over all of
   it, the default. The space a child is laid out for is its cells' all the same (DS-23.40): it MAY take less, never
   more.
+- **DS-23.64** A grid with `@max_width` is never wider than it, in rem: given more, it lays out its children and its
+  content at that width, standing centered across the space it is given, as a page does in the middle of a wide
+  window; given less, it takes what it is given. What it holds sees only its width, so area thresholds within it
+  choose by it (DS-23.41). A null one sets no limit.
 - **DS-23.56** Text has a size, `@font_size` in rem, 1 by default, and a weight, `@font_weight`: `normal`, the
   default, `medium` or `bold`. `core:ui-title` is text that is larger and bold: it sets them to 1.25 and `bold`, and
   an element of it MAY set either. A core UI draws a weight as 400, 500 or 700.
 - **DS-23.57** `core:ui-title-input` is a title a person clicks to edit. It extends `core:ui-title`, and declares
   `@neuron`, a nullable `core:data-neuron-id`; `@field`, the key of a field, a `core:string`, `@name` by default;
-  `@placeholder`, a nullable `core:string`; `@disabled`, a `core:boolean`, `false` by default; and `@open`, a
-  `core:boolean`, `false` by default, open to write in as soon as it shows. Its `@text` is the text of that field of that neuron (DS-16.10), or
+  `@placeholder`, a nullable `core:string`; `@disabled`, a `core:boolean`, `false` by default; `@open`, a
+  `core:boolean`, `false` by default, open to write in as soon as it shows, also when it takes the place of another
+  title; and `@enter`, a nullable `core:event` (DS-23.24) that pressing Enter in it runs once what was written is saved. Its `@text` is the text of that field of that neuron (DS-16.10), or
   empty when the field is null or there is no such neuron; what an element sets for it gives way. It edits that field
   as DS-23.19 says, when it is an inline field a person may edit and it is not `@disabled`; a neuron with no such field, as any but a widget
   has no `@name` (DS-28.1), shows it and edits nothing. While `@text` is empty it shows `@placeholder`,
@@ -3705,13 +3729,23 @@ it out, and a core UI draws it (`core-ui.md` §4).
   the title, an input in its place when a person clicks it; it saves the field when the person confirms or leaves,
   setting it to `null` when emptied, and leaves it as it was when the person cancels. It takes only the width of its
   text, and a click on it that edits does not reach what holds it, such as a row that opens on a click (DS-23.24).
-- **DS-23.58** `core:icon` is one of the core UI's own pictures (its `@options`), of two kinds:
-  - **Controls:** `check`, `times`, `plus` and `minus`. A core UI draws them as lines in the color of the text.
-  - **Emojis:** `widget`, `note`, `task`, `checklist`, `list` and `brain`, the icons of widgets (DS-28.1). A core UI
-    draws them as emojis: minimalist colored pictures of an object or a concept, in their own colors, the same in
-    every theme.
+- **DS-23.58** `core:icon` is one of the core UI's own pictures (its `@options`), of three kinds:
+  - **Controls:** `check`, `times`, `plus`, `minus` and `menu`. A core UI draws them as lines in the color of the
+    text.
+  - **Emojis:** the icons of widgets (DS-28.1), each in a category that an icon selector searches by (DS-23.67):
+    `widget`, `note`, `task`, `checklist`, `list`, `brain` and `star`, of `widgets`; `cat` and `bird`, of `animals`;
+    `laptop`, `phone` and `cluster`, of `technology`; `house` and `office`, of `buildings`; and `person` and `people`, of
+    `humans`. A core UI draws them as emojis: minimalist colored pictures of an object or a concept, in their own
+    colors, the same in every theme.
+  - **UI icons:** `zoom-in`, `zoom-out`, `sun`, `moon`, `tab`, `pane` and `cloud`, pictures of what a person does to
+    the UI. A core UI draws them solid, in tones of one color, so they merge with the UI: the theme's `@icon` (DS-7.9),
+    `@icon_hover` while the pointer is over the button that holds one, and `@icon_on` while that button is on
+    (DS-23.66). Being under the pointer is UI state a core UI shows, never an event that runs a step or a value that
+    is stored. `tab` is a square with an arrow out of its corner, as a link that opens elsewhere is drawn. A core UI MAY
+    also give an emoji a UI form, which an icon button draws: the `widget` of `+ New`.
 
-  One a core UI cannot draw shows its `@text`.
+  One a core UI cannot draw shows its `@text`; a `core:ui-icon` with no `@icon` shows nothing. One with `@click` is a button of its picture alone, with no
+  background, read as its `@text`, that runs it.
 - **DS-23.59** A grid that sets `@resizable` lets a person drag the lines between its divided columns, and between
   its divided lines. A line runs only where no cell spans across it. The core lays the grid out as DS-23.43 says. How
   far each line was dragged is UI state (`core-ui.md` UI-4.5): a core UI keeps it for that grid on the device, never
@@ -3735,15 +3769,18 @@ it out, and a core UI draws it (`core-ui.md` §4).
     written: the core gives its edits as local, with that workspace.
 - **DS-23.62** `core:ui-neuron-picker` shows the neuron a field names, and lets a person choose it. It declares
   `@neuron`, a nullable `core:neuron-id`; `@field`, a `core:member-name`; `@implements`, a `core:def-id`, `core:neuron`
-  by default; `@placeholder`; and `@target`, which the core sets:
+  by default; `@placeholder`; and `@target` and `@new`, which the core sets:
   - **What it names.** `@target` is the neuron that field of that neuron names, its id, its name (DS-29.10) and its
     icon (DS-23.58), or `null`. It edits that field as DS-23.19 says. The field is a relation, or an inline
     `core:data-neuron-id`.
   - **What it may name.** Its one child, `choices`, is a searchable `core:ui-grid-list` of the neurons that implement
     `@implements`. Each row shows a neuron's icon and name, and a click on it sets the field to it with `@set()`.
+  - **A new one.** Where it edits the field and a blank widget fits it, one whose chain holds the field's type, or an inline `core:data-neuron-id`, `@new` is the event `@set_new()` (DS-24.32) for that field and
+    `core:widget-blank` (DS-28.9), which a person then names and gives a kind; else `null`.
   - **How it shows.** A core UI shows the target by its icon and name, which a click opens, and a way to empty it, or
-    the placeholder while it names none. As `+ New` shows the widget selector (DS-28.5), `Choose…` shows the choices
-    until one is chosen or the person dismisses them.
+    the placeholder while it names none. As a modal shows over a workspace (DS-23.63), `Choose…` shows the choices
+    until one is chosen or the person dismisses them. Beside it, while `@new` is an event, `+` and the `widget` UI icon
+    run it. It shows nothing of the neuron it names but its icon and name.
 
 - **DS-23.63** `core:ui-modal` holds its children over the whole panel of the workspace it stands in (DS-23.32),
   until a person closes it. It declares `@title`, a nullable `core:string`, and `@close`, a nullable `core:event`
@@ -3755,6 +3792,103 @@ it out, and a core UI draws it (`core-ui.md` §4).
     value that hides it, and with none it has no close button.
   - **Where it is written.** It is shown while the element is: a `@hidden` cell, or one left out, shows no modal.
 
+- **DS-23.65** `core:ui-neuron-text` extends `core:ui-input` and shows a `core:neuron-string` (DS-21.27), each mark
+  a link, written in place. The core sets `@parts`, `@mention` and `@neuron_fields`:
+  - **Its parts.** `@parts` is its value in order: a text as `{ "text" }`, and a mark as `{ "mark", "id", "name",
+    "icon", "open" }`: the mark as written, the neuron it names, its name (DS-29.10), its icon (DS-23.58), and an event
+    that opens it in a new tab of the pane in focus (`open_in_tab()`, DS-23.31). A mark of its name also has `fields`,
+    those another mark of it may read: its fields by name (DS-12.1), not local ones, inline or relations, 64 at most,
+    each `{ "name", "label", "value" }`, the value as text when it is one line, else `null`. A relation, or a
+    `core:data-neuron-id`, names a neuron instead, and has `target`, that neuron, its name as `value`, and its `icon`;
+    one that names no neuron on this copy is left out. A mark that reads a field
+    has instead `field`, `label` (DS-26.21), and `value`, that field's text, or `null` when it has none. A neuron that is
+    not on this copy, or is deleted, has `"name": null` and no event, and a core UI shows it as unknown, never by its
+    id. They are read as the element is converted: a value changed later shows when the element is asked for again.
+  - **Putting a mark.** Where it edits a field (DS-23.19), `@mention` is an event: the step `@mention()` (DS-24.31)
+    for that field, which a core UI runs with `@target`, the neuron chosen, `@at`, where the person is, and `@reads`, the
+    field chosen, if any. Its one
+    child, `choices`, is a searchable `core:ui-grid-list` of the data neurons whose `@name` holds what is searched,
+    besides the app, each a row of its icon and name. `@neuron_fields` lists the fields of the neuron it edits as a
+    mark of its name lists them, `fields`, but the field it edits. Without edits, `@mention` and `@neuron_fields` are
+    `null` and it has no child.
+  - **How it shows.** A core UI shows each link of a name by its icon and name, and each link of a field as a
+    reference: its value, highlighted, or where it reads from while it has none. A click opens the neuron. When the
+    element is asked for again, it draws again each link whose part changed, also while a person writes in it,
+    leaving the text and where they write as they are: a reference to a field of the same widget shows its new value
+    as soon as that is saved. A dot that
+    starts a word shows the choices below it at once, then those for what follows the dot, asked for a moment after
+    the person stops typing; choosing one puts its mark in place of the dot and what follows it. A dot right
+    after a link of a name shows that neuron's `fields` instead, those whose label or name holds what follows the dot,
+    each with its value; choosing one puts a mark of that field in place of the link and the dot, and choosing one
+    with a `target` puts a mark of that neuron's name there instead, so a dot after it lists its fields in turn, as far
+    as relations go. A dot and `@` that start a word show `@neuron_fields` the same way, the neuron's own: choosing
+    one puts a mark of that field of the neuron it edits in place of the dot and what follows it, so a contact's
+    story that reads `.@email` holds `{{id.email}}` and shows the contact's email. Escape closes any of them.
+
+  ```json
+  [ { "text": "Write to " },
+    { "mark": "{{data:9c…}}", "id": "data:9c…", "name": "Ana", "icon": "widget", "open": { "@run": "…" },
+      "fields": [ { "name": "friend", "label": "Friend", "value": "Beto", "target": "data:2b…", "icon": "widget" },
+                  { "name": "email", "label": "Email", "value": null } ] } ]
+  ```
+  A dot after Ana, then Friend: the link becomes Beto's; a dot after Beto lists his fields. In Ana's own story, `.@`
+  lists hers, `@neuron_fields`:
+
+  ```json
+  [ { "name": "friend", "label": "Friend", "value": "Beto", "target": "data:2b…", "icon": "widget" },
+    { "name": "email", "label": "Email", "value": "ana@example.com" } ]
+  ```
+
+  ```json
+  { "core:ui-neuron-text": { "@value": "${text}", "@placeholder": "Write something…" } }
+  ```
+
+- **DS-23.66** `core:ui-icon-button` extends `core:ui-button` and is a button that is its icon: `@icon`, a nullable
+  `core:icon` as a button's; `@text`, a short text before it, such as `+`, empty by default, and all it shows when it
+  has no icon; `@label`, a nullable
+  `core:string`, what it is read as and its tooltip; and `@on`, a `core:boolean`, `false` by default. It runs its
+  `@click` as any button does (DS-23.24). A core UI draws it with no border and no background: its text, then its
+  icon, a UI icon (DS-23.58) in the theme's `@icon`, `@icon_hover` under the pointer, and `@icon_on` while it is on.
+  The zoom buttons and the theme switch (`core-ui.md` UI-2.2, UI-5.2) are drawn as icon buttons, the switch on while
+  the device is dark.
+
+  ```json
+  { "@extends": "core:ui-icon-button", "@icon": "tab", "@label": "Open in a new tab",
+    "@click": { "@extends": "open_in_tab()", "neuron": "${favorite}" } }
+  ```
+
+- **DS-23.67** `core:ui-icon-selector` lets a person choose an emoji (DS-23.58). It declares `@title`, a nullable
+  `core:string`; `@selected` and `@close`, nullable `core:event`s (DS-23.24); and `@icons`, which the core sets: each
+  emoji, in the order of DS-23.58, as `{ "name", "category" }`. A core UI draws it over the whole panel of the
+  workspace it stands in, as a modal (DS-23.63), as long as it is shown, under a header of its title and a close button: a box to search, in focus, and the emojis whose name or
+  category holds what is written there, each its picture alone, with no background. A click on one runs `@selected`
+  with the emoji's name as the input `icon`, which its step does not set; the close button, or Escape, runs `@close`.
+  What choosing does is the element's: so any UI uses it, as a widget does for its own icon (DS-28.10).
+
+  ```json
+  { "core:ui-icon-selector": { "@title": "Icon", "@selected": { "@extends": "set_icon()" },
+      "@close": { "@extends": "@set_local()", "@neuron": "${@}", "@values": { "@icon_selector_hidden": true } } } }
+  ```
+
+- **DS-23.68** `core:ui-readonly` shows one value of the dataset, read, never edited. The core sets `@value`, as
+  text: how many neurons implement `@count_of`, or `1000+` past a thousand; else the field `@field` of `@neuron`, a
+  relation as the text of the neuron it names, or that neuron's text with no `@field`; or `null`, for a neuron that is
+  not there or a field it has not. A core UI shows `@label` small above it, and the value large, a dash for `null`.
+
+  ```json
+  { "core:ui-readonly": { "@label": "Nodes", "@count_of": "core:node" } }   →  "@value": "3"
+  ```
+- **DS-23.69** `core:ui-graph` shows neurons as a graph around a center. The core sets `@graph`: `center`, the neuron
+  `@center`, and `nodes`, the neurons that implement `@nodes_of`, 64 at most, each `{ "id", "name", "icon" }` (DS-29.10,
+  DS-23.58) and its `node_id` when it has one, or `null` for a center not there. A core UI draws the center in the
+  middle and the nodes on a circle around it, each linked to it, each its icon and name, which a click opens. With
+  `@presence`, a node with a `node_id` shows its status (`core-ui.md` UI-7.2).
+
+  ```json
+  "@graph": { "center": { "id": "data:…c1", "name": "Cluster", "icon": "cluster" },
+              "nodes": [ { "id": "data:…n1", "name": "main", "node_id": "7fa1…" } ] }
+  ```
+
 ### Events
 
 - **DS-23.24** An event is something a person does to an element. Its attribute, such as `@click`, holds one of:
@@ -3764,7 +3898,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
   - `{ "@open": source }`: the core UI shows the neuron in a router, as `@navigate` does (DS-29.7). That is the
     workspace whose panel the element is in (DS-29.14), or else the one the pane in focus shows (DS-29.16). It writes no neuron, and opening the app neuron
     shows the home again.
-  Only what a person does runs an event. Converting to a UI never runs a function.
+  Only what a person does runs an event. Converting to a UI never runs a function. An event that an element says is
+  run with what the person did, such as `@mention` (DS-23.65), takes those inputs too, each one its step does not set.
 
 ### The core's UI definitions
 
@@ -3796,10 +3931,19 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-title` | `core:ui-text` | its `@font_size` is `1.25` and its `@font_weight` `bold` | no | a title (DS-23.56) |
   | `core:ui-breadcrumb` | `core:ui` | `@router`: `core:neuron-id`, nullable; `@crumbs`: `core:breadcrumb`, nullable, which the core sets; `@crumb_max_width`: `core:size`, 1 to 32, `10` | no | where a router has been, from its second crumb on (DS-29.10) |
   | `core:ui-title-input` | `core:ui-title` | `@neuron`: `core:data-neuron-id`, nullable; `@field`: `core:member-name`, `@name`; `@placeholder`: `core:string`, nullable; `@disabled`: `core:boolean`, `false` | no | a title a person clicks to edit, the field's text or its stand-in (DS-23.57) |
-  | `core:ui-icon` | `core:ui` | `@icon`: `core:icon`; `@text`: `core:string`, what it is read as | no | a picture from the core UI's own set |
+  | `core:ui-icon` | `core:ui` | `@icon`: `core:icon`; `@text`: `core:string`, what it is read as; `@click`: `core:event`? | no | a picture from the core UI's own set, a button with `@click` |
+  | `core:ui-icon-selector` | `core:ui` | `@title`: `core:string`?; `@selected`, `@close`: `core:event`?; `@icons`, which the core sets | no | the emojis to choose one from, over its workspace (DS-23.67) |
   | `core:ui-flag` | `core:ui` | `@text`: `core:string`; `@severity`: `core:severity`, `neutral` | no | a short mark |
-  | `core:ui-button` | `core:ui` | `@text`: `core:string`; `@click`: `core:event`; `@severity`: `core:severity`, `neutral`; `@disabled`: `core:boolean`, `false` | no | a button |
+  | `core:ui-button` | `core:ui` | `@icon`: `core:icon`?, shown before its text; `@text`: `core:string`; `@click`: `core:event`; `@severity`: `core:severity`, `neutral`; `@disabled`: `core:boolean`, `false` | no | a button |
   | `core:ui-danger-button` | `core:ui-button` | `@severity` set to `danger` | no | a button that warns |
+  | `core:ui-icon-button` | `core:ui-button` | `@icon`: `core:icon`?; `@text`: `core:string`, `""`; `@label`: `core:string`?; `@on`: `core:boolean`, `false` | no | a button that is its icon, on or off (DS-23.66) |
+  | `core:ui-zoom` | `core:ui` | `@direction`: `core:string`, `in` or `out`, `in` | no | a button that makes the base size of this device a step larger or smaller (`core-ui.md` UI-5.2) |
+  | `core:ui-theme-switch` | `core:ui` | none | no | a button that switches this device between light and dark (`core-ui.md` UI-2.2) |
+  | `core:ui-cluster-switch` | `core:ui` | none | no | the cloud and a switch, on while the dataset is in a cluster; off, the way to start one (`core-ui.md` UI-7.1) |
+  | `core:ui-node-status` | `core:ui` | `@node`: `core:data-neuron-id`?, a `core:node` | no | whether that node is online, since when, and whether it publishes, from the channel (`core-ui.md` UI-7.2) |
+  | `core:ui-readonly` | `core:ui` | `@label`, `@field`: `core:string`?; `@neuron`: `core:data-neuron-id`?; `@count_of`: `core:def-id`?; `@value`, which the core sets | no | one value, read, never edited (DS-23.68) |
+  | `core:ui-graph` | `core:ui` | `@center`: `core:data-neuron-id`?; `@nodes_of`: `core:def-id`?; `@presence`: `core:boolean`, `false`; `@graph`, which the core sets | no | neurons as a graph around a center (DS-23.69) |
+  | `core:ui-invite` | `core:ui` | `@target`: `user`, `admin` or `dataset`, `user`; `@text`: `core:string`? | no | an invitation made through the orchestrator's API with the password of this node's user (`core-ui.md` UI-7.3) |
   | `core:ui-input` | `core:ui` | `@placeholder`: `core:string`, nullable (DS-23.61); `@value`: `core:primitive`?; `@disabled`: `core:boolean`, `false` | no | the context for editing |
   | `core:ui-text-input` | `core:ui-input` | | no | a box to write in |
   | `core:ui-text-area` | `core:ui-input` | | no | text of many lines, with no box, filling where it stands (DS-23.60) |
@@ -3808,6 +3952,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-choice` | `core:ui-input` | `@options`: a list of strings, nullable | no | one of its options, to choose (DS-23.61) |
   | `core:ui-modal` | `core:ui` | `@title`: `core:string`, nullable; `@close`: `core:event`, nullable | yes | what it holds, over the whole workspace, until closed (DS-23.63) |
   | `core:ui-neuron-picker` | `core:ui` | `@neuron`: `core:neuron-id`, nullable; `@field`: `core:member-name`; `@implements`: `core:def-id`, `core:neuron`; `@placeholder`; `@target`, which the core sets | its choices | the neuron a field names, and those it may name, to choose one (DS-23.62) |
+  | `core:ui-neuron-text` | `core:ui-input` | `@parts`, `@mention` and `@neuron_fields`, which the core sets | its choices | a neuron string to write in, each mark a link (DS-23.65) |
   | `core:ui-checkbox` | `core:ui-input` | | no | a box to check |
   | `core:ui-form` | `core:ui` | | yes | the fields of a neuron, to edit |
   | `core:ui-table-row` | `core:ui-grid-row` | | yes | a row of a table |
@@ -3855,11 +4000,23 @@ it out, and a core UI draws it (`core-ui.md` §4).
 
 - **DS-23.31** `core:app` declares `@title`, a `core:string` of at most 100, `"Minderal"` by default, which it gives
   as its `core:string`; `core:neuron`, keyed by its type (DS-14.8), a nullable relation to its **home**, where every
-  workspace starts; two local fields (§29), `core:pane-id[]`, the panes this device shows, in order, 1 to 4, and
-  `core:pane-id`, the pane in focus (DS-29.16); and the nullable relations `@light_theme` and `@dark_theme`, to
-  `core:theme` (DS-7.5).
-  - **The frame.** Its `core:ui` is `core:define-ui-panes` given `${core:pane-id[]}` (DS-26.18). It is a grid that
-    fills the window, each cell asking one pane for its `core:ui` (DS-23.17):
+  workspace starts; `core:widget-favorites`, keyed by its type, a nullable relation to its **favorites** (DS-28.8);
+  four local fields (§29): `core:pane-id[]`, the panes this device shows, in order, 1 to 4, `core:pane-id`, the pane
+  in focus (DS-29.16), `core:workspace-id`, the **workspace in focus**, the one the pane in focus shows, else the first
+  pane's, which the core keeps as it shows the app, and `@sidebar_hidden`, a `core:boolean`, `true` by default; and
+  the nullable relations `@light_theme` and `@dark_theme`, to `core:theme` (DS-7.5).
+  - **Opening a neuron.** Three functions of the app, each given `neuron`, a `core:data-neuron-id`: `open` navigates
+    the workspace in focus to it (DS-29.7); `open_in_tab` runs `add_tab` on the pane in focus (DS-29.15) and navigates
+    the new tab's workspace to it; `open_in_pane` runs `add_pane` (DS-29.16) and navigates the new pane's workspace to
+    it, or the workspace in focus when there are 4. The workspace each opens it in is then the workspace in focus.
+  - **The frame.** Its `core:ui` is `core:define-ui-panes` given `${core:pane-id[]}` (DS-26.18). It fills the
+    window. From `md` (DS-23.38) it is a row: the sidebar, a column of 14 rem, and the main column, filling the rest;
+    a closed sidebar takes no space (DS-23.35). Below `md` it is the main column alone, the sidebar over it. The main
+    column holds `panes`, filling it, a grid each cell of which asks one pane for its `core:ui` (DS-23.17), and a
+    button of the `menu` icon (DS-23.58) that sets `@sidebar_hidden` to `false`. From `md` that button is a fixed child
+    of the main column (DS-23.47), `menu`, at its bottom left, in the cells from column 0 and line 11, 2 across and 1
+    down, with the standard padding (DS-23.54), so scrolling never moves it. Below `md` it stands in a line of 2.5 rem on
+    top, with the standard padding across, the panes below it:
 
     | panes | layout |
     | --- | --- |
@@ -3868,15 +4025,28 @@ it out, and a core UI draws it (`core-ui.md` §4).
     | 3 | the first across the top, the others side by side below it |
     | 4 | two over two |
 
-    With more than one, the grid is `@resizable` (DS-23.59).
+    With more than one, `panes` is `@resizable` (DS-23.59).
+  - **The sidebar.** `@hidden` while `@sidebar_hidden`, with the background `@surface` and the standard padding: from
+    `md` the first column of the frame, below `md` a fixed child over all of it (DS-23.47). On top, the settings of this device, a `core:ui-zoom` out and one in and a `core:ui-theme-switch`
+    (`core-ui.md` UI-2.2, UI-5.2), and at the end a button of the `times` icon that sets `@sidebar_hidden` to `true`.
+    Below, scrolling down, the favorites, the items of `${core:widget-favorites.core:list}` with `@each` (DS-23.22),
+    so their steps run on the app: each a row of its icon and its name, a click on which runs `open`, and two icon
+    buttons (DS-23.66), the `tab` icon, which runs `open_in_tab`, and `+` and the `pane` icon, which runs
+    `open_in_pane`. At the bottom, a line of 1.75 rem holds a `core:ui-cluster-switch` (`core-ui.md` UI-7.1).
 
   ```json
-  { "_id": "data:…app", "@extends": "core:app", "core:neuron": "data:…home" }
+  { "_id": "data:…app", "@extends": "core:app", "core:neuron": "data:…home", "core:widget-favorites": "data:…favorites" }
   8b0c…/data:…app/core:pane-id[] → ["local:…p1", "local:…p2"]
   8b0c…/data:…app/core:pane-id → "local:…p2"
-  { "@extends": "core:ui-grid", "@x_slots": 2, "@y_slots": 1, "@gap": 0, "@resizable": true,
-    "@children": { "pane_0": { "@order": 0, "core:ui": { "@of": "local:…p1" } },
-                   "pane_1": { "@order": 1, "core:ui": { "@of": "local:…p2" } } } }
+  8b0c…/data:…app/core:workspace-id → "local:…w2"
+  { "@extends": "core:ui-grid", "@x_slots": 0, "@y_slots": 1, "@gap": 0, "@children": {
+      "sidebar": { "@width": 16, "@hidden": "${@sidebar_hidden}", "@background": "@surface", "…": "…" },
+      "main": { "@order": 1, "@x_size": 0, "@x_slots": 1, "@y_slots": 0, "@gap": 0, "@children": {
+        "top": { "@height": 2.5, "@padding": "x", "@align_x": "start", "@align_y": "center",
+          "open": { "@extends": "core:ui-button", "@icon": "menu", "@text": "", "@click": "…" } },
+        "panes": { "@order": 1, "@y_size": 0, "@x_slots": 2, "@y_slots": 1, "@gap": 0, "@resizable": true,
+          "@children": { "pane_0": { "@order": 0, "core:ui": { "@of": "local:…p1" } },
+                         "pane_1": { "@order": 1, "core:ui": { "@of": "local:…p2" } } } } } } } }
   ```
 - **DS-23.32** A **router** is a neuron of `core:router` that shows one neuron at a time, kept by a device as a local
   neuron (DS-29.12): a workspace is one (DS-29.14). It
@@ -3889,7 +4059,9 @@ it out, and a core UI draws it (`core-ui.md` §4).
   - **Its panel.** Its `core:ui` is a grid. On top, its breadcrumb from the second crumb on (DS-29.10), with the
     theme's standard padding across on each side, so the crumbs stand over the title below them. Below it, what it
     shows, filling the rest. What it shows lays itself out, its title, padding and scrolling included, as a widget does
-    (DS-26.19), so the panel adds none.
+    (DS-26.19), so the panel adds none. The panel is never wider than 48 rem, centered (DS-23.64), so its breadcrumb
+    and what it shows stand in one column whatever the window, wide enough for a widget that lays out side by side
+    from `md` (DS-23.38), such as the cluster widget (DS-28.13).
 
   ```json
   { "@extends": "core:ui-grid", "@x_slots": 1, "@y_slots": 0, "@gap": 0,
@@ -3931,7 +4103,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | --- | --- | --- | --- |
   | `@x_slots`, `@y_slots` | `core:integer`, 0 to 12 | `1` | the columns and the lines its area is divided into; 0 grows (DS-23.43) |
   | `@gap` | `core:size`, 0 to 4 | `1` | the space between two of its children, across and down; there is none at its edges |
-  | `@padding` | `core:boolean` | `false` | whether it has the theme's standard padding inside its edges (DS-23.54) |
+  | `@padding` | `core:string`, `@options` `none`, `x`, `y`, `both` | `none` | on which axes it has the theme's standard padding inside its edges (DS-23.54) |
+  | `@max_width` | `core:size`, nullable | `null` | the widest it is, in rem, centered across where it stands (DS-23.64) |
   | `@align_x` | `core:string`: `start`, `center`, `end`, `stretch` | `stretch` | where its children and its content stand across their cells (DS-23.55) |
   | `@align_y` | `core:string`: `start`, `center`, `end`, `stretch` | `stretch` | where they stand down their cells (DS-23.55) |
   | `@invert_x_direction`, `@invert_y_direction` | `core:boolean` | `false` | place its children from the right, from the bottom (DS-23.45) |
@@ -4413,6 +4586,8 @@ written, and what running one does.
   | --- | --- | --- | --- | --- | --- |
   | `core:function-set` | `@set` | `core:neuron` | `@values` | sets those fields, `null` to empty one | the neuron |
   | `core:function-add-field` | `@add_field` | `core:neuron` | `@name`: `core:string`, `@max` 100; `@kind`: one of DS-24.30, `text` | adds a field of its own to a data neuron (DS-24.30) | the neuron |
+  | `core:function-set-new` | `@set_new` | `core:neuron` | `@field`: `core:member-name`; `@definition`: `core:def-id` | a new neuron of `@definition`, which `@field` then names (DS-24.32) | the new neuron |
+  | `core:function-mention` | `@mention` | `core:neuron` | `@field`: `core:member-name`; `@target`: `core:data-neuron-id`; `@at`: `core:integer`, 0 to 100,000; `@reads`: `core:member-name`, nullable | puts a mark of `@target` in a neuron string (DS-24.31) | the neuron |
   | `core:function-create` | `@create` | `core:neuron` | `@definition`: `core:def-id`; `@values`, `{}`; `@local`: `core:boolean`, `false` | creates a data neuron of it, or with `@local` a local neuron (DS-29.12) | the new neuron |
   | `core:function-delete` | `@delete` | `core:neuron` | | deletes it (DS-20.17), or forgets a local neuron (DS-29.12) | `null` |
   | `core:function-restore` | `@restore` | `core:neuron` | `@id`: `core:data-neuron-id` | restores the deleted neuron with that id | the neuron |
@@ -4496,6 +4671,24 @@ written, and what running one does.
     `@multiline`; `core:number`; `core:boolean`; `core:date`; a relation to `core:neuron`; a relation to
     `core:widget`.
   - **Refused:** a name that gives no key, or a key the neuron has a field of already.
+- **DS-24.31** `core:function-mention`, named `@mention` and declared by `core:neuron`, puts a mark (DS-21.27) of
+  `@target` in the field `@field` of the neuron it runs on, `@at` parts from its start, as DS-21.27 counts them. With
+  `@reads`, the mark reads that field of `@target`; without, its name. It reads the field as it is when it runs, so
+  what a person wrote is saved first (DS-24.15). Refused: a field that is no `core:neuron-string`, a place past its
+  end, more than 256 marks, a `@target` that is not on this copy, and a `@reads` that is no field of it.
+
+  ```json
+  { "@extends": "@mention()", "@field": "text", "@target": "data:2b41…", "@at": 12, "@reads": "email" }
+  ```
+
+- **DS-24.32** `core:function-set-new`, named `@set_new` and declared by `core:neuron`, creates an empty data neuron
+  of `@definition`, a `core:def-id`, and sets the field `@field`, a `core:member-name`, of the neuron it runs on to it.
+  Its result is the new neuron. Refused: a field that is neither a relation nor an inline `core:data-neuron-id`, and,
+  for a relation, a definition whose chain does not hold the relation's type.
+
+  ```json
+  { "@extends": "@set_new()", "@field": "related", "@definition": "core:widget" }
+  ```
 
 ### Examples
 
@@ -4905,21 +5098,24 @@ here is about UI alone.
   exactly one `${path}` is read from the thing whose `@to` holds it, a neuron as its id, before its output is made, so
   its output depends on what it read. A part that shows it is asked for again when what it read changes (DS-29.5).
   `core:define-ui-panes` is one: its parameter `core:pane-id[]` gives the panes of the app, and its output is the
-  layout of DS-23.31. `core:define-ui-tabbed` is another: its parameter `core:workspace-id` gives the workspace a pane
-  shows, and its output is the pane of DS-29.16.
+  layout of DS-23.31. `core:define-ui-tabbed` is another: its parameters `core:workspace-id` and `core:tab-id[]` give
+  the workspace a pane shows and its tabs, and its output is the pane of DS-29.16.
 - **DS-26.19** `core:define-ui-widget` defines `core:ui`: a widget as a UI. It is the `core:ui` of `core:widget`
   (DS-28.1), so each widget has one, and its output is laid out for the space it stands in (DS-26.11):
   - **Its parameters.** `@actions`, a `core:element-list`, `[]` by default; `@content`, a nullable `core:element`,
     `core:define-ui-widget-form` (DS-26.21) when it has none; `@aside`, a nullable `core:element`; and
-    `@scroll_y`, a `core:boolean`, `true` by default, since a list grows and a note may be long. A content of its own
+    `@scroll_y`, a `core:boolean`, `true` by default, since a list grows and a note may be long; and `@add_field`, a
+    `core:boolean`, `true` by default, whether it offers `+ Field` (DS-28.7); and `@title`, a nullable `core:element`,
+    the title input of its name in place of the plain one, such as one `@open` to write in. A content of its own
     has the fields a person added to the widget (DS-28.7) below it, as a form of those only, each taking only the
     height it needs, one after another. A content that is itself a form shows them already.
-  - **On top.** Its `@icon` as a `core:ui-icon` (DS-23.58), then its name as a `core:ui-title-input` (DS-23.57),
-    with the theme's standard padding (DS-23.54). From
+  - **On top.** Its `@icon` as a `core:ui-icon` (DS-23.58), read as "Change icon", whose click opens its icon
+    selector (DS-28.10), then its name as a `core:ui-title-input` (DS-23.57), or `@title`,
+    with the theme's standard padding on both axes (DS-23.54). From
     `sm`, the line is 3.5 rem, the title filling it and the actions at its end. Below `sm`, the actions are on a line
     of their own, under the title.
-  - **Below.** The content, with the standard padding, filling the rest and scrolling down unless `@scroll_y` is
-    `false`. From `md` the aside stands beside it, a third of the width; below `md` it comes under it.
+  - **Below.** The content, with the standard padding across only, so what it shows reaches its top and bottom edges
+    as it scrolls, filling the rest and scrolling down unless `@scroll_y` is `false`. From `md` the aside stands beside it, a third of the width; below `md` it comes under it.
 
   Each kind of widget sets what it changes of it, or gives a definer of its own that extends it, to show itself
   otherwise in the spaces it stands in.
@@ -4950,12 +5146,12 @@ here is about UI alone.
     | `core:number` | `core:ui-number-input` |
     | `core:date` | `core:ui-date-input` |
     | a string with `@options` | `core:ui-choice` |
+    | `core:neuron-string` | `core:ui-neuron-text` (DS-23.65) |
     | `core:string`, `@multiline` | `core:ui-text-area` (DS-23.60) |
     | any other `core:string` | `core:ui-text-input` |
     | `core:data-neuron-id` | `core:ui-neuron-picker` of any neuron (DS-23.62) |
     | a relation to a `core:list` | a `core:ui-grid-list` of its items, each a row of its icon and name that opens it |
-    | a relation to a widget | a `core:ui-neuron-picker` of that definition, and below it the widget's own `core:ui` |
-    | a relation to any other neuron | a `core:ui-neuron-picker` of its definition |
+    | a relation to any other neuron, a widget too | a `core:ui-neuron-picker` of its definition |
     | any other inline value | its text, not edited |
 
   - **Its own way.** A widget gives a field the cell to show it in instead through `inputs`, so it says how its
@@ -5135,7 +5331,7 @@ extend them.
 
   | widget | fields | its row |
   | --- | --- | --- |
-  | `core:widget-note` | `text`: `core:string`, at most 10,000, `@multiline` | the text, to edit; opened, its form, its text a `core:ui-text-area` (DS-23.60) that fills it, the placeholder "Write something…", in a `core:define-ui-widget` with `@scroll_y` `false` (DS-26.19) |
+  | `core:widget-note` | `text`: `core:neuron-string`, at most 10,000; `@indexed_by` `["text"]`, so the notes that name a neuron are found (DS-20.27) | the text, to edit, as a `core:ui-neuron-text` (DS-23.65); opened, its form, its text as tall as what is written, so the fields after it stand right below, the placeholder "Write something…", the widget scrolling down as it grows (DS-26.19) |
   | `core:widget-task` | `title`: `core:string`, at most 299; `done`: `core:boolean`, `false` | a checkbox for `done`, and the title to edit, its placeholder "Title"; opened, its form (DS-26.21) |
   | `core:widget-checklist` | `title`: `core:string`, at most 299; `tasks`: a relation to a `core:list` whose items extend `core:widget-task`, nullable | opened, `+ Task` (DS-28.4) and its form, its tasks each as a task's own row (DS-26.21) |
 
@@ -5147,28 +5343,22 @@ extend them.
   it, and its form shows `tasks` as a `core:ui-table` of the tasks' own rows, a column for `done` and one for `title`
   (DS-23.21, DS-26.21).
 - **DS-28.5** `core:widget-list` is a widget that holds widgets: it declares `core:list`, keyed by its type, a
-  nullable relation to the list neuron that holds them, whose items extend `core:widget`, and `@selector_hidden`, a
-  local `core:boolean` (§29), `true` by default. Its function `add_widget`, given `definition`, a `core:def-id`, makes
-  that list the first time, so that a widget list added to another takes widgets at once; adds a new neuron of the
-  definition to it; names it `@new_widget_name`, a local `core:string` of the widget list (§29), when that holds a name,
-  and empties it; sets `@selector_hidden` to `true`; opens the new widget in the workspace the person added it from,
-  with `@navigate` (DS-29.7); and gives the new widget. Its `core:ui` is
-  `core:define-ui-widget` (DS-26.19, DS-26.20). Its one action is a `+ New` button, which sets `@selector_hidden` to
-  `false` on this device (§29), within its workspace (DS-29.14). Its content is a grid, one under another:
-  - `selector`, hidden by `@selector_hidden`: a `core:ui-modal` (DS-23.63) titled "New widget", whose `@close` sets
-    `@selector_hidden` to `true` again and empties `@new_widget_name`, closing it without adding one. Its title is a
-    `core:ui-title-input` of `@new_widget_name`, its placeholder "New widget": the name of the widget to add. It holds a searchable `core:ui-grid-list` of the
-    definitions that implement `core:widget` (DS-25.27) and have a `core:ui` (DS-25.28), by `@name`, the dataset's
-    own too, each a row of its icon, `${picked.core:icon()}`, and its name, whose click calls `add_widget` with it.
-    One with no `core:ui` could not be opened, so it is not offered. Every core widget has one, the one `core:widget`
-    gives;
-  - `items`: a `core:ui-grid-list` of its list, whose item entry is a `core:ui-grid-row` that opens the widget on a
-    click and shows its `@icon`, and its `@name` as a `@disabled` `core:ui-title-input` (DS-23.57) of text size and
-    weight, with the name of its kind while it has none. It is not edited there: a person renames a widget where it
-    is open, in its title.
+  nullable relation to the list neuron that holds them, whose items extend `core:widget`. Its function `add_widget`,
+  given `definition`, a `core:def-id`, makes that list the first time, so that a widget list added to another takes
+  widgets at once; adds a new neuron of the definition to it; opens it in the workspace the person added it from, with
+  `@navigate` (DS-29.7); and gives it. Its `core:ui` is `core:define-ui-widget` (DS-26.19, DS-26.20). Its one action
+  is `+ New`, an icon button (DS-23.66) of `+` and the `widget` icon, read as "New widget", which calls `add_widget`
+  with `core:widget-blank` (DS-28.9): the widget exists at once, and the person names it and gives it a kind where it
+  is open. Its content is a grid of one cell, `items`: a `core:ui-grid-list` of its list, whose item entry is a
+  `core:ui-grid-row` that opens the widget on a click and shows its `@icon`, and its `@name` as a `@disabled`
+  `core:ui-title-input` (DS-23.57) of text size and weight, with the name of its kind while it has none. It is not
+  edited there: a person renames a widget where it is open, in its title.
 
-- **DS-28.7** Every widget has `+ Field`, an action its `core:define-ui-widget` gives (DS-26.19), so a person adds
-  fields to it as they go:
+- **DS-28.7** A widget has `+ Field`, an action its `core:define-ui-widget` gives (DS-26.19), an icon button
+  (DS-23.66) of `+` alone, read as "Add a field", so a person adds
+  fields to it as they go. A list sets `@add_field` to `false`, so what it holds is not confused with fields of its
+  own: the widget list and the checklist offer none. A widget offers no button to add a widget inside it; one that
+  holds others does so through a list (DS-28.1). What `+ Field` uses and does:
   - **Its two local fields** (§29), declared by `core:widget`: `@field_form_hidden`, `true` by default, and
     `@new_field_name`, a nullable `core:string` of at most 100.
   - **The field being added.** `+ Field` sets `@field_form_hidden` to `false`, which shows, as the last cell of the
@@ -5178,25 +5368,69 @@ extend them.
     Date, Link and Widget) and `×`, which hides it again and empties the name.
   - **`add_field`**, a function of `core:widget` given `kind`, runs `@add_field` with that name and kind, then empties
     the name and hides the field being added. The new field shows in its place.
+- **DS-28.8** `core:widget-favorites` extends `core:widget-list`: the neurons a person keeps at hand, any of them,
+  the home among them, named `Favorites`, its `@icon` `star`. Its list is stored, so every copy holds the same
+  favorites, each a reference to a neuron of the dataset (DS-22.3). The app's sidebar shows them (DS-23.31).
+- **DS-28.9** `core:widget-blank` extends `core:widget`, named `New note`, its `@icon` `note` by default, since Enter
+  makes it a note: a widget a person has just added and not yet given a kind. Its `core:ui` is `core:define-ui-widget` with no `+ Field`, whose `@title` is its name `@open` to
+  write in, and whose `@enter` sets its `@extends` to `core:widget-note` (DS-8.20). Its content is a `core:ui-grid-list`
+  of the definitions that implement `core:widget` and have a `core:ui` (DS-25.27, DS-25.28), but `core:widget-blank`,
+  by `@name`, the dataset's own too, each a row of a `core:ui-button` of its icon and name that sets its `@extends`
+  to that definition. One with no `core:ui` could not be opened, so it is not offered. Its id stays, so it stays where
+  it is open and in the list that holds it, now of that kind, and a core UI then puts its first field in focus, a
+  note's text. So a person presses `+`, writes a name, presses Enter, and writes: a note of that name and that text.
+
+  ```json
+  { "_id": "data:01a3…", "@extends": "core:widget-blank" }
+  { "@extends": "@set()", "@values": { "@extends": "core:widget-note" } }
+  { "_id": "data:01a3…", "@extends": "core:widget-note", "@name": "Groceries" }
+  ```
+- **DS-28.10** Every widget chooses its own icon. `core:widget` declares `@icon_selector_hidden`, a local
+  `core:boolean` (§29), `true` by default, and the function `set_icon`, given `icon`, a `core:icon`, which sets its
+  `@icon` to it and `@icon_selector_hidden` to `true`. Its `core:define-ui-widget` (DS-26.19) gives every widget a
+  fixed child over all of it (DS-23.47), hidden by `@icon_selector_hidden`, holding a `core:ui-icon-selector`
+  (DS-23.67) titled "Icon", whose `@selected` is `set_icon()` and whose `@close` sets `@icon_selector_hidden` to
+  `true`; a click on its icon sets it to `false`, within its workspace (DS-29.14).
+
+  ```json
+  { "@extends": "set_icon()", "icon": "cat" }
+  ```
+- **DS-28.11** `core:widget-readonly`, named `Read-only value`, shows one value to read, its name what it is: its
+  fields `of`, a nullable relation, `field`, a nullable `core:string`, and `count_of`, a nullable `core:def-id`, are those
+  of its `core:ui-readonly` (DS-23.68). Its `core:ui` is `core:define-ui-widget` with no `+ Field`.
+- **DS-28.12** `core:widget-graph`, named `Graph`, its `@icon` `cluster`: its fields `center`, a nullable relation,
+  `nodes_of`, a nullable `core:def-id`, and `presence`, a `core:boolean`, `false`, are those of its `core:ui-graph`
+  (DS-23.69), which fills its content.
+- **DS-28.13** `core:widget-cluster`, named `Cluster`, its `@icon` `cluster`, is the cluster of the dataset. It holds
+  `core:cluster`, `core:widget-graph` and `core:list`, its cards, each a `core:widget-readonly`, keyed by their types.
+  Its `core:ui` is `core:define-ui-widget` with no `+ Field`; its actions are three `core:ui-invite`s, `+ User`,
+  `+ Admin` and `+ Dataset` (`core-ui.md` UI-7.3); its content, below `md`, its graph, 16 rem tall, then its cards and
+  then its users, one under another, and from `md` its cards, its graph, twice as wide, and its users side by side.
+  Its cards and its graph show what its `core:widget-graph` and its cards say, with `@presence`; its users are a
+  `core:ui-grid-list` of the `core:user` neurons by `username`, each a row of the `person` icon, the username and
+  the roles. The main node makes it once, as `system`, when it sets the cluster up (`cli.md` CLI-6.2): its graph, `Nodes`,
+  of `core:node` around it, its cards `Orchestrator`, `Main node`, `Nodes`, `Users` and `Max nodes per user`, and it
+  among the app's favorites, after the home. A new widget does not offer it as a kind (DS-28.9).
 
 ### The recommended template
 
 - **DS-28.6** The recommended template (DS-1.13) of this library version writes:
   - the app neuron, whose `core:neuron` is the home (DS-23.31);
-  - the home, a `core:widget-list` whose `@name` is empty on purpose (DS-28.1) and whose `@icon` is `brain`
-    (DS-23.58), so it shows by its icon;
-  - the empty `core:list` of widgets the home holds.
+  - the home, a `core:widget-list` whose `@name` is `mind.` and whose `@icon` is `brain` (DS-23.58);
+  - the empty `core:list` of widgets the home holds;
+  - the app's favorites, a `core:widget-favorites` (DS-28.8), whose list holds the home, positioned as an entry
+    added to a list is (DS-22.6), so a favorite added later comes after it.
 
   It writes no pane, tab or workspace, since each device makes its own (DS-29.16), and no theme.
 
 ### Examples
 
 ```json
-{ "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e01", "@extends": "core:widget-list", "@name": "", "@icon": "brain",
+{ "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e01", "@extends": "core:widget-list", "@name": "mind.", "@icon": "brain",
   "core:list": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e02" }
 { "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e02", "@extends": "core:list", "@items_extend": "core:widget" }
 ```
-The home of a new dataset. Its UI shows the brain, `+ New` and `+ Field`, and no widget yet; `+ New` opens the selector
+The home of a new dataset. Its UI shows the brain, `mind.` and `+ New`, and no widget yet; `+ New` opens the selector
 of every widget definition, to search.
 
 ```json
@@ -5210,13 +5444,13 @@ A task its person added to the home with `+ New`, an item of the home's list.
   "@fields": { "dish": "core:string", "minutes": "core:count" },
   "@to": { "core:ui-grid-row": { "dish": { "@extends": "core:ui-text-input", "@value": "${dish}" } } } }
 ```
-A widget of the dataset's own. The selector of every widget list finds it by `Rec`, and it shows the form of its
+A widget of the dataset's own. A new widget offers it as a kind (DS-28.9), and it shows the form of its
 fields, the `core:ui` that `core:widget` gives (DS-26.19).
 
 ```json
 { "core:ui": { "@extends": "core:define-ui-widget",
-    "@actions": [{ "@extends": "core:ui-button", "@text": "+ New",
-      "@click": { "@extends": "@set_local()", "@neuron": "${@}", "@values": { "@selector_hidden": false } } }],
+    "@actions": [{ "@extends": "core:ui-icon-button", "@icon": "widget", "@text": "+", "@label": "New widget",
+      "@click": { "@extends": "add_widget()", "definition": "core:widget-blank" } }],
     "@content": { "@extends": "core:ui-grid", "@y_slots": 0, "@children": {
       "items": { "core:ui-grid-list": { "@of": "${core:list}", "core:ui-grid-row": { "@click": { "@open": "${@}" },
         "core:ui-icon": { "@icon": "${@icon}", "@text": "" } } } } } } } }
@@ -5364,21 +5598,26 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
   - **The tab bar.** `core:ui-tabs` shows the tabs of `@pane`, a `core:neuron-id`. The core sets its `@tabs`: for each
     tab, in order, its id, its workspace, the name and the `icon` of what that workspace shows (DS-29.10, DS-23.58),
     and whether it is the one shown. It declares `@tab_max_width`, a `core:size` from 1 to 32, `10` by default. A core UI shows the tabs on one
-    line, each name cut to `@tab_max_width` rem, the one shown marked. A click on one shows it; each but the last has a
-    close button that runs `close_tab`; a `+` at the end runs `add_tab`. Each puts the pane in focus. The line is never
+    line, each name cut to `@tab_max_width` rem, the one shown marked. A click on one shows it; each has a close button
+    that runs `close_tab`, and on a pane's only tab, which shows only while the app has more than one pane, runs the
+    app's `close_pane` for the pane instead; a `+` at the end runs `add_tab`. Each puts the pane in focus. The line is never
     narrower than its tabs: on a narrow window it scrolls across, with no scrollbar shown, keeping the one shown in
     view.
 - **DS-29.16** A **pane** is a local neuron of `core:pane`, which declares `core:tab-id[]`, its tabs, in order, at
-  most 32, and `core:workspace-id`, the workspace it shows. The app holds its panes in its local `core:pane-id[]`,
+  most 32, `core:workspace-id`, the workspace it shows, and `@tab_bar`, a `core:boolean`, `false` by default. The
+  app holds its panes in its local `core:pane-id[]`,
   and the one in focus in its local `core:pane-id` (DS-23.31):
   - **Something to show.** When the core shows the app, it drops the panes, tabs and workspaces this device no
     longer keeps. A pane with no tab left gets one on a new workspace, which shows the home, and with no pane left the
     app gets one, so there is always one of each. A shown workspace that is no tab's is the pane's first tab's, and a
-    focus that is no pane's is the first pane.
-  - **Its UI.** Its `core:ui` is `core:define-ui-tabbed` given `${core:workspace-id}` (DS-26.18): its tab bar on top,
-    2.5 rem, and below it the workspace it shows, asked for its `core:ui` (DS-23.17), filling the rest.
+    focus that is no pane's is the first pane. Each pane's `@tab_bar` is `true` while the app has more than one pane.
+  - **Its UI.** Its `core:ui` is `core:define-ui-tabbed` given `${core:workspace-id}`, `${core:tab-id[]}`
+    and `${@tab_bar}` (DS-26.18): its tab bar on top, 2 rem, when it has more than one tab or `@tab_bar` is `true`,
+    and below it the workspace it shows, asked for its `core:ui` (DS-23.17), filling the rest. So every pane shows its
+    tabs while there are several, and the one pane of an app, with one tab, shows none.
   - **`add_pane`**, a function of the app, makes a pane with a tab on the home, adds it last and puts it in focus, up
-    to 4. **`remove_pane`** takes the last away and forgets it, with its tabs and their workspaces, down to 1.
+    to 4. **`close_pane`**, given `pane`, a `core:pane-id`, takes it away and forgets it, with its tabs and their
+    workspaces, down to 1; when it was in focus, the first pane is. **`remove_pane`** does so to the last.
   - **Focus.** Opening a neuron from outside any panel, as from an address, goes to the workspace the pane in focus
     shows (DS-23.24, DS-29.11).
 
@@ -5386,7 +5625,7 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
   8b0c…/local:…p1/@document → { "_id": "local:…p1", "@extends": "core:pane",
     "core:tab-id[]": ["local:…t1", "local:…t2"], "core:workspace-id": "local:…w2" }
   { "@extends": "core:ui-grid", "@x_slots": 1, "@y_slots": 0, "@gap": 0,
-    "@children": { "tabs": { "@height": 2.5, "core:ui-tabs": { "@pane": "${core:neuron-id()}" } },
+    "@children": { "tabs": { "@height": 2, "core:ui-tabs": { "@pane": "${core:neuron-id()}" } },
                    "workspace": { "@order": 1, "@y_size": 0, "core:ui": { "@of": "local:…w2" } } } }
   ```
 
@@ -5408,7 +5647,7 @@ The router: primitives only, so a device may keep one as a local neuron.
 8b0c…/local:01a23d11-…/@document → { "_id": "local:01a23d11-…", "@extends": "core:tab", "core:workspace-id": "local:01a23d10-…" }
 8b0c…/local:01a23d10-…/@document → { "_id": "local:01a23d10-…", "@extends": "core:workspace",
   "core:data-neuron-id": "data:…notes", "core:breadcrumb": [{ "id": "data:…notes", "name": "Notes" }] }
-8b0c…/local:01a23d10-…/data:…home/@selector_hidden → false
+8b0c…/local:01a23d10-…/data:…home/@field_form_hidden → false
 ```
 One device's app: its one pane, with one tab and the workspace it shows, which went to Notes, and a local value of the
 home kept within that workspace.
