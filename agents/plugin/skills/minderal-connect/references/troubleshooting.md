@@ -13,7 +13,7 @@ Every failing minderal tool answers `{ "error": <code>, "message": ..., ... }`. 
 | `unavailable` | the publisher (or the node holding what was asked) is offline | `dataset_status`; wait, or ask the user to start the dataset's main node |
 | `home_locked` | another minderal-mcp process uses the same home (LevelDB allows one) | stop the other process, give each its own `MINDERAL_MCP_HOME`, or share one server over `--http` |
 | `not_permitted` | the user's roles do not allow it | ask an admin of the dataset |
-| `not_a_dataset_invitation` | `dataset_create` with a URL that is not a dataset invitation (`?add=`) | ask the user for one: the operator makes it with `minderal orchestrator invite` |
+| `not_a_dataset_invitation` | `dataset_create` with a URL that is not a dataset invitation (`?add=`) | ask the user for one: the orchestrator prints one on its first start, and `minderal orchestrator invite` (with the orchestrator stopped) makes another |
 | `invitation_used` | the device link or invitation was used, or expired (24 hours) | ask the user for a new one |
 | `network` | the orchestrator or cluster could not be reached | check the URL and that the orchestrator runs |
 | `closed`, `not_found` (a dataset) | the connection was closed, or is not in this server's home | `dataset_connect` again |

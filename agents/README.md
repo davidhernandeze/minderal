@@ -32,7 +32,7 @@ invitations, secrets, rules): that stays with people, in the app.
 
 2. Start an orchestrator, from the repository's root: `cd cli && npm install && npm run minderal -- orchestrator
    --data ./minderal-data --port 7700`. It prints its `url` and, on its first start, a dataset invitation
-   (`add a dataset`, `?add=`); `minderal orchestrator invite` makes another.
+   (`add a dataset`, `?add=`); `minderal orchestrator invite`, run while the orchestrator is stopped, makes another.
 
 3. Set, in the shell Claude Code starts from: `MINDERAL_ORCHESTRATOR` (the `url`), and `MINDERAL_USERNAME` with
    `MINDERAL_PASSWORD` (the user to log in as, or the first admin of a dataset the agent creates). To have the agent
