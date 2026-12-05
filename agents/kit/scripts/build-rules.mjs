@@ -11,7 +11,7 @@ import { writeFileSync, mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const kit = fileURLToPath(new URL('..', import.meta.url))
-const script = fileURLToPath(new URL('../../core/scripts/rules.mjs', import.meta.url))
+const script = fileURLToPath(new URL('../../../core/scripts/rules.mjs', import.meta.url))
 
 export function rulesModule() {
   const rules = JSON.parse(execFileSync(process.execPath, [script, '--index'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }))

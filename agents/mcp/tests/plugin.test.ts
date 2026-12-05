@@ -12,6 +12,7 @@ import { ALL_TOOLS } from '../src/server.js'
 import { cleanUp, orchestrator, temporary } from './support.js'
 
 const run = promisify(execFile)
+/** agents/, which holds mcp/, kit/ and plugin/ */
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const plugin = join(root, 'plugin')
 const skillsDir = join(plugin, 'skills')

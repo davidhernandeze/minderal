@@ -9,7 +9,7 @@ import { Context } from '../src/context.js'
 import { buildServer } from '../src/server.js'
 import { Store } from '../src/state.js'
 
-const cli = fileURLToPath(new URL('../../cli/', import.meta.url))
+const cli = fileURLToPath(new URL('../../../cli/', import.meta.url))
 const running: ChildProcess[] = []
 const homes: string[] = []
 const contexts: Context[] = []

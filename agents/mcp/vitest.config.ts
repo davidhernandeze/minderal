@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
-const core = (file: string) => fileURLToPath(new URL(`../core/src/${file}`, import.meta.url))
+const core = (file: string) => fileURLToPath(new URL(`../../core/src/${file}`, import.meta.url))
 
 export default defineConfig({
   resolve: {

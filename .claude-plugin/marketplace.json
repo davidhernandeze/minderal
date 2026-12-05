@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "minderal",
-      "source": "./plugin",
+      "source": "./agents/plugin",
       "description": "The minderal-mcp server and skills to connect to, query, write and author Minderal datasets on an orchestrator.",
       "version": "0.1.0"
     }

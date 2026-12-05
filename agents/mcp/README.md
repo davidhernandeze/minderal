@@ -5,13 +5,13 @@
 device would, and every write it makes passes through the core's rules, so a refusal comes back with a code, a rule
 id and the path of the value to fix.
 
-For Claude Code, install the plugin in `../plugin` (see the root README): it bundles this server with four skills.
+For Claude Code, install the plugin in `../plugin` (see `../README.md`): it bundles this server with four skills.
 
 ## Run
 
 ```sh
-cd core && npm install && npm run build      # once: kit and mcp build against core/dist
-cd ../kit && npm install && npm run build
+cd core && npm install && npm run build      # from the repository's root, once: kit and mcp build against core/dist
+cd ../agents/kit && npm install && npm run build
 cd ../mcp && npm install
 npm start                                    # stdio, from the sources (tsx)
 npm run build && node dist/main.js           # or built
@@ -86,7 +86,7 @@ Resources: `minderal://kit/catalog`, `minderal://kit/guide`, `minderal://kit/sch
 
 ## Tests
 
-`npm test` (needs `../cli` installed: the tests start a real orchestrator from it):
+`npm test` (needs `../../cli` installed: the tests start a real orchestrator from it):
 
 - `tests/server.test.ts`: tool list and annotations, read-only mode, the confirm guard, the kit without a
   connection, the token file's mode.
@@ -98,4 +98,4 @@ Resources: `minderal://kit/catalog`, `minderal://kit/guide`, `minderal://kit/sch
   real tools, their bundle examples check clean, and a copy of the plugin installed without scripts runs over stdio
   with a LevelDB copy.
 
-After changing `src/`, `../kit/src` or `../core/src`, rebuild the plugin bundle: `npm run build:plugin`.
+After changing `src/`, `../kit/src` or `../../core/src`, rebuild the plugin bundle: `npm run build:plugin`.

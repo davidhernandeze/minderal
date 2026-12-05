@@ -20,7 +20,7 @@
     "start": "tsx src/main.ts"
   },
   "dependencies": {
-    "@minderal/core": "file:../core",
+    "@minderal/core": "file:../../core",
     "@minderal/kit": "file:../kit",
     "@modelcontextprotocol/server": "^2.4.0",
     "zod": "^4.6.7"

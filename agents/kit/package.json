@@ -22,7 +22,7 @@
     "rules": "node scripts/build-rules.mjs"
   },
   "dependencies": {
-    "@minderal/core": "file:../core"
+    "@minderal/core": "file:../../core"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

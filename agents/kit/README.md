@@ -46,5 +46,5 @@ A bundle is a JSON array of operations with `$references` between the neurons it
 npm install
 npm test          # needs nothing running
 npm run rules     # regenerate src/generated/rules.ts after a change to docs/*.md (a test fails when it is stale)
-npm run build     # needs core/dist: npm run build in ../core first
+npm run build     # needs core/dist: npm run build in ../../core first
 ```

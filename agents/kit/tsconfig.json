@@ -12,7 +12,7 @@
     "resolveJsonModule": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "paths": { "@minderal/core": ["../core/src/index.ts"], "@minderal/core/server": ["../core/src/server.ts"], "@minderal/core/testing": ["../core/src/testing.ts"] }
+    "paths": { "@minderal/core": ["../../core/src/index.ts"], "@minderal/core/server": ["../../core/src/server.ts"], "@minderal/core/testing": ["../../core/src/testing.ts"] }
   },
-  "include": ["src", "tests", "scripts", "vitest.config.ts", "../core/src/types"]
+  "include": ["src", "tests", "scripts", "vitest.config.ts", "../../core/src/types"]
 }
