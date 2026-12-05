@@ -14,10 +14,12 @@ const value = computed(() => props.element.attributes['@value'])
 const text = computed(() => (value.value === null || value.value === undefined ? '' : typeof value.value === 'string' ? value.value : JSON.stringify(value.value)))
 const placeholder = computed(() => (typeof props.element.attributes['@placeholder'] === 'string' ? props.element.attributes['@placeholder'] : undefined))
 const options = computed(() => (Array.isArray(props.element.attributes['@options']) ? (props.element.attributes['@options'] as unknown[]).filter((one): one is string => typeof one === 'string') : []))
-const { editable, refused, focused, save, later, flush } = useFieldSave(toRef(props, 'element'))
+const { editable, refused, focused, pending, save, later, flush } = useFieldSave(toRef(props, 'element'))
 const typed = ref(text.value)
-watch(text, (next) => {
-  if (!focused.value) typed.value = next
+// what is stored comes in whenever nothing written here waits to be saved, in focus too, so another's save shows;
+// once a save is done, the latest stored value
+watch([text, pending], ([next, waits]) => {
+  if (!waits && typed.value !== next) typed.value = next
 })
 
 /** A number as it is written: empty is null, anything else what it reads as. */

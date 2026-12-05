@@ -3765,6 +3765,9 @@ it out, and a core UI draws it (`core-ui.md` §4).
   - **A moment after they stop**, and when they leave the input, for what they write.
   - **Emptied**, a text is `null`.
   - **One after another:** the saves of one neuron wait for each other, whichever input makes them.
+  - **What is stored comes in** whenever nothing written in the input waits to be saved, also while it is in focus,
+    so what another person saves shows as soon as theirs is published, and once its own is saved; a caret stays where
+    it was, at the end when it was at the end. While something written waits, the input keeps it.
   - **A local field** (§29) is set with `@set_local`, within the workspace the input stands in (DS-29.14), as it is
     written: the core gives its edits as local, with that workspace.
 - **DS-23.62** `core:ui-neuron-picker` shows the neuron a field names, and lets a person choose it. It declares

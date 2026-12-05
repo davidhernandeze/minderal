@@ -10,11 +10,11 @@ import { useFieldSave } from './useFieldSave'
 const props = defineProps<{ element: Element }>()
 const stored = computed(() => (typeof props.element.attributes['@value'] === 'string' ? props.element.attributes['@value'] : ''))
 const placeholder = computed(() => (typeof props.element.attributes['@placeholder'] === 'string' ? props.element.attributes['@placeholder'] : undefined))
-const { editable, refused, focused, later, flush } = useFieldSave(toRef(props, 'element'))
+const { editable, refused, focused, pending, later, flush } = useFieldSave(toRef(props, 'element'))
 const typed = ref(stored.value)
-// what is stored comes in while a person is not writing
-watch(stored, (next) => {
-  if (!focused.value) typed.value = next
+// what is stored comes in whenever nothing written here waits to be saved, in focus too, so another's save shows
+watch([stored, pending], ([next, waits]) => {
+  if (!waits && typed.value !== next) typed.value = next
 })
 function leave(): void {
   focused.value = false

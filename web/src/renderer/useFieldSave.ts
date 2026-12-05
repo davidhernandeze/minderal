@@ -19,12 +19,15 @@ export async function saveAll(): Promise<void> {
 /**
  * Saving as a person goes (dataset.md DS-23.61): the field an input edits (DS-23.19) is saved at once for a pick, or a
  * moment after they stop writing and when they leave it, each save after the one before. An emptied text is null.
- * What is stored comes in while they are not writing; a refused value leaves the field as it was, and says why.
+ * What is stored comes in whenever nothing they wrote waits to be saved, `pending` false, also while the input is in
+ * focus, so what another person saves shows; a refused value leaves the field as it was, and says why.
  */
 export function useFieldSave(element: Ref<Element>): {
   readonly editable: Ref<boolean>
   readonly refused: Ref<string | undefined>
   readonly focused: Ref<boolean>
+  /** Whether something written here waits to be saved, or is being saved: what is stored does not come in then. */
+  readonly pending: Ref<boolean>
   /** Saves a value now, as a pick does. */
   save(value: unknown): Promise<void>
   /** Saves a value a moment later, unless another comes first. */
@@ -38,13 +41,18 @@ export function useFieldSave(element: Ref<Element>): {
   const focused = ref(false)
   let waiting: { value: unknown } | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  const held = ref(false)
+  const saves = ref(0)
+  const pending = computed(() => held.value || saves.value > 0)
 
   async function save(value: unknown): Promise<void> {
     if (timer !== undefined) clearTimeout(timer)
     timer = undefined
     waiting = undefined
+    held.value = false
     const edits = element.value.edits
     if (!editable.value || edits === undefined) return
+    saves.value += 1
     const next = value === '' ? null : value
     const saving = (queues.get(edits.neuron) ?? Promise.resolve()).then(async () => {
       // a local field is the device's: set with @set_local, within the workspace it is read in (DS-29.6, DS-29.14)
@@ -69,7 +77,11 @@ export function useFieldSave(element: Ref<Element>): {
       }
     })
     queues.set(edits.neuron, saving)
-    await saving
+    try {
+      await saving
+    } finally {
+      saves.value -= 1
+    }
     if (queues.get(edits.neuron) === saving) queues.delete(edits.neuron)
   }
 
@@ -80,6 +92,7 @@ export function useFieldSave(element: Ref<Element>): {
       return
     }
     waiting = { value }
+    held.value = true
     if (timer !== undefined) clearTimeout(timer)
     timer = setTimeout(() => void flush(), 700)
   }
@@ -98,5 +111,5 @@ export function useFieldSave(element: Ref<Element>): {
     () => element.value.edits?.neuron,
     () => void flush(),
   )
-  return { editable, refused, focused, save, later, flush }
+  return { editable, refused, focused, pending, save, later, flush }
 }

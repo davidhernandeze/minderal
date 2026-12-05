@@ -19,7 +19,7 @@ import { useFieldSave } from './useFieldSave'
 const props = defineProps<{ element: Element }>()
 const { core } = useRenderer()
 const runs = useRuns()
-const { editable, refused, focused, later, flush, save } = useFieldSave(toRef(props, 'element'))
+const { editable, refused, focused, pending, later, flush, save } = useFieldSave(toRef(props, 'element'))
 
 interface MarkField {
   readonly name: string
@@ -217,11 +217,40 @@ watch(parts, (next) => {
     done()
     return
   }
-  if (!focused.value) paint()
+  // nothing written here waits to be saved: what is stored shows, another's save too, the caret where it was
+  if (!focused.value || (!pending.value && !open.value && !busy)) repaint()
   // while a person writes, the text stays as it is: only links whose neuron or value changed are drawn again, such as
   // a reference to a field of this widget that was edited a moment ago
   else refreshLinks(next)
 })
+// once what was written is saved, the latest stored text, which may hold another's save that came meanwhile
+watch(pending, (waits) => {
+  if (!waits && awaited === undefined && !busy && !open.value) repaint()
+})
+
+/** The stored text, as the parts give it, to compare with what is drawn. */
+function storedText(): string {
+  return parts.value.map((part) => ('text' in part ? escapeNeuronText(part.text) : part.mark)).join('')
+}
+
+/** Draws what is stored again, keeping the caret at the same place a person sees, when it was in the text. */
+function repaint(): void {
+  const root = editor.value
+  // what is drawn is what is stored already, as a person's own save that comes back: nothing to draw
+  if (root !== undefined && focused.value && written(root) === storedText()) return
+  const selection = window.getSelection()
+  const inside = root !== undefined && focused.value && selection !== null && selection.rangeCount > 0 && root.contains(selection.anchorNode)
+  const at = inside && selection.anchorNode !== null ? seenBefore(root, selection.anchorNode, selection.anchorOffset) : undefined
+  // a caret at the end stays at the end of the new text; any other where it was, as far as the text goes
+  const atEnd = at !== undefined && root !== undefined && at >= seen(root)
+  paint()
+  if (root !== undefined && at !== undefined) placeCaret(root, atEnd ? seen(root) : Math.min(at, seen(root)))
+}
+
+/** How many characters a person sees in the whole text. */
+function seen(root: HTMLElement): number {
+  return seenBefore(root, root, root.childNodes.length)
+}
 
 /** Draws again each link whose part changed, in place, keeping the text and the caret. */
 function refreshLinks(next: readonly Part[]): void {
