@@ -1,0 +1,36 @@
+{
+  "name": "@minderal/mcp",
+  "version": "0.0.0",
+  "description": "An MCP server that connects AI agents to Minderal datasets on an orchestrator: query, edit and author them.",
+  "type": "module",
+  "bin": {
+    "minderal-mcp": "./dist/main.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "build:plugin": "node scripts/build-plugin.mjs",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "start": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@minderal/core": "file:../../core",
+    "@minderal/kit": "file:../kit",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@types/node": "^22.20.5",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.0"
+  }
+}

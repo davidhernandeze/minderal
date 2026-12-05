@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      "@minderal/core": ["../../core/src/index.ts"],
+      "@minderal/core/server": ["../../core/src/server.ts"],
+      "@minderal/core/testing": ["../../core/src/testing.ts"],
+      "@minderal/kit": ["../kit/src/index.ts"]
+    }
+  },
+  "include": ["src", "tests", "scripts", "vitest.config.ts", "../../core/src/types"]
+}

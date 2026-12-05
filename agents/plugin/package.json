@@ -1,0 +1,23 @@
+{
+  "name": "minderal-claude-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "What server/minderal-mcp.mjs needs beside itself: PouchDB, with leveldown for the copies a node keeps. level's own leveldown is overridden to the one with prebuilds for every platform: pouchdb-adapter-leveldb only uses level to migrate a 2014 layout.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "pouchdb-adapter-http": "9.0.0",
+    "pouchdb-adapter-indexeddb": "9.0.0",
+    "pouchdb-adapter-leveldb": "9.0.0",
+    "pouchdb-core": "9.0.0",
+    "pouchdb-replication": "9.0.0"
+  },
+  "overrides": {
+    "level": {
+      "leveldown": "6.1.1"
+    }
+  }
+}

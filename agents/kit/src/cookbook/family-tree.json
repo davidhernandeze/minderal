@@ -1,0 +1,21 @@
+{
+  "name": "family-tree",
+  "title": "Family tree",
+  "description": "People related to themselves (mother, father): a self-relation the compiler splits into a create and an update.",
+  "ops": [
+    { "ref": "$person", "create": "core:widget", "as": "definition", "values": {
+        "@name": "Person",
+        "@fields": {
+          "first_name": "core:string",
+          "last_name": "core:string",
+          "born": { "@extends": "core:date", "@nullable": true },
+          "mother": { "@extends": "$person", "@nullable": true },
+          "father": { "@extends": "$person", "@nullable": true } },
+        "@to": { "core:string": { "@extends": "core:to-string-template", "@expression": "${first_name} ${last_name}" } },
+        "@indexed_by": ["last_name", "mother", "father"] } },
+    { "ref": "$people", "create": "core:list", "values": { "@items_extend": "$person" } },
+    { "ref": "$family", "create": "core:widget-list", "values": { "@name": "Family", "@icon": "list", "core:list": "$people" }, "in": "$home" },
+    { "ref": "$ana", "create": "$person", "values": { "first_name": "Ana", "last_name": "Pardo", "born": "1961-04-02" }, "in": "$people" },
+    { "ref": "$luis", "create": "$person", "values": { "first_name": "Luis", "last_name": "Pardo", "mother": "$ana" }, "in": "$people" }
+  ]
+}

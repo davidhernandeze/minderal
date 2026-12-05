@@ -1,0 +1,33 @@
+{
+  "name": "@minderal/kit",
+  "version": "0.0.0",
+  "description": "The authoring kit for agents that read and write Minderal datasets: catalog, rule index, bundle compiler and dry runs",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "rules": "node scripts/build-rules.mjs"
+  },
+  "dependencies": {
+    "@minderal/core": "file:../../core"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.0"
+  }
+}

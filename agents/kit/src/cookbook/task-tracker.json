@@ -1,0 +1,34 @@
+{
+  "name": "task-tracker",
+  "title": "Task tracker",
+  "description": "A project with its tasks; complete and reopen a task, complete every task of a project; a live list of open tasks by due date.",
+  "ops": [
+    { "ref": "$task", "create": "core:widget", "as": "definition", "values": {
+        "@name": "Task",
+        "@fields": {
+          "title": "core:string",
+          "done": { "@extends": "core:boolean", "@default": false },
+          "due": { "@extends": "core:date", "@nullable": true } },
+        "@to": { "core:string": "title" },
+        "@indexed_by": ["done", "due"],
+        "@functions": {
+          "complete": { "@extends": "@set()", "@values": { "done": true } },
+          "reopen": { "@extends": "@set()", "@values": { "done": false } } } } },
+    { "ref": "$project", "create": "core:widget", "as": "definition", "values": {
+        "@name": "Project",
+        "@fields": {
+          "name": "core:string",
+          "tasks": { "@extends": "core:list", "@items_extend": "$task" } },
+        "@to": { "core:string": "name" },
+        "@functions": {
+          "complete_all": [ { "@extends": "task.complete()", "@of": "${tasks}", "@each": "task", "@optional": true } ] } } },
+    { "ref": "$tasks", "create": "core:list", "values": { "@items_extend": "$task" } },
+    { "ref": "$launch", "create": "$project", "values": { "name": "Launch", "tasks": "$tasks" }, "in": "$home" },
+    { "create": "$task", "values": { "title": "Write the announcement" }, "in": "$tasks" },
+    { "create": "$task", "values": { "title": "Book the venue", "due": "2026-12-20" }, "in": "$tasks" },
+    { "ref": "$open", "create": "core:live-list", "values": {
+        "@items_extend": "$task",
+        "@query": { "@extends": "core:query-table", "@from": "$task", "@where": { "done": false }, "@order_by": ["due"] } } },
+    { "create": "core:widget-list", "values": { "@name": "Open tasks", "@icon": "checklist", "core:list": "$open" }, "in": "$home" }
+  ]
+}

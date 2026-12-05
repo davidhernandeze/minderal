@@ -1,0 +1,15 @@
+{
+  "name": "minderal",
+  "owner": { "name": "Minderal" },
+  "metadata": {
+    "description": "Claude Code plugins for Minderal datasets"
+  },
+  "plugins": [
+    {
+      "name": "minderal",
+      "source": "./agents/plugin",
+      "description": "The minderal-mcp server and skills to connect to, query, write and author Minderal datasets on an orchestrator.",
+      "version": "0.1.0"
+    }
+  ]
+}

@@ -15,6 +15,9 @@ export type { Seq } from './cluster/channel.js'
 export type { ClusterNode, NodeAnnouncement, NodeRole } from './cluster/ClusterDocument.js'
 export type { LinkQuality } from './cluster/QualityLedger.js'
 export type { Core, SyncReport } from './Core.js'
+export type { Author } from './dataset/authored.js'
+export type { ForbiddenRecord } from './dataset/forbidden.js'
+export type { WaitingRun } from './model/asking.js'
 export {
   attachDataset,
   createDataset,

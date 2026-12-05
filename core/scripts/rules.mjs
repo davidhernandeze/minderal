@@ -5,6 +5,8 @@
  *   node scripts/rules.mjs              coverage by section
  *   node scripts/rules.mjs --missing    every rule no test cites, but those docs/README.md defers or leaves to review
  *                                       (add --strict to fail when any is left)
+ *   node scripts/rules.mjs --index      every rule as JSON: id, prefix, section, the headings it sits under, and its
+ *                                       text (the bullet and its indented lines), for tools such as ../kit
  *
  * A test cites a rule by its id (DS-0.2), alone or in a range such as `DS-21.9–21.13`.
  */
@@ -29,6 +31,58 @@ async function definedRules() {
     const text = await readFile(join(root, file), 'utf8')
     for (const match of text.matchAll(new RegExp(`^- \\*\\*(${prefix}-(\\d+)\\.(\\d+))\\*\\*`, 'gm'))) {
       rules.push({ id: match[1], prefix, section: Number(match[2]), number: Number(match[3]) })
+    }
+  }
+  return rules
+}
+
+/**
+ * Every rule with its text: the bullet line and the lines after it that are blank or indented (tables, fenced JSON),
+ * up to the next line that is neither. `heading` is the `## §n` heading it sits under, `subheading` the nearest `###`.
+ * The bullet of the same id under a Rationale heading is the rule's `rationale`, not a rule of its own.
+ */
+async function indexedRules() {
+  const rules = []
+  const byId = new Map()
+  const pending = new Map()
+  for (const { file, prefix } of specs) {
+    const lines = (await readFile(join(root, file), 'utf8')).split('\n')
+    const start = new RegExp(`^- \\*\\*(${prefix}-(\\d+)\\.(\\d+))\\*\\*\\s*(.*)$`)
+    let heading = null
+    let subheading = null
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index]
+      if (line.startsWith('## ')) {
+        heading = line.slice(3).trim()
+        subheading = null
+        continue
+      }
+      if (line.startsWith('### ')) {
+        subheading = line.slice(4).trim()
+        continue
+      }
+      const match = start.exec(line)
+      if (match === null) continue
+      const text = [match[4]]
+      let next = index + 1
+      while (next < lines.length && (lines[next].trim() === '' || /^ {2,}/.test(lines[next]))) {
+        text.push(lines[next].replace(/^ {2}/, ''))
+        next += 1
+      }
+      while (text.length > 1 && text[text.length - 1].trim() === '') text.pop()
+      const id = match[1]
+      // a rule's id comes back under a Rationale heading, with why it is so: kept with the rule, not as one more
+      if (subheading === 'Rationale' || heading === 'Rationale') {
+        const ruled = byId.get(id)
+        if (ruled !== undefined) ruled.rationale = ruled.rationale === null ? text.join('\n') : `${ruled.rationale}\n${text.join('\n')}`
+        else pending.set(id, text.join('\n'))
+      } else if (!byId.has(id)) {
+        const entry = { id, prefix, section: Number(match[2]), number: Number(match[3]), file, heading, subheading, text: text.join('\n'), rationale: pending.get(id) ?? null }
+        pending.delete(id)
+        byId.set(id, entry)
+        rules.push(entry)
+      }
+      index = next - 1
     }
   }
   return rules
@@ -72,6 +126,13 @@ async function citedRules() {
     for (const path of await sourceFiles(join(root, directory))) for (const id of citations(await readFile(path, 'utf8'))) cited.add(id)
   }
   return cited
+}
+
+if (process.argv.includes('--index')) {
+  const text = `${JSON.stringify(await indexedRules(), null, 1)}\n`
+  // a pipe takes its time: exit once all of it is written
+  await new Promise((resolve) => process.stdout.write(text, resolve))
+  process.exit(0)
 }
 
 const rules = await definedRules()
