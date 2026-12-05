@@ -87,8 +87,8 @@ describe('refusals and the UI preview', () => {
   it('draws the app of the template as text: the home, its title and buttons', async () => {
     const core = await fresh()
     const drawn = await preview(core)
-    expect(drawn.text).toMatch(/icon \[brain\]/)
-    expect(drawn.text).toMatch(/button "\+ New"/)
+    expect(drawn.text).toMatch(/icon "Change icon" \[brain\]/)
+    expect(drawn.text).toMatch(/icon-button "\+" \[widget\] → run add_widget\(\)/)
     expect(drawn.problems).toEqual([])
     const cut = await preview(core, undefined, { maxLines: 3 })
     expect(cut.lines).toBe(3)

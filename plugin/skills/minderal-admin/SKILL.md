@@ -43,14 +43,15 @@ Tools take `dataset` (a connection) or `cluster` + `orchestrator`.
 ## Invitations
 
 `invitations_list` shows live ones by id (never by token): kind, maker, expiry. `invitation_revoke` ends one
-(destructive). Kind `trust` makes a URL for `minderal node` (a trusted CLI node); kind `add` (operator) lets
-someone attach a new dataset.
+(destructive). Kind `trust` makes a URL for `minderal node` (a trusted CLI node); kind `add` lets someone
+attach a new dataset: made with the operator token, or by an admin of the cluster where the orchestrator's
+`admins_invite_datasets` rule is on (otherwise refused as `not_permitted`).
 
 ## Rules
 
 - `rules_set` scope `cluster` (admin): `{ "max_nodes_per_user": 8 }`.
 - `rules_set` scope `orchestrator` (operator): `accept_datasets`, `main_node_copies`, `max_clusters`,
-  `max_nodes_per_user` for new clusters. Without `rules` it shows the current ones.
+  `max_nodes_per_user` for new clusters, `admins_invite_datasets`. Without `rules` it shows the current ones.
 
 ## New datasets
 

@@ -156,14 +156,19 @@ export const adminTools: AnyTool[] = [
     name: 'invitation_create',
     title: 'Make an invitation',
     description:
-      'Makes an invitation URL, single use, valid 24 hours: "invite" a user (an admin, with the roles they get), "link" a device of the logged-in user, "trust" a CLI node as trusted (an admin; used by `minderal node`), or "add" a dataset (the operator). The URL is a credential: hand it to the person it is for, and never put it anywhere else.',
+      'Makes an invitation URL, single use, valid 24 hours: "invite" a user (an admin, with the roles they get), "link" a device of the logged-in user, "trust" a CLI node as trusted (an admin; used by `minderal node`), or "add" a dataset (the operator, or an admin of the cluster where the orchestrator\'s admins_invite_datasets rule allows it). The URL is a credential: hand it to the person it is for, and never put it anywhere else.',
     kind: 'write',
     input: { ...where, kind: z.enum(['invite', 'link', 'trust', 'add']), roles: z.array(z.string()).optional().describe('For invite: the roles the user gets (none by default)') },
     async run(args, ctx) {
       if (args.kind === 'add') {
         const control = ctx.control(args.orchestrator)
-        const made = await control.datasetInvitation()
-        return { kind: 'add', credential: true, url: made.url, note: CREDENTIAL_NOTE }
+        if (control.hasOperator) {
+          const made = await control.datasetInvitation()
+          return { kind: 'add', credential: true, url: made.url, note: CREDENTIAL_NOTE }
+        }
+        const { cluster } = ctx.target(args)
+        const made = await control.adminDatasetInvitation(cluster)
+        return { kind: 'add', cluster, credential: true, url: made.url, note: CREDENTIAL_NOTE }
       }
       const { control, cluster } = ctx.target(args)
       const made = args.kind === 'invite' ? await control.inviteUser(cluster, args.roles ?? []) : args.kind === 'link' ? await control.deviceLink(cluster) : await control.trustInvitation(cluster)
@@ -240,7 +245,7 @@ export const adminTools: AnyTool[] = [
     name: 'rules_set',
     title: 'Set rules',
     description:
-      'Changes rules: of the orchestrator (the operator: accept_datasets, main_node_copies, max_clusters, max_nodes_per_user for new clusters), or of a cluster (an admin: max_nodes_per_user). With no rules given, shows the orchestrator\'s.',
+      'Changes rules: of the orchestrator (the operator: accept_datasets, main_node_copies, max_clusters, max_nodes_per_user for new clusters, admins_invite_datasets), or of a cluster (an admin: max_nodes_per_user). With no rules given, shows the orchestrator\'s.',
     kind: 'write',
     input: { ...where, scope: z.enum(['orchestrator', 'cluster']), rules: z.record(z.string(), z.unknown()).optional() },
     async run(args, ctx) {

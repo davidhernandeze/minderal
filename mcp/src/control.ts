@@ -185,6 +185,11 @@ export class Control {
     return this.call('POST', `/clusters/${cluster}/link`, { cluster }) as Promise<InvitationMade>
   }
 
+  /** A dataset invitation made by an admin of a cluster, where the orchestrator's `admins_invite_datasets` allows it. */
+  adminDatasetInvitation(cluster: string): Promise<InvitationMade> {
+    return this.call('POST', `/clusters/${cluster}/datasets/invite`, { cluster }) as Promise<InvitationMade>
+  }
+
   trustInvitation(cluster: string): Promise<InvitationMade> {
     return this.call('POST', `/clusters/${cluster}/trusted-nodes/invite`, { cluster }) as Promise<InvitationMade>
   }
