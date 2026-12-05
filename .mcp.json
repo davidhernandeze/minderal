@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "minderal-dev": {
+      "command": "node",
+      "args": ["mcp/node_modules/tsx/dist/cli.mjs", "--tsconfig", "mcp/tsconfig.json", "mcp/src/main.ts"],
+      "env": {
+        "MINDERAL_ORCHESTRATOR": "${MINDERAL_ORCHESTRATOR:-}",
+        "MINDERAL_USERNAME": "${MINDERAL_USERNAME:-}",
+        "MINDERAL_PASSWORD": "${MINDERAL_PASSWORD:-}",
+        "MINDERAL_OPERATOR_TOKEN": "${MINDERAL_OPERATOR_TOKEN:-}",
+        "MINDERAL_MCP_HOME": "${HOME}/.minderal-mcp-dev",
+        "MINDERAL_MCP_READ_ONLY": "${MINDERAL_MCP_READ_ONLY:-}"
+      }
+    }
+  }
+}
