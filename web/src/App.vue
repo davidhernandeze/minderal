@@ -157,7 +157,7 @@ onBeforeUnmount(stopDrag)
   font-size: 12px;
   border-bottom: 1px solid var(--border);
 }
-/* the tabs of the open datasets: one small line, the one in front marked */
+/* the tabs of the open datasets: one small line, the one in front marked by its color alone */
 .datasets {
   display: flex;
   gap: 2px;
@@ -173,13 +173,12 @@ onBeforeUnmount(stopDrag)
   color: var(--muted);
   background: none;
   border: none;
-  border-bottom: 2px solid transparent;
   cursor: pointer;
   white-space: nowrap;
 }
+/* the one in front: its text in the accent color, nothing around it */
 .dataset.active {
-  color: var(--text);
-  border-bottom-color: var(--accent, #7fa6ff);
+  color: var(--accent, #7fa6ff);
 }
 .app {
   height: 100%;

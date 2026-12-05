@@ -66,7 +66,8 @@ async function copy(): Promise<void> {
 
 <template>
   <span class="invite">
-    <button type="button" class="ui-button start" @click.stop="start">{{ text }}</button>
+    <!-- a widget's option: a text button (DS-23.71) -->
+    <button type="button" class="ui-button text-button start" @click.stop="start">{{ text }}</button>
     <Teleport v-if="open" :to="target_ ?? 'body'" :disabled="target_ === undefined">
       <div class="invite-modal" role="dialog" aria-modal="true" :aria-label="text" @click.stop>
         <header class="head">
@@ -109,8 +110,12 @@ async function copy(): Promise<void> {
 <style scoped>
 .invite {
   display: inline-flex;
+  max-width: 100%;
 }
 .ui-button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   background: var(--surface);
   color: inherit;
   border: 1px solid currentColor;
@@ -120,6 +125,15 @@ async function copy(): Promise<void> {
   padding: 0.1875rem 0.625rem;
   white-space: nowrap;
   cursor: pointer;
+}
+.ui-button.text-button {
+  background: none;
+  border-color: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
+.ui-button.text-button:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .ui-button.make {
   background: var(--accent);

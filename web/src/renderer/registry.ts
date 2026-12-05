@@ -27,6 +27,8 @@ export const SUPPORTED = [
   'core:ui-checkbox',
   'core:ui-input',
   'core:ui-icon-button',
+  'core:ui-flex',
+  'core:ui-text-button',
   'core:ui-danger-button',
   'core:ui-button',
   'core:ui-zoom',

@@ -98,7 +98,7 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
         '@extends': 'core:define-ui-widget',
         // a list: no + Field, so its tasks are not confused with fields of its own (DS-28.7)
         '@add_field': false,
-        '@actions': [{ '@extends': 'core:ui-button', '@text': '+ Task', '@click': { '@extends': 'add_task()' } }],
+        '@actions': [{ '@extends': 'core:ui-text-button', '@text': '+ Task', '@click': { '@extends': 'add_task()' } }],
         '@content': {
           '@extends': 'core:define-ui-widget-form',
           inputs: { tasks: { 'core:ui-table': { '@of': '${tasks}', '@items_ui': 'core:ui-grid-row', 'core:ui-grid-row': { done: { '@order': 0 }, title: { '@order': 1 } } } } },

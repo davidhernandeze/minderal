@@ -146,8 +146,8 @@ describe('§23 grids and area thresholds: the library', () => {
     const defaults = Object.fromEntries(Object.entries(fields).map(([name, declaration]) => [name, declaration['@default'] ?? (declaration['@nullable'] === true ? null : undefined)]))
     expect(defaults).toEqual({
       '@x_slots': 1, '@y_slots': 1, '@gap': 1, '@invert_x_direction': false, '@invert_y_direction': false, '@scroll_x': false, '@scroll_y': false,
-      '@scrollbar_hidden': false, '@padding': 'none', '@max_width': null, '@resizable': false, '@align_x': 'stretch', '@align_y': 'stretch',
-      '@x_fixed_slots': 12, '@y_fixed_slots': 12, '@x_size': 1, '@y_size': 1, '@width': null, '@height': null, '@x': 0, '@y': 0,
+      '@scrollbar_hidden': false, '@padding': 'none', '@max_width': null, '@fold': false, '@fold_toggle': false, '@resizable': false, '@align_x': 'stretch', '@align_y': 'stretch',
+      '@x_fixed_slots': 12, '@y_fixed_slots': 12, '@x_size': 1, '@y_size': 1, '@width': null, '@fold_width': null, '@height': null, '@x': 0, '@y': 0,
     })
     expect([fields['@x_slots']?.['@max'], fields['@gap']?.['@max'], fields['@x_fixed_slots']?.['@min'], fields['@x']?.['@max']]).toEqual([12, 4, 1, 11])
     const threshold = library.storedForm('core:area-threshold')

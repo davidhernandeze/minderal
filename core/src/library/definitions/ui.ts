@@ -73,6 +73,19 @@ export const uiDefinitions: readonly StoredNeuron[] = [
   },
   { _id: 'core:ui-grid-row', '@extends': 'core:ui', '@description': 'Children side by side.', '@fields': { '@click': nullable('core:event') } },
   { _id: 'core:ui-row-fluid', '@extends': 'core:ui-grid-row', '@description': 'A row that continues on another line.' },
+  // DS-23.72: its children one after another, each as wide as it needs up to @item_max_width, on as many lines as the
+  // space it is given takes, or one that grows across; a core UI lays them out (core-ui.md UI-6.7)
+  {
+    _id: 'core:ui-flex',
+    '@extends': 'core:ui',
+    '@description': 'Its children one after another, wrapping or not, as a core UI lays them out in the space it is given.',
+    '@fields': {
+      '@item_max_width': nullable('core:size', { '@max': 64 }),
+      '@wrap': { '@extends': 'core:boolean', '@default': true },
+      '@gap': { '@extends': 'core:size', '@max': 4, '@default': 0.5 },
+      '@align': { '@extends': 'core:string', '@options': ['start', 'center', 'end'], '@default': 'start' },
+    },
+  },
   { _id: 'core:ui-tree-row', '@extends': 'core:ui-grid-row', '@description': 'A node of a tree.' },
   { _id: 'core:ui-row-options', '@extends': 'core:ui', '@description': 'What a person can do with a row.' },
   { _id: 'core:ui-expanded', '@extends': 'core:ui', '@description': 'The inside of an open node.' },
@@ -162,6 +175,8 @@ export const uiDefinitions: readonly StoredNeuron[] = [
     '@fields': { '@icon': nullable('core:icon'), '@text': text, '@click': 'core:event', '@severity': severity, '@disabled': { '@extends': 'core:boolean', '@default': false } },
   },
   { _id: 'core:ui-danger-button', '@extends': 'core:ui-button', '@description': 'A button that warns.', '@severity': 'danger' },
+  // DS-23.71: a button that is its text alone, in the accent color, with no border nor background: a widget's options
+  { _id: 'core:ui-text-button', '@extends': 'core:ui-button', '@description': 'A button that is its text alone, as the options of a widget.' },
   {
     // DS-23.66: a button that is its icon, with no border, drawn as a UI icon in the theme's icon colors: a short text
     // before it, such as +, what it is read as, and whether it is on, which draws it highlighted; with no icon, its text
@@ -310,6 +325,10 @@ export const uiDefinitions: readonly StoredNeuron[] = [
       '@padding': { '@extends': 'core:string', '@options': ['none', 'x', 'y', 'both'], '@default': 'none' },
       // DS-23.64: never wider than this, in rem, centered across where it stands
       '@max_width': nullable('core:size'),
+      // DS-23.70: across, its children one after another while their widths fit; else one under another, each as wide as it
+      '@fold': flag(),
+      // DS-23.70: folded, its children behind a chevron that opens and closes them, closed at first
+      '@fold_toggle': flag(),
       // DS-23.55: where its children and its content stand in their cells, across and down
       '@align_x': { '@extends': 'core:string', '@options': ['start', 'center', 'end', 'stretch'], '@default': 'stretch' },
       '@align_y': { '@extends': 'core:string', '@options': ['start', 'center', 'end', 'stretch'], '@default': 'stretch' },
@@ -326,6 +345,8 @@ export const uiDefinitions: readonly StoredNeuron[] = [
       '@x_size': slots(0, 1),
       '@y_size': slots(0, 1),
       '@width': nullable('core:size'),
+      // DS-23.70: the width it takes in a grid that folds, when the children do not fit at their widths
+      '@fold_width': nullable('core:size'),
       '@height': nullable('core:size'),
       '@x': { '@extends': 'core:integer', '@min': 0, '@max': 11, '@default': 0 },
       '@y': { '@extends': 'core:integer', '@min': 0, '@max': 11, '@default': 0 },
@@ -409,6 +430,8 @@ export const definerDefinitions: readonly StoredNeuron[] = [
       '@direction': { '@extends': 'core:string', '@options': ['x', 'y'], '@default': 'x' },
       '@gap': { '@extends': 'core:size', '@max': 4, '@default': 1 },
       '@align': { '@extends': 'core:string', '@options': ['start', 'end'], '@default': 'start' },
+      // DS-26.12: across, each item this wide, the stack folding one under another when they do not fit (DS-23.70)
+      '@item_width': nullable('core:size', { '@max': 64 }),
     },
     '@to': { 'core:ui-grid': { '@reads': ['@items'] } },
   },
@@ -482,7 +505,7 @@ export const definerDefinitions: readonly StoredNeuron[] = [
 ]
 
 /** The UI definitions whose elements hold children (DS-23.26); a list and a table take only their items' child (DS-23.20). */
-export const TAKES_CHILDREN: ReadonlySet<string> = new Set(['core:ui-grid-row', 'core:ui-row-options', 'core:ui-expanded', 'core:ui-form', 'core:ui-modal'])
+export const TAKES_CHILDREN: ReadonlySet<string> = new Set(['core:ui-grid-row', 'core:ui-row-options', 'core:ui-expanded', 'core:ui-form', 'core:ui-modal', 'core:ui-flex'])
 
 /** The entries of `@to` that core definitions hold as data (DS-23.27). The boolean's icon is code. */
 export const uiEntries: ReadonlyMap<string, JsonObject> = new Map<string, JsonObject>([

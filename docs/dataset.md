@@ -3884,12 +3884,52 @@ it out, and a core UI draws it (`core-ui.md` §4).
 - **DS-23.69** `core:ui-graph` shows neurons as a graph around a center. The core sets `@graph`: `center`, the neuron
   `@center`, and `nodes`, the neurons that implement `@nodes_of`, 64 at most, each `{ "id", "name", "icon" }` (DS-29.10,
   DS-23.58) and its `node_id` when it has one, or `null` for a center not there. A core UI draws the center in the
-  middle and the nodes on a circle around it, each linked to it, each its icon and name, which a click opens. With
-  `@presence`, a node with a `node_id` shows its status (`core-ui.md` UI-7.2).
+  middle and the nodes on a circle around it, each linked to it, each its icon and its whole name, which a click
+  opens. The circle grows with the nodes, so each has the space it takes, in rem. It stands centered where it is
+  drawn, which never scrolls: a person moves it freely there, holding the right button of a mouse, whose menu does not
+  open on it, or two fingers on a touch screen, by the point between them, one finger scrolling the page as ever, no
+  further than keeps its center inside. Where it was moved to is UI state
+  of that view, never written. With `@presence`, a node with a
+  `node_id` shows its status (`core-ui.md` UI-7.2).
 
   ```json
   "@graph": { "center": { "id": "data:…c1", "name": "Cluster", "icon": "cluster" },
               "nodes": [ { "id": "data:…n1", "name": "main", "node_id": "7fa1…" } ] }
+  ```
+
+- **DS-23.70** A grid that grows across (`@x_slots` 0) and sets `@fold` lays its children one after another while
+  their `@width`s and its gaps fit the width it is given. Else, when its children that set `@fold_width`, a nullable
+  `core:size`, fit at that width, it lays them across with those children that wide, and what they hold sees that
+  width. Else it lays them one under another, one column, each as wide as it, in the same order, and a core UI draws a
+  button there as wide as its column. Its answer holds on the same side of those widths (`core-ui.md` UI-5.7). This is the fallback design, mobile first: the narrowest space shows all of
+  what the grid holds, and a wider one lays it out across. Folded, a grid that also sets `@fold_toggle`, a
+  `core:boolean`, `false` by default, shows a chevron in place of its children, an icon button alone at the end of
+  where it stands, closed at first. Open, its children stand one under another in a panel below it, aligned to its end,
+  over what follows and within the window, each button as wide as the panel; the chevron, a click elsewhere, or Escape
+  closes it. Whether it is open is UI state of that device, never written. Across, a core UI draws each button of a
+  grid with `@fold_toggle` its own width, at the end of its cell, so the row stands at the end of its line.
+
+  ```json
+  { "@extends": "core:ui-grid", "@x_slots": 0, "@fold": true, "@gap": 0.5,
+    "@children": { "user": { "@width": 7, "…": "…" }, "admin": { "@order": 1, "@width": 7, "…": "…" } } }
+  ```
+  14.5 rem or wider: side by side; narrower: one under the other.
+
+- **DS-23.71** `core:ui-text-button` extends `core:ui-button`: a button that is its text alone. A core UI draws it in
+  the accent color, bold, with no border and no background but a faint one under the pointer. A widget's options are
+  text buttons: the checklist's `+ Task` (DS-28.4), and the invitations of the cluster widget (`core-ui.md` UI-7.3).
+
+- **DS-23.72** `core:ui-flex` holds its children, in the order of DS-23.8, and stands in a cell of a grid, which gives
+  it its size. The core places nothing in it, and gives it no layout: a core UI lays its children out, by the space it
+  has (`core-ui.md` UI-6.7). Each child is as wide as it needs, up to `@item_max_width` rem, its text cut past it.
+  With `@wrap`, they stand one after another on as many lines as that space takes, scrolling down past its height;
+  without, on one line that grows across, scrolling across past its width. `@gap` is between them, and `@align` says
+  where they stand on each line.
+
+  ```json
+  { "tags": { "@height": 4, "core:ui-flex": { "@item_max_width": 7, "@align": "end",
+      "user": { "@extends": "core:ui-text-button", "@text": "+ User" },
+      "node": { "@extends": "core:ui-text-button", "@order": 1, "@text": "+ Node" } } } }
   ```
 
 ### Events
@@ -3927,6 +3967,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-grid` | `core:ui` | DS-23.36 | in `@children` and `@fixed_children`, or one as its content (DS-23.34) | a layout of grids, or one element |
   | `core:ui-grid-row` | `core:ui` | `@click`: `core:event`? | yes | children side by side |
   | `core:ui-row-fluid` | `core:ui-grid-row` | | yes | a row that continues on another line |
+  | `core:ui-flex` | `core:ui` | `@item_max_width`: `core:size`, at most 64?; `@wrap`: `core:boolean`, `true`; `@gap`: `core:size`, at most 4, `0.5`; `@align`: `start`, `center` or `end`, `start` | yes | its children one after another, as a core UI lays them out (DS-23.72) |
   | `core:ui-tree-row` | `core:ui-grid-row` | | yes | a node of a tree |
   | `core:ui-row-options` | `core:ui` | | yes | what a person can do with a row |
   | `core:ui-expanded` | `core:ui` | | yes | the inside of an open node |
@@ -3939,6 +3980,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-flag` | `core:ui` | `@text`: `core:string`; `@severity`: `core:severity`, `neutral` | no | a short mark |
   | `core:ui-button` | `core:ui` | `@icon`: `core:icon`?, shown before its text; `@text`: `core:string`; `@click`: `core:event`; `@severity`: `core:severity`, `neutral`; `@disabled`: `core:boolean`, `false` | no | a button |
   | `core:ui-danger-button` | `core:ui-button` | `@severity` set to `danger` | no | a button that warns |
+  | `core:ui-text-button` | `core:ui-button` | | no | a button that is its text alone, as a widget's options (DS-23.71) |
   | `core:ui-icon-button` | `core:ui-button` | `@icon`: `core:icon`?; `@text`: `core:string`, `""`; `@label`: `core:string`?; `@on`: `core:boolean`, `false` | no | a button that is its icon, on or off (DS-23.66) |
   | `core:ui-zoom` | `core:ui` | `@direction`: `core:string`, `in` or `out`, `in` | no | a button that makes the base size of this device a step larger or smaller (`core-ui.md` UI-5.2) |
   | `core:ui-theme-switch` | `core:ui` | none | no | a button that switches this device between light and dark (`core-ui.md` UI-2.2) |
@@ -4011,7 +4053,10 @@ it out, and a core UI draws it (`core-ui.md` §4).
   - **Opening a neuron.** Three functions of the app, each given `neuron`, a `core:data-neuron-id`: `open` navigates
     the workspace in focus to it (DS-29.7); `open_in_tab` runs `add_tab` on the pane in focus (DS-29.15) and navigates
     the new tab's workspace to it; `open_in_pane` runs `add_pane` (DS-29.16) and navigates the new pane's workspace to
-    it, or the workspace in focus when there are 4. The workspace each opens it in is then the workspace in focus.
+    it, or the workspace in focus when there are 4. The workspace each opens it in is then the workspace in focus. Each
+    makes that workspace's breadcrumb anew, traced from the home to the neuron (DS-29.11), whatever way the workspace
+    went before: `open` first navigates it to the home, which empties its breadcrumb, then to the neuron with
+    `@trace`.
   - **The frame.** Its `core:ui` is `core:define-ui-panes` given `${core:pane-id[]}` (DS-26.18). It fills the
     window. From `md` (DS-23.38) it is a row: the sidebar, a column of 14 rem, and the main column, filling the rest;
     a closed sidebar takes no space (DS-23.35). Below `md` it is the main column alone, the sidebar over it. The main
@@ -4035,7 +4080,9 @@ it out, and a core UI draws it (`core-ui.md` §4).
     Below, scrolling down, the favorites, the items of `${core:widget-favorites.core:list}` with `@each` (DS-23.22),
     so their steps run on the app: each a row of its icon and its name, a click on which runs `open`, and two icon
     buttons (DS-23.66), the `tab` icon, which runs `open_in_tab`, and `+` and the `pane` icon, which runs
-    `open_in_pane`. At the bottom, a line of 1.75 rem holds a `core:ui-cluster-switch` (`core-ui.md` UI-7.1).
+    `open_in_pane`. Where the sidebar lies over the whole frame, as below `md`, a core UI closes it once a favorite is
+    opened from it (`core-ui.md` UI-4.11); beside the main column it stays open. At the bottom, a line of
+    1.75 rem holds a `core:ui-cluster-switch` (`core-ui.md` UI-7.1).
 
   ```json
   { "_id": "data:…app", "@extends": "core:app", "core:neuron": "data:…home", "core:widget-favorites": "data:…favorites" }
@@ -4108,6 +4155,9 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `@gap` | `core:size`, 0 to 4 | `1` | the space between two of its children, across and down; there is none at its edges |
   | `@padding` | `core:string`, `@options` `none`, `x`, `y`, `both` | `none` | on which axes it has the theme's standard padding inside its edges (DS-23.54) |
   | `@max_width` | `core:size`, nullable | `null` | the widest it is, in rem, centered across where it stands (DS-23.64) |
+  | `@fold` | `core:boolean` | `false` | across, its children one after another while they fit, else one under another (DS-23.70) |
+  | `@fold_toggle` | `core:boolean` | `false` | folded, its children behind a chevron that opens them, closed at first (DS-23.70) |
+  | `@fold_width` | `core:size`, nullable | `null` | a child's width in a grid that folds, when the children do not fit at their widths (DS-23.70) |
   | `@align_x` | `core:string`: `start`, `center`, `end`, `stretch` | `stretch` | where its children and its content stand across their cells (DS-23.55) |
   | `@align_y` | `core:string`: `start`, `center`, `end`, `stretch` | `stretch` | where they stand down their cells (DS-23.55) |
   | `@invert_x_direction`, `@invert_y_direction` | `core:boolean` | `false` | place its children from the right, from the bottom (DS-23.45) |
@@ -5089,10 +5139,12 @@ here is about UI alone.
   `@children` and `@fixed_children` it is no grid (DS-23.35).
 - **DS-26.12** `core:define-ui-grid-stack` defines `core:ui-grid`: its children one after another along an axis.
   Its parameters are `@items`, an array of up to 64 grids or elements; `@direction`, `x` or `y`, `x` by default;
-  `@gap`, as DS-23.36; and `@align`, `start` or `end`, `start` by default. Its output is a grid that grows along
-  that axis and has one slot across it (DS-23.43), whose `@children` are the items in their order, each taking the
-  length of what it holds, an item that is no grid as the content of a grid of its own (DS-23.34), and with `end`
-  the direction inverted along the axis (DS-23.45).
+  `@gap`, as DS-23.36; `@align`, `start` or `end`, `start` by default; and `@item_width`, a nullable `core:size` of at
+  most 64. Its output is a grid that grows along that axis and has one slot across it (DS-23.43), whose `@children`
+  are the items in their order, each taking the length of what it holds, an item that is no grid as the content of a
+  grid of its own (DS-23.34), and with `end` the direction inverted along the axis (DS-23.45). Across, with
+  `@item_width`, each item is that wide, and the grid folds behind a chevron (`@fold` and `@fold_toggle`, DS-23.70):
+  a row of buttons shows them all one under another in the narrowest space, mobile first, once a person opens them.
 - **DS-26.17** `core:define-ui-router` defines `core:ui`: the element that shows a neuron as a UI. Its parameters are
   `core:data-neuron-id`, nullable, and `core:ui-id`, `core:ui` by default. Its output is a `core:ui-router` that shows
   that neuron, asked for that UI, filling where it stands; with none, or a neuron that is not there, it shows nothing,
@@ -5114,9 +5166,12 @@ here is about UI alone.
     height it needs, one after another. A content that is itself a form shows them already.
   - **On top.** Its `@icon` as a `core:ui-icon` (DS-23.58), read as "Change icon", whose click opens its icon
     selector (DS-28.10), then its name as a `core:ui-title-input` (DS-23.57), or `@title`,
-    with the theme's standard padding on both axes (DS-23.54). From
-    `sm`, the line is 3.5 rem, the title filling it and the actions at its end. Below `sm`, the actions are on a line
-    of their own, under the title.
+    with the theme's standard padding on both axes (DS-23.54), and its actions, its options, a `core:ui-flex` (DS-23.72)
+    of `@item_max_width` 7 aligned at its `end`, each its own width, its text cut past 7 rem. The line is 3.5 rem at
+    least and folds (DS-23.70): the title, 3 rem at least, its name cut past what it gets, and the options at its end
+    while the title and 7 rem for each option, with their gaps, fit; else the options on a line of their own under the
+    title, where the flex wraps them on as many lines as they take. So the narrowest space shows every option, mobile
+    first.
   - **Below.** The content, with the standard padding across only, so what it shows reaches its top and bottom edges
     as it scrolls, filling the rest and scrolling down unless `@scroll_y` is `false`. From `md` the aside stands beside it, a third of the width; below `md` it comes under it.
 
@@ -5342,7 +5397,7 @@ extend them.
   (DS-28.5), and its person writes it. Each definition has a `@name`, by which the selector of a widget list finds it
   (DS-28.5).
 - **DS-28.4** `core:widget-checklist` declares the function `add_task`: when `tasks` is `null`, it creates the list
-  and sets it; then it adds a new `core:widget-task` to it (DS-24.12). Its `core:ui` has the action `+ Task`, which runs
+  and sets it; then it adds a new `core:widget-task` to it (DS-24.12). Its `core:ui` has the action `+ Task`, a text button (DS-23.71), which runs
   it, and its form shows `tasks` as a `core:ui-table` of the tasks' own rows, a column for `done` and one for `title`
   (DS-23.21, DS-26.21).
 - **DS-28.5** `core:widget-list` is a widget that holds widgets: it declares `core:list`, keyed by its type, a

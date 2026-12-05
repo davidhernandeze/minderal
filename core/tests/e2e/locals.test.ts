@@ -313,6 +313,27 @@ describe('dataset.md DS-23.31, DS-29.15, DS-29.16: the app, its panes and their 
     expect(await bars(core)).toEqual([])
   })
 
+  it('DS-23.31, DS-29.11: opening a neuron from the sidebar makes its breadcrumb anew, traced from the home, whatever way the workspace went', async () => {
+    const core = await createTracked()
+    const app = core.ui.appId
+    const home = await homeOf(core)
+    const inner = await addWidget(core, home, 'core:widget-list')
+    const nested = await addWidget(core, inner, 'core:widget-note')
+    const elsewhere = await addWidget(core, home, 'core:widget-note')
+    await core.ui.app(size)
+    const workspace = async () => (await core.ui.panes()).workspace!
+    const crumbs = async () => ((await core.dataset.read(await workspace()))?.values['core:breadcrumb']?.value as { id: string }[]).map((one) => one.id)
+    // the workspace went somewhere else first
+    await core.dataset.runStep(await workspace(), { '@extends': '@navigate()', '@router': await workspace(), '@neuron': elsewhere })
+    expect(await crumbs()).toEqual([elsewhere])
+    // opened from the sidebar: from the home down to it, through the list that holds it
+    expect((await core.dataset.runStep(app, { '@extends': 'open()', neuron: nested })).ok).toBe(true)
+    expect(await crumbs()).toEqual([inner, nested])
+    // and on a new tab, the same
+    expect((await core.dataset.runStep(app, { '@extends': 'open_in_tab()', neuron: nested })).ok).toBe(true)
+    expect(await crumbs()).toEqual([inner, nested])
+  })
+
   it('the sidebar: closed until the menu opens it; the settings of this device and the favorites, each opened in the workspace in focus, on a new tab or on a new pane', async () => {
     const core = await createTracked()
     const app = core.ui.appId

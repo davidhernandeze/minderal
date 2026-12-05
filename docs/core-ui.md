@@ -132,6 +132,10 @@ The core works out elements (`dataset.md` §23). A core UI draws them.
 - **UI-4.10** A core UI MAY ask for any representation of a thing at any time, such as its `core:ui-button` for a
   place too small for what it got. When a part is left out as `does_not_fit` (`dataset.md` DS-26.11), it asks the
   same thing for its `core:ui-button`, when it has one (`dataset.md` DS-23.27), at the same size.
+- **UI-4.11** Where the app's sidebar lies over the whole frame, a fixed child (`dataset.md` DS-23.31, DS-23.47), a core
+  UI closes it once a person opens a favorite from it, in the workspace in focus, on a new tab or on a new pane, by
+  setting `@sidebar_hidden` to `true`. Where it stands beside the main column, it stays open. It is the core UI that
+  knows which: the same favorites, asked for alone, do not say where the sidebar stands.
 
 ### Rationale
 
@@ -209,6 +213,10 @@ its children go.
   | iOS | a SwiftUI `Layout` |
   | terminal | characters and lines (UI-5.5) |
 
+- **UI-6.7** A `core:ui-flex` (`dataset.md` DS-23.72) is the one place a core UI lays children out itself: it puts them
+  one after another in their order, each as wide as it needs up to the most an item is, in the space its cell gives,
+  wrapping or not, with the runtime's own layout tool, as a browser does with CSS flexbox. Where each lands MAY differ
+  between runtimes; the order, the most an item is, and whether it wraps never do.
 - **UI-6.6** Every core UI draws the cases of `dataset.md` DS-23.51 at a stated size, with children of set lengths,
   and the boxes it draws are compared in rem. Cells are the same on every runtime. A drawn length MAY differ by
   the rounding of one device pixel.
@@ -230,6 +238,8 @@ The first case of `grid-cases.json`, the titled list, in a browser.
 - **UI-6.4** An overlay of twelve by twelve covers the whole grid: without passing input through, one fixed button
   would make everything under it dead.
 - **UI-6.6** Fonts differ between runtimes, so tests use set lengths: what they compare is placement, not text.
+- **UI-6.7** Only a runtime knows how wide a text is: a flex lets items take their own width, which the core cannot
+  work out, at the cost of placement that is the same everywhere.
 
 ### Deferred
 
@@ -253,7 +263,7 @@ The first case of `grid-cases.json`, the titled list, in a browser.
   whether that node is online, since when, and whether its copy publishes, as its core knows from what the orchestrator
   tells over the channel (`cluster.md` CL-3.1, §11), and shows it again whenever that changes. None of it is written to
   the dataset. A node the cluster no longer has is shown as gone.
-- **UI-7.3** Where an element is a `core:ui-invite`, a core UI shows a button that makes an invitation of its `@target`:
+- **UI-7.3** Where an element is a `core:ui-invite`, a core UI shows a text button (`dataset.md` DS-23.71) that makes an invitation of its `@target`:
   a user, an admin, a dataset, or a trusted node. A click opens a modal over the whole panel of the workspace it stands in, as
   `core:ui-modal` is drawn (`dataset.md` DS-23.63), which asks for the password of the user who owns this node, by their
   username, each time; the core logs in with it (`cli.md` CLI-4.3), makes the invitation through the orchestrator's API,

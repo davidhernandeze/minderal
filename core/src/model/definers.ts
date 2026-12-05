@@ -211,27 +211,45 @@ function withoutExtends(value: JsonObject): JsonObject {
 }
 
 /** DS-26.12: its items one after another along an axis that grows, each as long as what it holds. */
-function stack(items: readonly Json[], direction: string, gap: Json, align: string): JsonObject {
+/**
+ * DS-26.12: items one after another. Across, with `itemWidth`, each item that wide and the stack folding one under
+ * another, each as wide as it, when they do not fit (DS-23.70), behind a chevron that opens them, so the narrowest space
+ * shows them all.
+ */
+function stack(items: readonly Json[], direction: string, gap: Json, align: string, itemWidth: number | null = null): JsonObject {
   const x = direction !== 'y'
   // at the end, the direction is inverted: the items are placed last first, so they read in their order
   const placed = align === 'end' ? [...items].reverse() : items
+  const folds = x && itemWidth !== null
   return {
     '@extends': 'core:ui-grid',
     '@x_slots': x ? 0 : 1,
     '@y_slots': x ? 1 : 0,
     '@gap': gap ?? 1,
+    // folded, a row of buttons hides behind a chevron until a person opens it (DS-23.70)
+    ...(folds ? { '@fold': true, '@fold_toggle': true } : {}),
     ...(align === 'end' ? { [x ? '@invert_x_direction' : '@invert_y_direction']: true } : {}),
-    '@children': Object.fromEntries(placed.map((item, index) => [`item_${String(index).padStart(2, '0')}`, cell(item, index)])),
+    '@children': Object.fromEntries(placed.map((item, index) => [`item_${String(index).padStart(2, '0')}`, { ...cell(item, index), ...(folds ? { '@width': itemWidth } : {}) }])),
   }
 }
 
-const stackCode: Code = (_set, all) => stack(array(all.get('@items')), text(all.get('@direction') ?? null) ?? 'x', all.get('@gap') ?? 1, text(all.get('@align') ?? null) ?? 'start')
+/** How wide a stack of items of a width is across, with its gaps: what it needs not to fold (DS-23.70). */
+const stackWidth = (count: number, itemWidth: number, gap: number): number => count * itemWidth + Math.max(count - 1, 0) * gap
+
+const stackCode: Code = (_set, all) => {
+  const width = all.get('@item_width')
+  return stack(array(all.get('@items')), text(all.get('@direction') ?? null) ?? 'x', all.get('@gap') ?? 1, text(all.get('@align') ?? null) ?? 'start', typeof width === 'number' ? width : null)
+}
+
+/** DS-26.19: how wide an option is in a widget's top line at most, its text cut past it; and the least of its title there. */
+const ACTION_WIDTH = 7
+const TITLE_WIDTH = 3
 
 const responsive = (dictionary: JsonObject): JsonObject => ({ '@extends': 'core:define-ui-responsive', 'core:area-threshold-dictionary': dictionary })
 
 /**
- * DS-26.19: a widget as a UI. On top, its name as a title input (DS-23.57), and its actions at the end of that line, or
- * below `sm` on a line of their own under it. Below, its content, the form of its fields by default, with the standard
+ * DS-26.19: a widget as a UI. On top, its name as a title input (DS-23.57), and its actions at the end of that line
+ * while they fit, else under it, in a row or one under another (DS-23.70). Below, its content, the form of its fields by default, with the standard
  * padding, filling the rest and scrolling down unless `@scroll_y` is false. From `md` the aside stands beside the
  * content, a third of the width, and below it under `md`.
  */
@@ -318,28 +336,33 @@ const widgetCode: Code = (_set, all) => {
       name: { '@order': 1, '@x_size': 0, ...(isObject(all.get('@title')) ? { content: all.get('@title') as Json } : { 'core:ui-title-input': { '@neuron': '${core:neuron-id()}' } }) },
     },
   }
-  const title = { ...heading, '@x_size': 0 }
-  const row: JsonObject = actions.length === 0 ? {} : { actions: { '@order': 1, '@align_y': 'center', actions: stack(actions, 'x', 0.5, 'end') } }
-  const top = (narrow: boolean): JsonObject =>
-    narrow && actions.length > 0
-      ? { '@padding': 'both', '@x_slots': 1, '@y_slots': 0, '@gap': 0.5, '@children': { title: { ...heading, '@height': 2 }, actions: { '@order': 1, '@height': 2, actions: stack(actions, 'x', 0.5, 'start') } } }
-      : { '@height': 3.5, '@padding': 'both', '@x_slots': 0, '@y_slots': 1, '@gap': 0.5, '@children': { title, ...row } }
-  const layout = (narrow: boolean, beside: boolean): JsonObject => ({
+  // mobile first (DS-23.70): its title and its options on one line while they fit, each 7 rem at most; else the options
+  // on a line of their own under the title, a flex that wraps them at its end, each its own width (DS-23.72)
+  const options: JsonObject = {
+    '@extends': 'core:ui-flex',
+    '@item_max_width': ACTION_WIDTH,
+    '@gap': 0.5,
+    '@align': 'end',
+    ...Object.fromEntries(actions.map((action, index) => [`option_${String(index).padStart(2, '0')}`, { ...(isObject(action) ? action : {}), '@order': index }])),
+  }
+  const row: JsonObject = actions.length === 0 ? {} : { actions: { '@order': 1, '@align_y': 'center', '@width': stackWidth(actions.length, ACTION_WIDTH, 0.5), actions: options } }
+  // 3.5 rem at least, which a core UI draws taller when it folds (core-ui.md UI-6.2)
+  const top = (): JsonObject => ({ '@height': 3.5, '@padding': 'both', '@x_slots': 0, '@y_slots': 1, '@gap': 0.5, '@fold': true, '@children': { title: { ...heading, '@x_size': 0, '@width': TITLE_WIDTH, '@height': 2 }, ...row } })
+  const layout = (beside: boolean): JsonObject => ({
     '@extends': 'core:ui-grid',
     '@x_slots': beside ? 3 : 1,
     '@y_slots': 0,
     '@gap': 0,
     '@fixed_children': { icons: iconSelector.cell },
     '@children': {
-      top: { ...top(narrow), ...(beside ? { '@x_size': 3 } : {}) },
+      top: { ...top(), ...(beside ? { '@x_size': 3 } : {}) },
       content: { '@order': 1, '@y_size': 0, '@scroll_y': scroll, '@padding': 'x', ...(beside ? { '@x_size': 2 } : {}), content },
       ...(aside === null ? {} : { aside: { '@order': 2, '@padding': 'x', ...(beside ? { '@x_size': 1, '@y_size': 0, '@scroll_y': scroll } : {}), aside } }),
     },
   })
   return responsive({
-    'core:area-threshold': layout(true, false),
-    'core:area-threshold-sm': layout(false, false),
-    ...(aside === null ? {} : { 'core:area-threshold-md': layout(false, true) }),
+    'core:area-threshold': layout(false),
+    ...(aside === null ? {} : { 'core:area-threshold-md': layout(true) }),
   })
 }
 
@@ -475,49 +498,52 @@ const panesCode: Code = (_set, all) => {
   const children = Object.fromEntries(ids.map((id, index) => [`pane_${index}`, { '@order': index, ...(count === 3 && index === 0 ? { '@x_size': 2 } : {}), 'core:ui': { '@of': id } }]))
   const panes = { '@x_slots': count === 1 ? 1 : 2, '@y_slots': count > 2 ? 2 : 1, '@gap': 0, '@resizable': count > 1, '@children': children }
   const sidebarHidden = (hidden: boolean): JsonObject => ({ '@extends': '@set_local()', '@neuron': '${core:neuron-id()}', '@values': { '@sidebar_hidden': hidden } })
-  const opens = (step: string, icon: string, text: string, label: string, order: number): JsonObject => ({ '@extends': 'core:ui-icon-button', '@order': order, '@icon': icon, '@text': text, '@label': label, '@click': { '@extends': step, neuron: '${favorite}' } })
-  const sidebar: JsonObject = {
-    '@padding': 'both',
-    '@x_slots': 1,
-    '@y_slots': 0,
-    '@gap': 0.75,
-    '@children': {
-      // the settings of this device (core-ui.md UI-2.2, UI-5.2), and the button that closes the sidebar at the end
-      head: {
-        '@height': 1.75,
-        '@x_slots': 0,
-        '@y_slots': 1,
-        '@gap': 0.5,
-        '@align_y': 'center',
-        '@children': {
-          zoom_out: { 'core:ui-zoom': { '@direction': 'out' } },
-          zoom_in: { '@order': 1, 'core:ui-zoom': { '@direction': 'in' } },
-          theme: { '@order': 2, 'core:ui-theme-switch': {} },
-          space: { '@order': 3, '@x_size': 0 },
-          close: { '@order': 4, 'core:ui-button': { '@icon': 'times', '@text': '', '@click': sidebarHidden(true) } },
-        },
-      },
-      // the favorites: a click opens one in the workspace in focus; its buttons, on a new tab or on a new pane
-      favorites: {
-        '@order': 1,
-        '@y_size': 0,
-        '@scroll_y': true,
-        'core:ui-grid-list': {
-          '@of': '${core:widget-favorites.core:list}',
-          '@each': 'favorite',
-          'core:ui-grid-row': {
-            '@click': { '@extends': 'open()', neuron: '${favorite}' },
-            // its icon, by what any neuron converts to (DS-23.58): a favorite need not be a widget, nor have an @icon
-            'core:ui-icon': { '@icon': '${favorite.core:icon()}', '@text': '' },
-            'core:ui-title-input': { '@order': 1, '@neuron': '${favorite.core:neuron-id()}', '@font_size': 0.75, '@font_weight': 'normal', '@disabled': true },
-            tab: opens('open_in_tab()', 'tab', '', 'Open in a new tab', 2),
-            pane: opens('open_in_pane()', 'pane', '+', 'Open in a new pane', 3),
+  const sidebarOf = (): JsonObject => {
+    const opening = (step: string): JsonObject => ({ '@extends': step, neuron: '${favorite}' })
+    const opens = (step: string, icon: string, text: string, label: string, order: number): JsonObject => ({ '@extends': 'core:ui-icon-button', '@order': order, '@icon': icon, '@text': text, '@label': label, '@click': opening(step) })
+    return {
+      '@padding': 'both',
+      '@x_slots': 1,
+      '@y_slots': 0,
+      '@gap': 0.75,
+      '@children': {
+        // the settings of this device (core-ui.md UI-2.2, UI-5.2), and the button that closes the sidebar at the end
+        head: {
+          '@height': 1.75,
+          '@x_slots': 0,
+          '@y_slots': 1,
+          '@gap': 0.5,
+          '@align_y': 'center',
+          '@children': {
+            zoom_out: { 'core:ui-zoom': { '@direction': 'out' } },
+            zoom_in: { '@order': 1, 'core:ui-zoom': { '@direction': 'in' } },
+            theme: { '@order': 2, 'core:ui-theme-switch': {} },
+            space: { '@order': 3, '@x_size': 0 },
+            close: { '@order': 4, 'core:ui-button': { '@icon': 'times', '@text': '', '@click': sidebarHidden(true) } },
           },
         },
+        // the favorites: a click opens one in the workspace in focus; its buttons, on a new tab or on a new pane
+        favorites: {
+          '@order': 1,
+          '@y_size': 0,
+          '@scroll_y': true,
+          'core:ui-grid-list': {
+            '@of': '${core:widget-favorites.core:list}',
+            '@each': 'favorite',
+            'core:ui-grid-row': {
+              '@click': opening('open()'),
+              // its icon, by what any neuron converts to (DS-23.58): a favorite need not be a widget, nor have an @icon
+              'core:ui-icon': { '@icon': '${favorite.core:icon()}', '@text': '' },
+              'core:ui-title-input': { '@order': 1, '@neuron': '${favorite.core:neuron-id()}', '@font_size': 0.75, '@font_weight': 'normal', '@disabled': true },
+              tab: opens('open_in_tab()', 'tab', '', 'Open in a new tab', 2),
+              pane: opens('open_in_pane()', 'pane', '+', 'Open in a new pane', 3),
+            },
+          },
+        },
+        // at the bottom, the cloud and its switch: on while the dataset is in a cluster; off, it starts one (core-ui.md UI-7.1)
+        cloud: { '@order': 2, '@height': 1.75, '@align_y': 'center', 'core:ui-cluster-switch': {} },
       },
-      // at the bottom, the cloud and its switch: on while the dataset is in a cluster; off, it starts one (core-ui.md UI-7.1)
-      cloud: { '@order': 2, '@height': 1.75, '@align_y': 'center', 'core:ui-cluster-switch': {} },
-    },
+    }
   }
   const menu: JsonObject = { '@extends': 'core:ui-button', '@icon': 'menu', '@text': '', '@click': sidebarHidden(false) }
   // below md, the line with the menu on top, and the panes below it, filling the rest
@@ -538,7 +564,7 @@ const panesCode: Code = (_set, all) => {
     '@children': { panes: { '@y_size': 0, ...panes } },
     '@fixed_children': { menu: { '@x': 0, '@y': 11, '@x_size': 2, '@y_size': 1, '@padding': 'both', '@align_x': 'start', '@align_y': 'end', open: menu } },
   }
-  const shown = { '@hidden': '${@sidebar_hidden}', '@background': '@surface', ...sidebar }
+  const shown: JsonObject = { '@hidden': '${@sidebar_hidden}', '@background': '@surface', ...sidebarOf() }
   // below md, the sidebar lies over all of the frame, a fixed child (DS-23.47)
   const narrow: JsonObject = { '@extends': 'core:ui-grid', ...main, '@fixed_children': { sidebar: { '@x': 0, '@y': 0, '@x_size': 0, '@y_size': 0, ...shown } } }
   // from md, it is a column of the frame, 16 rem, at the start: closed, it takes no space (DS-23.35)

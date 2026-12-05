@@ -291,7 +291,7 @@ type Built = { readonly element: Element } | { readonly leftOut: Refusal | null 
 const leftOut = (report: Refusal | null): Built => ({ leftOut: report })
 
 /** The attributes of a child of a grid that the grid holding it reads (DS-23.36, DS-23.49). */
-const PLACEMENT = new Set(['@order', '@hidden', '@x_size', '@y_size', '@width', '@height', '@x', '@y'])
+const PLACEMENT = new Set(['@order', '@hidden', '@x_size', '@y_size', '@width', '@fold_width', '@height', '@x', '@y'])
 
 class Stop extends Error {}
 
@@ -1287,11 +1287,34 @@ export class Elements {
     // the children of @children and @fixed_children, with what the calculator reads
     const placed = await this.placements(grids, 'grid', layers, thing, context, reports)
     const over = await this.placements(fixed, 'fixed', layers, thing, context, reports)
+    // DS-23.70: a grid that grows across and folds lays its children across at their widths while they and its gaps fit
+    // the width it is given; else across with each child that sets @fold_width at that width, while that fits; else one
+    // under another, each as wide as it. Its answer holds on the same side of those widths
+    let folded = false
+    if (attributes['@fold'] === true && columns === 0 && area.width.value !== null) {
+      const sum = (width: (one: (typeof placed)[number]) => unknown) => placed.reduce((total, one) => total + (typeof width(one) === 'number' ? (width(one) as number) : 0), 0) + gap * Math.max(placed.length - 1, 0)
+      const least = sum((one) => one.placement['@width'])
+      const narrow = sum((one) => one.placement['@fold_width'] ?? one.placement['@width'])
+      if (area.width.value >= least) this.holdWithin(context, 'width', area.width, least, null)
+      else if (narrow < least && area.width.value >= narrow) {
+        this.holdWithin(context, 'width', area.width, narrow, least)
+        // narrowed, a child that sets @fold_width is that wide, for the calculator and for what it holds, which may fold
+        for (const one of placed) {
+          const fold = one.placement['@fold_width']
+          if (typeof fold === 'number') (one.placement as Record<string, Json>)['@width'] = fold
+        }
+      } else {
+        folded = true
+        this.holdWithin(context, 'width', area.width, null, Math.min(narrow, least))
+      }
+    }
+    const inverted = attributes['@invert_x_direction'] === true
     const input = {
-      '@x_slots': columns,
-      '@y_slots': attributes['@y_slots'] as number,
-      '@invert_x_direction': attributes['@invert_x_direction'] === true,
-      '@invert_y_direction': attributes['@invert_y_direction'] === true,
+      '@x_slots': folded ? 1 : columns,
+      '@y_slots': folded ? 0 : (attributes['@y_slots'] as number),
+      // folded, an order read from the end across reads from the end down, so the children keep their order
+      '@invert_x_direction': folded ? false : inverted,
+      '@invert_y_direction': folded ? inverted : attributes['@invert_y_direction'] === true,
       '@x_fixed_slots': attributes['@x_fixed_slots'] as number,
       '@y_fixed_slots': attributes['@y_fixed_slots'] as number,
       '@children': Object.fromEntries(placed.map((one) => [one.name, pick(one.placement, ['@order', '@x_size', '@y_size', '@width', '@height']) as GridChildInput])),

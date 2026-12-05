@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { SPACING, type Cell, type Element } from '@minderal/core'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import ElementView from './ElementView.vue'
 
 /**
@@ -12,6 +12,63 @@ import ElementView from './ElementView.vue'
 const props = defineProps<{ element: Element }>()
 
 const layout = computed(() => props.element.layout)
+/** A grid that folds and did (dataset.md DS-23.70): one column, its children as wide as it. */
+const folded = computed(() => {
+  const tracks = layout.value?.x_tracks
+  return props.element.attributes['@fold'] === true && (tracks === 1 || (Array.isArray(tracks) && tracks.length === 1))
+})
+/**
+ * Folded with `@fold_toggle` (DS-23.70): its children behind a chevron, an icon button alone, closed at first; opened,
+ * one under another in a panel below it, over what follows. Whether it is open is UI state of this view, never written.
+ */
+const toggled = computed(() => folded.value && props.element.attributes['@fold_toggle'] === true)
+/** A row of buttons that folds, across: each its own width, at the end of its cell, so the row stands at the end of its line. */
+const buttonRow = computed(() => !folded.value && props.element.attributes['@fold_toggle'] === true)
+const unfolded = ref(false)
+/** The panel, drawn over the page so nothing around the chevron clips it, below it and aligned to its end. */
+const chevron = ref<HTMLButtonElement>()
+const menuPlace = ref<Record<string, string>>({})
+/** Where the panel is drawn: the view of the app, whose theme it takes (core-ui.md UI-2.3); the page while there is none. */
+const menuHost = ref<HTMLElement>()
+function placeMenu(): void {
+  const box = chevron.value?.getBoundingClientRect()
+  if (box === undefined) return
+  // as tall as its buttons, as wide as 18 rem but never past the window, and scrolling past the window's bottom
+  const right = Math.max(8, window.innerWidth - box.right)
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+  menuPlace.value = {
+    top: `${box.bottom + 4}px`,
+    right: `${right}px`,
+    width: `${Math.min(18 * rem, window.innerWidth - right - 8)}px`,
+    height: 'auto',
+    maxHeight: `${Math.max(0, window.innerHeight - box.bottom - 12)}px`,
+    overflowY: 'auto',
+  }
+}
+function toggleMenu(): void {
+  menuHost.value = (chevron.value?.closest('.app-view') as HTMLElement | null) ?? undefined
+  unfolded.value = !unfolded.value
+  if (unfolded.value) placeMenu()
+}
+/** A click elsewhere, Escape, or a run from one of its buttons closes it. */
+function outside(event: Event): void {
+  const target = event.target as Node | null
+  if (target !== null && (chevron.value?.contains(target) === true || menu.value?.contains(target) === true)) return
+  unfolded.value = false
+}
+function escape(event: KeyboardEvent): void {
+  if (event.key === 'Escape') unfolded.value = false
+}
+const menu = ref<HTMLElement>()
+watch(unfolded, (open) => {
+  for (const [name, listener] of [['pointerdown', outside], ['keydown', escape], ['resize', placeMenu]] as const) {
+    if (open) window.addEventListener(name, listener as EventListener)
+    else window.removeEventListener(name, listener as EventListener)
+  }
+})
+onBeforeUnmount(() => {
+  for (const [name, listener] of [['pointerdown', outside], ['keydown', escape], ['resize', placeMenu]] as const) window.removeEventListener(name, listener as EventListener)
+})
 const attributes = computed(() => props.element.attributes)
 const placed = computed(() => props.element.children.filter((child) => child.key !== null && layout.value?.children[child.key] !== undefined))
 /** The content: the one child the output gives no cells, which fills the grid. */
@@ -160,8 +217,12 @@ const overlayStyle = computed(() => ({
 </script>
 
 <template>
-  <div ref="frame" class="grid-frame" :data-grid="element.key ?? undefined" :style="frameStyle">
-    <div class="grid" :class="{ barless }" :style="gridStyle">
+  <div ref="frame" class="grid-frame" :class="{ folded, toggled, unfolded: toggled && unfolded, 'button-row': buttonRow }" :data-grid="element.key ?? undefined" :style="frameStyle">
+    <button v-if="toggled" ref="chevron" type="button" class="fold-toggle" :aria-expanded="unfolded" :aria-label="unfolded ? 'Hide' : 'Show more'" :title="unfolded ? 'Hide' : 'Show more'" @click.stop="toggleMenu">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" /></svg>
+    </button>
+    <Teleport :to="menuHost ?? 'body'" :disabled="!toggled">
+    <div v-show="!toggled || unfolded" ref="menu" class="grid" :class="{ barless, 'fold-menu': toggled }" :style="toggled ? { ...gridStyle, ...menuPlace } : gridStyle">
       <div v-if="content" class="cell content-cell" :class="{ 'grows-y': scrollY }">
         <ElementView :element="content" />
       </div>
@@ -169,6 +230,7 @@ const overlayStyle = computed(() => ({
         <ElementView :element="child" />
       </div>
     </div>
+    </Teleport>
     <div
       v-for="line in lines"
       :key="`${line.axis}${line.index}:${line.from}`"
@@ -192,6 +254,67 @@ const overlayStyle = computed(() => ({
 </template>
 
 <style scoped>
+/* folded behind a chevron (dataset.md DS-23.70): an icon button alone at the end of its cell, turned up while open;
+   opened, its children in a panel below it, aligned to its end, over what follows */
+.toggled {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.fold-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.25rem;
+  font-size: 1em;
+  line-height: 1;
+  color: var(--icon, var(--muted));
+  background: none;
+  border: none;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+.fold-menu {
+  position: fixed;
+  z-index: 3000;
+  padding: 0.5rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.15);
+}
+.fold-toggle:hover {
+  color: var(--icon-hover, var(--text));
+}
+.fold-toggle svg {
+  width: 1.1em;
+  height: 1.1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s;
+}
+.unfolded .fold-toggle svg {
+  transform: rotate(180deg);
+}
+/* folded (dataset.md DS-23.70): one under another, each button as wide as the column, its text centered; an item
+   stands in a grid of its own, so the button is further in */
+.folded > .grid > .cell :deep(.ui-button),
+.folded > .grid > .cell :deep(.invite),
+.folded > .grid > .cell :deep(.invite > .start),
+.fold-menu > .cell :deep(.ui-button),
+.fold-menu > .cell :deep(.invite),
+.fold-menu > .cell :deep(.invite > .start) {
+  width: 100%;
+}
+/* across, each button its own width, at the end of its cell: the row stands at the end of its line */
+.button-row > .grid > .cell :deep(.content-cell),
+.button-row > .grid > .cell :deep(.invite) {
+  display: flex;
+  justify-content: flex-end;
+}
 /* scrolls by touch, wheel or keys, with no scrollbar (dataset.md DS-23.46) */
 .grid.barless {
   scrollbar-width: none;
@@ -225,14 +348,12 @@ const overlayStyle = computed(() => ({
 /* a content that scrolls down has no limit down (dataset.md DS-23.46): a grid it is takes the height it needs, at
    least what the grid shows, so what is longer scrolls rather than squeezes */
 .grows-y > :deep(.element > .grid-frame) {
-  height: auto;
   min-height: 100%;
   display: flex;
   flex-direction: column;
 }
 .grows-y > :deep(.element > .grid-frame > .grid) {
   flex: 1 0 auto;
-  height: auto;
 }
 /* the lines a person drags between the columns and lines of a resizable grid: thin, wider to grab */
 .split-line {

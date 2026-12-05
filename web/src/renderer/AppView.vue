@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Core, HoldsFor, Json, Size, Theme, UiPart } from '@minderal/core'
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { rendererKey, settingsKey, spaceKey, useWatchedReads } from './context'
 import ElementView from './ElementView.vue'
 import { baseSize, doesNotFit, measure, sameSize, windowSetting, within } from './sizes'
@@ -163,6 +163,20 @@ watch(
   },
   { immediate: true },
 )
+/**
+ * UI-4.11: a favorite opened from the sidebar that lies over the whole frame, its fixed child, closes it once the open has
+ * run; the sidebar beside the main column stays open.
+ */
+function openedFromSidebar(event: MouseEvent): void {
+  const target = event.target instanceof Element ? event.target : null
+  if (target?.closest('[data-fixed="sidebar"] [data-cell="favorites"]') == null) return
+  void (async () => {
+    await nextTick()
+    while (runs.running.value) await new Promise((resolve) => setTimeout(resolve, 30))
+    await props.core.dataset.runStep(props.core.ui.appId, { '@extends': '@set_local()', '@neuron': props.core.ui.appId, '@values': { '@sidebar_hidden': true } })
+  })()
+}
+
 /** Whether the dataset is in a cluster, and the form that starts one while it is not (UI-7.1). */
 const clustered = ref(inCluster(props.core))
 const clusterForm = ref(false)
@@ -244,7 +258,7 @@ onBeforeUnmount(() => observer?.disconnect())
       <span v-if="runs.running.value" class="muted">Running…</span>
       <span v-else-if="runs.last.value" class="report" :class="{ failed: !runs.last.value.ok }">{{ describeRun(runs.last.value) }}</span>
     </div>
-    <div ref="stage" class="stage" :class="{ fixed: fixedWindow }" :style="stageStyle" :data-theme="theme?.id">
+    <div ref="stage" class="stage" :class="{ fixed: fixedWindow }" :style="stageStyle" :data-theme="theme?.id" @click.capture="openedFromSidebar">
       <ElementView v-if="part" :element="part.element" />
       <p v-if="failure" class="failure">{{ failure }}</p>
     </div>

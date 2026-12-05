@@ -13,7 +13,9 @@ import { runsStep, useRuns } from './runs'
  * A button (dataset.md DS-23.26). Only a person clicking runs its event (DS-23.24): opening a neuron writes
  * nothing; a step runs its function, and its report is shown (core-ui.md UI-4.7).
  */
-const props = defineProps<{ element: Element }>()
+const props = defineProps<{ element: Element; as?: string }>()
+/** A text button (dataset.md DS-23.71): its text alone, in the accent color, no border nor background. */
+const textOnly = computed(() => props.as === 'core:ui-text-button')
 const { openNeuron } = useRenderer()
 const runs = useRuns()
 const target = computed(() => opens(props.element.attributes['@click']))
@@ -32,7 +34,7 @@ function click(): void {
 <template>
   <button
     class="ui-button"
-    :class="severityClass(element.attributes['@severity'])"
+    :class="[severityClass(element.attributes['@severity']), { 'text-button': textOnly }]"
     :disabled="element.attributes['@disabled'] === true || !runnable || runs?.running.value === true"
     :aria-label="text === '' && icon ? ICON_LABELS[icon] ?? icon : undefined"
     :title="text === '' && icon ? ICON_LABELS[icon] ?? icon : undefined"
@@ -47,14 +49,27 @@ function click(): void {
 </template>
 
 <style scoped>
+/* a text button: its text alone, in the accent color; under the pointer, a faint ground */
+.ui-button.text-button {
+  background: none;
+  border-color: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
+.ui-button.text-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
 .ui-button {
   background: var(--surface);
   border: 1px solid currentColor;
   border-radius: 0.4375rem;
   font-size: 0.8125rem;
   padding: 0.1875rem 0.625rem;
-  /* a few words: one line, whole */
+  /* a few words, on one line; past the width its cell gives it, cut with an ellipsis (DS-23.70) */
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .glyph {
   vertical-align: -0.25em;

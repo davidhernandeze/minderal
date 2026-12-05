@@ -61,15 +61,22 @@ export const appDefinitions: readonly StoredNeuron[] = [
       '@dark_theme': { '@extends': 'core:theme', '@nullable': true },
     },
     '@functions': {
-      // DS-23.31: a neuron opened in the workspace in focus
-      open: { '@fields': { neuron: 'core:data-neuron-id' }, '@steps': [{ '@extends': '@navigate()', '@router': '${core:workspace-id}', '@neuron': '${neuron}' }] },
+      // DS-23.31: a neuron opened in the workspace in focus, its breadcrumb made anew from the home, traced to it (DS-29.11)
+      // whatever way the workspace went before
+      open: {
+        '@fields': { neuron: 'core:data-neuron-id' },
+        '@steps': [
+          { '@extends': '@navigate()', '@router': '${core:workspace-id}', '@neuron': null },
+          { '@extends': '@navigate()', '@router': '${core:workspace-id}', '@neuron': '${neuron}', '@trace': true },
+        ],
+      },
       // DS-23.31: a neuron opened on a new tab of the pane in focus, which is then the workspace in focus
       open_in_tab: {
         '@fields': { neuron: 'core:data-neuron-id' },
         '@steps': [
           { '@extends': 'core:pane-id.add_tab()' },
           { '@extends': '@set_local()', '@neuron': '${core:neuron-id()}', '@values': { 'core:workspace-id': '${core:pane-id.core:workspace-id}' } },
-          { '@extends': '@navigate()', '@router': '${core:workspace-id}', '@neuron': '${neuron}' },
+          { '@extends': '@navigate()', '@router': '${core:workspace-id}', '@neuron': '${neuron}', '@trace': true },
         ],
       },
       // DS-23.31: a neuron opened on a new pane, which is then in focus; with 4 already, in the workspace in focus
@@ -78,7 +85,7 @@ export const appDefinitions: readonly StoredNeuron[] = [
         '@steps': [
           { '@extends': 'add_pane()' },
           { '@extends': '@set_local()', '@neuron': '${core:neuron-id()}', '@values': { 'core:workspace-id': '${core:pane-id.core:workspace-id}' } },
-          { '@extends': '@navigate()', '@router': '${core:workspace-id}', '@neuron': '${neuron}' },
+          { '@extends': '@navigate()', '@router': '${core:workspace-id}', '@neuron': '${neuron}', '@trace': true },
         ],
       },
       // DS-29.16: one more pane, with one tab on the home, in focus; up to 4
