@@ -43,7 +43,9 @@ The web app works on one device. What comes next takes it across devices:
   `app.md` from a person's first click to what every copy holds.
 - **Agents, Phase B's benchmark** (`agents.md` §6): fifteen requests with deterministic acceptance checks, run
   through `../agents/mcp`, to set the numbers Phases C to E improve on.
-- **`POST /logout`** (CLI-3.3): it needs an `acl@2` contract with a logout operation, since contracts do not change.
+- **The control routes of CLI-3.3 the orchestrator does not have yet**: `POST /invitations`, `POST /sessions/renew`,
+  `GET /clusters/<id>`, `GET` and `DELETE /clusters/<id>/invitations`, and `POST /logout`, which needs an `acl@2`
+  contract with a logout operation, since contracts do not change.
 
 ## Coverage
 

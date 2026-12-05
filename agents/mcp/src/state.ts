@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 /** An orchestrator the server logged in to: never its password or tokens. */
@@ -33,16 +33,12 @@ interface StateFile {
   readonly current: string | null
 }
 
-/** A renewal token (30 days, CP-4.2) per orchestrator and cluster: the only secret kept on disk, in a file only its owner reads. */
-type TokensFile = Record<string, Record<string, { readonly renewal: string; readonly expires_at: string | null }>>
-
 /**
- * The server's files under its home: `state.json` (orchestrators, connections), `tokens.json` (renewal tokens,
- * mode 0600) and `home/`, the core's own home of every dataset it joined.
+ * The server's files under its home: `state.json` (orchestrators and connections, never a password or a token) and
+ * `home/`, the core's own home of every dataset it joined (where the core keeps each node's token).
  */
 export class Store {
   private state: StateFile = { version: 1, orchestrators: [], connections: [], current: null }
-  private tokens: TokensFile = {}
 
   private constructor(readonly home: string) {}
 
@@ -50,7 +46,8 @@ export class Store {
     await mkdir(join(home, 'home'), { recursive: true, mode: 0o700 })
     const store = new Store(home)
     store.state = { ...store.state, ...((await readJson<Partial<StateFile>>(join(home, 'state.json'))) ?? {}) } as StateFile
-    store.tokens = (await readJson<TokensFile>(join(home, 'tokens.json'))) ?? {}
+    // renewal tokens were kept here by earlier versions: sessions now live in memory only
+    await rm(join(home, 'tokens.json'), { force: true })
     return store
   }
 
@@ -92,26 +89,6 @@ export class Store {
     await this.saveState()
   }
 
-  renewal(url: string, cluster: string): string | undefined {
-    const kept = this.tokens[url]?.[cluster]
-    if (kept === undefined) return undefined
-    if (kept.expires_at !== null && Date.parse(kept.expires_at) < Date.now()) return undefined
-    return kept.renewal
-  }
-
-  /** The clusters of an orchestrator it holds a renewal token for. */
-  renewable(url: string): string[] {
-    return Object.keys(this.tokens[url] ?? {}).filter((cluster) => this.renewal(url, cluster) !== undefined)
-  }
-
-  async saveRenewal(url: string, cluster: string, renewal: string | null, expiresAt: string | null): Promise<void> {
-    const forUrl = { ...(this.tokens[url] ?? {}) }
-    if (renewal === null) delete forUrl[cluster]
-    else forUrl[cluster] = { renewal, expires_at: expiresAt }
-    this.tokens = { ...this.tokens, [url]: forUrl }
-    await writePrivate(join(this.home, 'tokens.json'), `${JSON.stringify(this.tokens, null, 2)}\n`)
-  }
-
   private async saveState(): Promise<void> {
     await writeAtomic(join(this.home, 'state.json'), `${JSON.stringify(this.state, null, 2)}\n`)
   }
@@ -130,10 +107,4 @@ async function writeAtomic(path: string, text: string, mode = 0o600): Promise<vo
   const temporary = `${path}.${process.pid}.tmp`
   await writeFile(temporary, text, { mode })
   await rename(temporary, path)
-}
-
-/** Writes a file only its owner can read, whatever the umask. */
-async function writePrivate(path: string, text: string): Promise<void> {
-  await writeAtomic(path, text, 0o600)
-  await chmod(path, 0o600)
 }

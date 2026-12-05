@@ -20,8 +20,8 @@ export async function temporary(prefix = 'minderal-mcp-test-'): Promise<string> 
   return dir
 }
 
-/** Starts `minderal orchestrator` from cli/, and gives its URL and operator token. */
-export async function orchestrator(): Promise<{ url: string; operator: string }> {
+/** Starts `minderal orchestrator` from cli/, and gives its URL and the dataset invitation it prints on its first start (CLI-2.2). */
+export async function orchestrator(): Promise<{ url: string; add: string }> {
   const dir = await temporary('minderal-mcp-orch-')
   const child = spawn(join(cli, 'node_modules/.bin/tsx'), [join(cli, 'src/main.ts'), 'orchestrator', '--data', dir, '--port', '0'], { cwd: cli })
   running.push(child)
@@ -29,14 +29,14 @@ export async function orchestrator(): Promise<{ url: string; operator: string }>
   child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()))
   child.stderr.on('data', (chunk: Buffer) => (out += chunk.toString()))
   const started = Date.now()
-  while (!(out.includes('url ') && out.includes('operator token'))) {
+  while (!(out.includes('url ') && out.includes('add a dataset'))) {
     if (child.exitCode !== null) throw new Error(`the orchestrator exited: ${out}`)
     if (Date.now() - started > 30_000) throw new Error(`the orchestrator did not start: ${out}`)
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
   await new Promise((resolve) => setTimeout(resolve, 150))
   const lines = new Map(out.trim().split('\n').map((line) => [line.slice(0, 16).trim(), line.slice(17).trim()] as [string, string]))
-  return { url: lines.get('url')!, operator: lines.get('operator token')!.replace('(shown once) ', '') }
+  return { url: lines.get('url')!, add: lines.get('add a dataset')! }
 }
 
 export interface Connected {

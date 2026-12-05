@@ -27,10 +27,9 @@ export class Context {
       const configured = this.config.orchestrator === null ? null : orchestratorUrl(this.config.orchestrator)
       const mine = configured === null || configured === url
       const profile = this.store.orchestrators.find((one) => one.url === url)
-      control = new Control(url, this.store, {
+      control = new Control(url, {
         username: mine ? (this.config.username ?? profile?.username ?? null) : (profile?.username ?? null),
         password: mine ? this.config.password : null,
-        operatorToken: mine ? this.config.operatorToken : null,
       })
       this.controls.set(url, control)
     }

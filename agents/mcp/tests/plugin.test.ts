@@ -87,7 +87,7 @@ describe('the plugin', () => {
     const transport = new StdioClientTransport({
       command: server.command === 'node' ? process.execPath : server.command,
       args: server.args.map((arg) => arg.replace('${CLAUDE_PLUGIN_ROOT}', copy)),
-      env: { PATH: process.env['PATH'] ?? '', HOME: await temporary(), MINDERAL_MCP_HOME: await temporary(), MINDERAL_ORCHESTRATOR: orch.url, MINDERAL_OPERATOR_TOKEN: orch.operator, MINDERAL_USERNAME: 'ana', MINDERAL_PASSWORD: 'ana-password-1', MINDERAL_MCP_READY_TIMEOUT_MS: '60000' },
+      env: { PATH: process.env['PATH'] ?? '', HOME: await temporary(), MINDERAL_MCP_HOME: await temporary(), MINDERAL_ORCHESTRATOR: orch.url, MINDERAL_USERNAME: 'ana', MINDERAL_PASSWORD: 'ana-password-1', MINDERAL_MCP_READY_TIMEOUT_MS: '60000' },
       stderr: 'pipe',
     })
     const client = new Client({ name: 'plugin-smoke', version: '0' })
@@ -101,7 +101,7 @@ describe('the plugin', () => {
         return JSON.parse(text) as Record<string, any>
       }
       expect((await call('kit', { topic: 'overview' }))['text']).toMatch(/bundle_check/)
-      const created = await call('dataset_create', { name: 'smoke' })
+      const created = await call('dataset_create', { invitation: orch.add, name: 'smoke' })
       expect(created['connection']).toMatchObject({ copy: true })
       const applied = await call('bundle_apply', { bundle: (await call('kit', { topic: 'cookbook', recipe: 'notes-list' }))['ops'] })
       expect(applied).toMatchObject({ applied: true })

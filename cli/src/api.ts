@@ -94,7 +94,7 @@ export class ControlApi {
       if (id !== this.state.id) throw new ApiError(404, 'not_found', 'No orchestrator here')
       const token = bearer(request.headers.authorization)
       const [first, cluster, ...rest] = path
-      if (first === 'clusters' && cluster !== undefined && this.host !== undefined && isProtocol(rest) && !(await this.isClusterInfo(cluster, rest, token, request))) {
+      if (first === 'clusters' && cluster !== undefined && this.host !== undefined && isProtocol(rest)) {
         await this.protocol(cluster, rest, token, url.searchParams, request, response)
         return
       }
@@ -118,12 +118,6 @@ export class ControlApi {
       const invitation = await this.state.invitation(second)
       if (invitation === undefined) throw new ApiError(404, 'not_found', 'No such invitation, or it was used or expired')
       return send(response, 200, invitation)
-    }
-    // POST /invitations: a dataset invitation, made by the operator (CLI-2.2, CLI-3.3)
-    if (first === 'invitations' && second === undefined && method === 'POST') {
-      this.operator(token)
-      const invitation = await this.state.invite('add', null, { maker: 'operator' })
-      return send(response, 201, { url: `${this.base}/${this.state.id}?add=${invitation}`, token: invitation })
     }
     const host = this.host
     if (first === 'clusters' && second === undefined && method === 'GET') {
@@ -150,16 +144,6 @@ export class ControlApi {
         if (sessions.length === 0) throw new ApiError(403, 'not_permitted', 'Wrong username or password')
         return send(response, 200, { sessions })
       }
-      // POST /sessions/renew: a renewal token gives a new session and renewal token for its cluster (CP-4.2)
-      if (first === 'sessions' && second === 'renew' && rest.length === 0 && method === 'POST') {
-        if (token === undefined) throw new ApiError(401, 'unauthorized', 'A renewal token is needed')
-        const request_ = { op: 'renew' as const, renewal: token }
-        for (const cluster of host.ids()) {
-          const answer = await host.acl(cluster, request_).catch(() => undefined)
-          if (answer !== undefined) return send(response, 200, { cluster, ...answer })
-        }
-        throw new ApiError(403, 'not_permitted', 'That renewal token is not valid')
-      }
       if (first === 'clusters' && second !== undefined && host.has(second)) return this.clusterRoute(host, second, method, rest, token, request, response)
     }
     if (first === 'rules' && second === undefined) {
@@ -179,42 +163,12 @@ export class ControlApi {
   private async clusterRoute(host: ClusterHost, cluster: string, method: string, path: readonly string[], token: string | undefined, request: IncomingMessage, response: ServerResponse): Promise<void> {
     const [what, which, more] = path
     const invitationUrl = (kind: string, invitation: string) => `${this.base}/${this.state.id}?${kind}=${invitation}`
-    // GET /clusters/<id>: the cluster, for the operator or a session of it (CLI-3.3)
-    if (what === undefined && method === 'GET') {
-      const caller = this.state.isOperator(token) ? { operator: true } : await host.session(cluster, token)
-      const record = host.record(cluster)
-      return send(response, 200, {
-        cluster,
-        endpoint: host.endpointUrl(cluster),
-        created_at: record.created_at,
-        main_node_copy: record.main_node_copy,
-        rules: { max_nodes_per_user: record.max_nodes_per_user },
-        caller,
-      })
-    }
-    // GET /clusters/<id>/invitations: what an admin sees of the live invitations, or the caller's own device links
-    if (what === 'invitations' && which === undefined && method === 'GET') {
-      const caller = await host.session(cluster, token)
-      const live = await this.state.invitations(cluster)
-      const seen = caller.roles.includes('admin') ? live : live.filter((one) => one.kind === 'link' && (one.maker ?? one.owner) === caller.user)
-      return send(response, 200, { invitations: seen })
-    }
-    // DELETE /clusters/<id>/invitations/<invitation>: an admin, or the user who made it, ends it before it is used
-    if (what === 'invitations' && which !== undefined && more === undefined && method === 'DELETE') {
-      const caller = await host.session(cluster, token)
-      const live = (await this.state.invitations(cluster)).find((one) => one.id === which)
-      if (live === undefined) throw new ApiError(404, 'not_found', 'No live invitation with that id')
-      if (!caller.roles.includes('admin') && (live.maker ?? live.owner) !== caller.user) throw new ApiError(403, 'not_permitted', 'Only an admin or its maker ends an invitation')
-      const ended = await this.state.endInvitation(cluster, which)
-      if (ended === undefined) throw new ApiError(404, 'not_found', 'No live invitation with that id')
-      return send(response, 200, { invitation: ended })
-    }
     // a user invitation, made by an admin, who chooses the roles it gives (CLI-5.2)
     if (what === 'users' && which === 'invite' && more === undefined && method === 'POST') {
-      const admin = await host.admin(cluster, token)
+      await host.admin(cluster, token)
       const body = record(await readJson(request).catch(() => ({})))
       const roles = Array.isArray(body['roles']) ? body['roles'].filter((role): role is string => typeof role === 'string') : []
-      const invitation = await this.state.invite('invite', cluster, { maker: admin.user })
+      const invitation = await this.state.invite('invite', cluster)
       await host.acl(cluster, { op: 'invite', as: token!, invitation, roles })
       return send(response, 201, { url: invitationUrl('invite', invitation), token: invitation })
     }
@@ -241,7 +195,7 @@ export class ControlApi {
     if (what === 'link' && which === undefined && method === 'POST') {
       const caller = await host.session(cluster, token)
       if (host.ownedBy(cluster, caller.user) >= host.record(cluster).max_nodes_per_user) throw new ApiError(403, 'not_permitted', 'You own as many nodes as you may')
-      const invitation = await this.state.invite('link', cluster, { owner: caller.user, maker: caller.user })
+      const invitation = await this.state.invite('link', cluster, { owner: caller.user })
       return send(response, 201, { url: invitationUrl('link', invitation), token: invitation })
     }
     // a dataset invitation, made by an admin of a cluster where the operator lets admins make them (CLI-2.5, CLI-5.2)
@@ -253,8 +207,8 @@ export class ControlApi {
     }
     // a trusted-node invitation, made by an admin (CLI-5.2, CLI-5.4)
     if (what === 'trusted-nodes' && which === 'invite' && more === undefined && method === 'POST') {
-      const admin = await host.admin(cluster, token)
-      const invitation = await this.state.invite('trust', cluster, { maker: admin.user })
+      await host.admin(cluster, token)
+      const invitation = await this.state.invite('trust', cluster)
       return send(response, 201, { url: invitationUrl('trust', invitation), token: invitation })
     }
     // spawning a local node, by an admin (`spawn@1`)
@@ -329,15 +283,6 @@ export class ControlApi {
       if (named !== undefined && named !== node) throw new ApiError(403, 'not_permitted', 'A node speaks for itself alone')
     }
     await host.forward(cluster, request, response, path, query)
-  }
-
-  /**
-   * `GET /clusters/<id>` is both the CouchDB root of the cluster protocol and the control route of the cluster
-   * (CLI-3.3). A node's token asks the first; any other token the second.
-   */
-  private async isClusterInfo(cluster: string, rest: readonly string[], token: string | undefined, request: IncomingMessage): Promise<boolean> {
-    if (rest.length !== 0 || request.method !== 'GET' || token === undefined || !this.host!.has(cluster)) return false
-    return (await this.host!.nodeOf(cluster, token)) === undefined
   }
 
   /** Only the operator calls this route (CLI-2.5). */

@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
@@ -69,11 +69,12 @@ describe('the server without an orchestrator', () => {
     }
   })
 
-  it('keeps renewal tokens in a file only its owner reads', async () => {
+  it('keeps no token on disk: renewal tokens an earlier version kept are removed, and state.json is its owner\'s alone', async () => {
     const home = await temporary()
+    await writeFile(join(home, 'tokens.json'), '{"http://127.0.0.1:1/x":{"c1":{"renewal":"old-renewal","expires_at":null}}}', { mode: 0o600 })
     const store = await Store.open(home)
-    await store.saveRenewal('http://127.0.0.1:1/x', 'c1', 'secret-renewal', null)
-    expect((await stat(join(home, 'tokens.json'))).mode & 0o777).toBe(0o600)
-    expect((await Store.open(home)).renewal('http://127.0.0.1:1/x', 'c1')).toBe('secret-renewal')
+    await expect(stat(join(home, 'tokens.json'))).rejects.toMatchObject({ code: 'ENOENT' })
+    await store.saveProfile({ url: 'http://127.0.0.1:1/x', username: 'ana' })
+    expect((await stat(join(home, 'state.json'))).mode & 0o777).toBe(0o600)
   })
 })

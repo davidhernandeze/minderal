@@ -1,15 +1,14 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-/** How the server runs: from its arguments and environment. Passwords and the operator token stay in memory only. */
+/** How the server runs: from its arguments and environment. The password stays in memory only. */
 export interface Config {
-  /** Where it keeps its core home, connections and renewal tokens (MINDERAL_MCP_HOME). */
+  /** Where it keeps its core home and its connections (MINDERAL_MCP_HOME). */
   readonly home: string
   /** The default orchestrator, `<base>/<orchestrator id>` (MINDERAL_ORCHESTRATOR). */
   readonly orchestrator: string | null
   readonly username: string | null
   readonly password: string | null
-  readonly operatorToken: string | null
   /** Only the tools that read (--read-only, MINDERAL_MCP_READ_ONLY=1). */
   readonly readOnly: boolean
   /** Serve Streamable HTTP on this port of 127.0.0.1 instead of stdio (--http <port>). */
@@ -39,7 +38,6 @@ export function configFrom(argv: readonly string[], env: NodeJS.ProcessEnv): Con
     username: given(env['MINDERAL_USERNAME']),
     // a password is taken as given: spaces at either end may be part of it
     password: env['MINDERAL_PASSWORD'] === undefined || env['MINDERAL_PASSWORD'] === '' ? null : env['MINDERAL_PASSWORD'],
-    operatorToken: given(env['MINDERAL_OPERATOR_TOKEN']),
     readOnly: flag('--read-only') || truthy(env['MINDERAL_MCP_READ_ONLY']),
     http,
     readyTimeoutMs: Number(given(env['MINDERAL_MCP_READY_TIMEOUT_MS']) ?? 30_000),

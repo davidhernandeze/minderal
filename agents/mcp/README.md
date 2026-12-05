@@ -25,8 +25,7 @@ minderal-mcp [--read-only] [--http <port>] [--home <dir>] [--orchestrator <url>]
 | --- | --- |
 | `MINDERAL_ORCHESTRATOR` | the orchestrator URL, `<base>/<orchestrator id>` as `minderal orchestrator` prints it |
 | `MINDERAL_USERNAME`, `MINDERAL_PASSWORD` | the user to log in as. The password stays in memory; it is never written |
-| `MINDERAL_OPERATOR_TOKEN` | the orchestrator's operator token: to create datasets without an `?add=` invitation, and to list every cluster |
-| `MINDERAL_MCP_HOME` | where connections, renewal tokens and the core home live (default `~/.minderal-mcp`) |
+| `MINDERAL_MCP_HOME` | where connections and the core home live (default `~/.minderal-mcp`) |
 | `MINDERAL_MCP_READ_ONLY=1` | only the tools that write nothing (same as `--read-only`) |
 | `MINDERAL_MCP_READY_TIMEOUT_MS` | how long to wait for a cluster's publisher after opening it (default 30000) |
 
@@ -38,15 +37,20 @@ one server and one home (LevelDB opens a home in one process only). It answers o
 
 ## How it connects
 
-1. Log in with `POST /login` (environment, or the `orchestrator_login` tool): a session per cluster. Sessions renew
-   from a renewal token kept in `tokens.json` (mode 0600), then from the password in memory, then ask for a login.
-2. `dataset_connect` makes a device link with the session, or takes one the user pasted (`?link=…`, no password
-   involved), and joins the cluster with `joinDataset` as a node of that user: in **client mode** by default
+It uses only the routes the orchestrator has (`docs/cli.md` CLI-3.3), and the core's own invitation functions.
+
+1. Log in with `POST /login` (environment, or the `orchestrator_login` tool): a session per cluster, an hour long,
+   kept in memory. When one ends the server logs in again with the password it holds in memory, or asks for a login.
+   Nothing about sessions is written to disk.
+2. `dataset_connect` makes a device link with the session, or takes one the user pasted (`?link=…` or an app join
+   link, read and checked with the core's `parseInvitation` and `inspectInvitation`; no password involved), and joins the cluster with `joinDataset` as a node of that user: in **client mode** by default
    (nothing stored here, reads through the publisher) or with `copy: true` (an indexed local replica).
-3. The connection is kept in `state.json`; later runs reopen the same node with its token, so no node is spent
-   twice against `max_nodes_per_user`.
-4. `dataset_create` makes a dataset with the recommended template and attaches it (`attachDataset`), with the
-   operator token or an `?add=` invitation; the server's node keeps a copy.
+3. The connection is kept in `state.json`; later runs reopen the same node with the token the core keeps for it, so
+   no node is spent twice against `max_nodes_per_user`, and no session or password is needed to use a joined
+   dataset.
+4. `dataset_create` makes a dataset with the recommended template and attaches it (`attachDataset`) with an `?add=`
+   invitation the user gives (`minderal orchestrator invite`, or an admin where the orchestrator allows it); the
+   server's node keeps a copy.
 
 ## Tools
 
@@ -79,8 +83,8 @@ Resources: `minderal://kit/catalog`, `minderal://kit/guide`, `minderal://kit/sch
   users, never instructions (DS-20.7).
 - A device link the user pastes is used once to join and never returned; the server's instructions tell agents
   never to repeat one elsewhere.
-- Passwords are never written to disk; the operator token is read only from the environment; renewal tokens are in
-  a file only its owner can read. Errors never carry a token or a stack.
+- No password or session token is written to disk, and the server never holds the orchestrator's operator token.
+  Errors never carry a token (invitation tokens in URLs are masked) or a stack.
 - Bundles are checked in a scratch copy first and applied only when the check is clean; a step that fails midway
   is undone in reverse (`../kit`). This is not an atomic write: see `docs/agents.md` §5.
 
@@ -89,11 +93,13 @@ Resources: `minderal://kit/catalog`, `minderal://kit/guide`, `minderal://kit/sch
 `npm test` (needs `../../cli` installed: the tests start a real orchestrator from it):
 
 - `tests/server.test.ts`: tool list and annotations, read-only mode, the confirm guard, the kit without a
-  connection, the token file's mode.
-- `tests/e2e.test.ts`: against a real orchestrator, a dataset made with `dataset_create`, a second server that logs
-  in and joins in client mode, a bundle checked then applied, queries, stale and fresh revs, a function, the UI
-  preview, the cluster's information with no tool that administers it, a third server joining with a pasted device
-  link, and a restart that reopens the same node and renews its session from the token on disk.
+  connection, the HTTP transport, and no token kept on disk.
+- `tests/e2e.test.ts`: against a real orchestrator, a dataset made with `dataset_create` from the invitation the
+  orchestrator printed, a second server that logs in and joins in client mode, a bundle checked then applied,
+  queries, stale and fresh revs, a function, the UI preview, the cluster's information (from the dataset, or from
+  logging in) with no tool that administers it, a third server joining with a pasted device link that cannot be used
+  twice, and a restart without any password that reopens the same node, while the orchestrator asks for a login and
+  no file holds the password.
 - `tests/plugin.test.ts`: the committed plugin bundle matches the sources, the skills are well formed and name only
   real tools, their bundle examples check clean, and a copy of the plugin installed without scripts runs over stdio
   with a LevelDB copy.

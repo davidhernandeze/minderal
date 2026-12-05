@@ -1,12 +1,12 @@
 import { ControlError, ToolError } from './errors.js'
-import type { Store } from './state.js'
 
-/** A session of one cluster (CP-4.2): an hour long; its renewal token, 30 days, is kept by the Store. */
+/** A session of one cluster (CP-4.2): an hour long, kept in memory only. */
 interface Session {
   readonly token: string
   readonly expiresAt: number
 }
 
+/** What logging in says about the user in one cluster (`POST /login`). */
 export interface LoginAnswer {
   readonly cluster: string
   readonly user: string
@@ -20,52 +20,43 @@ export interface InvitationMade {
   readonly token: string
 }
 
-export interface ClusterInfo {
-  readonly cluster: string
-  readonly endpoint: string
-  readonly created_at: string | null
-  readonly main_node_copy: boolean
-  readonly rules: { readonly max_nodes_per_user: number }
-  readonly caller: { readonly operator: true } | { readonly user: string; readonly username: string; readonly roles: readonly string[] }
-}
+/** Every route it calls takes a session of the cluster. */
+type Auth = { readonly cluster: string }
 
-type Auth = 'none' | 'operator' | { readonly cluster: string } | { readonly token: string }
-
-const RENEW_BEFORE_MS = 60_000
+const REPLACE_BEFORE_MS = 60_000
 
 /**
- * The control API of one orchestrator (cli.md §3). Sessions are kept in memory per cluster; one about to expire is
- * renewed with the stored renewal token, and when that fails the user is logged in again with the password the server
- * holds in memory. Nothing here writes a password or a session token to disk.
+ * The control API of one orchestrator (cli.md §3), only the routes the orchestrator has: `POST /login`,
+ * `GET /clusters` and `POST /clusters/<id>/link`. Sessions are kept in memory per cluster; one about to end is replaced
+ * by logging in again with the password the server holds in memory, or the caller is asked to log in. Nothing here is
+ * written to disk.
  */
 export class Control {
   private readonly sessions = new Map<string, Session>()
+  private readonly members = new Map<string, LoginAnswer>()
   private username: string | null
   private password: string | null
 
   constructor(
     readonly url: string,
-    private readonly store: Store,
-    credentials: { readonly username: string | null; readonly password: string | null; readonly operatorToken: string | null },
+    credentials: { readonly username: string | null; readonly password: string | null },
   ) {
     this.username = credentials.username
     this.password = credentials.password
-    this.operatorToken = credentials.operatorToken
-  }
-
-  private readonly operatorToken: string | null
-
-  get hasOperator(): boolean {
-    return this.operatorToken !== null
   }
 
   get user(): string | null {
     return this.username
   }
 
-  /** Clusters it holds a session or a renewal token for. */
+  /** Clusters it holds a session for. */
   knownClusters(): string[] {
-    return [...new Set([...this.sessions.keys(), ...this.store.renewable(this.url)])]
+    return [...this.sessions.keys()]
+  }
+
+  /** The user and roles the last login gave in a cluster, if it gave one. */
+  membership(cluster: string): LoginAnswer | undefined {
+    return this.members.get(cluster)
   }
 
   /** The cluster's endpoint, as joinDataset takes it (`<base>/<orchestrator id>/clusters/<id>`). */
@@ -77,61 +68,33 @@ export class Control {
 
   /** POST /login: a session for each cluster where the username and password are valid. Keeps the password in memory. */
   async login(username: string, password: string): Promise<LoginAnswer[]> {
-    const answer = (await this.raw('POST', '/login', { token: null, body: { username, password } })) as { sessions: (LoginAnswer & { token: string; renewal: string })[] }
+    const answer = (await this.raw('POST', '/login', { token: null, body: { username, password } })) as { sessions: (LoginAnswer & { token: string; renewal?: string })[] }
     this.username = username
     this.password = password
-    for (const session of answer.sessions) await this.keep(session.cluster, session.token, session.renewal, session.expires_at)
-    return answer.sessions.map(({ token: _t, renewal: _r, ...rest }) => rest)
+    const members = answer.sessions.map(({ token: _t, renewal: _r, ...rest }) => rest)
+    for (const session of answer.sessions) this.sessions.set(session.cluster, { token: session.token, expiresAt: Date.parse(session.expires_at) || Date.now() + 3_600_000 })
+    for (const member of members) this.members.set(member.cluster, member)
+    return members
   }
 
-  /** A session token of a cluster: cached, renewed, or from logging in again. */
+  /** A session token of a cluster: the one held, or one from logging in again with the password held in memory. */
   async session(cluster: string): Promise<string> {
-    const cached = this.sessions.get(cluster)
-    if (cached !== undefined && cached.expiresAt - RENEW_BEFORE_MS > Date.now()) return cached.token
+    const held = this.sessions.get(cluster)
+    if (held !== undefined && held.expiresAt - REPLACE_BEFORE_MS > Date.now()) return held.token
     this.sessions.delete(cluster)
-    const renewal = this.store.renewal(this.url, cluster)
-    if (renewal !== undefined) {
-      try {
-        const renewed = (await this.raw('POST', '/sessions/renew', { token: renewal })) as { cluster: string; token: string; renewal: string; expires_at: string }
-        await this.keep(renewed.cluster, renewed.token, renewed.renewal, renewed.expires_at)
-        if (renewed.cluster === cluster) return renewed.token
-      } catch (error) {
-        if (!(error instanceof ControlError) || (error.status !== 401 && error.status !== 403)) throw error
-        await this.store.saveRenewal(this.url, cluster, null, null)
-      }
-    }
     if (this.username !== null && this.password !== null) {
       const sessions = await this.login(this.username, this.password)
-      const kept = this.sessions.get(cluster)
-      if (kept !== undefined) return kept.token
+      const made = this.sessions.get(cluster)
+      if (made !== undefined) return made.token
       if (!sessions.some((one) => one.cluster === cluster)) throw new ToolError('no_session', `${this.username} has no account in cluster ${cluster} at ${this.url}.`)
     }
     throw new ToolError('login_needed', `No session for cluster ${cluster} at ${this.url}: call orchestrator_login, or set MINDERAL_USERNAME and MINDERAL_PASSWORD for the server.`)
   }
 
-  private async keep(cluster: string, token: string, renewal: string, expiresAt: string): Promise<void> {
-    this.sessions.set(cluster, { token, expiresAt: Date.parse(expiresAt) || Date.now() + 3_600_000 })
-    await this.store.saveRenewal(this.url, cluster, renewal, new Date(Date.now() + 30 * 24 * 3_600_000).toISOString())
-  }
-
   // ---- routes (CLI-3.3)
 
-  info(): Promise<{ orchestrator: string }> {
-    return this.call('GET', '/', 'none') as Promise<{ orchestrator: string }>
-  }
-
-  /** POST /invitations/<token>: what an invitation is for, without using it. */
-  describeInvitation(token: string): Promise<{ kind: string; cluster: string | null }> {
-    return this.call('POST', `/invitations/${encodeURIComponent(token)}`, 'none') as Promise<{ kind: string; cluster: string | null }>
-  }
-
-  datasetInvitation(): Promise<InvitationMade> {
-    return this.call('POST', '/invitations', 'operator') as Promise<InvitationMade>
-  }
-
-  /** GET /clusters: every cluster for the operator; those of its sessions otherwise. */
+  /** GET /clusters: the clusters open to the user, through each of its sessions; it logs in first when it holds none. */
   async clusters(): Promise<string[]> {
-    if (this.operatorToken !== null) return ((await this.call('GET', '/clusters', 'operator')) as { clusters: string[] }).clusters
     if (this.knownClusters().length === 0) {
       if (this.username === null || this.password === null) throw new ToolError('login_needed', `Not logged in to ${this.url}: call orchestrator_login, or set MINDERAL_USERNAME and MINDERAL_PASSWORD for the server.`)
       await this.login(this.username, this.password)
@@ -147,23 +110,20 @@ export class Control {
     return [...seen]
   }
 
-  cluster(cluster: string): Promise<ClusterInfo> {
-    return this.call('GET', `/clusters/${cluster}`, this.operatorToken !== null && !this.knownClusters().includes(cluster) ? 'operator' : { cluster }) as Promise<ClusterInfo>
-  }
-
+  /** POST /clusters/<id>/link: a device link, for a node of the logged-in user. */
   deviceLink(cluster: string): Promise<InvitationMade> {
     return this.call('POST', `/clusters/${cluster}/link`, { cluster }) as Promise<InvitationMade>
   }
 
   // ---- transport
 
-  /** A call with an auth kind; a session refused with 401 is renewed (or logged in again) and the call tried once more. */
+  /** A call with an auth kind; a session refused with 401 is replaced (by logging in again) and the call tried once more. */
   async call(method: string, path: string, auth: Auth, body?: unknown): Promise<unknown> {
     const token = await this.tokenFor(auth)
     try {
       return await this.raw(method, path, { token, body })
     } catch (error) {
-      if (error instanceof ControlError && error.status === 401 && typeof auth === 'object' && 'cluster' in auth) {
+      if (error instanceof ControlError && error.status === 401) {
         this.sessions.delete(auth.cluster)
         return this.raw(method, path, { token: await this.session(auth.cluster), body })
       }
@@ -171,13 +131,7 @@ export class Control {
     }
   }
 
-  private async tokenFor(auth: Auth): Promise<string | null> {
-    if (auth === 'none') return null
-    if (auth === 'operator') {
-      if (this.operatorToken === null) throw new ToolError('operator_needed', `This needs the operator token of ${this.url}: set MINDERAL_OPERATOR_TOKEN for the server (it is shown once when the orchestrator first starts).`)
-      return this.operatorToken
-    }
-    if ('token' in auth) return auth.token
+  private tokenFor(auth: Auth): Promise<string> {
     return this.session(auth.cluster)
   }
 

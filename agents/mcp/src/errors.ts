@@ -28,6 +28,15 @@ export class ControlError extends Error {
 
 /** What an agent is told about an error: a code, a message, and what to do. Never a stack, never a token. */
 export function describeError(error: unknown, home: string): Record<string, unknown> {
+  return JSON.parse(withoutTokens(JSON.stringify(described(error, home)))) as Record<string, unknown>
+}
+
+/** Text with the invitation tokens of any URL in it replaced, as the core's errors name the URLs they called. */
+export function withoutTokens(text: string): string {
+  return text.replace(/\/invitations\/[A-Za-z0-9._~%-]+/g, '/invitations/<token>').replace(/([?&#](?:add|invite|link|trust)=)[A-Za-z0-9._~%-]+/g, '$1<token>')
+}
+
+function described(error: unknown, home: string): Record<string, unknown> {
   if (error instanceof ToolError) return { error: error.code, message: error.message, ...error.details }
   if (error instanceof NeuronRefusedError) {
     const refusals = error.refusals.map((refusal) => explainRefusal(refusal))

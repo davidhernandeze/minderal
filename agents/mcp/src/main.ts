@@ -15,8 +15,7 @@ Environment:
   MINDERAL_ORCHESTRATOR     the orchestrator URL (<base>/<orchestrator id>)
   MINDERAL_USERNAME         the user to log in as
   MINDERAL_PASSWORD         their password (kept in memory only)
-  MINDERAL_OPERATOR_TOKEN   the operator token, to create datasets and list every cluster
-  MINDERAL_MCP_HOME         where connections and renewal tokens are kept (default ~/.minderal-mcp)
+  MINDERAL_MCP_HOME         where connections and the joined datasets are kept (default ~/.minderal-mcp)
   MINDERAL_MCP_READ_ONLY=1  only the tools that write nothing
 `
 

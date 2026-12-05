@@ -21,26 +21,10 @@ interface InvitationRecord extends InvitationTerms {
   readonly used_at: string | null
 }
 
-/**
- * What an invitation gives beyond its kind: the owner of a linked device, whether a trusted node is the main one, and
- * who made it (a user's id, or `operator`), for the list of live invitations (CLI-3.3).
- */
+/** What an invitation gives beyond its kind: the owner of a linked device, whether a trusted node is the main one. */
 export interface InvitationTerms {
   readonly owner?: string
   readonly main?: boolean
-  readonly maker?: string
-}
-
-/** A live invitation as listed (CLI-3.3, CLI-5.1): named by its id, never by its token. */
-export interface InvitationSummary {
-  /** The first 16 hexadecimal digits of its hash (CLI-5.1). */
-  readonly id: string
-  readonly kind: InvitationKind
-  readonly cluster: string | null
-  readonly maker: string | null
-  readonly owner: string | null
-  readonly made_at: string
-  readonly expires_at: string
 }
 
 /** A live invitation, as the orchestrator reads it. */
@@ -190,25 +174,6 @@ export class OrchestratorState {
     return { kind: record.kind, cluster: record.cluster, ...(record.owner === undefined ? {} : { owner: record.owner }), ...(record.main === undefined ? {} : { main: record.main }) }
   }
 
-  /** CLI-3.3: the live invitations of a cluster (`null`: dataset invitations), each by its id, never its token. */
-  async invitations(cluster: string | null): Promise<InvitationSummary[]> {
-    const found = await this.database.allDocs({ startkey: 'invitation:', endkey: 'invitation:\uffff', include_docs: true })
-    return found.rows
-      .map((row) => row.doc as unknown as InvitationRecord)
-      .filter((record) => record.cluster === cluster && record.used_at === null && Date.parse(record.expires_at) > this.now())
-      .map(summaryOf)
-  }
-
-  /** CLI-3.3: ends a live invitation before it is used, by its id; gives what it ended, or undefined for none. */
-  async endInvitation(cluster: string | null, id: string): Promise<InvitationSummary | undefined> {
-    if (!/^[0-9a-f]{16}$/.test(id)) return undefined
-    const found = await this.database.allDocs({ startkey: `invitation:${id}`, endkey: `invitation:${id}\uffff`, include_docs: true })
-    const record = found.rows.map((row) => row.doc as unknown as InvitationRecord).find((one) => one.cluster === cluster && one.used_at === null && Date.parse(one.expires_at) > this.now())
-    if (record === undefined) return undefined
-    await this.database.remove(record._id, record._rev!)
-    return summaryOf(record)
-  }
-
   /** The clusters it hosts. */
   async clusters(): Promise<ClusterRecord[]> {
     const found = await this.database.allDocs({ startkey: 'cluster:', endkey: 'cluster:\uffff', include_docs: true })
@@ -300,17 +265,5 @@ export class OrchestratorState {
   private async save(record: OrchestratorRecord): Promise<void> {
     const { rev } = await this.database.put(record)
     this.record = { ...record, _rev: rev }
-  }
-}
-
-function summaryOf(record: InvitationRecord): InvitationSummary {
-  return {
-    id: record._id.slice('invitation:'.length, 'invitation:'.length + 16),
-    kind: record.kind,
-    cluster: record.cluster,
-    maker: record.maker ?? null,
-    owner: record.owner ?? null,
-    made_at: record.made_at,
-    expires_at: record.expires_at,
   }
 }

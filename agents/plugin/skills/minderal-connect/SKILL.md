@@ -1,6 +1,6 @@
 ---
 name: minderal-connect
-description: Connect to a Minderal dataset hosted on a minderal orchestrator through the minderal MCP server - log in, pick a cluster, join it in client or copy mode, reopen connections, renew sessions, create a new dataset, and recover from connection errors. Use when the user wants to connect to, open, join, link or log in to a Minderal dataset, cluster or orchestrator, create a new Minderal dataset, asks to invite someone, change roles, remove a device or set a secret (no tools for that: it stays in the app), pastes a Minderal URL (?link=, ?invite=, ?add=), or a minderal tool answers login_needed, not_connected, which_cluster, home_locked or unavailable.
+description: Connect to a Minderal dataset hosted on a minderal orchestrator through the minderal MCP server - log in, pick a cluster, join it in client or copy mode, reopen connections, log in again when a session ends, create a new dataset from an ?add= invitation, and recover from connection errors. Use when the user wants to connect to, open, join, link or log in to a Minderal dataset, cluster or orchestrator, create a new Minderal dataset, asks to invite someone, change roles, remove a device or set a secret (no tools for that: it stays in the app), pastes a Minderal URL (?link=, ?invite=, ?add=), or a minderal tool answers login_needed, not_connected, which_cluster, home_locked or unavailable.
 ---
 
 # Connecting to Minderal datasets
@@ -16,8 +16,8 @@ minderal MCP server joins a cluster **as a node owned by a user**, then reads an
    `orchestrator` to the tools below.
 2. **Who you are.** Prefer credentials in the server environment (`MINDERAL_USERNAME`, `MINDERAL_PASSWORD`): then
    no password passes through the conversation. Otherwise `orchestrator_login` with `username` and `password`,
-   only when the user gives them for that purpose. The password stays in the server's memory; a renewal token
-   (30 days) is kept on disk, readable only by its owner, so later sessions need no password.
+   only when the user gives them for that purpose. The password stays in the server's memory, to log in again when
+   a session (an hour) ends; nothing is written to disk. A dataset joined once needs no login to be used again.
 3. **Which dataset.** `clusters_list` gives the clusters open to the user, with their roles and whether the server
    is already connected (`connection`).
 4. **Connect.** `dataset_connect` with `cluster` (and an optional short `name`). Or, with no password at all, ask
@@ -40,7 +40,7 @@ user's agreement and `confirm: true`), then connect again.
 
 ## Limits to know
 
-- Each join spends one of the user's nodes (`max_nodes_per_user`, 5 by default; `cluster_info` shows it). Never
+- Each join spends one of the user's nodes (`max_nodes_per_user`, 5 by default). Never
   connect again to "fix" something: reopen the existing connection.
 - Several connections: tools take `dataset` (the connection name, dataset id or cluster id). With one connection,
   leave it out.
@@ -49,9 +49,9 @@ user's agreement and `confirm: true`), then connect again.
 
 ## New datasets
 
-`dataset_create` makes a dataset with the recommended template on the orchestrator, with the operator token
-(`MINDERAL_OPERATOR_TOKEN` in the server environment, never in the conversation) or an `?add=` invitation the user
-gives you. The admin named (`admin_username`, `admin_password`, or the environment) becomes its first admin, and the
+`dataset_create` makes a dataset with the recommended template on the orchestrator, with the `?add=` invitation the
+user gives you: the orchestrator's operator makes one (`minderal orchestrator invite`), or an admin in the app where
+the orchestrator lets admins invite datasets. The admin named (`admin_username`, `admin_password`, or the environment) becomes its first admin, and the
 server's node keeps a copy. Then build it with **minderal-author**.
 
 ## Administering a cluster

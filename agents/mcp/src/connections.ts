@@ -1,7 +1,7 @@
-import { attachDataset, createDataset, joinDataset, openDataset, type Core } from '@minderal/core'
+import { attachDataset, createDataset, inspectInvitation, invitationUrl, joinDataset, openDataset, parseInvitation, type Core, type Invitation } from '@minderal/core'
 import { orchestratorUrl, type Config } from './config.js'
 import type { Control } from './control.js'
-import { ToolError } from './errors.js'
+import { ToolError, withoutTokens } from './errors.js'
 import type { Connection, Store } from './state.js'
 
 /** The name this server's nodes go by in a cluster's node list. */
@@ -94,15 +94,15 @@ export class Connections {
     let token: string | undefined
     let cluster = request.cluster
     if (request.link !== undefined) {
-      const url = new URL(request.link.includes('#/join?') ? request.link.replace('#/join?', '?') : request.link)
-      const fromApp = url.searchParams.get('orchestrator')
-      orchestrator = orchestratorUrl(fromApp ?? `${url.origin}${url.pathname}`)
-      token = url.searchParams.get('link') ?? undefined
-      if (token === undefined) {
-        const kind = ['invite', 'trust', 'add'].find((one) => url.searchParams.has(one))
+      // an orchestrator's URL or an app's join link (app.md APP-7.1), read and asked about as the core does
+      const invitation = parseInvitation(request.link)
+      if (invitation?.kind !== 'link') {
+        const kind = invitation?.kind
         throw new ToolError('not_a_device_link', kind === undefined ? 'That is no invitation URL: a device link ends in ?link=<token>.' : `That is a ${kind} invitation, not a device link (?link=). ${kind === 'invite' ? 'Create the user first (the person does it in the app), then make a device link.' : kind === 'add' ? 'Use dataset_create with it.' : 'Trusted-node invitations are for `minderal node` only (CLI-5.4).'}`)
       }
-      const described = await this.control(orchestrator).describeInvitation(token)
+      orchestrator = orchestratorUrl(invitation.orchestrator)
+      token = invitation.token
+      const described = await inspect(invitation)
       if (described.kind !== 'link' || described.cluster === null) throw new ToolError('not_a_device_link', `That invitation is a ${described.kind} invitation, not a device link.`)
       cluster = described.cluster
     }
@@ -144,11 +144,14 @@ export class Connections {
 
   /**
    * Makes a dataset (with the recommended template, DS-28.6) and attaches it to the orchestrator (cli.md §6) with a
-   * dataset invitation: the operator's, or one given. The admin it names becomes the first admin, and owns this node.
+   * dataset invitation the user gives: the operator makes one (`minderal orchestrator invite`), or an admin where the
+   * orchestrator lets admins (CLI-2.5). The admin it names becomes the first admin, and owns this node.
    */
-  async create(request: { readonly orchestrator?: string; readonly invitation?: string; readonly admin: { readonly username: string; readonly password: string }; readonly name?: string }): Promise<Opened> {
-    const control = this.control(request.invitation === undefined ? request.orchestrator : orchestratorUrl(request.invitation))
-    const invitation = request.invitation ?? (await control.datasetInvitation()).url
+  async create(request: { readonly invitation: string; readonly admin: { readonly username: string; readonly password: string }; readonly name?: string }): Promise<Opened> {
+    const parsed = parseInvitation(request.invitation)
+    if (parsed?.kind !== 'add') throw new ToolError('not_a_dataset_invitation', parsed === undefined ? 'That is no invitation URL: a dataset invitation ends in ?add=<token>.' : `That is a ${parsed.kind} invitation, not a dataset invitation (?add=).`)
+    const control = this.control(parsed.orchestrator)
+    const invitation = invitationUrl(parsed)
     const made = await createDataset({ home: this.store.coreHome, name: NODE_NAME })
     let member: Core
     try {
@@ -171,7 +174,7 @@ export class Connections {
     }
     await this.store.saveConnection(connection)
     this.open.set(connection.name, member)
-    // a session in the new cluster, for clusters_list and cluster_info
+    // a session in the new cluster, for clusters_list
     await control.login(request.admin.username, request.admin.password).catch(() => undefined)
     return { connection, core: member }
   }
@@ -220,4 +223,16 @@ async function waitFor(condition: () => boolean, timeoutMs: number): Promise<boo
     await new Promise((resolve) => setTimeout(resolve, 150))
   }
   return true
+}
+
+/** What an invitation is for (cli.md CLI-3.3), asked without using it; its token never reaches an error. */
+async function inspect(invitation: Invitation): Promise<{ readonly kind: string; readonly cluster: string | null }> {
+  let described: Awaited<ReturnType<typeof inspectInvitation>>
+  try {
+    described = await inspectInvitation(invitation)
+  } catch (error) {
+    throw new ToolError('network', withoutTokens(`Could not read the invitation at ${invitation.orchestrator}: ${(error as Error).message}`))
+  }
+  if (described === undefined) throw new ToolError('invitation_used', 'That invitation was used or has expired: ask the user for a new one.')
+  return described
 }
