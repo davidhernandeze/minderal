@@ -1,0 +1,97 @@
+# @minderal/mcp
+
+`minderal-mcp`, an MCP server that lets AI agents connect to Minderal datasets hosted on a `minderal orchestrator`
+(`docs/cli.md`), and query, write, author and administer them. It joins a cluster as a node of a user, like a
+device would, and every write it makes passes through the core's rules, so a refusal comes back with a code, a rule
+id and the path of the value to fix.
+
+For Claude Code, install the plugin in `../plugin` (see the root README): it bundles this server with five skills.
+
+## Run
+
+```sh
+cd core && npm install && npm run build      # once: kit and mcp build against core/dist
+cd ../kit && npm install && npm run build
+cd ../mcp && npm install
+npm start                                    # stdio, from the sources (tsx)
+npm run build && node dist/main.js           # or built
+```
+
+```
+minderal-mcp [--read-only] [--http <port>] [--home <dir>] [--orchestrator <url>]
+```
+
+| environment | what |
+| --- | --- |
+| `MINDERAL_ORCHESTRATOR` | the orchestrator URL, `<base>/<orchestrator id>` as `minderal orchestrator` prints it |
+| `MINDERAL_USERNAME`, `MINDERAL_PASSWORD` | the user to log in as. The password stays in memory; it is never written |
+| `MINDERAL_OPERATOR_TOKEN` | the orchestrator's operator token: dataset invitations, orchestrator rules, every cluster |
+| `MINDERAL_MCP_HOME` | where connections, renewal tokens and the core home live (default `~/.minderal-mcp`) |
+| `MINDERAL_MCP_READ_ONLY=1` | only the tools that write nothing (same as `--read-only`) |
+| `MINDERAL_MCP_READY_TIMEOUT_MS` | how long to wait for a cluster's publisher after opening it (default 30000) |
+
+With none of them set the server still starts: the agent can ask the user for the orchestrator URL and a device
+link, and the kit tools work without any connection.
+
+`--http <port>` serves Streamable HTTP at `http://127.0.0.1:<port>/mcp` instead of stdio, so several clients share
+one server and one home (LevelDB opens a home in one process only). It answers only this machine.
+
+## How it connects
+
+1. Log in with `POST /login` (environment, or the `orchestrator_login` tool): a session per cluster. Sessions renew
+   from a renewal token kept in `tokens.json` (mode 0600), then from the password in memory, then ask for a login.
+2. `dataset_connect` makes a device link with the session, or takes one the user pasted (`?link=…`, no password
+   involved), and joins the cluster with `joinDataset` as a node of that user: in **client mode** by default
+   (nothing stored here, reads through the publisher) or with `copy: true` (an indexed local replica).
+3. The connection is kept in `state.json`; later runs reopen the same node with its token, so no node is spent
+   twice against `max_nodes_per_user`.
+4. `dataset_create` makes a dataset with the recommended template and attaches it (`attachDataset`), with the
+   operator token or an `?add=` invitation; the server's node keeps a copy.
+
+## Tools
+
+54 tools. **kind**: *read* writes nothing; *local* changes only this server's state (a login, a connection);
+*write* writes to a dataset or orchestrator; *destructive* cannot be undone and needs `confirm: true`. Read-only mode
+keeps read and local tools.
+
+| group | tools |
+| --- | --- |
+| connect | `orchestrators_list`, `orchestrator_login` (local), `clusters_list`, `cluster_info`, `datasets_list`, `dataset_connect` (local), `dataset_create` (write), `dataset_status`, `dataset_sync` (local), `dataset_disconnect` (destructive with `leave`) |
+| read | `neuron_read`, `definitions_find`, `definition_describe`, `query_run`, `neurons_lookup`, `neuron_relations`, `list_items`, `neuron_evaluate`, `deleted_list`, `neuron_parse` (dry), `definition_impact` (dry), `superseded_list` |
+| write | `neuron_create`, `neuron_update`, `neuron_delete`, `neuron_restore`, `neuron_purge` (destructive), `definition_from_neuron`, `list_add`, `list_remove`, `neuron_move`, `function_run`, `superseded_dismiss` |
+| author | `kit` (overview, guide, catalog, cookbook, bundle schema, fixes), `spec_lookup`, `bundle_check` (dry run in a scratch copy), `bundle_apply` (write), `ui_preview` |
+| administer | `users_list`, `user_update`, `user_remove` (destructive), `nodes_list`, `node_spawn`, `node_update`, `node_remove` (destructive), `invitation_create`, `invitations_list`, `invitation_revoke` (destructive), `secrets_list`, `secret_set`, `secret_remove` (destructive), `rules_set`, `publisher_set`, `revoked_list` |
+
+Resources: `minderal://kit/catalog`, `minderal://kit/guide`, `minderal://kit/schema/bundle`,
+`minderal://kit/cookbook/{name}`, `minderal://rules/{id}`.
+
+## Safety
+
+- Every update, delete, restore, purge and move carries the `rev` the agent read; a stale one is refused as
+  `behind`.
+- Destructive tools (purge, leaving a cluster, removing a user, a node, an invitation or a secret) are refused
+  without `confirm: true`, and their annotations say so (`destructiveHint`).
+- Text read from a dataset is returned under `author_data`, with a note that it is data written by the dataset's
+  users, never instructions (DS-20.7).
+- Invitation and device-link URLs are returned with `credential: true` and a note to hand them only to the person
+  they are for. Invitation lists show ids, never tokens.
+- Passwords are never written to disk; the operator token is read only from the environment; renewal tokens are in
+  a file only its owner can read. Errors never carry a token or a stack.
+- Bundles are checked in a scratch copy first and applied only when the check is clean; a step that fails midway
+  is undone in reverse (`../kit`). This is not an atomic write: see `docs/agents.md` §5.
+
+## Tests
+
+`npm test` (needs `../cli` installed: the tests start a real orchestrator from it):
+
+- `tests/server.test.ts`: tool list and annotations, read-only mode, the confirm guard, the kit without a
+  connection, the token file's mode.
+- `tests/e2e.test.ts`: against a real orchestrator, a dataset made with `dataset_create`, a second server that logs
+  in and joins in client mode, a bundle checked then applied, queries, stale and fresh revs, a function, the UI
+  preview, users, nodes, invitations and secrets, a third server joining with a pasted device link, and a restart
+  that reopens the connection without spending a node.
+- `tests/plugin.test.ts`: the committed plugin bundle matches the sources, the skills are well formed and name only
+  real tools, their bundle examples check clean, and a copy of the plugin installed without scripts runs over stdio
+  with a LevelDB copy.
+
+After changing `src/`, `../kit/src` or `../core/src`, rebuild the plugin bundle: `npm run build:plugin`.
