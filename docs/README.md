@@ -30,6 +30,8 @@ never reused.
 - `../web`, Minderal in a browser: one dataset kept on the device, drawn by the web renderer (`core-ui.md`). It is
   the renderer's home and its tests.
 - `../cli`, the program of `cli.md`.
+- `../kit`, the authoring kit of `agents.md` (Phase A), and `../mcp`, its MCP server for agents on datasets of an
+  orchestrator, packaged with skills as a Claude Code plugin in `../plugin`.
 
 ## Next
 
@@ -39,6 +41,9 @@ The web app works on one device. What comes next takes it across devices:
   screens of `app.md`, on the rules `cluster.md` and `cli.md` already give the core and the CLI.
 - **End-to-end tests**: the app driven in a browser against a running CLI orchestrator and its nodes, each flow of
   `app.md` from a person's first click to what every copy holds.
+- **Agents, Phase B's benchmark** (`agents.md` §6): fifteen requests with deterministic acceptance checks, run
+  through `../mcp`, to set the numbers Phases C to E improve on.
+- **`POST /logout`** (CLI-3.3): it needs an `acl@2` contract with a logout operation, since contracts do not change.
 
 ## Coverage
 

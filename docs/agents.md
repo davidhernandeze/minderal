@@ -6,7 +6,9 @@ and adds no rules. Rule ids cited here are those of
 `dataset.md` on 2026-11-29. The kit described below cites rules through generated data, never
 through ids written by hand (see Risks).
 
-Status: proposal.
+Status: proposal. Phase A is built in `../kit` (bundle compiler, scratch dry run, lints, catalog, rule index,
+cookbook), and of Phase B the MCP server (`../mcp`) and the Claude Code skills (`../plugin`); the benchmark, and
+Phases C to E, are not built. Apply is checked, then sequential with compensation: §5 is still a proposal.
 
 ## 1. What the concepts say about the task
 
