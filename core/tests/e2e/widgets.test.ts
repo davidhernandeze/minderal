@@ -459,6 +459,7 @@ describe('dataset.md DS-23.68, DS-23.69, DS-28.11, DS-28.12, DS-28.13: values to
       ['user', '+ User'],
       ['admin', '+ Admin'],
       ['dataset', '+ Dataset'],
+      ['node', '+ Node'],
     ])
     const content = all(wide).find((one) => one.ui === 'core:ui-grid' && one.children.some((child) => child.key === 'graph') && one.children.some((child) => child.key === 'users'))!
     expect(content.layout?.children).toMatchObject({ cards: { x: 0, x_span: 1 }, graph: { x: 1, x_span: 2 }, users: { x: 3, x_span: 1 } })

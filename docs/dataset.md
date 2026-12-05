@@ -3946,7 +3946,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-node-status` | `core:ui` | `@node`: `core:data-neuron-id`?, a `core:node` | no | whether that node is online, since when, and whether it publishes, from the channel (`core-ui.md` UI-7.2) |
   | `core:ui-readonly` | `core:ui` | `@label`, `@field`: `core:string`?; `@neuron`: `core:data-neuron-id`?; `@count_of`: `core:def-id`?; `@value`, which the core sets | no | one value, read, never edited (DS-23.68) |
   | `core:ui-graph` | `core:ui` | `@center`: `core:data-neuron-id`?; `@nodes_of`: `core:def-id`?; `@presence`: `core:boolean`, `false`; `@graph`, which the core sets | no | neurons as a graph around a center (DS-23.69) |
-  | `core:ui-invite` | `core:ui` | `@target`: `user`, `admin` or `dataset`, `user`; `@text`: `core:string`? | no | an invitation made through the orchestrator's API with the password of this node's user (`core-ui.md` UI-7.3) |
+  | `core:ui-invite` | `core:ui` | `@target`: `user`, `admin`, `dataset` or `node`, `user`; `@text`: `core:string`? | no | an invitation made through the orchestrator's API with the password of this node's user (`core-ui.md` UI-7.3) |
   | `core:ui-input` | `core:ui` | `@placeholder`: `core:string`, nullable (DS-23.61); `@value`: `core:primitive`?; `@disabled`: `core:boolean`, `false` | no | the context for editing |
   | `core:ui-text-input` | `core:ui-input` | | no | a box to write in |
   | `core:ui-text-area` | `core:ui-input` | | no | text of many lines, with no box, filling where it stands (DS-23.60) |
@@ -5406,8 +5406,8 @@ extend them.
   (DS-23.69), which fills its content.
 - **DS-28.13** `core:widget-cluster`, named `Cluster`, its `@icon` `cluster`, is the cluster of the dataset. It holds
   `core:cluster`, `core:widget-graph` and `core:list`, its cards, each a `core:widget-readonly`, keyed by their types.
-  Its `core:ui` is `core:define-ui-widget` with no `+ Field`; its actions are three `core:ui-invite`s, `+ User`,
-  `+ Admin` and `+ Dataset` (`core-ui.md` UI-7.3); its content, below `md`, its graph, 16 rem tall, then its cards and
+  Its `core:ui` is `core:define-ui-widget` with no `+ Field`; its actions are four `core:ui-invite`s, `+ User`,
+  `+ Admin`, `+ Dataset` and `+ Node` (`core-ui.md` UI-7.3); its content, below `md`, its graph, 16 rem tall, then its cards and
   then its users, one under another, and from `md` its cards, its graph, twice as wide, and its users side by side.
   Its cards and its graph show what its `core:widget-graph` and its cards say, with `@presence`; its users are a
   `core:ui-grid-list` of the `core:user` neurons by `username`, each a row of the `person` icon, the username and

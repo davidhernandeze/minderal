@@ -118,7 +118,8 @@ trust and publishing are `cluster.md`; tokens, invitations and the control API a
 - **APP-8.2** A user makes a device link; an admin also makes user and admin invitations, dataset invitations where
   the operator lets admins (CLI-2.5), and trusted-node invitations. Each is made through the orchestrator's API alone,
   with the password of the user who owns this node, asked each time (`core-ui.md` UI-7.3, `makeInvitation`), and is
-  shown once, as this app's join link to copy, never written to the dataset.
+  shown once, never written to the dataset: as this app's join link to copy, or for a trusted node as the command that
+  starts it with the CLI (`nodeCommand`, CLI-7.1).
 
 ## §9 The cluster
 

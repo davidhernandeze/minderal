@@ -43,7 +43,7 @@ describe('core-ui.md UI-7.2, UI-7.3: a node\'s status, and invitations', () => {
     expect(own).toBeDefined()
     const kind = await core.dataset.create('core:widget', {
       '@name': 'Admin',
-      '@to': { 'core:ui': { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@children': { status: { '@height': 2, 'core:ui-node-status': { '@node': own } }, invite: { '@order': 1, '@height': 2, 'core:ui-invite': { '@target': 'user' } } } } },
+      '@to': { 'core:ui': { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@children': { status: { '@height': 2, 'core:ui-node-status': { '@node': own } }, invite: { '@order': 1, '@height': 2, 'core:ui-invite': { '@target': 'user' } }, node: { '@order': 2, '@height': 2, 'core:ui-invite': { '@target': 'node' } } } } },
     }, { as: 'definition' })
     const page = await core.dataset.create(kind.id, {})
     await core.ui.app({ width: 80, height: 40 })
@@ -60,7 +60,7 @@ describe('core-ui.md UI-7.2, UI-7.3: a node\'s status, and invitations', () => {
     expect(host.querySelector('.node-status')?.getAttribute('data-online')).toBe('true')
     expect(host.querySelector('.node-status .label')?.textContent).toMatch(/^Online/)
     // the invitation: the password asked, a wrong one refused and nothing made
-    ;(host.querySelector('.invite .start') as HTMLButtonElement).click()
+    ;(host.querySelector('[data-key="invite"] .invite .start') as HTMLButtonElement).click()
     await until(() => document.activeElement?.getAttribute('name') === 'password')
     // a modal over the whole panel of the workspace, as a modal is (DS-23.63)
     const modal = host.querySelector('.invite-modal') as HTMLElement
@@ -82,6 +82,17 @@ describe('core-ui.md UI-7.2, UI-7.3: a node\'s status, and invitations', () => {
     // Done closes it
     ;([...host.querySelectorAll<HTMLButtonElement>('.invite-modal .actions button')].find((one) => one.textContent?.trim() === 'Done'))!.click()
     await until(() => host.querySelector('.invite-modal') === null)
+    // a trusted node: the command that starts the node of the CLI with its invitation (cli.md CLI-7.1)
+    ;(host.querySelector('[data-key="node"] .invite .start') as HTMLButtonElement).click()
+    await until(() => document.activeElement?.getAttribute('name') === 'password')
+    expect(host.querySelector('.invite-modal .title')?.textContent).toBe('Connect a trusted node')
+    await userEvent.keyboard('ana-password-1{Enter}')
+    await until(() => host.querySelector('.invite-modal .command') !== null, 30_000)
+    const command = (host.querySelector('.invite-modal .command') as HTMLTextAreaElement).value
+    const match = /^minderal node --orchestrator (\S+) --cluster (\S+) --token=(\S+)$/.exec(command)
+    expect(match?.[2]).toBe(inject('joinCluster'))
+    expect(await inspectInvitation({ orchestrator: match![1]!, kind: 'trust', token: match![3]! })).toEqual({ kind: 'trust', cluster: inject('joinCluster') })
+    expect([...host.querySelectorAll('.invite-modal .actions button')].map((one) => one.textContent?.trim())).toContain('Copy the command')
   })
 
   it('dataset.md DS-28.13: the cluster widget its main node made: its cards, its nodes as a graph around the cluster with their status, its users, and the invitations', { timeout: 120_000 }, async () => {
@@ -115,7 +126,7 @@ describe('core-ui.md UI-7.2, UI-7.3: a node\'s status, and invitations', () => {
     await until(() => host.textContent?.includes('ana') === true, 30_000)
     expect(host.textContent).toContain('admin')
     // the invitations it offers
-    expect([...host.querySelectorAll('.invite .start')].map((one) => one.textContent?.trim()).sort()).toEqual(['+ Admin', '+ Dataset', '+ User'])
+    expect([...host.querySelectorAll('.invite .start')].map((one) => one.textContent?.trim()).sort()).toEqual(['+ Admin', '+ Dataset', '+ Node', '+ User'])
     // nothing in it refused
     expect(host.querySelector('.generic')).toBeNull()
   })

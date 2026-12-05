@@ -1,6 +1,7 @@
-import { DatasetManager, joinLink, makeInvitation, nodeUser, parseInvitation } from '@minderal/core'
+import { spawn } from 'node:child_process'
+import { DatasetManager, joinLink, makeInvitation, nodeCommand, nodeUser, parseInvitation } from '@minderal/core'
 import { afterAll, afterEach, describe, expect, it } from 'vitest'
-import { attached, call, cleanUp, data, login, orchestrator } from './support.js'
+import { attached, call, cleanUp, data, login, main, orchestrator, root, running, slowly, tsx } from './support.js'
 
 /**
  * Joining from an invitation, as an app does (app.md §7): a device's manager of its datasets reads a join link, and
@@ -110,6 +111,27 @@ describe('dataset.md DS-28.13: the cluster widget its main node makes', () => {
     expect(items[1]).toBe(widget)
     // its name by default, and its icon
     expect((await ana.dataset.represent(widget!, 'core:icon')).ok).toBe(true)
+  })
+})
+
+describe('cli.md CLI-5.4, CLI-7.1, app.md APP-8.2: connecting a trusted node', () => {
+  it('an admin makes a trusted-node invitation with their password; the command it gives starts a node of the CLI that joins as trusted', { timeout: 180_000 }, async () => {
+    const { ana, cluster } = await attached()
+    await expect.poll(async () => nodeUser(ana), { timeout: 30_000 }).toBe('ana')
+    const invitation = await makeInvitation(ana, 'node', 'ana-password-1')
+    expect(invitation.kind).toBe('trust')
+    const command = nodeCommand(invitation, cluster)
+    expect(command).toBe(`minderal node --orchestrator ${invitation.orchestrator} --cluster ${cluster} --token=${invitation.token}`)
+    // the command as it is given, run where the node lives: its own data, and a name to find it by
+    const [program, ...args] = command.split(' ')
+    expect(program).toBe('minderal')
+    const node = spawn(tsx, [main, ...args, '--name', 'server-3', '--data', await data()], { cwd: root })
+    running.push(node)
+    await expect.poll(() => ana.cluster.nodes.find((one) => one.name === 'server-3')?.trusted, slowly).toBe(true)
+    const id = ana.cluster.nodes.find((one) => one.name === 'server-3')!.id
+    await expect.poll(() => ana.cluster.isOnline(id), slowly).toBe(true)
+    // a wrong password makes none
+    await expect(makeInvitation(ana, 'node', 'not her password')).rejects.toThrow(/log in/)
   })
 })
 

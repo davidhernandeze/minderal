@@ -30,6 +30,7 @@ describe('public API', () => {
       'invitationUrl',
       'joinLink',
       'makeInvitation',
+      'nodeCommand',
       'nodeUser',
       'parseInvitation',
       'capabilities',

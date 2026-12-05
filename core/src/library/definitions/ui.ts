@@ -214,7 +214,7 @@ export const uiDefinitions: readonly StoredNeuron[] = [
     _id: 'core:ui-invite',
     '@extends': 'core:ui',
     '@description': 'Makes an invitation through the orchestrator, asking for the password of the user who owns this node.',
-    '@fields': { '@target': { '@extends': 'core:string', '@options': ['user', 'admin', 'dataset'], '@default': 'user' }, '@text': nullable('core:string', { '@max': 100 }) },
+    '@fields': { '@target': { '@extends': 'core:string', '@options': ['user', 'admin', 'dataset', 'node'], '@default': 'user' }, '@text': nullable('core:string', { '@max': 100 }) },
   },
   {
     _id: 'core:ui-input',

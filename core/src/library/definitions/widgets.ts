@@ -266,6 +266,7 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
           { '@extends': 'core:ui-invite', '@target': 'user', '@text': '+ User' },
           { '@extends': 'core:ui-invite', '@target': 'admin', '@text': '+ Admin' },
           { '@extends': 'core:ui-invite', '@target': 'dataset', '@text': '+ Dataset' },
+          { '@extends': 'core:ui-invite', '@target': 'node', '@text': '+ Node' },
         ],
         '@content': {
           '@extends': 'core:define-ui-responsive',
@@ -282,9 +283,7 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
                   '@order': 1,
                   'core:ui-grid-list': {
                     '@of': '${core:list}',
-                    'core:ui-grid-row': {
-                      value: { '@extends': 'core:ui-readonly', '@label': '${@name}', '@neuron': '${of.core:neuron-id()}', '@field': '${field}', '@count_of': '${count_of}' },
-                    },
+                    'core:ui-grid-row': { value: { '@extends': 'core:ui-readonly', '@label': '${@name}', '@neuron': '${of.core:neuron-id()}', '@field': '${field}', '@count_of': '${count_of}' } },
                   },
                 },
                 users: {
@@ -311,9 +310,7 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
                 cards: {
                   'core:ui-grid-list': {
                     '@of': '${core:list}',
-                    'core:ui-grid-row': {
-                      value: { '@extends': 'core:ui-readonly', '@label': '${@name}', '@neuron': '${of.core:neuron-id()}', '@field': '${field}', '@count_of': '${count_of}' },
-                    },
+                    'core:ui-grid-row': { value: { '@extends': 'core:ui-readonly', '@label': '${@name}', '@neuron': '${of.core:neuron-id()}', '@field': '${field}', '@count_of': '${count_of}' } },
                   },
                 },
                 graph: { '@order': 1, '@x_size': 2, 'core:ui-graph': { '@center': '${core:widget-graph.center.core:neuron-id()}', '@nodes_of': '${core:widget-graph.nodes_of}', '@presence': true } },

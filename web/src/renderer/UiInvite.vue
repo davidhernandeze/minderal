@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { joinLink, makeInvitation, nodeUser, type Element, type InvitationTarget } from '@minderal/core'
+import { joinLink, makeInvitation, nodeCommand, nodeUser, type Element, type InvitationTarget } from '@minderal/core'
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { modalHostKey, useRenderer } from './context'
 
@@ -7,14 +7,15 @@ import { modalHostKey, useRenderer } from './context'
  * An invitation an admin makes (core-ui.md UI-7.3, app.md APP-8.2): a click opens a modal over the whole panel of the
  * workspace it stands in, as a modal is (dataset.md DS-23.63), which asks for the password of the user who owns this
  * node, each time; the orchestrator's API makes the invitation with it, keeping no session. What it gives is this app's
- * join link, to copy, shown there alone: never written to the dataset, where it would replicate. Escape closes it.
+ * join link, to copy, shown there alone: never written to the dataset, where it would replicate; for a trusted node, the
+ * command that starts the node of the CLI with it (cli.md CLI-7.1), to run where the node lives. Escape closes it.
  */
 const props = defineProps<{ element: Element }>()
 const { core } = useRenderer()
 const host = inject(modalHostKey, undefined)
 const target_ = ref<HTMLElement>()
-const target = computed<InvitationTarget>(() => (['user', 'admin', 'dataset'].includes(String(props.element.attributes['@target'])) ? (props.element.attributes['@target'] as InvitationTarget) : 'user'))
-const text = computed(() => (typeof props.element.attributes['@text'] === 'string' ? props.element.attributes['@text'] : { user: 'Invite a user', admin: 'Invite an admin', dataset: 'Invite a dataset' }[target.value]))
+const target = computed<InvitationTarget>(() => (['user', 'admin', 'dataset', 'node'].includes(String(props.element.attributes['@target'])) ? (props.element.attributes['@target'] as InvitationTarget) : 'user'))
+const text = computed(() => (typeof props.element.attributes['@text'] === 'string' ? props.element.attributes['@text'] : { user: 'Invite a user', admin: 'Invite an admin', dataset: 'Invite a dataset', node: 'Connect a trusted node' }[target.value]))
 const open = ref(false)
 const password = ref('')
 const busy = ref(false)
@@ -48,7 +49,8 @@ async function make(): Promise<void> {
   failure.value = undefined
   try {
     const invitation = await makeInvitation(core, target.value, password.value)
-    link.value = joinLink(`${location.origin}${location.pathname}`, invitation)
+    // a trusted node is one of the CLI: what it gives is the command that starts it, else this app's join link
+    link.value = target.value === 'node' ? nodeCommand(invitation, core.datasetId) : joinLink(`${location.origin}${location.pathname}`, invitation)
   } catch (error) {
     failure.value = error instanceof Error ? error.message : String(error)
   } finally {
@@ -85,10 +87,16 @@ async function copy(): Promise<void> {
             </span>
           </template>
           <template v-else>
-            <p class="muted">Send this link. It works once, for 24 hours.</p>
-            <input class="link" :value="link" readonly aria-label="Invitation link" @focus="($event.target as HTMLInputElement).select()" />
+            <template v-if="target === 'node'">
+              <p class="muted">Run this command where the node will live, with the Minderal CLI. It joins as a trusted node, once, within 24 hours, and keeps its own token to rejoin.</p>
+              <textarea class="link command" :value="link" readonly rows="3" aria-label="Command to start the node" @focus="($event.target as HTMLTextAreaElement).select()" />
+            </template>
+            <template v-else>
+              <p class="muted">Send this link. It works once, for 24 hours.</p>
+              <input class="link" :value="link" readonly aria-label="Invitation link" @focus="($event.target as HTMLInputElement).select()" />
+            </template>
             <span class="actions">
-              <button type="button" class="ui-button" @click="copy">{{ copied ? 'Copied' : 'Copy the link' }}</button>
+              <button type="button" class="ui-button" @click="copy">{{ copied ? 'Copied' : target === 'node' ? 'Copy the command' : 'Copy the link' }}</button>
               <button type="button" class="ui-button make" @click="open = false">Done</button>
             </span>
           </template>
@@ -174,7 +182,8 @@ label span {
   font-size: 0.8125rem;
   color: var(--muted);
 }
-input {
+input,
+textarea {
   padding: 0.5rem 0.75rem;
   font: inherit;
   color: inherit;
@@ -185,6 +194,12 @@ input {
 .failure {
   margin: 0;
   color: var(--danger);
+}
+.command {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 0.8125rem;
+  resize: none;
+  word-break: break-all;
 }
 .actions {
   display: flex;
