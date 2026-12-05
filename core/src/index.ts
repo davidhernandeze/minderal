@@ -26,6 +26,9 @@ export {
   type JoinDatasetOptions,
   type StorageOptions,
 } from './dataset/lifecycle.js'
+export { DatasetManager } from './dataset/DatasetManager.js'
+export { inspectInvitation, invitationUrl, joinLink, makeInvitation, nodeUser, parseInvitation, type Invitation, type InvitationKind, type InvitationTarget } from './dataset/invitations.js'
+export type { DeviceState } from './dataset/Registry.js'
 export type { AddOptions, Child, Dataset, Evaluation } from './dataset/Dataset.js'
 export type { Ui, UiOptions, UiPage, UiPart } from './dataset/Ui.js'
 export type { Address, AddressStep, Column, Element, HoldsFor, ItemsOf, Part, Reads, Size, ThingRef } from './model/ui.js'
@@ -39,6 +42,7 @@ export { contrastRatio, parseColor, readableOn } from './model/contrast.js'
 export type { Cell, GridOutput } from './model/grid.js'
 export type { LeftOut, LeftOutReason, ListItem, Page, PageRequest, Place } from './model/lists.js'
 export { labelOf } from './model/paths.js'
+export { escapeNeuronText, markOf } from './model/mentions.js'
 export type { DocumentChange, NewDocument, StoredDocument } from './dataset/Documents.js'
 export type { Bound, RunReport } from './model/functions.js'
 export type { CreateOptions, Impact, OwnForm as Draft, ParseReport, UpdateOptions } from './model/write.js'

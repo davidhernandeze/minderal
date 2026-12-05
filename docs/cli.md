@@ -39,7 +39,8 @@ Nodes, trust and publishing are `cluster.md`; what nodes do for others is `capab
 - **CLI-2.4** An orchestrator holds no copy of a dataset (CL-1.3). For each cluster it keeps the cluster document
   (CL-1.4), relays (CL-3.3) and spawns local nodes (`spawn@1`).
 - **CLI-2.5** Its **rules**, which only the operator changes: whether it accepts datasets, whether a main node MAY hold
-  a copy, the most clusters, and the default `max_nodes_per_user` of a new cluster (CL-1.8). A request that breaks one
+  a copy, the most clusters, the default `max_nodes_per_user` of a new cluster (CL-1.8), and whether the admins of its
+  clusters make dataset invitations too (`admins_invite_datasets`, `false` by default). A request that breaks one
   is refused with `not_permitted`.
 
 ## §3 URLs and the control API
@@ -49,7 +50,8 @@ Nodes, trust and publishing are `cluster.md`; what nodes do for others is `capab
 - **CLI-3.4** `--app-url` names where people use the app (`app.md`). An orchestrator never serves the app and
   never redirects to it: it only builds the URLs it gives out to point there (CLI-5.1).
 - **CLI-3.2** The **control API** is JSON over HTTP. It allows every origin: tokens travel in the `Authorization`
-  header, never in cookies.
+  header, never in cookies. It answers a request's own origin, with `Access-Control-Allow-Credentials: true`, as a
+  browser's database requests come with credentials; the orchestrator sets no cookie, so that gives nothing away.
 - **CLI-3.3** Its routes, each with who may call it:
 
   | route | caller | does |
@@ -70,6 +72,7 @@ Nodes, trust and publishing are `cluster.md`; what nodes do for others is `capab
   | `POST /clusters/<id>/link` | a session | a device link, for a node of that user |
   | `GET /clusters/<id>/invitations` | a session | the live invitations of the cluster an admin sees, or the caller's own device links: each by its id, kind, maker, and when it was made and expires, never its token |
   | `DELETE /clusters/<id>/invitations/<invitation>` | an admin, or the user who made it | ends an invitation before it is used |
+  | `POST /clusters/<id>/datasets/invite` | an admin, where `admins_invite_datasets` is `true` | a dataset invitation (CLI-2.5) |
   | `POST /clusters/<id>/trusted-nodes/invite` | an admin | a trusted-node invitation |
   | `POST /clusters/<id>/nodes` | an admin | spawns a local node with capabilities (`spawn@1`) |
   | `PATCH /clusters/<id>/nodes/<node>` | an admin | enables or disables a node's capabilities, approves a `secrets@1` node |
@@ -103,7 +106,7 @@ Nodes, trust and publishing are `cluster.md`; what nodes do for others is `capab
 
   | kind | URL | made by | used for |
   | --- | --- | --- | --- |
-  | dataset invitation | `?add=` | the operator (CLI-2.2) | attaching a dataset (§6) |
+  | dataset invitation | `?add=` | the operator (CLI-2.2), or an admin where the operator lets admins (CLI-2.5) | attaching a dataset (§6) |
   | user invitation | `?invite=` | an admin | creating a user, with a username and a password the invited person chooses |
   | device link | `?link=` | any user, for themselves | joining a device as a node that user owns, never trusted |
   | trusted-node invitation | `?trust=` | an admin | joining one CLI node as trusted (CL-1.6) |

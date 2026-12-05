@@ -13,6 +13,15 @@ export interface RegistryEntry {
   readonly left?: boolean
 }
 
+/** Which datasets a device has open, in order, and the one in front (app.md APP-3.1). */
+export interface DeviceState {
+  readonly open: readonly string[]
+  readonly active: string | null
+}
+
+/** A local document: PouchDB keeps it on this device alone, and lists it among no entries. */
+const DEVICE_STATE = '_local/device-state'
+
 interface RegistryDocument {
   readonly _id: string
   readonly _rev?: string
@@ -54,6 +63,38 @@ export class Registry {
       ...(entry.token === undefined ? {} : { token: entry.token }),
     }
     await this.handle.database.put(document)
+  }
+
+  /** Every entry: each dataset this device holds or reaches, in the order of their ids. */
+  async list(): Promise<RegistryEntry[]> {
+    const all = await this.handle.database.allDocs({ include_docs: true })
+    return all.rows.flatMap((row) => {
+      const document: unknown = row.doc
+      if (!isRegistryDocument(document)) return []
+      return [{ datasetId: document._id, nodeId: document.nodeId, storage: document.storage, bootstrap: document.bootstrap, ...(document.token === undefined ? {} : { token: document.token }), ...(document.left === true ? { left: true } : {}) }]
+    })
+  }
+
+  /** The device's own state of its datasets (app.md APP-3.1): kept beside the entries, never replicated. */
+  async deviceState(): Promise<DeviceState | undefined> {
+    try {
+      const document = (await this.handle.database.get(DEVICE_STATE)) as { open?: unknown; active?: unknown }
+      const open = Array.isArray(document.open) ? document.open.filter((id): id is string => typeof id === 'string') : []
+      return { open, active: typeof document.active === 'string' ? document.active : null }
+    } catch (error) {
+      if (isNotFound(error)) return undefined
+      throw error
+    }
+  }
+
+  async saveDeviceState(state: DeviceState): Promise<void> {
+    let rev: string | undefined
+    try {
+      rev = ((await this.handle.database.get(DEVICE_STATE)) as { _rev: string })._rev
+    } catch (error) {
+      if (!isNotFound(error)) throw error
+    }
+    await this.handle.database.put({ _id: DEVICE_STATE, ...(rev === undefined ? {} : { _rev: rev }), open: [...state.open], active: state.active })
   }
 
   /** Changes an entry: what an attached dataset becomes (cli.md CLI-6.3). */

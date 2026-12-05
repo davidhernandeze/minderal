@@ -56,7 +56,6 @@ const { page, failure, turn, search } = useItems(toRef(props, 'element'))
   padding: 0;
 }
 .items li {
-  border-bottom: 1px solid var(--border);
   padding: 0.375rem 0.125rem;
 }
 .empty {

@@ -8,6 +8,9 @@
   --border-strong: #b9bab3;
   --chip: #eef0ea;
   --accent: #2f6f5e;
+  --icon: #5b636d;
+  --icon-hover: #1b1f24;
+  --icon-on: #2457d6;
   --on-accent: #ffffff;
   --danger: #b4443a;
   --warn: #a8761c;
@@ -28,6 +31,9 @@
     --border-strong: #5a5f5c;
     --chip: #2d312f;
     --accent: #6fbfa5;
+    --icon: #a3abb5;
+    --icon-hover: #eceff2;
+    --icon-on: #7fa6ff;
     --on-accent: #10201b;
     --danger: #e0786d;
     --warn: #d8a54a;
@@ -83,3 +89,4 @@ button.quiet {
 code {
   font-family: var(--mono);
 }
+

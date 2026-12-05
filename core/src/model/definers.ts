@@ -252,7 +252,7 @@ const FIELD_KINDS: readonly (readonly [string, string])[] = [
  * the field, and one that cancels.
  */
 const addField = {
-  action: { '@extends': 'core:ui-button', '@text': '+ Field', '@click': { '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@field_form_hidden': false } } },
+  action: { '@extends': 'core:ui-icon-button', '@text': '+', '@label': 'Add a field', '@click': { '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@field_form_hidden': false } } },
   draft: (order: number): JsonObject => ({
     '@order': order,
     '@hidden': '${@field_form_hidden}',
@@ -273,8 +273,26 @@ const addField = {
   }),
 }
 
+/**
+ * DS-28.10: the icon selector of every widget, over its workspace while `@icon_selector_hidden` is false on this
+ * device; a click on the widget's icon opens it, choosing one runs `set_icon`, and its close button closes it.
+ */
+const hideIcons = (hidden: boolean): JsonObject => ({ '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@icon_selector_hidden': hidden } })
+const iconSelector = {
+  open: hideIcons(false),
+  cell: {
+    '@x': 0,
+    '@y': 0,
+    '@x_size': 0,
+    '@y_size': 0,
+    '@hidden': '${@icon_selector_hidden}',
+    'core:ui-icon-selector': { '@title': 'Icon', '@selected': { '@extends': 'set_icon()' }, '@close': hideIcons(true) },
+  } as JsonObject,
+}
+
 const widgetCode: Code = (_set, all) => {
-  const actions = [...array(all.get('@actions')), addField.action as unknown as Json]
+  // + Field, unless it is turned off, as a list turns it off (DS-28.7)
+  const actions = [...array(all.get('@actions')), ...(all.get('@add_field') === false ? [] : [addField.action as unknown as Json])]
   const aside = all.get('@aside') ?? null
   // the form of its editable fields, by default (DS-26.21); a content of its own, with the fields a person added to the
   // widget below it (DS-28.7)
@@ -295,25 +313,27 @@ const widgetCode: Code = (_set, all) => {
     '@gap': 0.5,
     '@align_y': 'center',
     '@children': {
-      icon: { 'core:ui-icon': { '@icon': '${@icon}', '@text': '' } },
-      name: { '@order': 1, '@x_size': 0, 'core:ui-title-input': { '@neuron': '${core:neuron-id()}' } },
+      // DS-28.10: a click on it opens the icon selector
+      icon: { 'core:ui-icon': { '@icon': '${@icon}', '@text': 'Change icon', '@click': iconSelector.open } },
+      name: { '@order': 1, '@x_size': 0, ...(isObject(all.get('@title')) ? { content: all.get('@title') as Json } : { 'core:ui-title-input': { '@neuron': '${core:neuron-id()}' } }) },
     },
   }
   const title = { ...heading, '@x_size': 0 }
   const row: JsonObject = actions.length === 0 ? {} : { actions: { '@order': 1, '@align_y': 'center', actions: stack(actions, 'x', 0.5, 'end') } }
   const top = (narrow: boolean): JsonObject =>
     narrow && actions.length > 0
-      ? { '@padding': true, '@x_slots': 1, '@y_slots': 0, '@gap': 0.5, '@children': { title: { ...heading, '@height': 2 }, actions: { '@order': 1, '@height': 2, actions: stack(actions, 'x', 0.5, 'start') } } }
-      : { '@height': 3.5, '@padding': true, '@x_slots': 0, '@y_slots': 1, '@gap': 0.5, '@children': { title, ...row } }
+      ? { '@padding': 'both', '@x_slots': 1, '@y_slots': 0, '@gap': 0.5, '@children': { title: { ...heading, '@height': 2 }, actions: { '@order': 1, '@height': 2, actions: stack(actions, 'x', 0.5, 'start') } } }
+      : { '@height': 3.5, '@padding': 'both', '@x_slots': 0, '@y_slots': 1, '@gap': 0.5, '@children': { title, ...row } }
   const layout = (narrow: boolean, beside: boolean): JsonObject => ({
     '@extends': 'core:ui-grid',
     '@x_slots': beside ? 3 : 1,
     '@y_slots': 0,
     '@gap': 0,
+    '@fixed_children': { icons: iconSelector.cell },
     '@children': {
       top: { ...top(narrow), ...(beside ? { '@x_size': 3 } : {}) },
-      content: { '@order': 1, '@y_size': 0, '@scroll_y': scroll, '@padding': true, ...(beside ? { '@x_size': 2 } : {}), content },
-      ...(aside === null ? {} : { aside: { '@order': 2, '@padding': true, ...(beside ? { '@x_size': 1, '@y_size': 0, '@scroll_y': scroll } : {}), aside } }),
+      content: { '@order': 1, '@y_size': 0, '@scroll_y': scroll, '@padding': 'x', ...(beside ? { '@x_size': 2 } : {}), content },
+      ...(aside === null ? {} : { aside: { '@order': 2, '@padding': 'x', ...(beside ? { '@x_size': 1, '@y_size': 0, '@scroll_y': scroll } : {}), aside } }),
     },
   })
   return responsive({
@@ -376,9 +396,7 @@ export function fieldElement(field: Field, snapshot: Snapshot): JsonObject | und
         },
       }
     }
-    // one widget: the one it names to choose, and its own UI nested below it, the widget defining how it shows
-    if (chain.includes('core:widget')) return { '@x_slots': 1, '@y_slots': 0, '@gap': 0.5, '@children': { pick: picker, shown: { '@order': 1, 'core:ui': { '@of': path } } } }
-    // any other neuron: a picker of those it may name (DS-23.62)
+    // any other neuron, a widget too: a picker of those it may name (DS-23.62)
     return picker
   }
   if (field.kind !== 'inline') return undefined
@@ -389,6 +407,8 @@ export function fieldElement(field: Field, snapshot: Snapshot): JsonObject | und
   if (chain.includes('core:date')) return { 'core:ui-date-input': { '@value': path } }
   const options = field.declaration['@options']
   if (Array.isArray(options)) return { 'core:ui-choice': { '@value': path, '@options': options } }
+  // DS-23.65: a text that names neurons, each mark a link
+  if (chain.includes('core:neuron-string')) return { 'core:ui-neuron-text': { '@value': path } }
   if (chain.includes('core:string')) return { [field.declaration['@multiline'] === true ? 'core:ui-text-area' : 'core:ui-text-input']: { '@value': path } }
   // any other inline value: what it is, as text, not edited here
   return { 'core:ui-text': { '@text': path } }
@@ -442,19 +462,99 @@ const routerCode: Code = (_set, all) => ({
 })
 
 /**
- * DS-23.31: the panes of the app, each a cell that asks its pane for its UI: one fills it; two are side by side; three
- * are one over two; four are two over two. With more than one, a person may drag the lines between them (DS-23.59).
+ * DS-23.31: the frame of the app. On top, a line with the button that opens the sidebar, at its start; below it, the
+ * panes, each a cell that asks its pane for its UI: one fills it; two are side by side; three are one over two; four are
+ * two over two. With more than one, a person may drag the lines between them (DS-23.59). Below `md` the sidebar lies
+ * over all of them, a fixed child (DS-23.47); from `md` it is a column of the frame, 16 rem, at the start. It holds the
+ * settings of this device, its button to close, and the app's favorites, each opened in the workspace in focus, on a
+ * new tab or on a new pane.
  */
 const panesCode: Code = (_set, all) => {
   const ids = array(all.get('core:pane-id[]')).filter((one): one is string => typeof one === 'string').slice(0, 4)
   const count = Math.max(ids.length, 1)
   const children = Object.fromEntries(ids.map((id, index) => [`pane_${index}`, { '@order': index, ...(count === 3 && index === 0 ? { '@x_size': 2 } : {}), 'core:ui': { '@of': id } }]))
-  return { '@extends': 'core:ui-grid', '@x_slots': count === 1 ? 1 : 2, '@y_slots': count > 2 ? 2 : 1, '@gap': 0, '@resizable': count > 1, '@children': children }
+  const panes = { '@x_slots': count === 1 ? 1 : 2, '@y_slots': count > 2 ? 2 : 1, '@gap': 0, '@resizable': count > 1, '@children': children }
+  const sidebarHidden = (hidden: boolean): JsonObject => ({ '@extends': '@set_local()', '@neuron': '${core:neuron-id()}', '@values': { '@sidebar_hidden': hidden } })
+  const opens = (step: string, icon: string, text: string, label: string, order: number): JsonObject => ({ '@extends': 'core:ui-icon-button', '@order': order, '@icon': icon, '@text': text, '@label': label, '@click': { '@extends': step, neuron: '${favorite}' } })
+  const sidebar: JsonObject = {
+    '@padding': 'both',
+    '@x_slots': 1,
+    '@y_slots': 0,
+    '@gap': 0.75,
+    '@children': {
+      // the settings of this device (core-ui.md UI-2.2, UI-5.2), and the button that closes the sidebar at the end
+      head: {
+        '@height': 1.75,
+        '@x_slots': 0,
+        '@y_slots': 1,
+        '@gap': 0.5,
+        '@align_y': 'center',
+        '@children': {
+          zoom_out: { 'core:ui-zoom': { '@direction': 'out' } },
+          zoom_in: { '@order': 1, 'core:ui-zoom': { '@direction': 'in' } },
+          theme: { '@order': 2, 'core:ui-theme-switch': {} },
+          space: { '@order': 3, '@x_size': 0 },
+          close: { '@order': 4, 'core:ui-button': { '@icon': 'times', '@text': '', '@click': sidebarHidden(true) } },
+        },
+      },
+      // the favorites: a click opens one in the workspace in focus; its buttons, on a new tab or on a new pane
+      favorites: {
+        '@order': 1,
+        '@y_size': 0,
+        '@scroll_y': true,
+        'core:ui-grid-list': {
+          '@of': '${core:widget-favorites.core:list}',
+          '@each': 'favorite',
+          'core:ui-grid-row': {
+            '@click': { '@extends': 'open()', neuron: '${favorite}' },
+            // its icon, by what any neuron converts to (DS-23.58): a favorite need not be a widget, nor have an @icon
+            'core:ui-icon': { '@icon': '${favorite.core:icon()}', '@text': '' },
+            'core:ui-title-input': { '@order': 1, '@neuron': '${favorite.core:neuron-id()}', '@font_size': 0.75, '@font_weight': 'normal', '@disabled': true },
+            tab: opens('open_in_tab()', 'tab', '', 'Open in a new tab', 2),
+            pane: opens('open_in_pane()', 'pane', '+', 'Open in a new pane', 3),
+          },
+        },
+      },
+      // at the bottom, the cloud and its switch: on while the dataset is in a cluster; off, it starts one (core-ui.md UI-7.1)
+      cloud: { '@order': 2, '@height': 1.75, '@align_y': 'center', 'core:ui-cluster-switch': {} },
+    },
+  }
+  const menu: JsonObject = { '@extends': 'core:ui-button', '@icon': 'menu', '@text': '', '@click': sidebarHidden(false) }
+  // below md, the line with the menu on top, and the panes below it, filling the rest
+  const main: JsonObject = {
+    '@x_slots': 1,
+    '@y_slots': 0,
+    '@gap': 0,
+    '@children': {
+      top: { '@height': 2.5, '@padding': 'x', '@align_x': 'start', '@align_y': 'center', open: menu },
+      panes: { '@order': 1, '@y_size': 0, ...panes },
+    },
+  }
+  // from md, the panes fill it, and the menu lies over them at the bottom left, where scrolling never moves it (DS-23.47)
+  const mainWide: JsonObject = {
+    '@x_slots': 1,
+    '@y_slots': 0,
+    '@gap': 0,
+    '@children': { panes: { '@y_size': 0, ...panes } },
+    '@fixed_children': { menu: { '@x': 0, '@y': 11, '@x_size': 2, '@y_size': 1, '@padding': 'both', '@align_x': 'start', '@align_y': 'end', open: menu } },
+  }
+  const shown = { '@hidden': '${@sidebar_hidden}', '@background': '@surface', ...sidebar }
+  // below md, the sidebar lies over all of the frame, a fixed child (DS-23.47)
+  const narrow: JsonObject = { '@extends': 'core:ui-grid', ...main, '@fixed_children': { sidebar: { '@x': 0, '@y': 0, '@x_size': 0, '@y_size': 0, ...shown } } }
+  // from md, it is a column of the frame, 16 rem, at the start: closed, it takes no space (DS-23.35)
+  const wide: JsonObject = {
+    '@extends': 'core:ui-grid',
+    '@x_slots': 0,
+    '@y_slots': 1,
+    '@gap': 0,
+    '@children': { sidebar: { '@width': 14, ...shown }, main: { '@order': 1, '@x_size': 0, ...mainWide } },
+  }
+  return responsive({ 'core:area-threshold': narrow, 'core:area-threshold-md': wide })
 }
 
 /**
- * DS-29.16: a pane: its tab bar on top, 2.5 rem, and below it the workspace it shows, which asks that workspace for its
- * UI (DS-23.32), filling the rest.
+ * DS-29.16: a pane: its tab bar on top, 2.5 rem, when it has more than one tab, and below it the workspace it shows,
+ * which asks that workspace for its UI (DS-23.32), filling the rest.
  */
 const tabbedCode: Code = (_set, all) => {
   const shown = text(all.get('core:workspace-id') ?? null)
@@ -464,7 +564,7 @@ const tabbedCode: Code = (_set, all) => {
     '@y_slots': 0,
     '@gap': 0,
     '@children': {
-      tabs: { '@height': 2.5, 'core:ui-tabs': { '@pane': '${core:neuron-id()}' } },
+      tabs: { '@height': 2, '@hidden': array(all.get('core:tab-id[]')).length < 2 && all.get('@tab_bar') !== true, 'core:ui-tabs': { '@pane': '${core:neuron-id()}' } },
       ...(shown === null ? {} : { workspace: { '@order': 1, '@y_size': 0, 'core:ui': { '@of': shown } } }),
     },
   }

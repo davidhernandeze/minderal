@@ -15,17 +15,19 @@ npm run build   # typecheck, then a static build in dist/
   (`docs/dataset.md` DS-1.13, DS-28.6): the app neuron, and its home, an empty widget list. It lives in
   IndexedDB and comes back on every reload. It holds a copy of its own and joins no cluster.
 - **The app, filling the window.** Panes and their tabs, each tab a workspace that shows a neuron, with its
-  breadcrumb (DS-23.31, §29). On the home, `+ New` adds a widget and `+ Field` adds a field to the widget shown
-  (DS-28.5, DS-28.7).
-- **For development.** `npm run dev` adds a bar on top: **Inspect** shows each neuron as stored, beside the app,
-  with **Pick an element** to see what an element is made of; **Start over** makes a new, empty dataset.
+  breadcrumb (DS-23.31, §29). The menu, at the bottom left from `md` and on top below it, opens the sidebar: zoom and light or dark for this device,
+  and the favorites, each opened in the workspace in focus, on a new tab or on a new pane. On the home, `+` adds
+  a blank widget and opens it, to name and give a kind, a note by Enter, and a widget that is no list has `+ Field` (DS-28.5, DS-28.7, DS-28.8).
+- **For development.** `?inspect=true` in the address adds a bar on top: **Inspect** shows each neuron as stored,
+  beside the app, with **Pick an element** to see what an element is made of; **Start over** makes a new, empty
+  dataset.
 
 ## Layout
 
 ```
 web/
   src/main.ts             mounts the app
-  src/App.vue             the dataset's app, and the inspector in development
+  src/App.vue             the dataset's app, and the inspector with ?inspect=true
   src/useDataset.ts       the dataset of this browser: made once, reopened after
   src/renderer/           the web renderer: one component for each UI definition the core gives, grids too
   src/inspector/          the inspector: a neuron as stored, its local values, and a picked element

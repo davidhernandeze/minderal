@@ -6,6 +6,7 @@ import { canonicalJson } from '../util/canonicalJson.js'
 import { searchForm } from '../util/search.js'
 import { Draft } from './parse.js'
 import { parseMemberPath } from './paths.js'
+import { mentionedIds, parseNeuronString, plainText } from './mentions.js'
 import type { NeuronThing, Reading } from './represent.js'
 import { chainOf, type Field } from './resolve.js'
 import type { Snapshot } from './Snapshot.js'
@@ -135,6 +136,13 @@ async function valuesOf(reading: Reading, thing: NeuronThing, path: string, allo
       }
       // an outdated value read through the neuron it names emits nothing (DS-25.13)
       if (field.kind === 'inline' && read.readsNeuron === true) return { reason: 'reads_another_neuron' }
+      // a neuron string: its text without its marks, and each id it names (DS-20.27, DS-21.27)
+      const types = chainOf(reading.snapshot, field.type)
+      if (types.ok && types.chain.includes('core:neuron-string') && typeof read.value === 'string') {
+        const parts = parseNeuronString(read.value)
+        if (!parts.ok) return { reason: 'not_valid' }
+        return encodedValues([plainText(parts.value), ...mentionedIds(parts.value)], 'text', true)
+      }
       const list = isList(reading.snapshot, field)
       const items = field.declaration['@items_extend']
       return encodedValues(read.value, kindOfType(reading.snapshot, list && typeof items === 'string' ? items : field.type), list)

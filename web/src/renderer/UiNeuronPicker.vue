@@ -4,11 +4,14 @@ import { computed, ref, watch } from 'vue'
 import { useRenderer } from './context'
 import Emoji from './Emoji.vue'
 import ElementView from './ElementView.vue'
+import { runsStep, useRuns } from './runs'
+import UiGlyph from './UiGlyph.vue'
 
 /**
  * A neuron picker (dataset.md DS-23.62): the neuron a field names, by its icon and name, which a click opens, × empties;
  * or its placeholder while it names none. Choose… shows the searchable list of the neurons it may name, as + New shows
- * the widget selector: a click on one sets the field at once, and the list closes; Dismiss closes it.
+ * the widget selector: a click on one sets the field at once, and the list closes; Dismiss closes it. Beside it, + and
+ * the widget icon make a new empty widget, which the field then names, where the core says one fits (`@new`).
  */
 const props = defineProps<{ element: Element }>()
 const { core, openNeuron } = useRenderer()
@@ -27,6 +30,13 @@ const target = computed<Target | undefined>(() => {
 const placeholder = computed(() => (typeof props.element.attributes['@placeholder'] === 'string' ? props.element.attributes['@placeholder'] : ''))
 const editable = computed(() => props.element.edits !== undefined)
 const choices = computed(() => props.element.children[0])
+const runs = useRuns()
+const made = computed(() => props.element.attributes['@new'] ?? null)
+const canMake = computed(() => editable.value && runs !== undefined && runsStep(made.value))
+function make(): void {
+  open.value = false
+  void runs?.run(made.value)
+}
 const open = ref(false)
 // a choice sets the field: the list closes when what it names changes
 watch(
@@ -52,6 +62,7 @@ async function clear(): Promise<void> {
       <span v-else class="empty">{{ placeholder }}</span>
       <button v-if="target && editable" type="button" class="quiet" :aria-label="`Empty ${placeholder}`" title="Empty" @click="clear">×</button>
       <button v-if="editable && choices" type="button" class="quiet choose" @click="open = !open">{{ open ? 'Dismiss' : 'Choose…' }}</button>
+      <button v-if="canMake" type="button" class="icon-button new" aria-label="New widget" title="New widget" @click="make"><span class="text">+</span><UiGlyph name="widget" /></button>
     </div>
     <div v-if="open && choices" class="choices">
       <ElementView :element="choices" />

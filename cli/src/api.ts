@@ -75,8 +75,12 @@ export class ControlApi {
   }
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    // CLI-3.2: every origin; tokens travel in a header, never in cookies
-    response.setHeader('access-control-allow-origin', '*')
+    // CLI-3.2: every origin, its own echoed back with credentials allowed, as a browser's database requests come with
+    // them; tokens travel in a header, never in cookies, so allowing them gives nothing away
+    const origin = request.headers.origin
+    response.setHeader('access-control-allow-origin', typeof origin === 'string' ? origin : '*')
+    if (typeof origin === 'string') response.setHeader('access-control-allow-credentials', 'true')
+    response.setHeader('vary', 'origin')
     response.setHeader('access-control-allow-headers', 'authorization, content-type, x-minderal-node')
     response.setHeader('access-control-allow-methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
     if (request.method === 'OPTIONS') {
@@ -193,6 +197,13 @@ export class ControlApi {
       if (host.ownedBy(cluster, caller.user) >= host.record(cluster).max_nodes_per_user) throw new ApiError(403, 'not_permitted', 'You own as many nodes as you may')
       const invitation = await this.state.invite('link', cluster, { owner: caller.user })
       return send(response, 201, { url: invitationUrl('link', invitation), token: invitation })
+    }
+    // a dataset invitation, made by an admin of a cluster where the operator lets admins make them (CLI-2.5, CLI-5.2)
+    if (what === 'datasets' && which === 'invite' && more === undefined && method === 'POST') {
+      await host.admin(cluster, token)
+      if (this.state.rules.admins_invite_datasets !== true) throw new ApiError(403, 'not_permitted', 'Only the operator makes dataset invitations here')
+      const invitation = await this.state.invite('add', null)
+      return send(response, 201, { url: invitationUrl('add', invitation), token: invitation })
     }
     // a trusted-node invitation, made by an admin (CLI-5.2, CLI-5.4)
     if (what === 'trusted-nodes' && which === 'invite' && more === undefined && method === 'POST') {

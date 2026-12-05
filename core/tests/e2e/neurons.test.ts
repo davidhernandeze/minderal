@@ -50,7 +50,7 @@ describe('reading neurons (§3, §18)', () => {
     await rawDocuments(core).put(person)
     await rawDocuments(core).put(david)
     // what the template wrote aside, but the app neuron (DS-28.6)
-    const all = (await core.dataset.readAll()).filter((instance) => instance.extends !== 'core:widget-list' && instance.extends !== 'core:list')
+    const all = (await core.dataset.readAll()).filter((instance) => !['core:widget-list', 'core:widget-favorites', 'core:list', 'core:list-entry'].includes(instance.extends))
     expect(all.map((instance) => [instance.id, instance.state, instance.role])).toEqual([
       [DAVID, 'valid', 'data'],
       ['data:497ea57d-5866-5e37-934a-bd1f48a830c4', 'valid', 'data'],

@@ -123,14 +123,18 @@ describe('cli.md §3 URLs and the control API', () => {
     expect([refused.code, refused.err]).toEqual([1, expect.stringContaining('https')])
   })
 
-  it('CLI-3.2: JSON for every origin, with tokens in a header, never cookies', async () => {
+  it('CLI-3.2: JSON for every origin, its own echoed back with credentials allowed, with tokens in a header, never cookies', async () => {
     const { url } = await orchestrator(await data())
     const preflight = await fetch(`${url}/rules`, { method: 'OPTIONS', headers: { origin: 'https://minderal.com', 'access-control-request-headers': 'authorization' } })
     expect(preflight.status).toBe(204)
-    expect(preflight.headers.get('access-control-allow-origin')).toBe('*')
+    expect(preflight.headers.get('access-control-allow-origin')).toBe('https://minderal.com')
+    expect(preflight.headers.get('access-control-allow-credentials')).toBe('true')
     expect(preflight.headers.get('access-control-allow-headers')).toContain('authorization')
     const answer = await fetch(url, { headers: { origin: 'https://anything.example' } })
-    expect(answer.headers.get('access-control-allow-origin')).toBe('*')
+    expect(answer.headers.get('access-control-allow-origin')).toBe('https://anything.example')
+    expect(answer.headers.get('access-control-allow-credentials')).toBe('true')
+    // a request with no origin, as from a server, is answered for any
+    expect((await fetch(url)).headers.get('access-control-allow-origin')).toBe('*')
     expect(answer.headers.get('content-type')).toBe('application/json')
     expect(answer.headers.get('set-cookie')).toBe(null)
   })

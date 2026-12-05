@@ -86,6 +86,24 @@ export const functionDefinitions: readonly StoredNeuron[] = [
       '@kind': { '@extends': 'core:string', '@options': ['text', 'long_text', 'number', 'yes_no', 'date', 'link', 'widget'], '@default': 'text' },
     },
   },
+  // DS-24.31: a mark of a data neuron put in a neuron string of the neuron, where a person places it
+  {
+    _id: 'core:function-mention',
+    '@extends': 'core:function',
+    '@fields': {
+      '@field': 'core:member-name',
+      '@target': 'core:data-neuron-id',
+      '@at': { '@extends': 'core:integer', '@min': 0, '@max': 100000 },
+      // the field of @target the mark reads, or its name
+      '@reads': nullable('core:member-name'),
+    },
+  },
+  {
+    // DS-24.32: a new neuron of a definition, which a field of the neuron then names
+    _id: 'core:function-set-new',
+    '@extends': 'core:function',
+    '@fields': { '@field': 'core:member-name', '@definition': 'core:def-id' },
+  },
   { _id: 'core:function-remove-local', '@extends': 'core:function', '@fields': { '@neuron': 'core:neuron-id', '@field': 'core:string', '@value': nullable('core:primitive') } },
   {
     _id: 'core:function-navigate',
@@ -96,7 +114,7 @@ export const functionDefinitions: readonly StoredNeuron[] = [
 
 /** The core functions each definition declares in `@functions`, under their names (DS-24.12, DS-24.22). */
 export const functionDeclarations: ReadonlyMap<string, JsonObject> = new Map<string, JsonObject>([
-  ['core:neuron', { '@add_field': 'core:function-add-field()', '@set': 'core:function-set()', '@create': 'core:function-create()', '@delete': 'core:function-delete()', '@restore': 'core:function-restore()', '@log': 'core:function-log()' }],
+  ['core:neuron', { '@add_field': 'core:function-add-field()', '@set': 'core:function-set()', '@create': 'core:function-create()', '@delete': 'core:function-delete()', '@restore': 'core:function-restore()', '@log': 'core:function-log()', '@mention': 'core:function-mention()', '@set_new': 'core:function-set-new()' }],
   ['core:list', { '@add': 'core:function-add()', '@add_new': 'core:function-add-new()', '@remove': 'core:function-remove()', '@move': 'core:function-move()' }],
   ['core:number', { '@increment': 'core:function-increment()', '@decrement': 'core:function-decrement()' }],
   ['core:boolean', { '@toggle': 'core:function-toggle()' }],

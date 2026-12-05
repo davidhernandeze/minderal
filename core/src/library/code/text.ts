@@ -7,6 +7,7 @@ import { canonicalJson, duplicateKey } from '../../util/canonicalJson.js'
 import { length, replaceLineBreaks, slice, trim, trimEnd } from '../../util/unicode.js'
 import { checkJson } from '../../neurons/format.js'
 import { parseMemberPath, parseTemplate } from '../../model/paths.js'
+import { parseNeuronString } from '../../model/mentions.js'
 import { conversion, isString, notAllowed, parser } from './helpers.js'
 
 const KEPT = /[\p{L}\p{M}\p{Nd} \n]/u
@@ -26,6 +27,7 @@ const NO_SLICE = new Set([
   'core:color',
   'core:theme-color',
   'core:string-template',
+  'core:neuron-string',
   'core:json',
   'core:base64',
   'core:time',
@@ -245,6 +247,17 @@ const templateCode: PrimitiveCode = {
   ],
 }
 
+/** `core:neuron-string`: every `{{` opens a mark that names a data neuron, and `{{{{` writes `{{` (DS-21.27). */
+const neuronStringCode: PrimitiveCode = {
+  parsers: [
+    parser('@neuron_string', [], 'DS-21.27', ({ input, next, reject }) => {
+      const parsed = parseNeuronString(input as string)
+      if (parsed.ok) next()
+      else reject('not_valid', { type: 'core:neuron-string', reason: parsed.reason, at: parsed.at })
+    }),
+  ],
+}
+
 /** `core:member-path` takes a member path (DS-20.11, DS-16.16). */
 const memberPathCode: PrimitiveCode = {
   parsers: [
@@ -271,6 +284,7 @@ export const textCode: ReadonlyMap<string, PrimitiveCode> = new Map([
   ['core:def-name', defNameCode],
   ['core:position', positionCode],
   ['core:string-template', templateCode],
+  ['core:neuron-string', neuronStringCode],
   ['core:member-path', memberPathCode],
   ['core:neuron-id', idCode('core:neuron-id', (id) => idForm(id) !== undefined || isLocalId(id), '@neuron_id')],
   ['core:local-neuron-id', idCode('core:local-neuron-id', isLocalId, '@local_neuron_id')],

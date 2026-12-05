@@ -214,7 +214,8 @@ const responsive = (dictionary: Record<string, unknown>) => ({ '@extends': 'core
 
 /**
  * The countdown and the titled list of §23, each chosen by area thresholds (dataset.md DS-26.11). One is the app's home,
- * which its workspace shows below its tabs (DS-23.31).
+ * which its workspace shows (DS-23.31). The countdown is wide from sm, which a workspace reaches within its 20 rem
+ * (DS-23.32, DS-23.64).
  */
 async function showcase(shows: 'launch' | 'groceries' = 'launch'): Promise<{ core: Core; launch: NeuronInstance; groceries: NeuronInstance }> {
   const core = await fresh()
@@ -234,7 +235,7 @@ async function showcase(shows: 'launch' | 'groceries' = 'launch'): Promise<{ cor
     {
       '@name': 'countdown',
       '@fields': { title: 'core:string', ends_at: 'core:timestamp', color: 'core:theme-color' },
-      '@to': { 'core:string': 'title', 'core:ui': responsive({ 'core:area-threshold': { '@extends': countdownLayout.id }, 'core:area-threshold-md': { '@extends': countdownWide.id } }) },
+      '@to': { 'core:string': 'title', 'core:ui': responsive({ 'core:area-threshold': { '@extends': countdownLayout.id }, 'core:area-threshold-sm': { '@extends': countdownWide.id } }) },
     },
     definition,
   )
@@ -274,44 +275,49 @@ async function showcase(shows: 'launch' | 'groceries' = 'launch'): Promise<{ cor
 const shownCells = '[data-ui="core:ui-router"] > .content > .element > .grid-frame > .grid > [data-cell]'
 
 describe('core-ui.md §5 sizes', () => {
-  it('UI-5.2–5.4, DS-23.41, DS-26.11: the countdown changes layout at the md width, and gives the narrow layout at a large base size', async () => {
+  it('UI-5.2–5.4, DS-23.41, DS-26.11: the countdown changes layout at the sm width, and gives the narrow layout at a large base size', async () => {
     const { core } = await showcase('launch')
-    const host = mount(AppView, { core }, { width: '420px' })
-    // the countdown the workspace shows: the time alone below md, its title above it from md up
+    // the sidebar open, with the settings of this device (DS-23.31)
+    await core.dataset.runStep(core.ui.appId, { '@extends': '@set_local()', '@neuron': core.ui.appId, '@values': { '@sidebar_hidden': false } })
+    const host = mount(AppView, { core }, { width: '360px' })
+    // the countdown the workspace shows: the time alone below sm (20 rem), its title above it from sm up
     const countdownCells = (): string[] => [...host.querySelectorAll(shownCells)].map((node) => (node as HTMLElement).dataset['cell'] as string)
-    await until(() => countdownCells().join() === 'time', 8000)
+    await until(() => countdownCells().join() === 'time', 15000)
     host.style.width = '1300px'
-    await until(() => countdownCells().join() === 'title,time', 8000)
+    await until(() => countdownCells().join() === 'title,time', 15000)
     expect(host.querySelector('[data-cell="time"]')?.textContent).toContain('2026-12-31')
-    // a person sets the base size to 120: the television shows the narrow layout, the time alone
-    const base = host.querySelector('input.base') as HTMLInputElement
-    base.value = '120'
-    base.dispatchEvent(new Event('input'))
-    await until(() => countdownCells().join() === 'time', 6000)
-    expect(getComputedStyle(document.documentElement).fontSize).toBe('120px')
-    // back to the default text size
-    ;(host.querySelector('.bar button:nth-of-type(4)') as HTMLButtonElement).click()
-    await until(() => countdownCells().join() === 'title,time', 8000)
+    // a person zooms in, a quarter each time, to 119 px: the television shows the narrow layout, the time alone
+    await until(() => host.querySelector('button.zoom-in') !== null, 15000)
+    const zoomIn = host.querySelector('button.zoom-in') as HTMLButtonElement
+    for (let step = 0; step < 8; step += 1) zoomIn.click()
+    await until(() => countdownCells().join() === 'time', 15000)
+    expect(getComputedStyle(document.documentElement).fontSize).toBe('135px')
+    // zooming out as many steps goes back to the default text size, 22 px
+    await until(() => host.querySelector('button.zoom-out') !== null, 15000)
+    for (let step = 0; step < 8; step += 1) (host.querySelector('button.zoom-out') as HTMLButtonElement).click()
+    await until(() => getComputedStyle(document.documentElement).fontSize === '22px', 15000)
+    await until(() => countdownCells().join() === 'title,time', 15000)
   })
 
   it('UI-5.1, UI-5.6, DS-23.46: a window size given in the address draws as for that size; a divided axis divides what one sees', async () => {
     const { core } = await showcase('groceries')
-    // a phone 24 rem wide and 40 rem high: the titled list, as the content, takes lines a twelfth of 40 rem less the gaps
+    // a phone 480 × 800 px, about 21.8 rem wide and 36.4 rem high at 22 px: the titled list, as the content, takes lines a twelfth of the workspace less the gaps
     history.replaceState(null, '', `${location.pathname}?window=480x800`)
     const host = mount(AppView, { core })
     await until(() => host.querySelector('.content [data-cell="title"]') !== null)
     await settle()
-    // the base size is this renderer's default, 20 px, until a person sets another (UI-5.1)
-    expect(getComputedStyle(document.documentElement).fontSize).toBe('20px')
+    // the base size is this renderer's default, 22 px, until a person sets another (UI-5.1)
+    expect(getComputedStyle(document.documentElement).fontSize).toBe('22px')
     const stage = host.querySelector('.stage') as HTMLElement
     expect([stage.clientWidth, stage.clientHeight]).toEqual([480, 800])
-    expect(host.querySelector('.bar')?.textContent).toContain('24.0 × 40.0 rem')
-    // the workspace is the window less the tabs above it, 2.5 rem (DS-29.16)
-    const line = (37.5 - 11) / 12
+    // the workspace is the window less the app's line of pane buttons, 2.5 rem (DS-23.31); a pane with one tab shows
+    // no tab bar (DS-29.16)
+    const workspace = 800 / 22 - 2.5
+    const line = (workspace - 11) / 12
     const titled = host.querySelector('.content .grid') as HTMLElement
     near(box(host.querySelector('.content [data-cell="title"]') as HTMLElement, titled).height, 2 * line + 1, 'the title')
     near(box(host.querySelector('.content [data-cell="items"]') as HTMLElement, titled).height, 10 * line + 9, 'the items')
-    near(box(host.querySelector('.content [data-fixed="add"]') as HTMLElement, titled).y, (11 * 37.5) / 12, 'the button')
+    near(box(host.querySelector('.content [data-fixed="add"]') as HTMLElement, titled).y, (11 * workspace) / 12, 'the button')
   })
 })
 
@@ -329,12 +335,13 @@ describe('core-ui.md UI-4.1, UI-5.7, UI-4.10: asking again only past the range a
     await until(() => countdownCells().join() === 'title,time', 8000)
     await settle()
     const first = asked.length
-    // still wider than md (37.5 rem): the same part, so nothing is asked
-    host.style.width = '1200px'
+    // still from lg (64 rem), where the frame's sidebar is a quarter, and the workspace still at its 20 rem, so sm still
+    // fits: the same part, so nothing is asked
+    host.style.width = '1290px'
     await settle()
     expect(asked.length).toBe(first)
-    // below md: asked again, and drawn with the narrow layout
-    host.style.width = '700px'
+    // below sm: asked again, and drawn with the narrow layout
+    host.style.width = '350px'
     await until(() => asked.length > first)
     await until(() => countdownCells().join() === 'time', 8000)
   })
@@ -355,5 +362,50 @@ describe('core-ui.md UI-4.1, UI-5.7, UI-4.10: asking again only past the range a
     await until(() => host.querySelector('.stage .ui-button') !== null)
     const button = host.querySelector('.stage .ui-button') as HTMLButtonElement
     expect([button.textContent?.trim(), button.disabled]).toEqual(['Tiny app', false])
+  })
+})
+
+describe('dataset.md DS-23.46, DS-26.19, DS-23.54: a widget whose fields are longer than its content scrolls down', () => {
+  it('its form takes the height it needs and scrolls, with the standard padding across and none down', async () => {
+    const core = await fresh()
+    const fields = Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`field_${index}`, { '@extends': 'core:string', '@nullable': true }]))
+    const kind = await core.dataset.create('core:widget', { '@name': 'Many', '@fields': fields }, definition)
+    const one = await core.dataset.create(kind.id, { '@name': 'Many' })
+    await core.ui.app({ width: 24, height: 20 })
+    const workspace = (await core.ui.panes()).workspace!
+    await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': one.id })
+    history.replaceState(null, '', `${location.pathname}?window=480x400`)
+    const host = mount(AppView, { core }, {})
+    const content = (): HTMLElement | undefined => [...host.querySelectorAll<HTMLElement>('[data-cell="content"]')].at(-1)
+    await until(() => (content()?.querySelectorAll('input').length ?? 0) === 30, 8000)
+    await settle()
+    const scroller = content()!.querySelector('.grid') as HTMLElement
+    const style = getComputedStyle(scroller)
+    expect([style.overflowY, style.paddingTop, style.paddingBottom, style.paddingLeft]).toEqual(['auto', '0px', '0px', `${rem()}px`])
+    // every field keeps its height: the form is longer than what one sees, and scrolls
+    expect(content()!.querySelector<HTMLElement>('[data-cell="field_0"]')!.clientHeight).toBeGreaterThan(0)
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight)
+    scroller.scrollTop = scroller.scrollHeight
+    expect(scroller.scrollTop).toBeGreaterThan(0)
+  })
+})
+
+describe('dataset.md DS-23.64, DS-23.32: a workspace on a wide window', () => {
+  it('is never wider than 48 rem, centered across the window, the widget it shows within it', async () => {
+    const core = await fresh()
+    const note = await core.dataset.create('core:widget-note', { '@name': 'Wide', text: 'Hello' })
+    await core.ui.app({ width: 100, height: 30 })
+    const workspace = (await core.ui.panes()).workspace!
+    await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': note.id })
+    history.replaceState(null, '', `${location.pathname}?window=2000x600`)
+    const host = mount(AppView, { core }, {})
+    await until(() => host.querySelector('.neuron-text') !== null, 8000)
+    await settle()
+    // the widget's top, the last: the frame has a top line of its own (DS-23.31)
+    const widget = [...host.querySelectorAll<HTMLElement>('[data-cell="top"]')].at(-1)!.closest('.grid-frame') as HTMLElement
+    const stage = host.querySelector('.stage') as HTMLElement
+    const shown = box(widget, stage)
+    near(shown.width, 48, 'the widget')
+    near(shown.x, (2000 / rem() - 48) / 2, 'its left edge')
   })
 })

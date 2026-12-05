@@ -8,9 +8,11 @@ export interface Rules {
   readonly max_clusters: number
   /** The `max_nodes_per_user` a new cluster starts with (CL-1.8). */
   readonly max_nodes_per_user: number
+  /** Whether a cluster's admins make dataset invitations too, which only the operator makes otherwise (CLI-5.2). */
+  readonly admins_invite_datasets: boolean
 }
 
-export const DEFAULT_RULES: Rules = { accept_datasets: true, main_node_copies: true, max_clusters: 100, max_nodes_per_user: 5 }
+export const DEFAULT_RULES: Rules = { accept_datasets: true, main_node_copies: true, max_clusters: 100, max_nodes_per_user: 5, admins_invite_datasets: false }
 
 /** The rules a change gives, or why it is no change of rules. */
 export function changedRules(current: Rules, change: unknown): Rules | string {

@@ -1,0 +1,150 @@
+import { inspectInvitation, joinDataset, parseInvitation, type Core } from '@minderal/core'
+import { afterEach, describe, expect, inject, it } from 'vitest'
+import { userEvent } from 'vitest/browser'
+import { createApp, type App } from 'vue'
+import { HarnessCluster } from '../../core/tests/support/harness.js'
+import AppView from '../src/renderer/AppView.vue'
+
+/**
+ * What an admin's node shows of its cluster (core-ui.md UI-7.2, UI-7.3): each node's status as the orchestrator tells it
+ * over the channel, never in the dataset; and invitations made through the orchestrator's API with the password of the
+ * user who owns this node, asked each time.
+ */
+const mounted: { app: App; host: HTMLElement }[] = []
+const cores: Core[] = []
+afterEach(async () => {
+  for (const { app, host } of mounted.splice(0)) {
+    app.unmount()
+    host.remove()
+  }
+  await Promise.all(cores.splice(0).map(async (core) => (core.isClosed ? undefined : core.close())))
+})
+
+async function until(check: () => boolean, timeout = 15_000): Promise<void> {
+  const started = performance.now()
+  while (!check()) {
+    if (performance.now() - started > timeout) throw new Error('timed out')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+}
+
+describe('core-ui.md UI-7.2, UI-7.3: a node\'s status, and invitations', () => {
+  it('shows this node online, from the channel; makes a user invitation with the password, refusing a wrong one', { timeout: 120_000 }, async () => {
+    const link = parseInvitation(inject('adminDeviceLink'))!
+    const core = await joinDataset(`${link.orchestrator}/clusters/${inject('joinCluster')}`, { home: `minderal-app-test-${crypto.randomUUID()}`, token: link.token })
+    cores.push(core)
+    // this node's own core:node, once the main node records it (CL-1.8)
+    let own: string | undefined
+    const deadline = Date.now() + 30_000
+    while (own === undefined && Date.now() < deadline) {
+      own = (await core.dataset.lookup('core:node', 'node_id', core.nodeId))[0]
+      if (own === undefined) await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    expect(own).toBeDefined()
+    const kind = await core.dataset.create('core:widget', {
+      '@name': 'Admin',
+      '@to': { 'core:ui': { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@children': { status: { '@height': 2, 'core:ui-node-status': { '@node': own } }, invite: { '@order': 1, '@height': 2, 'core:ui-invite': { '@target': 'user' } } } } },
+    }, { as: 'definition' })
+    const page = await core.dataset.create(kind.id, {})
+    await core.ui.app({ width: 80, height: 40 })
+    const workspace = (await core.ui.panes()).workspace!
+    await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': page.id })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp(AppView, { core })
+    app.mount(host)
+    mounted.push({ app, host })
+
+    // the status: online, as this core knows it, and no write made for it
+    await until(() => host.querySelector('.node-status') !== null, 30_000)
+    expect(host.querySelector('.node-status')?.getAttribute('data-online')).toBe('true')
+    expect(host.querySelector('.node-status .label')?.textContent).toMatch(/^Online/)
+    // the invitation: the password asked, a wrong one refused and nothing made
+    ;(host.querySelector('.invite .start') as HTMLButtonElement).click()
+    await until(() => document.activeElement?.getAttribute('name') === 'password')
+    // a modal over the whole panel of the workspace, as a modal is (DS-23.63)
+    const modal = host.querySelector('.invite-modal') as HTMLElement
+    expect(getComputedStyle(modal).position).toBe('absolute')
+    const panel = modal.parentElement!.getBoundingClientRect()
+    expect([modal.getBoundingClientRect().width, modal.getBoundingClientRect().height]).toEqual([panel.width, panel.height])
+    expect(host.querySelector('.invite-modal label span')?.textContent).toBe('Password of ana')
+    await userEvent.keyboard('wrong password{Enter}')
+    await until(() => host.querySelector('.invite-modal .failure') !== null, 30_000)
+    expect(host.querySelector('.invite-modal .failure')?.textContent).toMatch(/log in/)
+    await userEvent.type(host.querySelector('.invite-modal input[name=password]')!, 'ana-password-1{Enter}')
+    await until(() => host.querySelector('.invite-modal .link') !== null, 30_000)
+    // this app's join link, of a user invitation of the cluster, not used yet
+    const made = (host.querySelector('.invite-modal .link') as HTMLInputElement).value
+    expect(made).toContain(`${location.origin}${location.pathname}#/join?`)
+    const invitation = parseInvitation(made)!
+    expect(invitation.kind).toBe('invite')
+    expect(await inspectInvitation(invitation)).toEqual({ kind: 'invite', cluster: inject('joinCluster') })
+    // Done closes it
+    ;([...host.querySelectorAll<HTMLButtonElement>('.invite-modal .actions button')].find((one) => one.textContent?.trim() === 'Done'))!.click()
+    await until(() => host.querySelector('.invite-modal') === null)
+  })
+
+  it('dataset.md DS-28.13: the cluster widget its main node made: its cards, its nodes as a graph around the cluster with their status, its users, and the invitations', { timeout: 120_000 }, async () => {
+    const link = parseInvitation(inject('adminDeviceLinkTwo'))!
+    const core = await joinDataset(`${link.orchestrator}/clusters/${inject('joinCluster')}`, { home: `minderal-app-test-${crypto.randomUUID()}`, token: link.token })
+    cores.push(core)
+    let widget: string | undefined
+    const deadline = Date.now() + 30_000
+    while (widget === undefined && Date.now() < deadline) {
+      widget = (await core.dataset.query({ '@extends': 'core:query-table', '@from': 'core:widget-cluster' })).ids[0]
+      if (widget === undefined) await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    expect(widget).toBeDefined()
+    await core.ui.app({ width: 80, height: 40 })
+    const workspace = (await core.ui.panes()).workspace!
+    await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': widget! })
+    const host = document.createElement('div')
+    host.style.width = '1400px'
+    document.body.append(host)
+    const app = createApp(AppView, { core })
+    app.mount(host)
+    mounted.push({ app, host })
+    // the graph: the cluster in the middle, and its nodes around it, this one among them online, from the channel
+    await until(() => host.querySelector('.graph .node.center') !== null && host.querySelector(`.graph .node[data-node="${core.nodeId}"]`) !== null, 30_000)
+    expect(host.querySelector(`.graph .node[data-node="${core.nodeId}"]`)?.getAttribute('data-online')).toBe('true')
+    expect(host.querySelectorAll('.graph .node:not(.center)').length).toBeGreaterThanOrEqual(2)
+    // the cards, each read: the most nodes a user may own is the cluster's default
+    await until(() => [...host.querySelectorAll('.readonly')].some((one) => one.textContent === '5'), 30_000)
+    expect(host.textContent).toContain('Max nodes per user')
+    // its users, ana among them, an admin
+    await until(() => host.textContent?.includes('ana') === true, 30_000)
+    expect(host.textContent).toContain('admin')
+    // the invitations it offers
+    expect([...host.querySelectorAll('.invite .start')].map((one) => one.textContent?.trim()).sort()).toEqual(['+ Admin', '+ Dataset', '+ User'])
+    // nothing in it refused
+    expect(host.querySelector('.generic')).toBeNull()
+  })
+
+  it('core-ui.md UI-7.1: the cluster switch says the cluster is offline while its orchestrator cannot be reached, and stops once it can', { timeout: 120_000 }, async () => {
+    const cluster = await HarnessCluster.start()
+    const core = await joinDataset(cluster.endpoint, { home: `minderal-app-test-${crypto.randomUUID()}`, storage: { engine: 'local' } })
+    cores.push(core)
+    await core.ui.app({ width: 80, height: 40 })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp(AppView, { core })
+    app.mount(host)
+    mounted.push({ app, host })
+    await until(() => host.querySelector('button[aria-label="Menu"]') !== null)
+    ;(host.querySelector('button[aria-label="Menu"]') as HTMLButtonElement).click()
+    const toggle = (): HTMLButtonElement | null => host.querySelector('.cluster-switch')
+    await until(() => toggle()?.getAttribute('aria-checked') === 'true')
+    expect(toggle()!.getAttribute('data-offline')).toBe('false')
+    expect(toggle()!.querySelector('.offline-label')).toBeNull()
+    // the orchestrator goes away: the switch stays on, and says offline
+    await cluster.stop()
+    await until(() => toggle()?.getAttribute('data-offline') === 'true', 30_000)
+    expect(toggle()!.getAttribute('aria-checked')).toBe('true')
+    expect(toggle()!.querySelector('.offline-label')?.textContent).toBe('Offline')
+    // back: online again
+    await cluster.restart()
+    await until(() => toggle()?.getAttribute('data-offline') === 'false', 30_000)
+    expect(toggle()!.querySelector('.offline-label')).toBeNull()
+  })
+})
+
