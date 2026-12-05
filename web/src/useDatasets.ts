@@ -51,7 +51,7 @@ export function useDatasets(options: { readonly home?: string } = {}): Datasets 
 
   const ready = (async () => {
     try {
-      manager = await DatasetManager.open({ ...(options.home === undefined ? {} : { home: options.home }), name: 'My dataset' })
+      manager = await DatasetManager.open(options.home === undefined ? {} : { home: options.home })
       manager.onChange(sync)
       await manager.start(legacy())
       forgetLegacy()

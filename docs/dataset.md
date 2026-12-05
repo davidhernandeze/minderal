@@ -5343,8 +5343,8 @@ say which of them may write its neurons. Logging in, passwords and tokens are `c
   has none, has the `@name` `Cluster`, which names it wherever it is listed, as among the favorites (DS-23.57). Each
   has an `@icon` field, a `core:icon`
   (DS-23.58), whose default the definition gives: `person` for a user, `laptop` for
-  a node, `star` for a capability and `cluster` for the cluster. The main node gives a node the icon of its runtime,
-  `phone` for a browser and `laptop` for any other (`cli.md` CLI-6.2). Their views, each its icon and its name on top:
+  a node, `star` for a capability and `cluster` for the cluster. The main node gives a node the icon of what its device
+  is, by the OS it says it runs: `phone` for Android and iOS, and `laptop` for any other (`cli.md` CLI-5.5). Their views, each its icon and its name on top:
   - `core:define-ui-user`: its roles, and the `core:node` neurons it owns, each a row of its icon and its name;
   - `core:define-ui-node`: its runtime, its owner, whether it is trusted and its node id, and its capabilities;
   - `core:define-ui-capability`: whether it is enabled, and the roles that may use it;

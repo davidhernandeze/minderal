@@ -117,7 +117,7 @@ export class ClusterHost {
     const main = await this.spawn(hosted, { name: 'main', capabilities: ['database@1', 'fetch@1', 'acl@1', 'secrets@1'], copy, main: true })
     await this.saveRecord({ ...hosted.record, secrets_nodes: [main] })
     // the core that attached, as a member (CLI-6.3)
-    const admitted = await core.admit(node, {})
+    const admitted = await core.admit({ ...node, name: deviceName(admin.username, node) }, {})
     const token = await this.state.nodeToken(dataset, admitted.nodeId)
     this.inBackground(this.setUp(hosted, main, { admin: { username: admin.username, password: admin.password }, founder: admitted.nodeId }))
     this.log(`attached dataset ${dataset}, main node ${main}`)
@@ -203,7 +203,8 @@ export class ClusterHost {
       throw new ApiError(403, 'not_permitted', 'That user owns as many nodes as they may')
     }
     if (!(await this.state.useInvitation(invitation!, found.kind))) throw new ApiError(403, 'not_permitted', 'That invitation was used')
-    const admitted = await hosted.core.admit(node, terms(found))
+    // CLI-5.5: a device a user owns is named by its user and what it is
+    const admitted = await hosted.core.admit(found.owner_username === undefined ? node : { ...node, name: deviceName(found.owner_username, node) }, terms(found))
     const token = await this.state.nodeToken(cluster, admitted.nodeId)
     this.joining.get(hashToken(invitation!))?.(admitted.nodeId)
     this.log(`node ${admitted.nodeId} joined cluster ${cluster}${trusted ? ' as trusted' : ''}`)
@@ -448,6 +449,30 @@ function terms(invitation: Invitation): { trusted?: boolean; owner?: string; mai
     ...(invitation.owner === undefined ? {} : { owner: invitation.owner }),
     ...(invitation.main === true ? { main: true } : {}),
   }
+}
+
+/**
+ * CLI-5.5: the name of a node a user owns: their username and what the device is, by the OS it says it runs, such as
+ * `ana android`, `ana pc` or `ana macos`; its runtime's when it says none it knows.
+ */
+export function deviceName(username: string, node: { readonly os?: string | undefined; readonly runtime: NodeAnnouncement['runtime'] }): string {
+  const os = node.os ?? ''
+  const device = /android/i.test(os)
+    ? 'android'
+    : /ios|iphone|ipad/i.test(os)
+      ? 'ios'
+      : /mac|darwin/i.test(os)
+        ? 'macos'
+        : /windows/i.test(os)
+          ? 'pc'
+          : /chrome ?os|cros/i.test(os)
+            ? 'chromeos'
+            : /linux/i.test(os)
+              ? 'linux'
+              : node.runtime === 'browser'
+                ? 'browser'
+                : 'pc'
+  return `${username} ${device}`.slice(0, 200)
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))

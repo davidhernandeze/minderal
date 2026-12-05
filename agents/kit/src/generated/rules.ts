@@ -4751,7 +4751,7 @@ export const RULES: readonly RuleEntry[] = [
   "section": 27,
   "heading": "§27 Identity and authorship",
   "subheading": "Views",
-  "text": "`core:user`, `core:node`, `core:capability` and `core:cluster` each show as a view of their own\n(DS-26.22), one neuron with no widget of it, read, never edited, as only `system` writes them (DS-27.6). A\nuser, a node and a capability are named by their `core:string`, their username, name and id; `core:cluster`, which\nhas none, has the `@name` `Cluster`, which names it wherever it is listed, as among the favorites (DS-23.57). Each\nhas an `@icon` field, a `core:icon`\n(DS-23.58), whose default the definition gives: `person` for a user, `laptop` for\na node, `star` for a capability and `cluster` for the cluster. The main node gives a node the icon of its runtime,\n`phone` for a browser and `laptop` for any other (`cli.md` CLI-6.2). Their views, each its icon and its name on top:\n- `core:define-ui-user`: its roles, and the `core:node` neurons it owns, each a row of its icon and its name;\n- `core:define-ui-node`: its runtime, its owner, whether it is trusted and its node id, and its capabilities;\n- `core:define-ui-capability`: whether it is enabled, and the roles that may use it;\n- `core:define-ui-cluster`: the cluster (DS-28.13).\nEach value is a `core:ui-readonly` (DS-23.68), its label above it.",
+  "text": "`core:user`, `core:node`, `core:capability` and `core:cluster` each show as a view of their own\n(DS-26.22), one neuron with no widget of it, read, never edited, as only `system` writes them (DS-27.6). A\nuser, a node and a capability are named by their `core:string`, their username, name and id; `core:cluster`, which\nhas none, has the `@name` `Cluster`, which names it wherever it is listed, as among the favorites (DS-23.57). Each\nhas an `@icon` field, a `core:icon`\n(DS-23.58), whose default the definition gives: `person` for a user, `laptop` for\na node, `star` for a capability and `cluster` for the cluster. The main node gives a node the icon of what its device\nis, by the OS it says it runs: `phone` for Android and iOS, and `laptop` for any other (`cli.md` CLI-5.5). Their views, each its icon and its name on top:\n- `core:define-ui-user`: its roles, and the `core:node` neurons it owns, each a row of its icon and its name;\n- `core:define-ui-node`: its runtime, its owner, whether it is trusted and its node id, and its capabilities;\n- `core:define-ui-capability`: whether it is enabled, and the roles that may use it;\n- `core:define-ui-cluster`: the cluster (DS-28.13).\nEach value is a `core:ui-readonly` (DS-23.68), its label above it.",
   "rationale": null
  },
  {
@@ -5453,7 +5453,7 @@ export const RULES: readonly RuleEntry[] = [
   "section": 1,
   "heading": "§1 Nodes",
   "subheading": null,
-  "text": "The **cluster document** records, for each node: its id, its role, the name a person gave it, its\nruntime, its core version, the capabilities it can perform for others, where other nodes reach it when it\nserves, when it joined and when it last announced itself. It also records the publisher (CL-6.1). Only the\norchestrator writes it.",
+  "text": "The **cluster document** records, for each node: its id, its role, its name (`cli.md` CLI-5.5), its\nruntime, its core version, the capabilities it can perform for others, where other nodes reach it when it\nserves, when it joined and when it last announced itself. It also records the publisher (CL-6.1). Only the\norchestrator writes it.",
   "rationale": null
  },
  {
@@ -6282,6 +6282,15 @@ export const RULES: readonly RuleEntry[] = [
   "heading": "§5 Invitations",
   "subheading": null,
   "text": "A trusted-node invitation is used only by `minderal node`, from a runtime that serves; a browser that\nopens it is refused. The node is trusted once it joins, and a `secrets@1` node receives values only after an admin\napproves it (CP-5.4).",
+  "rationale": null
+ },
+ {
+  "id": "CLI-5.5",
+  "prefix": "CLI",
+  "section": 5,
+  "heading": "§5 Invitations",
+  "subheading": null,
+  "text": "The orchestrator names a node a user owns when it admits it: the user's username, a space, and what\nthe device is, by the OS the node says it runs (CL-1.4): `android`, `ios`, `macos`, `pc` for Windows, `chromeos`\nor `linux`; with none of these, `browser` for a browser and `pc` for any other. So a device link Ana made joins\nas `ana android`, and the core that attached as the first admin's, such as `ana macos` (CLI-6.3). A node that no\nuser owns keeps the name it announced, such as `main`.",
   "rationale": null
  },
  {

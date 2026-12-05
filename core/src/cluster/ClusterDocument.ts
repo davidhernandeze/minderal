@@ -6,7 +6,10 @@ export type NodeRole = 'orchestrator' | 'member'
 
 /** What a node says about itself. The orchestrator records it in the cluster document. */
 export interface NodeAnnouncement {
-  /** Chosen by the user; defaults to the host name on Node.js and to browser and OS in a browser. */
+  /**
+   * Its name: the host name on Node.js and the browser and OS in a browser, unless it is chosen; the orchestrator names a
+   * node a user owns by their username and its device (cli.md CLI-5.5).
+   */
   readonly name: string
   readonly runtime: Runtime
   readonly coreVersion: string

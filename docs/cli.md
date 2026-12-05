@@ -116,6 +116,11 @@ Nodes, trust and publishing are `cluster.md`; what nodes do for others is `capab
 - **CLI-5.4** A trusted-node invitation is used only by `minderal node`, from a runtime that serves; a browser that
   opens it is refused. The node is trusted once it joins, and a `secrets@1` node receives values only after an admin
   approves it (CP-5.4).
+- **CLI-5.5** The orchestrator names a node a user owns when it admits it: the user's username, a space, and what
+  the device is, by the OS the node says it runs (CL-1.4): `android`, `ios`, `macos`, `pc` for Windows, `chromeos`
+  or `linux`; with none of these, `browser` for a browser and `pc` for any other. So a device link Ana made joins
+  as `ana android`, and the core that attached as the first admin's, such as `ana macos` (CLI-6.3). A node that no
+  user owns keeps the name it announced, such as `main`.
 
 ## §6 Attaching a dataset
 

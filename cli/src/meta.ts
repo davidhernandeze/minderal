@@ -41,8 +41,8 @@ export function mirrorNodes(core: Core, acl: Acl, log: (line: string) => void): 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 async function mirror(core: Core, acl: Acl, node: ClusterNode): Promise<void> {
-  // its picture by its runtime: a phone for a browser, a laptop for any other (dataset.md DS-27.10)
-  const values = { node_id: node.id, name: node.name.slice(0, 200), runtime: node.runtime, owner: node.owner ?? null, trusted: node.trusted === true, '@icon': node.runtime === 'browser' ? 'phone' : 'laptop' }
+  // its picture by what the device is: a phone for Android and iOS, a laptop for any other (dataset.md DS-27.10)
+  const values = { node_id: node.id, name: node.name.slice(0, 200), runtime: node.runtime, owner: node.owner ?? null, trusted: node.trusted === true, '@icon': /android|ios|iphone|ipad/i.test(node.os ?? '') ? 'phone' : 'laptop' }
   const [id] = await core.dataset.lookup('core:node', 'node_id', node.id)
   let current = id === undefined ? undefined : await core.dataset.read(id)
   if (current === undefined || current.deleted || Object.entries(values).some(([key, value]) => !same(current!.stored[key] ?? (key === 'trusted' ? false : key === '@icon' ? 'laptop' : null), value))) {

@@ -195,7 +195,7 @@ export class ControlApi {
     if (what === 'link' && which === undefined && method === 'POST') {
       const caller = await host.session(cluster, token)
       if (host.ownedBy(cluster, caller.user) >= host.record(cluster).max_nodes_per_user) throw new ApiError(403, 'not_permitted', 'You own as many nodes as you may')
-      const invitation = await this.state.invite('link', cluster, { owner: caller.user })
+      const invitation = await this.state.invite('link', cluster, { owner: caller.user, owner_username: caller.username })
       return send(response, 201, { url: invitationUrl('link', invitation), token: invitation })
     }
     // a dataset invitation, made by an admin of a cluster where the operator lets admins make them (CLI-2.5, CLI-5.2)

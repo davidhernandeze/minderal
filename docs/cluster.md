@@ -36,7 +36,7 @@ authenticated is `cli.md`; what they can do for others is `capabilities.md`.
   **member**.
 - **CL-1.3** A node is a **holder** when it holds a copy of the dataset, and otherwise holds none (DS-3.1). The
   orchestrator MAY hold none: it then holds only the cluster document, and relays (CL-3.3).
-- **CL-1.4** The **cluster document** records, for each node: its id, its role, the name a person gave it, its
+- **CL-1.4** The **cluster document** records, for each node: its id, its role, its name (`cli.md` CLI-5.5), its
   runtime, its core version, the capabilities it can perform for others, where other nodes reach it when it
   serves, when it joined and when it last announced itself. It also records the publisher (CL-6.1). Only the
   orchestrator writes it.

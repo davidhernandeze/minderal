@@ -24,6 +24,8 @@ interface InvitationRecord extends InvitationTerms {
 /** What an invitation gives beyond its kind: the owner of a linked device, whether a trusted node is the main one. */
 export interface InvitationTerms {
   readonly owner?: string
+  /** The username of the owner of a linked device, which names its node (CLI-5.5). */
+  readonly owner_username?: string
   readonly main?: boolean
 }
 
@@ -171,7 +173,7 @@ export class OrchestratorState {
   async invitation(token: string): Promise<Invitation | undefined> {
     const record = await this.invitationRecord(token)
     if (record === undefined) return undefined
-    return { kind: record.kind, cluster: record.cluster, ...(record.owner === undefined ? {} : { owner: record.owner }), ...(record.main === undefined ? {} : { main: record.main }) }
+    return { kind: record.kind, cluster: record.cluster, ...(record.owner === undefined ? {} : { owner: record.owner }), ...(record.owner_username === undefined ? {} : { owner_username: record.owner_username }), ...(record.main === undefined ? {} : { main: record.main }) }
   }
 
   /** The clusters it hosts. */

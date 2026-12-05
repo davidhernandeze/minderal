@@ -3,7 +3,9 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { attachDataset, createDataset, joinDataset } from '@minderal/core'
 import { afterEach, describe, expect, it } from 'vitest'
+import { type } from 'node:os'
 import { LOGIN_FAILURE_MS } from '../src/acl.js'
+import { deviceName } from '../src/host.js'
 import { newToken } from '../src/tokens.js'
 import { attached, call, cleanUp, cores, data, login, main, orchestrator, root, run, running, slowly, stopped, tsx } from './support.js'
 
@@ -17,6 +19,16 @@ afterEach(async () => {
   await cleanUp()
 })
 
+describe('cli.md CLI-5.5: the name of a node a user owns', () => {
+  it('their username and what the device is, by the OS it says it runs', () => {
+    const named = (os: string | undefined, runtime: 'browser' | 'nodejs' = 'browser') => deviceName('david', { os, runtime })
+    expect([named('Android'), named('iOS'), named('macOS'), named('Windows'), named('Chrome OS'), named('Linux')]).toEqual(['david android', 'david ios', 'david macos', 'david pc', 'david chromeos', 'david linux'])
+    // a Node.js node says its kernel
+    expect([named('Darwin 24.4.0 (arm64)', 'nodejs'), named('Windows_NT 10.0 (x64)', 'nodejs'), named('Linux 6.1 (x64)', 'nodejs')]).toEqual(['david macos', 'david pc', 'david linux'])
+    expect([named(undefined), named(undefined, 'nodejs')]).toEqual(['david browser', 'david pc'])
+  })
+})
+
 describe('cli.md §6 attaching a dataset', () => {
   it('CLI-6.1, CLI-6.2, CLI-6.3, CLI-6.4, CL-1.7, CL-1.8, CLI-2.4: the cluster is the dataset; its main node copies it, makes the admin, and records every node; the core that attached is a member the admin owns', async () => {
     const { ana, note, cluster, started, endpoint } = await attached()
@@ -28,6 +40,8 @@ describe('cli.md §6 attaching a dataset', () => {
     expect(ana.cluster.self?.trusted).toBeUndefined()
     expect(ana.isTrusted()).toBe(false)
     const admin = ana.cluster.self?.owner as string
+    // CLI-5.5: the core that attached is named by the first admin and what the device is
+    expect(ana.cluster.self?.name).toBe(deviceName('ana', { runtime: 'nodejs', os: type() }))
     // the admin, the cluster and the nodes, written by system on the main node
     await expect.poll(async () => (await ana.dataset.read(admin))?.stored, slowly).toMatchObject({ username: 'ana', roles: ['admin'], '@created_by': 'system' })
     await expect.poll(async () => (await ana.dataset.lookup('core:node', 'node_id', ana.nodeId)).length, slowly).toBe(1)
@@ -95,6 +109,8 @@ describe('capabilities.md §4 acl@1 and cli.md §5 invitations', () => {
     const phone = await joinDataset(endpoint, { home: await data(), token: link.json['token'] as string })
     cores.push(phone)
     expect(phone.cluster.self).toMatchObject({ owner: luis })
+    // CLI-5.5: named by his username and what the device is, here this machine
+    expect(phone.cluster.self?.name).toBe(deviceName('luis', { runtime: 'nodejs', os: type() }))
     expect(phone.isTrusted()).toBe(false)
     // a link is used once (CLI-5.1)
     expect((await call(`${endpoint}/_minderal/join`, 'POST', link.json['token'] as string, { node: { name: 'x', runtime: 'browser', coreVersion: '0', capabilities: [] } })).status).toBe(403)
