@@ -153,6 +153,25 @@ describe('§23 UI definitions', () => {
     for (const icon of ['zoom-in', 'zoom-out', 'sun', 'moon', 'tab', 'pane']) expect(library.parse(icon, { '@extends': 'core:icon' }).ok, icon).toBe(true)
   })
 
+  it('DS-23.71: a text button is a button, its text alone; the checklist offers + Task as one', () => {
+    expect(library.chain('core:ui-text-button')).toEqual(['core:ui-text-button', 'core:ui-button', 'core:ui', 'core:inline', 'core:neuron'])
+    const actions = (library.storedForm('core:widget-checklist')?.['@to'] as { 'core:ui': { '@actions': Record<string, unknown>[] } })['core:ui']['@actions']
+    expect(actions).toEqual([expect.objectContaining({ '@extends': 'core:ui-text-button', '@text': '+ Task' })])
+  })
+
+  it('DS-23.72: a flex holds its children in their order, for a core UI to lay out; it wraps by default', async () => {
+    const core = await fresh()
+    const kind = await core.dataset.create('core:neuron', {
+      '@to': { 'core:ui': { '@extends': 'core:ui-grid', '@children': { tags: { 'core:ui-flex': { '@item_max_width': 6, b: { '@extends': 'core:ui-text', '@order': 1, '@text': 'Two' }, a: { '@extends': 'core:ui-text', '@text': 'One' } } } } } },
+    }, { as: 'definition' })
+    const one = await core.dataset.create(kind.id, {})
+    const flex = all((await core.ui.element(one.id, 'core:ui', { width: 40, height: 10 })).element).find((element) => element.ui === 'core:ui-flex')!
+    expect(flex.attributes).toMatchObject({ '@item_max_width': 6, '@wrap': true, '@gap': 0.5, '@align': 'start' })
+    expect(flex.children.map((child) => [child.key, child.attributes['@text']])).toEqual([['a', 'One'], ['b', 'Two']])
+    // the core places nothing in it: it has no layout of its own
+    expect(flex.layout).toBeUndefined()
+  })
+
   it('DS-23.27: the entries of @to that core definitions hold', () => {
     const to = (id: string): Record<string, unknown> => library.storedForm(id)?.['@to'] as Record<string, unknown>
     const ui = (id: string) => Object.keys(to(id) ?? {}).filter((key) => key.startsWith('core:ui'))

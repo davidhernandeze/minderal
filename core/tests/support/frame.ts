@@ -47,9 +47,9 @@ export async function titleOf(core: Core): Promise<Element | undefined> {
   return all(await shown(core)).find((one) => one.ui === 'core:ui-title-input')
 }
 
-/** The button of an element with a text. */
+/** The button of an element with a text: a button, or a text button (DS-23.71). */
 export function buttonOf(element: Element, text: string): Element {
-  const found = all(element).find((one) => one.ui === 'core:ui-button' && one.attributes['@text'] === text)
+  const found = all(element).find((one) => (one.ui === 'core:ui-button' || one.ui === 'core:ui-text-button') && one.attributes['@text'] === text)
   if (found === undefined) throw new Error(`no button ${text}`)
   return found
 }

@@ -157,17 +157,19 @@ describe('dataset.md DS-16.11, DS-28.5: names, and widget lists inside widget li
 
 describe('dataset.md DS-26.19, DS-26.20: core:define-ui-widget', () => {
   const at = async (core: Core, width: number) => shown(core, { width, height: 50 })
-  it("a widget's UI: its title and actions on top, beside each other from sm and one under the other below it; its content below, scrolling", async () => {
+  it("a widget's UI: its title and actions on top, beside each other while they fit and one under the other else (DS-23.70); its content below, scrolling", async () => {
     const core = await createTracked()
     const wide = await at(core, 80)
     const top = (shown: Element) => shown.children.find((one) => one.key === 'top')!
     // the widget list sets its actions and content; core:widget gives the rest (DS-26.20)
     expect(wide.layout?.y_tracks).toEqual([3.5, 'fill'])
-    expect(top(wide).layout?.x_tracks).toEqual(['fill', 0])
+    // its title takes what its actions leave, each action 7 rem
+    expect(top(wide).layout?.x_tracks).toEqual(['fill', 7])
     // its own action, and no + Field: a list offers none, so its widgets are not confused with fields (DS-28.7)
     expect(all(top(wide)).filter((one) => one.ui === 'core:ui-button' || one.ui === 'core:ui-icon-button').map((one) => [one.attributes['@text'], one.attributes['@icon'], one.attributes['@label']])).toEqual([['+', 'widget', 'New widget']])
-    const narrow = await at(core, 15)
-    expect(top(narrow).layout?.y_tracks).toEqual([2, 2])
+    // 9 rem: the title, 3 at least, and its one action, 7, do not fit on one line: the action under it
+    const narrow = await at(core, 9)
+    expect([top(narrow).layout?.x_tracks, top(narrow).layout?.y_tracks]).toEqual([1, [2, 0]])
     expect(narrow.children.find((one) => one.key === 'content')?.attributes['@scroll_y']).toBe(true)
   })
 
@@ -277,8 +279,8 @@ describe('dataset.md DS-26.21, DS-26.18, DS-23.61, DS-23.62: the form of a widge
     const checklist = await core.dataset.create('core:widget-checklist', { title: 'Shop' })
     expect((await core.dataset.runStep(checklist.id, { '@extends': 'add_task()' })).ok).toBe(true)
     const shown = await formOf(core, checklist.id)
-    // + Task is its action (DS-26.19)
-    expect(all(shown).some((one) => one.ui === 'core:ui-button' && one.attributes['@text'] === '+ Task')).toBe(true)
+    // + Task is its action, a text button (DS-26.19, DS-23.71)
+    expect(all(shown).some((one) => one.ui === 'core:ui-text-button' && one.attributes['@text'] === '+ Task')).toBe(true)
     const table = all(shown).find((one) => one.ui === 'core:ui-table')!
     const rows = await core.ui.items(table.items!.address, {}, { width: 80, height: 46 })
     expect(rows.items[0]!.element.children.map((one) => one.ui)).toEqual(['core:ui-checkbox', 'core:ui-text-input'])
@@ -454,11 +456,12 @@ describe('dataset.md DS-23.68, DS-23.69, DS-28.11, DS-28.12, DS-28.13: values to
     const widget = await core.dataset.create('core:widget-cluster', { 'core:widget-graph': graph.id, 'core:list': cards.id })
     await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': widget.id })
     const wide = await shown(core, { width: 80, height: 46 })
-    // at the end of the title's line, read in their order: placed last first in an inverted row (DS-26.19)
-    expect(all(wide).filter((one) => one.ui === 'core:ui-invite').map((one) => [one.attributes['@target'], one.attributes['@text']]).reverse()).toEqual([
+    // at the end of the title's line, a flex of them in their order (DS-26.19, DS-23.72)
+    expect(all(wide).filter((one) => one.ui === 'core:ui-invite').map((one) => [one.attributes['@target'], one.attributes['@text']])).toEqual([
       ['user', '+ User'],
       ['admin', '+ Admin'],
       ['dataset', '+ Dataset'],
+      ['node', '+ Node'],
     ])
     const content = all(wide).find((one) => one.ui === 'core:ui-grid' && one.children.some((child) => child.key === 'graph') && one.children.some((child) => child.key === 'users'))!
     expect(content.layout?.children).toMatchObject({ cards: { x: 0, x_span: 1 }, graph: { x: 1, x_span: 2 }, users: { x: 3, x_span: 1 } })
@@ -472,6 +475,48 @@ describe('dataset.md DS-23.68, DS-23.69, DS-28.11, DS-28.12, DS-28.13: values to
     const list = all(content.children.find((one) => one.key === 'cards')!).find((one) => one.items !== undefined)!
     const rows = (await core.ui.items(list.items!.address, {}, { width: 20, height: 46 })).items
     expect(all(rows[0]!.element).find((one) => one.ui === 'core:ui-readonly')?.attributes).toMatchObject({ '@label': 'Notes', '@value': '0' })
+  })
+})
+
+describe('dataset.md DS-23.70, DS-26.12: mobile first, what folds', () => {
+  it('a stack of items of a width lays them across while they fit, else one under another; its answer holds on the same side', async () => {
+    const core = await createTracked()
+    // a neuron of its own, so nothing else is laid out with the stack
+    const kind = await core.dataset.create('core:neuron', {
+      '@to': { 'core:ui': { '@extends': 'core:define-ui-grid-stack', '@item_width': 7, '@gap': 0.5, '@items': [1, 2, 3].map((n) => ({ '@extends': 'core:ui-button', '@text': `Button ${n}`, '@click': { '@extends': '@log()', '@message': 'x' } })) } },
+    }, { as: 'definition' })
+    const one = await core.dataset.create(kind.id, {})
+    const at = async (width: number) => core.ui.element(one.id, 'core:ui', { width, height: 20 })
+    // 3 × 7 and two gaps of 0.5: 22 rem
+    const wide = await at(30)
+    expect([wide.element.attributes['@fold'], wide.element.attributes['@fold_toggle'], wide.element.layout?.x_tracks]).toEqual([true, true, [7, 7, 7]])
+    expect(wide.holds_for?.min_width).toBe(22)
+    const narrow = await at(21)
+    expect([narrow.element.layout?.x_tracks, narrow.element.layout?.y_tracks]).toEqual([1, [0, 0, 0]])
+    expect(narrow.holds_for?.max_width).toBe(22)
+    // one under another in their order
+    expect(Object.entries(narrow.element.layout!.children).sort(([, a], [, b]) => a.y - b.y).map(([key]) => key)).toEqual(['item_00', 'item_01', 'item_02'])
+  })
+
+  it('DS-23.72: the cluster widget: its options a flex at the end of the title line while they fit, else on a line of their own', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const widget = await core.dataset.create('core:widget-cluster', {})
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': widget.id })
+    const at = async (width: number) => {
+      const top = (await shown(core, { width, height: 40 })).children.find((one) => one.key === 'top')!
+      return { top, options: all(top).find((one) => one.ui === 'core:ui-flex')! }
+    }
+    // the options: a flex of text buttons, 7 rem each at most, at its end, wrapping, in their order
+    const wide = await at(40)
+    expect(wide.options.attributes).toMatchObject({ '@item_max_width': 7, '@gap': 0.5, '@align': 'end', '@wrap': true })
+    expect(wide.options.children.map((one) => one.attributes['@text'])).toEqual(['+ User', '+ Admin', '+ Dataset', '+ Node'])
+    // 33 rem and wider: on the title line, the title taking what they leave
+    expect(wide.top.layout?.x_tracks).toEqual(['fill', 29.5])
+    // narrower, as a phone with twice the text: under the title, where the flex wraps them
+    const phone = await at(9)
+    expect(phone.top.layout?.x_tracks).toEqual(1)
+    expect(phone.options.children).toHaveLength(4)
   })
 })
 

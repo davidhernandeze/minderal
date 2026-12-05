@@ -98,7 +98,7 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
         '@extends': 'core:define-ui-widget',
         // a list: no + Field, so its tasks are not confused with fields of its own (DS-28.7)
         '@add_field': false,
-        '@actions': [{ '@extends': 'core:ui-button', '@text': '+ Task', '@click': { '@extends': 'add_task()' } }],
+        '@actions': [{ '@extends': 'core:ui-text-button', '@text': '+ Task', '@click': { '@extends': 'add_task()' } }],
         '@content': {
           '@extends': 'core:define-ui-widget-form',
           inputs: { tasks: { 'core:ui-table': { '@of': '${tasks}', '@items_ui': 'core:ui-grid-row', 'core:ui-grid-row': { done: { '@order': 0 }, title: { '@order': 1 } } } } },
@@ -266,6 +266,7 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
           { '@extends': 'core:ui-invite', '@target': 'user', '@text': '+ User' },
           { '@extends': 'core:ui-invite', '@target': 'admin', '@text': '+ Admin' },
           { '@extends': 'core:ui-invite', '@target': 'dataset', '@text': '+ Dataset' },
+          { '@extends': 'core:ui-invite', '@target': 'node', '@text': '+ Node' },
         ],
         '@content': {
           '@extends': 'core:define-ui-responsive',
@@ -282,9 +283,7 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
                   '@order': 1,
                   'core:ui-grid-list': {
                     '@of': '${core:list}',
-                    'core:ui-grid-row': {
-                      value: { '@extends': 'core:ui-readonly', '@label': '${@name}', '@neuron': '${of.core:neuron-id()}', '@field': '${field}', '@count_of': '${count_of}' },
-                    },
+                    'core:ui-grid-row': { value: { '@extends': 'core:ui-readonly', '@label': '${@name}', '@neuron': '${of.core:neuron-id()}', '@field': '${field}', '@count_of': '${count_of}' } },
                   },
                 },
                 users: {
@@ -311,9 +310,7 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
                 cards: {
                   'core:ui-grid-list': {
                     '@of': '${core:list}',
-                    'core:ui-grid-row': {
-                      value: { '@extends': 'core:ui-readonly', '@label': '${@name}', '@neuron': '${of.core:neuron-id()}', '@field': '${field}', '@count_of': '${count_of}' },
-                    },
+                    'core:ui-grid-row': { value: { '@extends': 'core:ui-readonly', '@label': '${@name}', '@neuron': '${of.core:neuron-id()}', '@field': '${field}', '@count_of': '${count_of}' } },
                   },
                 },
                 graph: { '@order': 1, '@x_size': 2, 'core:ui-graph': { '@center': '${core:widget-graph.center.core:neuron-id()}', '@nodes_of': '${core:widget-graph.nodes_of}', '@presence': true } },

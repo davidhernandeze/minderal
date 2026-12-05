@@ -10,6 +10,7 @@ import { elementLook, useTheme } from './theme'
 import './renderer.css'
 import UiButton from './UiButton.vue'
 import UiIconButton from './UiIconButton.vue'
+import UiFlex from './UiFlex.vue'
 import UiIconSelector from './UiIconSelector.vue'
 import UiContent from './UiContent.vue'
 import UiFlag from './UiFlag.vue'
@@ -95,6 +96,9 @@ const component = computed(() => {
       return UiInput
     case 'core:ui-icon-button':
       return UiIconButton
+    case 'core:ui-flex':
+      return UiFlex
+    case 'core:ui-text-button':
     case 'core:ui-danger-button':
     case 'core:ui-button':
       return UiButton

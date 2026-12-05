@@ -30,7 +30,7 @@ export {
   type StorageOptions,
 } from './dataset/lifecycle.js'
 export { DatasetManager } from './dataset/DatasetManager.js'
-export { inspectInvitation, invitationUrl, joinLink, makeInvitation, nodeUser, parseInvitation, type Invitation, type InvitationKind, type InvitationTarget } from './dataset/invitations.js'
+export { inspectInvitation, invitationUrl, joinLink, makeInvitation, nodeCommand, nodeUser, parseInvitation, type Invitation, type InvitationKind, type InvitationTarget } from './dataset/invitations.js'
 export type { DeviceState } from './dataset/Registry.js'
 export type { AddOptions, Child, Dataset, Evaluation } from './dataset/Dataset.js'
 export type { Ui, UiOptions, UiPage, UiPart } from './dataset/Ui.js'

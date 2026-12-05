@@ -76,8 +76,8 @@ export function reasonOf(json: Record<string, unknown>, status: number): string 
   return typeof json['reason'] === 'string' ? json['reason'] : `HTTP ${status}`
 }
 
-/** What an admin invites (app.md §8): a user, an admin, or a new dataset of the orchestrator. */
-export type InvitationTarget = 'user' | 'admin' | 'dataset'
+/** What an admin invites (app.md §8): a user, an admin, a new dataset of the orchestrator, or a trusted node. */
+export type InvitationTarget = 'user' | 'admin' | 'dataset' | 'node'
 
 /** The username of the user who owns a core's node (cluster.md CL-1.8), or undefined while it has none. */
 export async function nodeUser(core: Core): Promise<string | undefined> {
@@ -90,7 +90,8 @@ export async function nodeUser(core: Core): Promise<string | undefined> {
 /**
  * An invitation made through the orchestrator's API alone (cli.md CLI-3.3), as the user who owns this node, with their
  * password, asked each time: it logs in for this one call and keeps nothing. A user or an admin invitation of this
- * cluster, or a dataset invitation, which the orchestrator gives an admin only where its operator lets it (CLI-2.5).
+ * cluster, a dataset invitation, which the orchestrator gives an admin only where its operator lets it (CLI-2.5), or a
+ * trusted-node invitation, which `minderal node` uses (CLI-5.4, `nodeCommand`).
  */
 export async function makeInvitation(core: Core, target: InvitationTarget, password: string): Promise<Invitation> {
   const endpoint = core.cluster.orchestrator?.endpoint?.replace(/\/+$/, '')
@@ -105,8 +106,19 @@ export async function makeInvitation(core: Core, target: InvitationTarget, passw
   const made =
     target === 'dataset'
       ? await callOrchestrator(`${endpoint}/datasets/invite`, 'POST', session)
-      : await callOrchestrator(`${endpoint}/users/invite`, 'POST', session, { roles: target === 'admin' ? ['admin'] : [] })
+      : target === 'node'
+        ? await callOrchestrator(`${endpoint}/trusted-nodes/invite`, 'POST', session)
+        : await callOrchestrator(`${endpoint}/users/invite`, 'POST', session, { roles: target === 'admin' ? ['admin'] : [] })
   const invitation = made.status === 201 && typeof made.json['url'] === 'string' ? parseInvitation(made.json['url']) : undefined
   if (invitation === undefined) throw new ClusterError(endpoint, `could not make the invitation: ${reasonOf(made.json, made.status)}`)
   return invitation
 }
+
+/**
+ * The command that starts a trusted node of a cluster with its invitation (cli.md CLI-7.1): run where the node lives, it
+ * joins as trusted and keeps the node token it gets. The token is given with `=`, as one that starts with `-` needs.
+ */
+export function nodeCommand(invitation: Invitation, cluster: string): string {
+  return `minderal node --orchestrator ${invitation.orchestrator} --cluster ${cluster} --token=${invitation.token}`
+}
+
