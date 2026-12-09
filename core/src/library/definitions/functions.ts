@@ -102,7 +102,7 @@ export const functionDefinitions: readonly StoredNeuron[] = [
     // DS-24.32: a new neuron of a definition, which a field of the neuron then names
     _id: 'core:function-set-new',
     '@extends': 'core:function',
-    '@fields': { '@field': 'core:member-name', '@definition': 'core:def-id' },
+    '@fields': { '@field': 'core:member-name', '@definition': 'core:def-id', '@values': values() },
   },
   { _id: 'core:function-remove-local', '@extends': 'core:function', '@fields': { '@neuron': 'core:neuron-id', '@field': 'core:string', '@value': nullable('core:primitive') } },
   {

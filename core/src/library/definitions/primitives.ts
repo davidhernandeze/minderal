@@ -60,6 +60,7 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:count', '@extends': 'core:integer', '@min': 0 },
   // DS-16.12: whether a list holds nothing
   { _id: 'core:empty', '@extends': 'core:boolean' },
+  { _id: 'core:not', '@extends': 'core:boolean' },
   {
     _id: 'core:decimal',
     '@extends': 'core:primitive',

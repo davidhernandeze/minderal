@@ -25,7 +25,7 @@ export function recommendedTemplate(now: number = Date.now()): { readonly _id: s
   const kept = generateId('data', now)
   return [
     { _id: items.id, '@extends': 'core:list', '@created_at': created, '@items_extend': 'core:widget' },
-    { _id: home.id, '@extends': 'core:widget-list', '@created_at': created, '@name': 'mind.', '@icon': 'brain', 'core:list': items.id },
+    { _id: home.id, '@extends': 'core:widget-folder', '@created_at': created, '@name': 'mind.', '@icon': 'brain', 'core:list': items.id },
     { _id: kept.id, '@extends': 'core:list', '@created_at': created },
     // positioned, as an entry added to a list is (DS-22.6), so a favorite added later comes after the home
     { _id: listEntryId(kept.id, home.id), '@extends': 'core:list-entry', '@created_at': created, '@parent': kept.id, '@item': home.id, '@position': positionBetween(null, null) as string },

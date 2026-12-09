@@ -54,6 +54,11 @@ export const EMOJIS: Readonly<Record<string, readonly Shape[]>> = {
     { tag: 'circle', attrs: { cx: '10', cy: '20.5', r: '1.6', fill: '#fff' } },
     { tag: 'path', attrs: { d: 'M14 11.5h9M14 16h9M14 20.5h6', stroke: '#fff', 'stroke-width': '2', 'stroke-linecap': 'round' } },
   ],
+  // a folder: amber, its tab on top, its front a shade lighter
+  folder: [
+    { tag: 'path', attrs: { d: 'M4 9a2.5 2.5 0 0 1 2.5-2.5h6l2.5 3h10.5A2.5 2.5 0 0 1 28 12v12.5a2.5 2.5 0 0 1-2.5 2.5h-19A2.5 2.5 0 0 1 4 24.5z', fill: '#E9A23B' } },
+    { tag: 'path', attrs: { d: 'M4 13.5A2.5 2.5 0 0 1 6.5 11h19a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1-2.5 2.5h-19A2.5 2.5 0 0 1 4 24.5z', fill: '#FFC861' } },
+  ],
   // animals: a cat, orange, its ears pointed and pink inside
   cat: [
     { tag: 'path', attrs: { d: 'M6.5 15L8 4.5l6.5 5h3l6.5-5 1.5 10.5A9.5 9.5 0 1 1 6.5 15z', fill: '#F4A340' } },

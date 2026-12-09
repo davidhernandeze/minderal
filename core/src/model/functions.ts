@@ -620,7 +620,8 @@ export class Runner {
           if (declared.kind === 'relation' && (!made.ok || !made.chain.includes(declared.type))) {
             throw new Failed([refusal('not_valid', 'DS-24.32', ['@definition'], { reason: 'not of the type of the field', type: declared.type, definition })], label)
           }
-          const created = await this.writer.create(definition, {})
+          const values = await this.dictionary(reading, entries.get('@values'), reading.judge.resolve(definition)?.fields ?? new Map(), label)
+          const created = await this.writer.create(definition, values)
           const now = await this.stored(neuron._id, label)
           await this.writer.update(now._id, now._rev, { [field]: created.id })
           return ref(created)

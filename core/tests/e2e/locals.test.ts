@@ -81,7 +81,7 @@ describe('dataset.md DS-29.12, DS-29.13: local neurons', () => {
     // never in the copy, so no query or holder finds it
     expect((await core.dataset.readAll()).some((one) => one.id === id)).toBe(false)
     // a definition with a relation has no local neurons
-    const refused = await core.dataset.runStep(app, { '@extends': '@create()', '@definition': 'core:widget-list', '@local': true })
+    const refused = await core.dataset.runStep(app, { '@extends': '@create()', '@definition': 'core:widget-folder', '@local': true })
     expect([refused.ok, refused.failed?.refusals[0]?.rule]).toEqual([false, 'DS-29.12'])
     // @set_local writes its fields, and @delete forgets it
     await core.dataset.runStep(app, { '@extends': '@set_local()', '@neuron': id, '@values': { 'core:ui-id': 'core:ui' } })
@@ -234,10 +234,10 @@ describe('dataset.md DS-23.31, DS-29.15, DS-29.16: the app, its panes and their 
     // a new workspace shows the app's home (DS-23.32)
     expect((await core.dataset.read(tabs[1]!.workspace))?.values['core:data-neuron-id']?.value).toBe(await homeOf(core))
     // each tab is named by what its workspace shows; the one shown is marked
-    const list = await addWidget(core, await homeOf(core), 'core:widget-list')
+    const list = await addWidget(core, await homeOf(core), 'core:widget-folder')
     await core.dataset.runStep(tabs[1]!.workspace, { '@extends': '@navigate()', '@router': tabs[1]!.workspace, '@neuron': list })
-    expect((await bars(core))[0]!.map((tab) => [tab.name, tab.selected])).toEqual([['mind.', false], ['Widget list', true]])
-    expect((await titleOf(core))?.attributes['@placeholder']).toBe('Widget list')
+    expect((await bars(core))[0]!.map((tab) => [tab.name, tab.selected])).toEqual([['mind.', false], ['Folder', true]])
+    expect((await titleOf(core))?.attributes['@placeholder']).toBe('Folder')
     // choosing a tab is setting the workspace its pane shows
     await run({ '@extends': '@set_local()', '@neuron': pane, '@values': { 'core:workspace-id': first.workspace } })
     expect((await bars(core))[0]!.map((tab) => tab.selected)).toEqual([true, false])
@@ -317,7 +317,7 @@ describe('dataset.md DS-23.31, DS-29.15, DS-29.16: the app, its panes and their 
     const core = await createTracked()
     const app = core.ui.appId
     const home = await homeOf(core)
-    const inner = await addWidget(core, home, 'core:widget-list')
+    const inner = await addWidget(core, home, 'core:widget-folder')
     const nested = await addWidget(core, inner, 'core:widget-note')
     const elsewhere = await addWidget(core, home, 'core:widget-note')
     await core.ui.app(size)
@@ -452,12 +452,12 @@ describe('dataset.md DS-16.22, DS-23.57, DS-29.9: the title follows the router',
       expect(shown?.edits).toEqual({ neuron: made.id, field: '@name' })
       return shown?.attributes['@placeholder']
     }
-    expect(await show('core:widget-list')).toBe('Widget list')
+    expect(await show('core:widget-folder')).toBe('Folder')
     expect(await show('core:widget-checklist')).toBe('Checklist')
     expect(await show('core:widget')).toBe('Widget')
     // a definition with no name of its own: the nearest that has one
-    const own = await core.dataset.create('core:widget-list', { '@fields': { aisle: { '@extends': 'core:string', '@nullable': true } } }, definition)
-    expect(await show(own.id)).toBe('Widget list')
+    const own = await core.dataset.create('core:widget-folder', { '@fields': { aisle: { '@extends': 'core:string', '@nullable': true } } }, definition)
+    expect(await show(own.id)).toBe('Folder')
     // a neuron that is no widget has no title
     expect(await show('core:neuron')).toBeNull()
   })
@@ -474,7 +474,7 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
       const run = await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': neuron })
       expect(run.ok, JSON.stringify(run.failed)).toBe(true)
     }
-    const widget = async (name: string | null, definition = 'core:widget-list') => (await core.dataset.create(definition, name === null ? {} : { '@name': name })).id
+    const widget = async (name: string | null, definition = 'core:widget-folder') => (await core.dataset.create(definition, name === null ? {} : { '@name': name })).id
     return { core, router, go, widget }
   }
 
@@ -489,7 +489,7 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     await go(groceries)
     expect(await names(core)).toEqual(['mind.', 'Groceries'])
     // each crumb with its icon (DS-23.58): the home's brain, a widget list's list
-    expect((await crumbsOf(core))?.map((one) => (one as { icon?: string }).icon)).toEqual(['brain', 'list'])
+    expect((await crumbsOf(core))?.map((one) => (one as { icon?: string }).icon)).toEqual(['brain', 'folder'])
     expect(await panel()).toEqual([2, 'fill'])
     await go(plain)
     // a neuron with no name goes by the name of its kind (DS-16.11)
@@ -514,7 +514,7 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     await go(b)
     expect(await names(core)).toEqual(['mind.', 'A', 'B'])
     // B is held by no one, and A holds C: the breadcrumb is where this device went
-    const run = await core.dataset.runStep(a, { '@extends': 'add_widget()', definition: 'core:widget-note' })
+    const run = await core.dataset.runStep(a, { '@extends': 'add_widget()' })
     expect(run.ok).toBe(true)
     await go(c)
     expect(await names(core)).toEqual(['mind.', 'A', 'B', 'C'])
@@ -536,12 +536,12 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
       expect(run.ok, JSON.stringify(run.failed)).toBe(true)
       return names(core)
     }
-    const outer = await addWidget(core, home, 'core:widget-list')
-    const inner = await addWidget(core, outer, 'core:widget-list')
+    const outer = await addWidget(core, home, 'core:widget-folder')
+    const inner = await addWidget(core, outer, 'core:widget-folder')
     const note = await addWidget(core, inner, 'core:widget-note')
     await core.dataset.update(outer, (await core.dataset.read(outer))!.rev, { '@name': 'Outer' })
     // through the lists that hold each widget, and the widget lists that hold those lists
-    expect(await trace(note)).toEqual(['mind.', 'Outer', 'Widget list', 'Note'])
+    expect(await trace(note)).toEqual(['mind.', 'Outer', 'Folder', 'Note'])
     // a checklist holds its tasks by a relation to its own list
     const checklist = await addWidget(core, home, 'core:widget-checklist')
     expect((await core.dataset.runStep(checklist, { '@extends': 'add_task()' })).ok).toBe(true)

@@ -76,8 +76,8 @@ describe('§10 the library', () => {
     for (const id of ids) if (id !== 'core:def') expect(library.chain(id), id).not.toContain('core:def')
   })
 
-  it('DS-16.11, DS-28.1, DS-28.3: core definitions hold no @name, so each shows by its id, but the widgets, which a picker finds by name', () => {
-    const widgets = ['core:widget', 'core:widget-note', 'core:widget-task', 'core:widget-checklist', 'core:widget-list', 'core:widget-blank', 'core:widget-favorites', 'core:widget-readonly', 'core:widget-graph', 'core:widget-cluster']
+  it('DS-16.11, DS-28.1, DS-28.3, DS-27.10: core definitions hold no @name, so each shows by its id, but the widgets, which a picker finds by name, and the cluster, which has no text of its own', () => {
+    const widgets = ['core:widget', 'core:widget-preset', 'core:widget-note', 'core:widget-task', 'core:widget-checklist', 'core:widget-folder', 'core:widget-favorites', 'core:widget-readonly', 'core:widget-graph', 'core:cluster']
     for (const id of ids) if (!widgets.includes(id)) expect(stored(id), id).not.toHaveProperty('@name')
     for (const id of widgets) expect(stored(id), id).toHaveProperty('@name')
   })

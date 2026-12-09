@@ -36,7 +36,7 @@ describe('§1 the app neuron', () => {
     expect(app).toMatchObject({ state: 'valid', role: 'data', extends: 'core:app', broken: [] })
     // its home is the template's widget list, named mind. (DS-23.31, DS-28.6)
     const home = app?.values['core:neuron']?.value as string
-    expect((await core.dataset.read(home))?.stored).toMatchObject({ '@extends': 'core:widget-list', '@name': 'mind.', '@icon': 'brain' })
+    expect((await core.dataset.read(home))?.stored).toMatchObject({ '@extends': 'core:widget-folder', '@name': 'mind.', '@icon': 'brain' })
   })
 
   it('DS-1.11, DS-2.5: the app neuron is updated like any other, and only through the rules', async () => {

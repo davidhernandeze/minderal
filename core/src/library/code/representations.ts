@@ -158,5 +158,5 @@ export const representationCode: ReadonlyMap<string, readonly RepresentationCode
   ],
   ['core:inline-list', [entry('core:count', (input) => (input.value as readonly Json[]).length), entry('core:empty', (input) => (input.value as readonly Json[]).length === 0)]],
   ['core:list', [entry('core:count', () => null)]],
-  ['core:boolean', [booleanIcon]],
+  ['core:boolean', [booleanIcon, entry('core:not', (input) => input.value !== true)]],
 ])

@@ -1820,7 +1820,7 @@ representations, and the labels a core UI shows.
   its own `@to` sets another text; a widget gives its `@name` (DS-28.1). A definition's
   `@name` (DS-20.5) names the definition, and is no default of its neurons'. `core:def` gives the definition's `@name` when it holds one, and
   its id otherwise. Under `core:def-name`, a data neuron gives the `@name` of the nearest definition in its chain that
-  has one, or `null`: what kind of thing it is, in words, such as "Widget list".
+  has one, or `null`: what kind of thing it is, in words, such as "Folder".
 - **DS-16.12** `core:primitive` gives under `core:string` a string as it is, a number as DS-21.17 writes it, a
   boolean as `true` or `false`, a list as the texts of its items joined by `, `, and a dictionary as
   RFC 8785 writes it. A custom primitive MAY replace it.
@@ -3303,6 +3303,7 @@ Conversions and `@self` run as §17 and §19 say.
   | `core:date` | `core:year`, `core:month`, `core:day` | that part of it |
   | `core:inline-list` | `core:count` | how many items it has |
   | `core:inline-list` | `core:empty` | whether it has none |
+  | `core:boolean` | `core:not` | its opposite |
   | `core:list` | `core:count` | how many items it has |
   | `core:neuron` | `core:string`, `core:neuron-id` | its id |
   | `core:neuron` | `core:def-id` | the id of the definition it extends directly |
@@ -3725,7 +3726,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   as DS-23.19 says, when it is an inline field a person may edit and it is not `@disabled`; a neuron with no such field, as any but a widget
   has no `@name` (DS-28.1), shows it and edits nothing. While `@text` is empty it shows `@placeholder`,
   which is not the field's value and is never written; with none set, it is the neuron's `core:def-name`
-  (DS-16.11), unless the field is the empty string, empty on purpose, which has none (DS-28.1), so a new widget list shows "Widget list" and at worst a widget shows "Widget". A core UI shows it as
+  (DS-16.11), unless the field is the empty string, empty on purpose, which has none (DS-28.1), so a new folder shows "Folder" and at worst a widget shows "Widget". A core UI shows it as
   the title, an input in its place when a person clicks it; it saves the field when the person confirms or leaves,
   setting it to `null` when emptied, and leaves it as it was when the person cancels. It takes only the width of its
   text, and a click on it that edits does not reach what holds it, such as a row that opens on a click (DS-23.24).
@@ -3733,7 +3734,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   - **Controls:** `check`, `times`, `plus`, `minus` and `menu`. A core UI draws them as lines in the color of the
     text.
   - **Emojis:** the icons of widgets (DS-28.1), each in a category that an icon selector searches by (DS-23.67):
-    `widget`, `note`, `task`, `checklist`, `list`, `brain` and `star`, of `widgets`; `cat` and `bird`, of `animals`;
+    `widget`, `note`, `task`, `checklist`, `list`, `folder`, `brain` and `star`, of `widgets`; `cat` and `bird`, of `animals`;
     `laptop`, `phone` and `cluster`, of `technology`; `house` and `office`, of `buildings`; and `person` and `people`, of
     `humans`. A core UI draws them as emojis: minimalist colored pictures of an object or a concept, in their own
     colors, the same in every theme.
@@ -3778,8 +3779,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
     `core:data-neuron-id`.
   - **What it may name.** Its one child, `choices`, is a searchable `core:ui-grid-list` of the neurons that implement
     `@implements`. Each row shows a neuron's icon and name, and a click on it sets the field to it with `@set()`.
-  - **A new one.** Where it edits the field and a blank widget fits it, one whose chain holds the field's type, or an inline `core:data-neuron-id`, `@new` is the event `@set_new()` (DS-24.32) for that field and
-    `core:widget-blank` (DS-28.9), which a person then names and gives a kind; else `null`.
+  - **A new one.** Where it edits the field and a new widget fits it, one whose chain holds the field's type, or an inline `core:data-neuron-id`, `@new` is the event `@set_new()` (DS-24.32) for that field,
+    `core:widget-preset` and `@values` `{ "@shaped": false }` (DS-28.9), which a person then names and shapes; else `null`.
   - **How it shows.** A core UI shows the target by its icon and name, which a click opens, and a way to empty it, or
     the placeholder while it names none. As a modal shows over a workspace (DS-23.63), `Choose…` shows the choices
     until one is chosen or the person dismisses them. Beside it, while `@new` is an event, `+` and the `widget` UI icon
@@ -3924,7 +3925,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
   has (`core-ui.md` UI-6.7). Each child is as wide as it needs, up to `@item_max_width` rem, its text cut past it.
   With `@wrap`, they stand one after another on as many lines as that space takes, scrolling down past its height;
   without, on one line that grows across, scrolling across past its width. `@gap` is between them, and `@align` says
-  where they stand on each line.
+  where they stand on each line. A `core:ui-grid-list` among its children stands as its items, in its place, each a
+  child of the flex as the others are (DS-23.20).
 
   ```json
   { "tags": { "@height": 4, "core:ui-flex": { "@item_max_width": 7, "@align": "end",
@@ -4734,8 +4736,9 @@ written, and what running one does.
   { "@extends": "@mention()", "@field": "text", "@target": "data:2b41…", "@at": 12, "@reads": "email" }
   ```
 
-- **DS-24.32** `core:function-set-new`, named `@set_new` and declared by `core:neuron`, creates an empty data neuron
-  of `@definition`, a `core:def-id`, and sets the field `@field`, a `core:member-name`, of the neuron it runs on to it.
+- **DS-24.32** `core:function-set-new`, named `@set_new` and declared by `core:neuron`, creates a data neuron of
+  `@definition`, a `core:def-id`, with `@values`, as `@create` does (empty by default), and sets the field `@field`, a
+  `core:member-name`, of the neuron it runs on to it.
   Its result is the new neuron. Refused: a field that is neither a relation nor an inline `core:data-neuron-id`, and,
   for a relation, a definition whose chain does not hold the relation's type.
 
@@ -5182,7 +5185,7 @@ here is about UI alone.
   parameters they set, and the farther the rest. So a definition sets only what it changes of the UI its chain gives:
   ```json
   { "_id": "core:widget", "@to": { "core:ui": { "@extends": "core:define-ui-widget" } } }
-  { "_id": "core:widget-list", "@extends": "core:widget",
+  { "_id": "core:widget-folder", "@extends": "core:widget-preset",
     "@to": { "core:ui": { "@extends": "core:define-ui-widget", "@actions": ["…+ New…"], "@content": "…" } } }
   ```
 
@@ -5428,14 +5431,14 @@ extend them.
   and sets it; then it adds a new `core:widget-task` to it (DS-24.12). Its `core:ui` has the action `+ Task`, a text button (DS-23.71), which runs
   it, and its form shows `tasks` as a `core:ui-table` of the tasks' own rows, a column for `done` and one for `title`
   (DS-23.21, DS-26.21).
-- **DS-28.5** `core:widget-list` is a widget that holds widgets: it declares `core:list`, keyed by its type, a
-  nullable relation to the list neuron that holds them, whose items extend `core:widget`. Its function `add_widget`,
-  given `definition`, a `core:def-id`, makes that list the first time, so that a widget list added to another takes
-  widgets at once; adds a new neuron of the definition to it; opens it in the workspace the person added it from, with
-  `@navigate` (DS-29.7); and gives it. Its `core:ui` is `core:define-ui-widget` (DS-26.19, DS-26.20). Its one action
-  is `+ New`, an icon button (DS-23.66) of `+` and the `widget` icon, read as "New widget", which calls `add_widget`
-  with `core:widget-blank` (DS-28.9): the widget exists at once, and the person names it and gives it a kind where it
-  is open. Its content is a grid of one cell, `items`: a `core:ui-grid-list` of its list, whose item entry is a
+- **DS-28.5** `core:widget-folder`, named `Folder`, its `@icon` `folder`, is a ready-made widget (DS-28.9) that holds
+  widgets: it declares `core:list`, keyed by its type, a nullable relation to the list neuron that holds them, whose
+  items extend `core:widget`, any widget. Its function `add_widget` makes that list the first time, so that a folder
+  added to another takes widgets at once; adds to it a new `core:widget-preset` whose `@shaped` is `false`; opens it in
+  the workspace the person added it from, with `@navigate` (DS-29.7); and gives it. Its `core:ui` is
+  `core:define-ui-widget` (DS-26.19, DS-26.20). Its one action is `+ New`, an icon button (DS-23.66) of `+` and the
+  `widget` icon, read as "New widget", which calls `add_widget`: the widget exists at once, and the person names it
+  and shapes it where it is open (DS-28.9). Its content is a grid of one cell, `items`: a `core:ui-grid-list` of its list, whose item entry is a
   `core:ui-grid-row` that opens the widget on a click and shows its `@icon`, and its `@name` as a `@disabled`
   `core:ui-title-input` (DS-23.57) of text size and weight, with the name of its kind while it has none. It is not
   edited there: a person renames a widget where it is open, in its title.
@@ -5443,7 +5446,7 @@ extend them.
 - **DS-28.7** A widget has `+ Field`, an action its `core:define-ui-widget` gives (DS-26.19), an icon button
   (DS-23.66) of `+` alone, read as "Add a field", so a person adds
   fields to it as they go. A list sets `@add_field` to `false`, so what it holds is not confused with fields of its
-  own: the widget list and the checklist offer none. A widget offers no button to add a widget inside it; one that
+  own: the folder and the checklist offer none. A widget offers no button to add a widget inside it; one that
   holds others does so through a list (DS-28.1). What `+ Field` uses and does:
   - **Its two local fields** (§29), declared by `core:widget`: `@field_form_hidden`, `true` by default, and
     `@new_field_name`, a nullable `core:string` of at most 100.
@@ -5454,22 +5457,28 @@ extend them.
     Date, Link and Widget) and `×`, which hides it again and empties the name.
   - **`add_field`**, a function of `core:widget` given `kind`, runs `@add_field` with that name and kind, then empties
     the name and hides the field being added. The new field shows in its place.
-- **DS-28.8** `core:widget-favorites` extends `core:widget-list`: the neurons a person keeps at hand, any of them,
-  the home among them, named `Favorites`, its `@icon` `star`. Its list is stored, so every copy holds the same
+- **DS-28.8** `core:widget-favorites` extends `core:widget`, never a kind a person makes, so it is no ready-made
+  widget: the neurons a person keeps at hand, any of them, the home among them, named `Favorites`, its `@icon` `star`.
+  It declares `core:list`, nullable, as a folder does (DS-28.5). Its list is stored, so every copy holds the same
   favorites, each a reference to a neuron of the dataset (DS-22.3). The app's sidebar shows them (DS-23.31).
-- **DS-28.9** `core:widget-blank` extends `core:widget`, named `New note`, its `@icon` `note` by default, since Enter
-  makes it a note: a widget a person has just added and not yet given a kind. Its `core:ui` is `core:define-ui-widget` with no `+ Field`, whose `@title` is its name `@open` to
-  write in, and whose `@enter` sets its `@extends` to `core:widget-note` (DS-8.20). Its content is a `core:ui-grid-list`
-  of the definitions that implement `core:widget` and have a `core:ui` (DS-25.27, DS-25.28), but `core:widget-blank`,
-  by `@name`, the dataset's own too, each a row of a `core:ui-button` of its icon and name that sets its `@extends`
-  to that definition. One with no `core:ui` could not be opened, so it is not offered. Its id stays, so it stays where
-  it is open and in the list that holds it, now of that kind, and a core UI then puts its first field in focus, a
-  note's text. So a person presses `+`, writes a name, presses Enter, and writes: a note of that name and that text.
+- **DS-28.9** `core:widget-preset` extends `core:widget`, named `New widget`: a **ready-made** widget. It is the
+  empty one, and each kind a person makes from it extends it: `core:widget-note` and `core:widget-folder`, and the
+  dataset's own. It declares `@shaped`, a `core:boolean`, `true` by default; only a new widget a folder adds, or `@new`
+  makes (DS-23.62), is `false`, **not shaped yet**. Its `core:ui` is `core:define-ui-widget`:
+  - **Its title** is its name, open to write in (`@open`) while it is not shaped, `${@shaped.core:not()}`, with "New
+    widget" and the `widget` icon while it has none; its `@enter` sets `@shaped` to `true`, so it stays the empty widget.
+  - **Its content**, hidden once it is shaped, is the text "What is?" and a `core:ui-flex` (DS-23.72): `Skip`, a button
+    that sets `@shaped` to `true`, and then a `core:ui-grid-list` of the definitions whose chain holds
+    `core:widget-preset` but it, by `@name`, the dataset's own too (DS-25.27, DS-25.28), each a `core:ui-button` of its
+    icon and name that sets its `@extends` to that definition and `@shaped` to `true`.
+  Its id stays, so it stays where it is open and in the folder that holds it, now of that kind, and a core UI then puts
+  its first field in focus, a note's text. Every other kind of widget becomes ready-made one at a time, as it is given
+  a `core:ui` of its own.
 
   ```json
-  { "_id": "data:01a3…", "@extends": "core:widget-blank" }
-  { "@extends": "@set()", "@values": { "@extends": "core:widget-note" } }
-  { "_id": "data:01a3…", "@extends": "core:widget-note", "@name": "Groceries" }
+  { "_id": "data:01a3…", "@extends": "core:widget-preset", "@shaped": false }
+  { "@extends": "@set()", "@values": { "@extends": "core:widget-note", "@shaped": true } }
+  { "_id": "data:01a3…", "@extends": "core:widget-note", "@shaped": true, "@name": "Groceries" }
   ```
 - **DS-28.10** Every widget chooses its own icon. `core:widget` declares `@icon_selector_hidden`, a local
   `core:boolean` (§29), `true` by default, and the function `set_icon`, given `icon`, a `core:icon`, which sets its
@@ -5502,7 +5511,7 @@ extend them.
 
 - **DS-28.6** The recommended template (DS-1.13) of this library version writes:
   - the app neuron, whose `core:neuron` is the home (DS-23.31);
-  - the home, a `core:widget-list` whose `@name` is `mind.` and whose `@icon` is `brain` (DS-23.58);
+  - the home, a `core:widget-folder` whose `@name` is `mind.` and whose `@icon` is `brain` (DS-23.58);
   - the empty `core:list` of widgets the home holds;
   - the app's favorites, a `core:widget-favorites` (DS-28.8), whose list holds the home, positioned as an entry
     added to a list is (DS-22.6), so a favorite added later comes after it.
@@ -5512,7 +5521,7 @@ extend them.
 ### Examples
 
 ```json
-{ "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e01", "@extends": "core:widget-list", "@name": "mind.", "@icon": "brain",
+{ "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e01", "@extends": "core:widget-folder", "@name": "mind.", "@icon": "brain",
   "core:list": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e02" }
 { "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e02", "@extends": "core:list", "@items_extend": "core:widget" }
 ```
@@ -5526,22 +5535,22 @@ of every widget definition, to search.
 A task its person added to the home with `+ New`, an item of the home's list.
 
 ```json
-{ "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e03", "@extends": "core:widget", "@name": "Recipe",
+{ "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e03", "@extends": "core:widget-preset", "@name": "Recipe",
   "@fields": { "dish": "core:string", "minutes": "core:count" },
   "@to": { "core:ui-grid-row": { "dish": { "@extends": "core:ui-text-input", "@value": "${dish}" } } } }
 ```
-A widget of the dataset's own. A new widget offers it as a kind (DS-28.9), and it shows the form of its
+A ready-made widget of the dataset's own. A new widget offers it as a kind (DS-28.9), and it shows the form of its
 fields, the `core:ui` that `core:widget` gives (DS-26.19).
 
 ```json
 { "core:ui": { "@extends": "core:define-ui-widget",
     "@actions": [{ "@extends": "core:ui-icon-button", "@icon": "widget", "@text": "+", "@label": "New widget",
-      "@click": { "@extends": "add_widget()", "definition": "core:widget-blank" } }],
+      "@click": { "@extends": "add_widget()" } }],
     "@content": { "@extends": "core:ui-grid", "@y_slots": 0, "@children": {
       "items": { "core:ui-grid-list": { "@of": "${core:list}", "core:ui-grid-row": { "@click": { "@open": "${@}" },
         "core:ui-icon": { "@icon": "${@icon}", "@text": "" } } } } } } } }
 ```
-A shortened `core:ui` of `core:widget-list`: the definer of every widget, given its action and its content.
+A shortened `core:ui` of `core:widget-folder`: the definer of every widget, given its action and its content.
 
 ### Rationale
 

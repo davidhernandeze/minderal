@@ -74,8 +74,24 @@ export function listKeys(element: Element): (string | null)[] | undefined {
 }
 
 /** Adds a new widget of a definition to a widget list, its id the result (DS-28.5). */
+/**
+ * Adds a widget to a folder (DS-28.5, DS-28.9), as a person does: + adds one not shaped yet, which a ready-made kind
+ * shapes; a kind that is not ready-made is added to the folder's list as it is, the list made first when it has none.
+ */
 export async function addWidget(core: Core, into: string, definition: string): Promise<string> {
-  const run = await core.dataset.runStep(into, { '@extends': 'add_widget()', definition })
-  if (!run.ok) throw new Error(JSON.stringify(run.failed))
-  return run.result as unknown as string
+  const ok = <T>(run: { ok: boolean; result?: unknown; failed?: unknown }): T => {
+    if (!run.ok) throw new Error(JSON.stringify(run.failed))
+    return run.result as unknown as T
+  }
+  if (['core:widget-preset', 'core:widget-note', 'core:widget-folder'].includes(definition)) {
+    const id = ok<string>(await core.dataset.runStep(into, { '@extends': 'add_widget()' }))
+    ok(await core.dataset.runStep(id, { '@extends': '@set()', '@values': { '@extends': definition, '@shaped': true } }))
+    return id
+  }
+  if (typeof (await core.dataset.read(into))?.stored['core:list'] !== 'string') {
+    const list = await core.dataset.create('core:list', { '@items_extend': 'core:widget' })
+    await core.dataset.update(into, (await core.dataset.read(into))!.rev, { 'core:list': list.id })
+  }
+  const made = ok<{ id?: string } | string>(await core.dataset.runStep(into, { '@extends': 'core:list.@add_new()', '@definition': definition }))
+  return typeof made === 'string' ? made : (made as { id: string }).id
 }

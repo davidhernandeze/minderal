@@ -181,7 +181,7 @@ describe('§23 UI definitions', () => {
     expect(to('core:neuron')['core:ui-form']).toEqual({})
     expect(ui('core:neuron')).toEqual(['core:ui-form'])
     // the icon of a boolean is code, an object with @reads in stored form (DS-16.3)
-    expect(to('core:boolean')).toEqual({ 'core:ui-icon': { '@reads': [] } })
+    expect(to('core:boolean')).toEqual({ 'core:ui-icon': { '@reads': [] }, 'core:not': { '@reads': [] } })
     expect(to('core:composed')).toMatchObject({ 'core:ui-table-row': { '@reads': [] } })
     expect(to('core:app')['core:ui']).toEqual({ '@extends': 'core:define-ui-panes', 'core:pane-id[]': '${core:pane-id[]}' })
     expect(to('core:pane')['core:ui']).toEqual({ '@extends': 'core:define-ui-tabbed', 'core:workspace-id': '${core:workspace-id}', 'core:tab-id[]': '${core:tab-id[]}', '@tab_bar': '${@tab_bar}' })

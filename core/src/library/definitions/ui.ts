@@ -15,6 +15,7 @@ export const EMOJI_ICONS: readonly (readonly [string, string])[] = [
   ['task', 'widgets'],
   ['checklist', 'widgets'],
   ['list', 'widgets'],
+  ['folder', 'widgets'],
   ['brain', 'widgets'],
   ['star', 'widgets'],
   ['cat', 'animals'],

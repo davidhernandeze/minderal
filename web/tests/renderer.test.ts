@@ -160,7 +160,8 @@ describe('core-ui.md §1 and §4 drawing', () => {
     const core = await fresh()
     const data = core.dataset
     const home = (await data.read(core.ui.appId))?.stored['core:neuron'] as string
-    const note = (await data.runStep(home, { '@extends': 'add_widget()', definition: 'core:widget-note' })).result as unknown as string
+    const note = (await data.runStep(home, { '@extends': 'add_widget()' })).result as unknown as string
+    await data.runStep(note, { '@extends': '@set()', '@values': { '@extends': 'core:widget-note', '@shaped': true } })
     await data.update(note, (await data.read(note))!.rev, { '@name': 'Shopping', text: 'Milk' })
     let host = mount(AppView, { core })
     const area = (): string => host.querySelector('.neuron-text .area')?.textContent ?? ''
@@ -290,7 +291,7 @@ describe('trees (dataset.md DS-23.23)', () => {
     await settle()
   })
 
-  it('DS-23.62: + and the widget icon beside Choose… make a new blank widget, which the field then names', async () => {
+  it('DS-23.62: + and the widget icon beside Choose… make a new widget not shaped yet, which the field then names', async () => {
     const core = await fresh()
     const kind = (await core.dataset.create('core:widget', { '@name': 'Card', '@fields': { link: { '@extends': 'core:neuron', '@nullable': true } } }, definition)).id
     const card = await core.dataset.create(kind, { '@name': 'Mine' })
@@ -303,36 +304,44 @@ describe('trees (dataset.md DS-23.23)', () => {
     ;(host.querySelector('.picker .new') as HTMLButtonElement).click()
     await until(() => host.querySelector('.picker .target') !== null)
     const named = (await core.dataset.read(card.id))?.stored.link as string
-    expect((await core.dataset.read(named))?.extends).toBe('core:widget-blank')
+    expect((await core.dataset.read(named))?.stored).toMatchObject({ '@extends': 'core:widget-preset', '@shaped': false })
     await settle()
   })
 
-  it('DS-28.9: + on the home opens a blank widget, its name in focus; a name and Enter make it a note of that name, still open', async () => {
+  it('DS-28.9: + on the home opens a new widget, its name in focus, What is?, Skip and the ready-made kinds; a name and Enter keep it empty; Note makes a note', async () => {
     const core = await fresh()
     await core.ui.app({ width: 80, height: 40 })
     const host = mount(AppView, { core })
-    await until(() => host.querySelector('.icon-button[aria-label="New widget"]') !== null)
-    ;(host.querySelector('.icon-button[aria-label="New widget"]') as HTMLButtonElement).click()
-    await until(() => document.activeElement?.classList.contains('box') === true)
     const shows = async () => (await core.dataset.read((await core.ui.panes()).workspace!))?.values['core:data-neuron-id']?.value as string
-    const widget = await shows()
-    expect((await core.dataset.read(widget))?.extends).toBe('core:widget-blank')
-    // the kinds to make it, each a button
-    const kinds = (): string[] => [...host.querySelectorAll('.ui-button')].map((one) => one.textContent?.trim() ?? '')
+    const add = async (): Promise<string> => {
+      await until(() => host.querySelector('.icon-button[aria-label="New widget"]') !== null)
+      ;(host.querySelector('.icon-button[aria-label="New widget"]') as HTMLButtonElement).click()
+      await until(() => document.activeElement?.classList.contains('box') === true)
+      await expect.poll(async () => (await core.dataset.read(await shows()))?.extends).toBe('core:widget-preset')
+      return shows()
+    }
+    const widget = await add()
+    // What is?, then Skip first and the ready-made kinds, in one flex
+    const kinds = (): string[] => [...host.querySelectorAll('.flex .ui-button')].map((one) => one.textContent?.trim() ?? '')
     await until(() => kinds().includes('Note'))
-    expect(kinds()).toEqual(expect.arrayContaining(['Checklist', 'Note', 'Task', 'Widget list']))
-    // still in focus once they show
+    expect(host.textContent).toContain('What is?')
+    expect(kinds()).toEqual(['Skip', 'Folder', 'Note'])
+    // still in focus once they show; "New widget", with the widget icon, until it has a name
     expect(document.activeElement?.classList.contains('box')).toBe(true)
-    // "New note", with a note's icon, until it has a name and a kind
-    expect(host.querySelector('.title-input .box')?.getAttribute('placeholder')).toBe('New note')
+    expect(host.querySelector('.title-input .box')?.getAttribute('placeholder')).toBe('New widget')
+    // a name and Enter: the empty widget of that name, shaped, still open, What is? gone
     await userEvent.keyboard('Groceries{Enter}')
-    await until(() => host.querySelector('.neuron-text') !== null)
-    // a note now: what the person writes next goes in its text
-    await until(() => document.activeElement === host.querySelector('.neuron-text .area'))
-    await userEvent.keyboard('Milk')
-    await expect.poll(async () => (await core.dataset.read(widget))?.stored.text, { timeout: 5000 }).toBe('Milk')
-    expect((await core.dataset.read(widget))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@name': 'Groceries' })
+    await expect.poll(async () => (await core.dataset.read(widget))?.stored, { timeout: 5000 }).toMatchObject({ '@extends': 'core:widget-preset', '@name': 'Groceries', '@shaped': true })
+    await until(() => !host.textContent?.includes('What is?'))
     expect(await shows()).toBe(widget)
+    // another, made a note: what the person writes next goes in its text
+    ;(host.querySelector('.icon-click, .crumb') as HTMLElement | null)?.blur()
+    await core.dataset.runStep((await core.ui.panes()).workspace!, { '@extends': '@navigate()', '@router': (await core.ui.panes()).workspace!, '@neuron': null })
+    const note = await add()
+    await until(() => kinds().includes('Note'))
+    ;([...host.querySelectorAll<HTMLButtonElement>('.flex .ui-button')].find((one) => one.textContent?.trim() === 'Note'))!.click()
+    await until(() => host.querySelector('.neuron-text') !== null, 8000)
+    expect((await core.dataset.read(note))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@shaped': true })
     await settle()
   })
 

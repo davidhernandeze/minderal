@@ -52,8 +52,54 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
     '@to': { 'core:ui': { '@extends': 'core:define-ui-widget' } },
   },
   {
-    _id: 'core:widget-note',
+    // DS-28.9: a ready-made widget: the empty one, and every kind a person makes from it, one at a time. One a person
+    // has just added is not shaped yet: its name, open to write in, and "What is?", Skip and each ready-made kind, a
+    // button; Enter or Skip keeps it empty, a kind makes it of that kind, and any keeps its id, so it stays open
+    _id: 'core:widget-preset',
     '@extends': 'core:widget',
+    '@name': 'New widget',
+    '@description': 'A ready-made widget; just added, one to name and shape.',
+    '@fields': { '@shaped': { '@extends': 'core:boolean', '@default': true } },
+    '@to': {
+      'core:ui': {
+        '@extends': 'core:define-ui-widget',
+        '@title': { '@extends': 'core:ui-title-input', '@neuron': '${core:neuron-id()}', '@open': '${@shaped.core:not()}', '@enter': { '@extends': '@set()', '@values': { '@shaped': true } } },
+        '@content': {
+          '@extends': 'core:ui-grid',
+          '@x_slots': 1,
+          '@y_slots': 0,
+          '@gap': 0.5,
+          '@hidden': '${@shaped}',
+          '@children': {
+            label: { 'core:ui-text': { '@text': 'What is?', '@font_size': 0.75, '@color': '@neutral' } },
+            kinds: {
+              '@order': 1,
+              'core:ui-flex': {
+                '@item_max_width': 10,
+                skip: { '@extends': 'core:ui-button', '@text': 'Skip', '@click': { '@extends': '@set()', '@values': { '@shaped': true } } },
+                // the ready-made kinds but the empty one, by name (DS-25.27, DS-25.28)
+                presets: {
+                  '@extends': 'core:ui-grid-list',
+                  '@order': 1,
+                  '@each': 'kind',
+                  '@of': {
+                    '@extends': 'core:query-table',
+                    '@from': 'core:def',
+                    '@where': { 'core:chain()': { '@contains': 'core:widget-preset' }, 'core:neuron-id()': { '@not': 'core:widget-preset' } },
+                    '@order_by': ['@name'],
+                  },
+                  'core:ui-button': { '@icon': '${kind.core:icon()}', '@text': '${kind.@name}', '@click': { '@extends': '@set()', '@values': { '@extends': '${kind}', '@shaped': true } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  {
+    _id: 'core:widget-note',
+    '@extends': 'core:widget-preset',
     '@name': 'Note',
     '@description': 'A text to keep.',
     '@fields': { '@icon': { '@default': 'note' }, text: { '@extends': 'core:neuron-string', '@max': 10000, '@nullable': true } },
@@ -108,24 +154,23 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
   },
   {
     // DS-28.5: widgets, held by a list neuron, each drawn as a row of its text that opens it; above them, + and the
-    // widget icon, which adds a blank widget and opens it, where a person names it and chooses its kind (DS-28.9)
-    _id: 'core:widget-list',
-    '@extends': 'core:widget',
-    '@name': 'Widget list',
+    // widget icon, which adds a new widget and opens it, where a person names it and shapes it (DS-28.9)
+    _id: 'core:widget-folder',
+    '@extends': 'core:widget-preset',
+    '@name': 'Folder',
     '@description': 'Widgets, one under another, and a button to add more.',
     '@fields': {
-      // made the first time a widget is added, so a widget list added to another works at once
-      '@icon': { '@default': 'list' },
+      // made the first time a widget is added, so a folder added to another works at once
+      '@icon': { '@default': 'folder' },
       'core:list': { '@nullable': true },
     },
     '@functions': {
-      // adds a new widget of a definition to its list, made the first time, and opens it
+      // adds a new widget to its list, made the first time, not shaped yet (DS-28.9), and opens it
       add_widget: {
-        '@fields': { definition: 'core:def-id' },
         '@steps': [
           { '@if': { 'core:list': null }, '@extends': '@create()', '@definition': 'core:list', '@values': { '@items_extend': 'core:widget' }, '@result': 'made' },
           { '@if': { 'core:list': null }, '@extends': '@set()', '@values': { 'core:list': '${made}' } },
-          { '@extends': 'core:list.@add_new()', '@definition': '${definition}', '@result': 'added' },
+          { '@extends': 'core:list.@add_new()', '@definition': 'core:widget-preset', '@values': { '@shaped': false }, '@result': 'added' },
           // the new widget opens in the workspace the person added it from (DS-29.7)
           { '@extends': '@navigate()', '@neuron': '${added.core:neuron-id()}' },
           // its result is the widget it added
@@ -133,14 +178,14 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
         ],
       },
     },
-    // DS-28.5: + and the widget icon on top, which adds a blank widget and opens it, and below it the widgets, each a row
+    // DS-28.5: + and the widget icon on top, which adds a widget to shape and opens it, and below it the widgets, each a row
     // of its picture and name that opens it
     '@to': {
       'core:ui': {
         '@extends': 'core:define-ui-widget',
         // a list: no + Field, so its widgets are not confused with fields of its own (DS-28.7)
         '@add_field': false,
-        '@actions': [{ '@extends': 'core:ui-icon-button', '@icon': 'widget', '@text': '+', '@label': 'New widget', '@click': { '@extends': 'add_widget()', definition: 'core:widget-blank' } }],
+        '@actions': [{ '@extends': 'core:ui-icon-button', '@icon': 'widget', '@text': '+', '@label': 'New widget', '@click': { '@extends': 'add_widget()' } }],
         '@content': {
           '@extends': 'core:ui-grid',
           '@x_slots': 1,
@@ -159,39 +204,6 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
               },
             },
           },
-        },
-      },
-    },
-  },
-  {
-    // DS-28.9: a widget a person has just added and not yet given a kind: its name, open to write in, and the kinds of
-    // widget to make it, each a button; Enter makes it a note, so it reads "New note" with a note's icon until then; any
-    // kind it becomes keeps its id, so it stays open
-    _id: 'core:widget-blank',
-    '@extends': 'core:widget',
-    '@name': 'New note',
-    '@description': 'A widget just added, to name and give a kind.',
-    '@fields': { '@icon': { '@default': 'note' } },
-    '@to': {
-      'core:ui': {
-        '@extends': 'core:define-ui-widget',
-        '@add_field': false,
-        '@title': { '@extends': 'core:ui-title-input', '@neuron': '${core:neuron-id()}', '@open': true, '@enter': { '@extends': '@set()', '@values': { '@extends': 'core:widget-note' } } },
-        // the definitions of widgets with a core:ui but this one (DS-25.27, DS-25.28), by name; one makes it of that kind
-        '@content': {
-          '@extends': 'core:ui-grid-list',
-          '@each': 'kind',
-          '@of': {
-            '@extends': 'core:query-table',
-            '@from': 'core:def',
-            '@where': {
-              'core:chain()': { '@contains': 'core:widget' },
-              'core:representation-keys()': { '@contains': 'core:ui' },
-              '@none': [{ 'core:chain()': { '@contains': 'core:widget-blank' } }],
-            },
-            '@order_by': ['@name'],
-          },
-          'core:ui-grid-row': { 'core:ui-button': { '@icon': '${kind.core:icon()}', '@text': '${kind.@name}', '@click': { '@extends': '@set()', '@values': { '@extends': '${kind}' } } } },
         },
       },
     },
@@ -245,10 +257,11 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
   },
   {
     // DS-28.8: the neurons a person keeps at hand, any of them, the home among them; the app's sidebar shows them
+    // DS-28.8: the app's own, never a kind a person makes: a widget, not a folder, so it is no ready-made kind
     _id: 'core:widget-favorites',
-    '@extends': 'core:widget-list',
+    '@extends': 'core:widget',
     '@name': 'Favorites',
     '@description': 'The neurons kept at hand, in the sidebar.',
-    '@fields': { '@icon': { '@default': 'star' } },
+    '@fields': { '@icon': { '@default': 'star' }, 'core:list': { '@nullable': true } },
   },
 ]

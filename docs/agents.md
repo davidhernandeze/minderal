@@ -83,7 +83,7 @@ operations. Everything the spec can express can be written as a bundle.
   { "ref": "$member", "create": "core:widget", "as": "definition", "values": {
       "@name": "Member", "@fields": { "name": "core:string" }, "@to": { "core:string": "name" } } },
   { "ref": "$club", "create": "core:list", "values": { "@items_extend": "core:widget" } },
-  { "ref": "$shelf", "create": "core:widget-list", "values": { "@name": "Reading club", "core:list": "$club" } },
+  { "ref": "$shelf", "create": "core:widget-folder", "values": { "@name": "Reading club", "core:list": "$club" } },
   { "add": "$home", "item": "$shelf" }
 ]
 ```

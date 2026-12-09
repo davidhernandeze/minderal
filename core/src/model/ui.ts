@@ -991,9 +991,9 @@ export class Elements {
     const edits = await this.editable({ neuron: neuron.id, field })
     // DS-23.62: a new widget, which the field then names, where a widget fits it
     attributes['@new'] = null
-    const widget = chainOf(this.ui.snapshot, 'core:widget')
+    const widget = chainOf(this.ui.snapshot, 'core:widget-preset')
     if (edits !== undefined && (declared.kind !== 'relation' || (widget.ok && widget.chain.includes(declared.type)))) {
-      const made = await this.attribute({ '@extends': '@set_new()', '@field': field, '@definition': 'core:widget-blank' }, { '@extends': 'core:event' }, this.startingAt(neuron), context.budget)
+      const made = await this.attribute({ '@extends': '@set_new()', '@field': field, '@definition': 'core:widget-preset', '@values': { '@shaped': false } }, { '@extends': 'core:event' }, this.startingAt(neuron), context.budget)
       if ('value' in made) attributes['@new'] = made.value
     }
     // the choices: a relation is set to the neuron, an id field to its id
