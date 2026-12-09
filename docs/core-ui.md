@@ -268,7 +268,8 @@ The first case of `grid-cases.json`, the titled list, in a browser.
   `core:ui-modal` is drawn (`dataset.md` DS-23.63), which asks for the password of the user who owns this node, by their
   username, each time; the core logs in with it (`cli.md` CLI-4.3), makes the invitation through the orchestrator's API,
   and keeps no session. A wrong password, or a refusal, shows in it and makes nothing. What it gives is shown there once,
-  as this app's join link (`app.md` APP-7.1), to copy, and is never written to the dataset, where it would replicate;
+  as this app's join link (`app.md` APP-7.1), to copy, and, for a user or an admin invitation, as a QR code of that
+  link, dark on white in every theme, to scan on the new device; it is never written to the dataset, where it would replicate;
   for a trusted node, which only `minderal node` joins with (`cli.md` CLI-5.4), it is the command that starts that node,
   `minderal node '<url>?cluster=<id>&token=<invitation>'` (CLI-7.1), in single quotes for a shell, to copy and run where the node
   lives. Done, its close button, or Escape closes it.

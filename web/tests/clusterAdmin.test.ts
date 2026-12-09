@@ -4,6 +4,7 @@ import { userEvent } from 'vitest/browser'
 import { createApp, type App } from 'vue'
 import { HarnessCluster } from '../../core/tests/support/harness.js'
 import AppView from '../src/renderer/AppView.vue'
+import { qrCode } from '../src/renderer/qr'
 
 /**
  * What an admin's node shows of its cluster (core-ui.md UI-7.2, UI-7.3): each node's status as the orchestrator tells it
@@ -79,6 +80,10 @@ describe('core-ui.md UI-7.2, UI-7.3: a node\'s status, and invitations', () => {
     const invitation = parseInvitation(made)!
     expect(invitation.kind).toBe('invite')
     expect(await inspectInvitation(invitation)).toEqual({ kind: 'invite', cluster: inject('joinCluster') })
+    // and as a QR code of that link, to scan on the new device
+    const qr = host.querySelector('.invite-modal svg.qr')!
+    expect(qr.getAttribute('aria-label')).toBe('Invitation link as a QR code')
+    expect(Number(qr.getAttribute('data-size'))).toBe(qrCode(made).size)
     // Done closes it
     ;([...host.querySelectorAll<HTMLButtonElement>('.invite-modal .actions button')].find((one) => one.textContent?.trim() === 'Done'))!.click()
     await until(() => host.querySelector('.invite-modal') === null)
@@ -94,6 +99,8 @@ describe('core-ui.md UI-7.2, UI-7.3: a node\'s status, and invitations', () => {
     expect(url.searchParams.get('cluster')).toBe(inject('joinCluster'))
     expect(await inspectInvitation({ orchestrator: `${url.origin}${url.pathname}`, kind: 'trust', token: url.searchParams.get('token')! })).toEqual({ kind: 'trust', cluster: inject('joinCluster') })
     expect([...host.querySelectorAll('.invite-modal .actions button')].map((one) => one.textContent?.trim())).toContain('Copy the command')
+    // a command is no QR code
+    expect(host.querySelector('.invite-modal svg.qr')).toBeNull()
   })
 
   it('dataset.md DS-28.13: the cluster its main node set up, as its own view: its cards, its nodes as a graph around the cluster with their status, its users, and the invitations', { timeout: 120_000 }, async () => {

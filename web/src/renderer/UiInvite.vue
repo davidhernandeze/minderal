@@ -2,12 +2,14 @@
 import { joinLink, makeInvitation, nodeCommand, nodeUser, type Element, type InvitationTarget } from '@minderal/core'
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { modalHostKey, useRenderer } from './context'
+import QrCode from './QrCode.vue'
 
 /**
  * An invitation an admin makes (core-ui.md UI-7.3, app.md APP-8.2): a click opens a modal over the whole panel of the
  * workspace it stands in, as a modal is (dataset.md DS-23.63), which asks for the password of the user who owns this
  * node, each time; the orchestrator's API makes the invitation with it, keeping no session. What it gives is this app's
- * join link, to copy, shown there alone: never written to the dataset, where it would replicate; for a trusted node, the
+ * join link, to copy or, for a user or an admin, to scan as a QR code, shown there alone: never written to the dataset,
+ * where it would replicate; for a trusted node, the
  * command that starts the node of the CLI with it (cli.md CLI-7.1), to run where the node lives. Escape closes it.
  */
 const props = defineProps<{ element: Element }>()
@@ -93,7 +95,8 @@ async function copy(): Promise<void> {
               <textarea class="link command" :value="link" readonly rows="3" aria-label="Command to start the node" @focus="($event.target as HTMLTextAreaElement).select()" />
             </template>
             <template v-else>
-              <p class="muted">Send this link. It works once, for 24 hours.</p>
+              <p class="muted">{{ target === 'dataset' ? 'Send this link.' : 'Send this link, or scan the code on the new device.' }} It works once, for 24 hours.</p>
+              <QrCode v-if="target === 'user' || target === 'admin'" :text="link" label="Invitation link as a QR code" />
               <input class="link" :value="link" readonly aria-label="Invitation link" @focus="($event.target as HTMLInputElement).select()" />
             </template>
             <span class="actions">
