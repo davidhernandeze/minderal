@@ -1,7 +1,7 @@
 import type { Element, UiPage } from '@minderal/core'
 import { inject, ref, watch, type Ref } from 'vue'
 import { spaceKey, useRenderer, useWatchedReads } from './context'
-import { within } from './sizes'
+import { isGone, within } from './sizes'
 
 /** The most items one page shows here; a table asks for its own `@page_size` up to this (dataset.md DS-23.21). */
 const MOST = 20
@@ -33,6 +33,8 @@ export function useItems(element: Ref<Element>): {
     try {
       const next = await core.ui.items(items.address, { limit: Math.min(items.page_size, MOST), ...cursor, ...(search.value === '' ? {} : { search: search.value }) })
       if (ask !== asked) return
+      // what held the list changed under it: it keeps what it shows until it is drawn again, or no more
+      if (isGone(next.error)) return
       page.value = next
       failure.value = undefined
       follow(next.reads)

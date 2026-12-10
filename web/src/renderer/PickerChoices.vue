@@ -7,6 +7,8 @@ import { useItems } from './useItems'
 
 /** The neurons a picker may name, as its text box narrows them (dataset.md DS-23.52, DS-23.62), each a row to choose. */
 const props = defineProps<{ element: Element; text: string }>()
+// its items stand in what holds it, with no box of its own: attributes given to it are not its own
+defineOptions({ inheritAttrs: false })
 const { page, search } = useItems(toRef(props, 'element'))
 watch(
   () => props.text,

@@ -11,10 +11,10 @@ import { Lists, type PageRequest } from './lists.js'
 import { bindQuery, runQuery, type BoundQuery } from './queries.js'
 import { labelOf, lastCall, parseTemplate } from './paths.js'
 import { markOf, parseNeuronString } from './mentions.js'
-import { Budget, Reading, type Scope, type Thing } from './represent.js'
+import { Budget, Reading, type NeuronThing, type Scope, type Thing } from './represent.js'
 import { calculate, type FixedChildInput, type GridChildInput, type GridOutput, type Track } from './grid.js'
 import { bestFit, dictionaryKeys, steadyRange, type SpaceValue } from './area.js'
-import { chainOf, type Missing } from './resolve.js'
+import { chainOf, type Field, type Missing } from './resolve.js'
 import { fieldElement, fieldLabel, output } from './definers.js'
 import { entryProblems } from './uiCheck.js'
 import type { Snapshot } from './Snapshot.js'
@@ -839,11 +839,19 @@ export class Elements {
     if (uiChain.includes('core:ui-icon-selector')) attributes['@icons'] = EMOJI_ICONS.map(([name, category]) => ({ name, category }))
     // DS-29.15: the tabs of the app, each with the name of what its workspace shows, the one shown marked
     if (uiChain.includes('core:ui-tabs')) attributes['@tabs'] = await this.tabs(attributes['@pane'] ?? null, context)
+    // DS-23.74, DS-23.75: the kinds a neuron is as chips; a widget being consolidated, its parents and its fields
+    if (uiChain.includes('core:ui-chips')) {
+      const given = attributes['@definitions']
+      attributes['@chips'] = Array.isArray(given) ? await Promise.all(given.filter((one): one is string => typeof one === 'string').map(async (one) => this.kindOf(one, context))) : await this.chipsOf(attributes['@neuron'] ?? null, context)
+    }
+    // DS-23.76: whether a neuron is a favorite, and the step that adds it or takes it out
+    if (uiChain.includes('core:ui-favorite')) Object.assign(attributes, await this.favoriteOf(attributes['@neuron'] ?? null, context))
+    if (uiChain.includes('core:ui-consolidation')) Object.assign(attributes, await this.consolidationOf(attributes['@neuron'] ?? null, context))
     // DS-23.61: the ready-made kinds of a definition as the options of a choice, each with its name and icon
     if (uiChain.includes('core:ui-choice') && typeof attributes['@kinds_of'] === 'string') Object.assign(attributes, await this.kindsOf(attributes['@kinds_of'], context))
     // DS-23.73: a value of a relation is a neuron to pick, as a picker picks it; any other an input of its kind
     if (uiChain.includes('core:ui-value-input') && attributes['@kind'] === 'relation') {
-      const picked = await this.picker({ ...attributes, '@implements': attributes['@implements'] ?? 'core:neuron' }, context, attributes)
+      const picked = await this.picker({ ...attributes, '@implements': attributes['@implements'] ?? 'core:widget-preset' }, context, attributes)
       if (picked.edits !== undefined) element.edits = picked.edits
       if (picked.list !== undefined) element.children = [picked.list]
       return { element }
@@ -1213,6 +1221,135 @@ export class Elements {
       return false
     }
     return true
+  }
+
+  /**
+   * DS-23.76: whether a neuron is among the app's favorites (DS-28.8), and the event of the list that adds it, or takes
+   * it out; the home, always one, cannot be taken out.
+   */
+  private async favoriteOf(id: Json, context: Context): Promise<Record<string, Json>> {
+    const none = { '@on': false, '@label': 'Add to favorites', '@click': null, '@disabled': true }
+    const app = await this.ui.neuron(singletonId('core:app'))
+    const favorites = app?.judged.values.get('core:widget-favorites')?.value
+    const widget = typeof favorites === 'string' ? await this.ui.neuron(favorites) : undefined
+    const listId = widget?.judged.values.get('core:list')?.value
+    const list = typeof listId === 'string' ? await this.ui.neuron(listId) : undefined
+    if (typeof id !== 'string' || list === undefined) return none
+    const home = app?.judged.values.get('core:neuron')?.value
+    // its items, as the sidebar reads them: a short list, read through to the end
+    let on = false
+    let after: string | undefined
+    for (let pages = 0; this.ui.lists !== undefined && pages < 16 && !on; pages += 1) {
+      const page = await this.ui.lists.items(list, { limit: 64, ...(after === undefined ? {} : { after }) })
+      on = page.items.some((item) => item.id === id)
+      if (page.next === null) break
+      after = page.next
+    }
+    if (id === home) return { '@on': true, '@label': 'The home, always a favorite', '@click': null, '@disabled': true }
+    const made = await this.attribute({ '@extends': on ? '@remove()' : '@add()', '@item': id }, { '@extends': 'core:event' }, this.startingAt(list), context.budget)
+    return { '@on': on, '@label': on ? 'Remove from favorites' : 'Add to favorites', '@click': 'value' in made ? made.value : null, '@disabled': false }
+  }
+
+  /** A definition by its id, its name and its icon (DS-23.58). */
+  private async kindOf(id: string, context: Context): Promise<JsonObject> {
+    const kind = await this.ui.neuron(id)
+    if (kind === undefined) return { id, name: id }
+    const icon = await this.ui.represent(kind, 'core:icon', context.budget)
+    return { id, name: await this.ui.label(kind, context.budget), ...(icon.ok && icon.value?.kind === 'value' && typeof icon.value.value === 'string' ? { icon: icon.value.value } : {}) }
+  }
+
+  /** The kinds a neuron is (DS-28.14), nearest first, from its definition: what a widget, as it is stored, extends. */
+  private kindsOf_(neuron: NeuronThing): string[] {
+    const extendsId = neuron.stored['@extends']
+    const chain = typeof extendsId === 'string' ? chainOf(this.ui.snapshot, extendsId) : undefined
+    return chain?.ok === true ? chain.chain.filter((id) => !['core:neuron', 'core:widget', 'core:widget-preset'].includes(id)) : []
+  }
+
+  /** DS-23.74: the kinds a neuron is, nearest first, each its id, name and icon. */
+  private async chipsOf(id: Json, context: Context): Promise<Json[]> {
+    const neuron = typeof id === 'string' ? await this.ui.neuron(id) : undefined
+    if (neuron === undefined) return []
+    return Promise.all(this.kindsOf_(neuron).map(async (kind) => this.kindOf(kind, context)))
+  }
+
+  /** What a person reads for the type of a field (DS-28.7): its kind, and for a relation or a list, what it names. */
+  private async typeLabel(field: Field, context: Context): Promise<string> {
+    const chain = chainOf(this.ui.snapshot, field.type)
+    const has = (id: string): boolean => chain.ok && chain.chain.includes(id)
+    const named = async (id: string): Promise<string> => String((await this.kindOf(id, context))['name'])
+    if (field.kind === 'relation') {
+      if (has('core:list')) {
+        const holds = field.declaration['@items_extend']
+        return `List of ${typeof holds === 'string' ? await named(holds) : 'anything'}`
+      }
+      return `Relation to ${await named(field.type)}`
+    }
+    if (has('core:boolean')) return 'Yes / no'
+    if (has('core:number')) return 'Number'
+    if (has('core:date')) return 'Date'
+    if (has('core:data-neuron-id')) return 'Relation'
+    if (has('core:string')) return field.declaration['@multiline'] === true ? 'Long text' : 'Text'
+    return await named(field.type)
+  }
+
+  /**
+   * DS-23.75: a widget being consolidated: its kinds, nearest first, each on or off, the first `@consolidation_off` off;
+   * the nearest one on may be switched off, and the farthest one off back on. Its fields, by definition: the new one's
+   * first, its own and those of the kinds off, each removable and with Required to switch; then each kind on, locked.
+   */
+  private async consolidationOf(id: Json, context: Context): Promise<{ '@parents': Json[]; '@groups': Json[] }> {
+    const widget = typeof id === 'string' ? await this.ui.neuron(id) : undefined
+    if (widget === undefined) return { '@parents': [], '@groups': [] }
+    const values = widget.judged.values
+    const list = (name: string): string[] => {
+      const value = values.get(name)?.value
+      return Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []
+    }
+    const kinds = this.kindsOf_(widget)
+    const offValue = values.get('@consolidation_off')?.value
+    const off = Math.min(typeof offValue === 'number' ? offValue : 0, kinds.length)
+    const removed = list('@consolidation_removed')
+    const required = list('@consolidation_required')
+    // each step bound as an event of the widget, which a core UI runs (DS-23.24)
+    const event = async (step: JsonObject): Promise<Json> => {
+      const made = await this.attribute(step, { '@extends': 'core:event' }, this.startingAt(widget), context.budget)
+      return 'value' in made ? made.value : null
+    }
+    const setOff = async (n: number): Promise<Json> => event({ '@extends': '@set_local()', '@neuron': widget.id, '@values': { '@consolidation_off': n } })
+    const parents: Json[] = []
+    for (const [index, kind] of kinds.entries()) {
+      const on = index >= off
+      const toggle = index === off ? await setOff(off + 1) : index === off - 1 ? await setOff(off - 1) : null
+      parents.push({ ...(await this.kindOf(kind, context)), on, toggle })
+    }
+    const dropped = new Set(kinds.slice(0, off))
+    const local = async (step: string, field: string, value: string): Promise<Json> => event({ '@extends': step, '@neuron': widget.id, '@field': field, '@value': value })
+    const fresh: Json[] = []
+    const byKind = new Map<string, Json[]>(kinds.slice(off).map((kind) => [kind, []]))
+    for (const [key, field] of widget.judged.fields) {
+      if (key.startsWith('@') || field.declaration['@local'] === true) continue
+      const mine = field.declaredBy === widget.id
+      const row = { key, label: fieldLabel(field), type: await this.typeLabel(field, context) }
+      if (mine || dropped.has(field.declaredBy)) {
+        const isRemoved = mine && removed.includes(key)
+        const isRequired = required.includes(key)
+        const value = values.get(key)?.value
+        fresh.push({
+          ...row,
+          removed: isRemoved,
+          required: isRequired,
+          invalid: isRequired && (value === null || value === undefined || value === ''),
+          // a field of a kind left out is the new definition's, never removed: it is what that kind gave it
+          remove: !mine ? null : isRemoved ? await local('@remove_local()', '@consolidation_removed', key) : await local('@push_local()', '@consolidation_removed', key),
+          require: isRemoved ? null : isRequired ? await local('@remove_local()', '@consolidation_required', key) : await local('@push_local()', '@consolidation_required', key),
+        })
+        continue
+      }
+      byKind.get(field.declaredBy)?.push({ ...row, required: field.declaration['@nullable'] !== true })
+    }
+    const groups: Json[] = [{ id: null, name: 'New definition', locked: false, fields: fresh }]
+    for (const [kind, fields] of byKind) if (fields.length > 0) groups.push({ ...(await this.kindOf(kind, context)), locked: true, fields })
+    return { '@parents': parents, '@groups': groups }
   }
 
   /** DS-23.61: the definitions whose chain holds one but it, by name: as options, each with its name and its icon. */

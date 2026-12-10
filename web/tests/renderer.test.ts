@@ -57,11 +57,18 @@ async function settle(): Promise<void> {
   }
 }
 
-/** Clicks what `find` gives until `done`: a redraw may replace a button just as it is clicked. */
+/**
+ * Clicks what `find` gives until `done`: a redraw may replace a button just as it is clicked. It clicks again only after
+ * half a second, as a person might: clicking faster than a part is drawn keeps asking for it, each answer superseded.
+ */
 async function clickUntil(find: () => HTMLElement | undefined | null, done: () => boolean, timeout = 10_000): Promise<void> {
+  let last = -Infinity
   await until(() => {
     if (done()) return true
-    find()?.click()
+    if (performance.now() - last > 500) {
+      find()?.click()
+      last = performance.now()
+    }
     return false
   }, timeout)
 }
@@ -176,8 +183,7 @@ describe('core-ui.md §1 and §4 drawing', () => {
     const area = (): string => host.querySelector('.neuron-text .area')?.textContent ?? ''
     const row = (): HTMLElement | null => host.querySelector('.row.clickable')
     await until(() => row()?.textContent?.includes('Shopping') === true, 8000)
-    row()!.click()
-    await until(() => area() === 'Milk', 8000)
+    await clickUntil(row, () => area() === 'Milk')
     // what a workspace shows is kept on this device: a new page shows it still
     mounted.splice(0).forEach(({ app: one, host: node }) => {
       one.unmount()
@@ -270,6 +276,33 @@ describe('trees (dataset.md DS-23.23)', () => {
     closes[1]!.click()
     await until(() => host.querySelectorAll('[role=tablist]').length === 0)
     expect((await core.ui.panes()).panes).toHaveLength(1)
+    await settle()
+  })
+
+  it('UI-4.12: switching fast between two tabs, one on the home and one on a widget, never shows that a part was not found', { timeout: 60_000 }, async () => {
+    const core = await fresh()
+    const home = (await core.dataset.read(core.ui.appId))?.stored['core:neuron'] as string
+    const trip = (await core.dataset.runStep(home, { '@extends': 'add_widget()' })).result as unknown as string
+    await core.dataset.runStep(trip, { '@extends': '@set()', '@values': { '@name': 'Trip', '@shaped': true } })
+    await core.ui.app({ width: 80, height: 40 })
+    const panes = await core.ui.panes()
+    await core.dataset.runStep(panes.panes[0]!.id, { '@extends': 'add_tab()' })
+    const second = (await core.ui.panes()).workspace!
+    await core.dataset.runStep(second, { '@extends': '@navigate()', '@router': second, '@neuron': trip })
+    const host = mount(AppView, { core })
+    await until(() => host.querySelectorAll('[role=tab]').length === 2, 10_000)
+    const seen: string[] = []
+    const watching = new MutationObserver(() => {
+      if (host.textContent?.includes('nothing at that address') === true) seen.push('nothing at that address')
+    })
+    watching.observe(host, { subtree: true, childList: true, characterData: true })
+    for (let i = 0; i < 40; i += 1) {
+      host.querySelectorAll<HTMLButtonElement>('[role=tab]')[i % 2]?.click()
+      await new Promise((resolve) => setTimeout(resolve, i % 4 === 0 ? 0 : 25 + (i % 3) * 35))
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    watching.disconnect()
+    expect(seen).toEqual([])
     await settle()
   })
 
@@ -409,6 +442,35 @@ describe('trees (dataset.md DS-23.23)', () => {
     await settle()
   })
 
+  it('DS-28.14, DS-28.15: a note shows its kind as a chip; Consolidate opens the editor, its fields by definition, and makes it a Person', { timeout: 60_000 }, async () => {
+    const core = await fresh()
+    const ana = await core.dataset.create('core:widget-note', { '@name': 'Ana' })
+    await core.dataset.runStep(ana.id, { '@extends': '@add_field()', '@name': 'Email', '@kind': 'text' })
+    await core.ui.app({ width: 80, height: 40 })
+    const workspace = (await core.ui.panes()).workspace!
+    await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': ana.id })
+    const host = mount(AppView, { core })
+    const chips = (): string[] => [...host.querySelectorAll('[data-cell="kinds"] .chips .chip')].map((one) => one.textContent?.trim() ?? '')
+    await until(() => chips().length === 1, 10_000)
+    expect(chips()).toEqual(['Note'])
+    const button = (text: string, within: ParentNode = host): HTMLButtonElement | undefined => [...within.querySelectorAll<HTMLButtonElement>('button')].find((one) => one.textContent?.trim() === text)
+    await clickUntil(() => button('Consolidate'), () => host.querySelector('.consolidation') !== null)
+    // its parents, and its fields by definition: Email the new one's, Note's text locked
+    const dialog = host.querySelector('[role=dialog]')!
+    expect([...dialog.querySelectorAll('.parents .chip')].map((one) => one.textContent?.trim())).toEqual(['Note'])
+    expect([...dialog.querySelectorAll('.group')].map((one) => [one.querySelector('.name')?.textContent?.replace('🔒', '').trim(), [...one.querySelectorAll('.row .field')].map((row) => row.textContent?.trim())])).toEqual([
+      ['New definition', ['Email']],
+      ['Note', ['Text']],
+    ])
+    await until(() => document.activeElement?.classList.contains('box') === true)
+    await userEvent.keyboard('Person')
+    await clickUntil(() => button('Consolidate', host.querySelector('[role=dialog]') ?? host), () => host.querySelector('[role=dialog]') === null)
+    await until(() => chips().join(',') === 'Person,Note', 10_000)
+    const person = (await core.dataset.read(ana.id))?.stored['@extends'] as string
+    expect((await core.dataset.read(person))?.stored).toMatchObject({ '@name': 'Person', '@extends': 'core:widget-note' })
+    await settle()
+  })
+
   it('DS-23.67, DS-28.10: a click on a widget\'s icon opens the icon selector over its workspace; a search narrows it, a click sets the icon', async () => {
     const core = await fresh()
     const note = await core.dataset.create('core:widget-note', { '@name': 'Pets' })
@@ -431,7 +493,7 @@ describe('trees (dataset.md DS-23.23)', () => {
     // each is the picture alone, with no background
     expect(getComputedStyle(document.querySelector('.icon-selector .icon')!).backgroundColor).toBe('rgba(0, 0, 0, 0)')
     await userEvent.keyboard('animals')
-    await until(() => names().join() === 'cat,bird')
+    await until(() => names().join() === 'cat,bird,dog,fish,rabbit,turtle,butterfly')
     ;(document.querySelector('.icon-selector .icon[data-icon="cat"]') as HTMLButtonElement).click()
     await until(() => document.querySelector('.icon-selector') === null)
     await expect.poll(async () => (await core.dataset.read(note.id))?.stored['@icon'], { timeout: 5000 }).toBe('cat')

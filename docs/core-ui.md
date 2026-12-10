@@ -136,6 +136,9 @@ The core works out elements (`dataset.md` §23). A core UI draws them.
   UI closes it once a person opens a favorite from it, in the workspace in focus, on a new tab or on a new pane, by
   setting `@sidebar_hidden` to `true`. Where it stands beside the main column, it stays open. It is the core UI that
   knows which: the same favorites, asked for alone, do not say where the sidebar stands.
+- **UI-4.12** A part asked for again at an address that leads to nothing now (`dataset.md` DS-23.30) is one whose
+  holder changed since it was drawn, as when a person switches tabs quickly, and that holder is being drawn again
+  without it: a core UI keeps showing what it showed until then, and shows no error for it.
 
 ### Rationale
 

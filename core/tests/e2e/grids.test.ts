@@ -268,7 +268,7 @@ describe('§23 the space and area thresholds', () => {
     // the countdown: the time alone below md, in its color; from md up, the title above it
     const countdown = async (width: number) => (await core.ui.element(launch.id, 'core:ui', size(width))).element
     const small = await countdown(12.4)
-    expect([cells(small), small.children[0]?.children[0]?.attributes]).toEqual([['time 0,0 1×4'], { '@order': 0, '@hidden': false, '@color': 'danger', '@background': null, '@text': '2026-12-31T23:59:59.000Z', '@font_size': 1, '@font_weight': 'normal' }])
+    expect([cells(small), small.children[0]?.children[0]?.attributes]).toEqual([['time 0,0 1×4'], { '@order': 0, '@hidden': false, '@grow': false, '@color': 'danger', '@background': null, '@text': '2026-12-31T23:59:59.000Z', '@font_size': 1, '@font_weight': 'normal' }])
     expect(cells(await countdown(80))).toEqual(['title 0,0 1×1', 'time 0,1 1×3'])
     expect(cells(await countdown(37.5))).toEqual(['title 0,0 1×1', 'time 0,1 1×3'])
     expect(cells(await countdown(37.25))).toEqual(['time 0,0 1×4'])

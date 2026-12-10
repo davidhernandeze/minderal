@@ -195,10 +195,10 @@ describe('dataset.md DS-23.31, DS-29.15, DS-29.16: the app, its panes and their 
     expect(panel?.layout?.y_tracks).toEqual(['fill'])
     // never wider than 48 rem, centered: its breadcrumb and what it shows in one column (DS-23.32, DS-23.64)
     expect(panel?.attributes['@max_width']).toBe(48)
-    // what it shows lays itself out: a widget's top bar of 3.5 rem with its title, larger and bold (DS-23.56, DS-23.57),
-    // and its content with the standard padding, which scrolls down (DS-26.19)
+    // what it shows lays itself out: the kinds it is, a folder, as chips (DS-28.14), a widget's top bar of 3.5 rem with
+    // its title, larger and bold (DS-23.56, DS-23.57), and its content with the standard padding, which scrolls down (DS-26.19)
     const view = await shown(core)
-    expect(view.layout?.y_tracks).toEqual([3.5, 'fill'])
+    expect(view.layout?.y_tracks).toEqual([1.75, 3.5, 'fill'])
     // its title is its icon, then its name, mind. (DS-26.19, DS-23.57, DS-28.6)
     expect((await titleOf(core))?.attributes).toMatchObject({ '@text': 'mind.', '@font_size': 1.25, '@font_weight': 'bold' })
     expect(all(view.children.find((one) => one.key === 'top')!).find((one) => one.ui === 'core:ui-icon')?.attributes['@icon']).toBe('brain')

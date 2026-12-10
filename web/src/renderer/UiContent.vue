@@ -3,7 +3,7 @@ import type { Element, HoldsFor, Size, UiPart } from '@minderal/core'
 import { onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { spaceKey, useRenderer, useWatchedReads } from './context'
 import ElementView from './ElementView.vue'
-import { baseSize, doesNotFit, measure, sameSize, within } from './sizes'
+import { baseSize, doesNotFit, isGone, measure, sameSize, within } from './sizes'
 
 /**
  * What a router shows (dataset.md DS-23.32): its neuron on this device, or its default, a part of its
@@ -29,6 +29,8 @@ async function load(): Promise<void> {
   try {
     let next = await core.ui.content(address, null, size.value)
     if (ask !== asked) return
+    // what held it changed under it: it keeps what it shows until it is drawn again, or no more
+    if (isGone(next.element)) return
     holds.value = next.holds_for
     if (doesNotFit(next.element) && next.element.thing !== null) next = await core.ui.element(next.element.thing, 'core:ui-button', size.value)
     if (ask !== asked) return

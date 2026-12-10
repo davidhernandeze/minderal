@@ -25,11 +25,31 @@ export const EMOJI_ICONS: readonly (readonly [string, string])[] = [
   ['cluster', 'technology'],
   ['house', 'buildings'],
   ['office', 'buildings'],
-  ['person', 'humans'],
-  ['people', 'humans'],
+  ['person', 'people'],
+  ['people', 'people'],
+  ['child', 'people'],
+  ['elder', 'people'],
+  ['student', 'people'],
+  ['worker', 'people'],
+  ['family', 'people'],
+  ['dog', 'animals'],
+  ['fish', 'animals'],
+  ['rabbit', 'animals'],
+  ['turtle', 'animals'],
+  ['butterfly', 'animals'],
+  ['heart', 'reactions'],
+  ['thumbs-up', 'reactions'],
+  ['smile', 'reactions'],
+  ['sad', 'reactions'],
+  ['fire', 'reactions'],
+  ['briefcase', 'office'],
+  ['calendar', 'office'],
+  ['pencil', 'office'],
+  ['paperclip', 'office'],
+  ['chart', 'office'],
 ]
 
-export const ICONS = ['check', 'times', 'plus', 'minus', 'menu', ...EMOJI_ICONS.map(([name]) => name), 'zoom-in', 'zoom-out', 'sun', 'moon', 'tab', 'pane', 'cloud'] as const
+export const ICONS = ['check', 'times', 'plus', 'minus', 'menu', ...EMOJI_ICONS.map(([name]) => name), 'zoom-in', 'zoom-out', 'sun', 'moon', 'tab', 'pane', 'cloud', 'favorite'] as const
 
 const nullable = (type: string, settings: JsonObject = {}): JsonObject => ({ '@extends': type, '@nullable': true, ...settings })
 /** Every `@text` is multiline, up to 100,000 characters, and has no default: an element's text is required (DS-23.26). */
@@ -68,6 +88,8 @@ export const uiDefinitions: readonly StoredNeuron[] = [
       '@of': nullable('core:source'),
       '@order': { '@extends': 'core:number', '@default': 0 },
       '@hidden': { '@extends': 'core:boolean', '@default': false },
+      // DS-23.26: in a row, it takes the width the others leave, as a name before buttons of their own width
+      '@grow': { '@extends': 'core:boolean', '@default': false },
       '@color': nullable('core:theme-color'),
       '@background': nullable('core:theme-color'),
     },
@@ -260,6 +282,38 @@ export const uiDefinitions: readonly StoredNeuron[] = [
     },
   },
   {
+    // DS-23.76: whether a neuron is among the app's favorites, a button that adds it or takes it out, which the core
+    // sets; the home is always one
+    _id: 'core:ui-favorite',
+    '@extends': 'core:ui',
+    '@description': 'Whether a neuron is a favorite, and a button that adds it or takes it out.',
+    '@fields': {
+      '@neuron': nullable('core:neuron-id'),
+      '@icon': { '@extends': 'core:icon', '@default': 'favorite' },
+      '@text': { '@extends': 'core:string', '@max': 100, '@default': '' },
+      '@on': nullable('core:primitive'),
+      '@label': nullable('core:primitive'),
+      '@click': nullable('core:primitive'),
+      '@disabled': nullable('core:primitive'),
+    },
+  },
+  {
+    // DS-23.74: the kinds a neuron is, each a small chip of its icon and name, which the core sets
+    _id: 'core:ui-chips',
+    '@extends': 'core:ui',
+    '@description': 'The kinds a neuron is, each a chip.',
+    // DS-23.74: the kinds of a neuron, or with `@definitions` those definitions
+    '@fields': { '@neuron': nullable('core:neuron-id'), '@definitions': nullable('core:primitive'), '@chips': nullable('core:primitive') },
+  },
+  {
+    // DS-23.75: a widget becoming a definition of its own: its parents, each on or off, and its fields by definition,
+    // which the core sets, with the steps that change them
+    _id: 'core:ui-consolidation',
+    '@extends': 'core:ui',
+    '@description': 'The definition a widget is consolidated as: its parents, and its fields by definition.',
+    '@fields': { '@neuron': nullable('core:neuron-id'), '@parents': nullable('core:primitive'), '@groups': nullable('core:primitive') },
+  },
+  {
     // DS-23.73: the value of a field of a kind, to give: an input of that kind, or a neuron to pick of a definition
     _id: 'core:ui-value-input',
     '@extends': 'core:ui-input',
@@ -289,7 +343,8 @@ export const uiDefinitions: readonly StoredNeuron[] = [
     '@description': 'The neuron a field names, and those it may name, to choose one.',
     '@fields': {
       '@neuron': nullable('core:neuron-id'),
-      '@field': 'core:member-name',
+      // the key of the field, one keyed by its type too, such as def:…[] (DS-14.8)
+      '@field': { '@extends': 'core:string', '@max': 300 },
       '@implements': { '@extends': 'core:def-id', '@default': 'core:neuron' },
       '@placeholder': nullable('core:string'),
       '@target': nullable('core:primitive'),
@@ -494,10 +549,12 @@ export const definerDefinitions: readonly StoredNeuron[] = [
       // and whether Add field is hidden for now, as while a new widget is not shaped yet (DS-28.9)
       '@add_field': { '@extends': 'core:boolean', '@default': true },
       '@add_field_hidden': { '@extends': 'core:boolean', '@default': false },
+      // DS-28.15: whether it offers Consolidate, as a ready-made widget does, hidden while Add field is
+      '@consolidate': { '@extends': 'core:boolean', '@default': false },
       // DS-26.19: the title input of its name in place of the plain one, such as one open to write in
       '@title': nullable('core:element'),
     },
-    '@to': { 'core:ui': { '@reads': ['@actions', '@content', '@aside', '@scroll_y', '@add_field', '@add_field_hidden', '@title'] } },
+    '@to': { 'core:ui': { '@reads': ['@actions', '@content', '@aside', '@scroll_y', '@add_field', '@add_field_hidden', '@consolidate', '@title'] } },
   },
   {
     // DS-26.21: the editable fields of a widget, each as the element that fits its type; a field given in inputs as

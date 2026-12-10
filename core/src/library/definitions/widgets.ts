@@ -74,13 +74,51 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
     '@extends': 'core:widget',
     '@name': 'Empty widget',
     '@description': 'A ready-made widget; just added, one to name and shape.',
-    '@fields': { '@shaped': { '@extends': 'core:boolean', '@default': true } },
+    '@fields': {
+      '@shaped': { '@extends': 'core:boolean', '@default': true },
+      // DS-28.15: whether it may be consolidated as a definition of its own; a kind sets it, a folder never
+      '@consolidable': { '@extends': 'core:boolean', '@default': true },
+      // DS-28.15: Consolidate opens the consolidation editor on this device, over its workspace: the definition being made
+      '@consolidation_hidden': { '@extends': 'core:boolean', '@local': true, '@default': true },
+      '@consolidation_name': { '@extends': 'core:string', '@max': 299, '@local': true, '@nullable': true },
+      '@consolidation_icon': { '@extends': 'core:icon', '@local': true, '@nullable': true },
+      '@consolidation_off': { '@extends': 'core:integer', '@min': 0, '@max': 64, '@local': true, '@default': 0 },
+      '@consolidation_removed': { '@extends': 'core:inline-list', '@items_extend': 'core:string', '@max_items': 256, '@local': true, '@default': [] },
+      '@consolidation_required': { '@extends': 'core:inline-list', '@items_extend': 'core:string', '@max_items': 256, '@local': true, '@default': [] },
+      '@consolidation_invalid': { '@extends': 'core:boolean', '@local': true, '@default': false },
+    },
+    '@functions': {
+      // DS-28.15: the editor opens afresh, its icon the widget's own
+      open_consolidation: [
+        {
+          '@extends': '@set_local()',
+          '@neuron': '${@}',
+          '@values': { '@consolidation_hidden': false, '@consolidation_name': null, '@consolidation_icon': '${@icon}', '@consolidation_off': 0, '@consolidation_removed': [], '@consolidation_required': [], '@consolidation_invalid': false },
+        },
+      ],
+      close_consolidation: [{ '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@consolidation_hidden': true, '@consolidation_invalid': false } }],
+      // DS-28.15: with no name, the name is marked and nothing made; else the definition, and the editor closes
+      consolidate: [
+        { '@if': { '@consolidation_name': null }, '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@consolidation_invalid': true } },
+        { '@if': { '@consolidation_name': null }, '@extends': '@return()' },
+        {
+          '@extends': '@consolidate()',
+          '@name': '${@consolidation_name}',
+          '@icon': '${@consolidation_icon}',
+          '@off': '${@consolidation_off}',
+          '@removed': '${@consolidation_removed}',
+          '@required': '${@consolidation_required}',
+        },
+        { '@extends': 'close_consolidation()' },
+      ],
+    },
     '@to': {
       'core:ui': {
         '@extends': 'core:define-ui-widget',
         '@title': { '@extends': 'core:ui-title-input', '@neuron': '${core:neuron-id()}', '@open': '${@shaped.core:not()}', '@enter': { '@extends': '@set()', '@values': { '@shaped': true } } },
-        // no fields to add until it is shaped: it may yet become a kind of its own
+        // no fields to add until it is shaped: it may yet become a kind of its own; nor yet a kind of its own to make
         '@add_field_hidden': '${@shaped.core:not()}',
+        '@consolidate': true,
         '@content': {
           '@extends': 'core:ui-grid',
           '@x_slots': 1,
@@ -179,6 +217,8 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
     '@fields': {
       // made the first time a widget is added, so a folder added to another works at once
       '@icon': { '@default': 'folder' },
+      // DS-28.15: what it holds is its own: never a definition of its own
+      '@consolidable': { '@default': false },
       'core:list': { '@nullable': true },
     },
     '@functions': {
@@ -201,6 +241,8 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
       'core:ui': {
         '@extends': 'core:define-ui-widget',
         // a list: no + Field, so its widgets are not confused with fields of its own (DS-28.7)
+        // never consolidated (`@consolidable`), so it offers no Consolidate, nor keeps room for it
+        '@consolidate': false,
         '@add_field': false,
         '@actions': [{ '@extends': 'core:ui-icon-button', '@icon': 'widget', '@text': '+', '@label': 'New widget', '@click': { '@extends': 'add_widget()' } }],
         '@content': {

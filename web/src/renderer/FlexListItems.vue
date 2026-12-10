@@ -10,6 +10,8 @@ import { useItems } from './useItems'
  * as wide as it needs up to the most an item is, as the flex's other children are. It adds no box of its own.
  */
 const props = defineProps<{ element: Element; max: number | null }>()
+// its items stand in what holds it, with no box of its own: attributes given to it are not its own
+defineOptions({ inheritAttrs: false })
 const { page } = useItems(toRef(props, 'element'))
 </script>
 

@@ -14,6 +14,8 @@ import { useRuns } from './runs'
  * choosing does is the element's to say, so any UI may use it.
  */
 const props = defineProps<{ element: Element }>()
+// it stands over the whole panel of its workspace, not in a cell: the cell's attributes are not its own
+defineOptions({ inheritAttrs: false })
 const runs = useRuns()
 const host = inject(modalHostKey, undefined)
 const target = ref<HTMLElement>()

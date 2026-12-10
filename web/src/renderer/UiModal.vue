@@ -11,6 +11,8 @@ import { useRuns } from './runs'
  * it, by that button or Escape, runs its `@close`, which hides it. What it holds scrolls inside it.
  */
 const props = defineProps<{ element: Element }>()
+// it stands over the whole panel of its workspace, not in a cell: the cell's attributes are not its own
+defineOptions({ inheritAttrs: false })
 const runs = useRuns()
 const host = inject(modalHostKey, undefined)
 const target = ref<HTMLElement>()

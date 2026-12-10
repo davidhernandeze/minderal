@@ -146,13 +146,18 @@ export class Reading {
     const ids = library.ids()
     for (const id of ids) {
       if (this.neurons.has(id)) continue
-      const stored = library.storedForm(id)
-      if (stored === undefined) continue
-      // a definition of the library is valid by what it is: a dataset may not store it (DS-8.4), but it is there
-      const thing = this.thingOf(stored as unknown as StoredDocument)
-      this.neurons.set(id, Promise.resolve({ ...thing, judged: { ...thing.judged, state: 'valid', broken: [], missing: [] } }))
+      const thing = this.coreDefinition(id)
+      if (thing !== undefined) this.neurons.set(id, Promise.resolve(thing))
     }
     return ids
+  }
+
+  /** A definition of the library, valid by what it is: a dataset may not store it (DS-8.4), but it is there. */
+  private coreDefinition(id: string): NeuronThing | undefined {
+    const stored = library.storedForm(id)
+    if (stored === undefined) return undefined
+    const thing = this.thingOf(stored as unknown as StoredDocument)
+    return { ...thing, judged: { ...thing.judged, state: 'valid', broken: [], missing: [] } }
   }
 
   /** A stored neuron, deleted or not; undefined when it is not stored. */
@@ -186,7 +191,8 @@ export class Reading {
     if (known === undefined) {
       known = (async () => {
         const document = await this.read(id)
-        if (document === undefined) return undefined
+        // a definition of the library reads as the library has it, read first or by a query from core:def (DS-25.26)
+        if (document === undefined) return this.coreDefinition(id)
         await this.snapshot.include(async (wanted) => (await this.read(wanted)) as unknown as Json | undefined, [document as unknown as Json])
         return this.settledStored(document)
       })()

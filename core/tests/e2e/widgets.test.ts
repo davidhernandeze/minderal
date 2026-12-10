@@ -168,13 +168,17 @@ describe('dataset.md DS-26.19, DS-26.20: core:define-ui-widget', () => {
     const core = await createTracked()
     const wide = await at(core, 80)
     const top = (shown: Element) => shown.children.find((one) => one.key === 'top')!
-    // the widget list sets its actions and content; core:widget gives the rest (DS-26.20)
-    expect(wide.layout?.y_tracks).toEqual([3.5, 'fill'])
-    // its title takes what its actions leave, each action 7 rem
-    expect(top(wide).layout?.x_tracks).toEqual(['fill', 7])
-    // its own action, and no + Field: a list offers none, so its widgets are not confused with fields (DS-28.7)
-    expect(all(top(wide)).filter((one) => one.ui === 'core:ui-button' || one.ui === 'core:ui-icon-button').map((one) => [one.attributes['@text'], one.attributes['@icon'], one.attributes['@label']])).toEqual([['+', 'widget', 'New widget']])
-    // 9 rem: the title, 3 at least, and its one action, 7, do not fit on one line: the action under it
+    // the folder sets its actions and content; core:widget gives the rest (DS-26.20): its kinds as chips, then the top
+    expect(wide.layout?.y_tracks).toEqual([1.75, 3.5, 'fill'])
+    // its title takes what its actions leave: an icon 2.5 rem, a gap between
+    expect(top(wide).layout?.x_tracks).toEqual(['fill', 5.5])
+    // whether it is a favorite (DS-23.76), and its own action; no Consolidate, a folder never is (DS-28.15); no Add
+    // field: a list offers none (DS-28.7)
+    expect(all(top(wide)).filter((one) => ['core:ui-favorite', 'core:ui-button', 'core:ui-icon-button', 'core:ui-text-button'].includes(one.ui ?? '')).map((one) => [one.attributes['@text'], one.attributes['@icon'], one.attributes['@label'] ?? null])).toEqual([
+      ['', 'favorite', 'The home, always a favorite'],
+      ['+', 'widget', 'New widget'],
+    ])
+    // 9 rem: the title, 3 at least, and its actions do not fit on one line: the actions under it
     const narrow = await at(core, 9)
     expect([top(narrow).layout?.x_tracks, top(narrow).layout?.y_tracks]).toEqual([1, [2, 0]])
     expect(narrow.children.find((one) => one.key === 'content')?.attributes['@scroll_y']).toBe(true)
@@ -383,6 +387,14 @@ describe('dataset.md DS-24.30, DS-28.7: adding fields to a widget', () => {
     const list = (await core.dataset.read(task.id))!.stored['readings'] as string
     expect((await core.dataset.read(list))?.stored['@items_extend']).toBe('core:widget-note')
     expect(await Promise.all((await core.dataset.children(list, {})).items.map(async (entry) => (await core.dataset.read(entry.id))?.stored['@item']))).toEqual([note.id])
+    // once a field names a kind, every ready-made kind is still offered for the next (DS-25.26); and Anything names any
+    // ready-made widget, not any neuron
+    await core.ui.run(open.attributes['@click'] as never)
+    await local({ '@new_field_name': 'Any', '@new_field_kind': 'relation' })
+    expect(all((await editor())!).find((one) => one.attributes['@kinds_of'] === 'core:widget-preset')?.attributes['@options']).toEqual(['core:widget-folder', 'core:widget-note'])
+    expect(all((await editor())!).find((one) => one.ui === 'core:ui-value-input')).toBeUndefined()
+    expect((await add()).ok).toBe(true)
+    expect(((await core.dataset.read(task.id))!.stored['@fields'] as Record<string, unknown>)['any']).toEqual({ '@extends': 'core:widget-preset', '@nullable': true, '@label': 'Any' })
     // a field it has already is refused
     const again = await core.dataset.runStep(task.id, { '@extends': '@add_field()', '@name': 'Title', '@kind': 'text' })
     expect([again.ok, again.failed?.refusals[0]?.rule]).toEqual([false, 'DS-24.30'])
@@ -399,6 +411,147 @@ describe('dataset.md DS-24.30, DS-28.7: adding fields to a widget', () => {
     const checklistView = await view()
     expect(buttonOf(checklistView, '+ Task').attributes['@text']).toBe('+ Task')
     expect(() => buttonOf(checklistView, 'Add field')).toThrow()
+  })
+})
+
+describe('dataset.md DS-23.76, DS-23.31: favorites', () => {
+  it('a widget says whether it is a favorite and is added or taken out by a click; the sidebar lists each, its name filling what its buttons leave; the home is always one', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const note = await core.dataset.create('core:widget-note', { '@name': 'Trip' })
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': note.id })
+    const toggle = async () => all(await shown(core)).find((one) => one.ui === 'core:ui-favorite')!
+    expect((await toggle()).attributes).toMatchObject({ '@icon': 'favorite', '@on': false, '@label': 'Add to favorites', '@disabled': false })
+    expect((await core.ui.run((await toggle()).attributes['@click'] as never)).ok).toBe(true)
+    expect((await toggle()).attributes).toMatchObject({ '@on': true, '@label': 'Remove from favorites' })
+    // the sidebar, open: FAVORITES above them; each row its name, which grows, then tab, pane and favorite
+    await core.dataset.runStep(core.ui.appId, { '@extends': '@set_local()', '@neuron': core.ui.appId, '@values': { '@sidebar_hidden': false } })
+    const app = (await core.ui.app({ width: 80, height: 40 })).element
+    const sidebar = all(app).find((one) => one.key === 'sidebar')!
+    expect(all(sidebar).some((one) => one.ui === 'core:ui-text' && one.attributes['@text'] === 'FAVORITES')).toBe(true)
+    const list = all(sidebar).find((one) => one.items !== undefined)!
+    const rows = (await core.ui.items(list.items!.address, {}, { width: 20, height: 40 })).items.map((one) => one.element)
+    expect(rows.map((row) => row.children.map((child) => [child.ui, child.attributes['@grow'], child.children.map((one) => one.ui)]))[1]).toEqual([
+      ['core:ui-icon', false, []],
+      ['core:ui-title-input', true, []],
+      ['core:ui-row-options', false, ['core:ui-icon-button', 'core:ui-icon-button', 'core:ui-favorite']],
+    ])
+    // the home's cannot be taken out; Trip's can, from there too
+    expect(all(rows[0]!).find((one) => one.ui === 'core:ui-favorite')?.attributes).toMatchObject({ '@on': true, '@disabled': true, '@click': null })
+    expect((await core.ui.run(all(rows[1]!).find((one) => one.ui === 'core:ui-favorite')!.attributes['@click'] as never)).ok).toBe(true)
+    expect((await toggle()).attributes['@on']).toBe(false)
+  })
+})
+
+describe('dataset.md DS-28.14, DS-28.15, DS-24.34, DS-23.74, DS-23.75: kinds as chips, and consolidating a widget', () => {
+  it('a widget shows the kinds it is as chips, and each field its definition; Consolidate makes its fields a definition of the dataset, which it then is; a parent may be left out', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const view = async () => shown(core)
+    const chips = async () => all(await view()).find((one) => one.ui === 'core:ui-chips')?.attributes['@chips']
+    const go = async (id: string) => core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': id })
+    const local = async (id: string, values: Record<string, unknown>) => core.dataset.runStep(id, { '@extends': '@set_local()', '@neuron': id, '@values': values as never }, new Map(), { workspace: router })
+    const editor = async () => all(await view()).find((one) => one.ui === 'core:ui-modal' && one.attributes['@title'] === 'Consolidate')
+    const state = async () => all((await editor())!).find((one) => one.ui === 'core:ui-consolidation')!.attributes as { '@parents': { id: string; name: string; on: boolean; toggle: unknown }[]; '@groups': { name: string; locked: boolean; fields: { key: string; type: string; required: boolean; invalid?: boolean; remove?: unknown; require?: unknown }[] }[] }
+    const run = async (event: unknown) => core.ui.run(event as never)
+    // a note Ana added fields to: Note as a chip, and Consolidate among its options
+    const ana = await core.dataset.create('core:widget-note', { '@name': 'Ana', text: 'Hi' })
+    expect((await core.dataset.runStep(ana.id, { '@extends': '@add_field()', '@name': 'Email', '@kind': 'text' })).ok).toBe(true)
+    expect((await core.dataset.runStep(ana.id, { '@extends': '@add_field()', '@name': 'Phone', '@kind': 'text' })).ok).toBe(true)
+    expect((await core.dataset.runStep(ana.id, { '@extends': '@add_field()', '@name': 'Nickname', '@kind': 'text' })).ok).toBe(true)
+    await core.dataset.update(ana.id, (await core.dataset.read(ana.id))!.rev, { email: 'ana@x.org' })
+    await go(ana.id)
+    expect(await chips()).toEqual([{ id: 'core:widget-note', name: 'Note', icon: 'note' }])
+    expect(await editor()).toBeUndefined()
+    expect((await run(buttonOf(await view(), 'Consolidate').attributes['@click'])).ok).toBe(true)
+    // the editor: its name, its icon the widget's, its parents, its fields by definition
+    expect(all((await editor())!).find((one) => one.ui === 'core:ui-title-input')?.attributes).toMatchObject({ '@placeholder': 'Definition name', '@open': true })
+    expect(all((await editor())!).find((one) => one.ui === 'core:ui-choice')?.attributes['@value']).toBe('note')
+    const first = await state()
+    expect(first['@parents'].map((one) => [one.name, one.on, one.toggle !== null])).toEqual([['Note', true, true]])
+    expect(first['@groups'].map((group) => [group.name, group.locked, group.fields.map((one) => [one.key, one.type, one.required])])).toEqual([
+      ['New definition', false, [['email', 'Text', false], ['phone', 'Text', false], ['nickname', 'Text', false]]],
+      ['Note', true, [['text', 'Text', false]]],
+    ])
+    // Consolidate with no name: marked, nothing made
+    const consolidate = async () => run(buttonOf((await editor())!, 'Consolidate').attributes['@click'])
+    expect((await consolidate()).ok).toBe(true)
+    expect(all((await editor())!).find((one) => one.ui === 'core:ui-title-input')?.attributes['@invalid']).toBe(true)
+    expect((await core.dataset.read(ana.id))?.stored['@extends']).toBe('core:widget-note')
+    // Email required, which it has; Phone required, which it has not: marked; Nickname left out
+    const field = async (key: string) => (await state())['@groups'][0]!.fields.find((one) => one.key === key)!
+    await run((await field('email')).require)
+    await run((await field('phone')).require)
+    expect((await field('phone')).invalid).toBe(true)
+    await run((await field('phone')).require)
+    await run((await field('nickname')).remove)
+    await local(ana.id, { '@consolidation_name': 'Person', '@consolidation_icon': 'person' })
+    expect((await consolidate()).ok).toBe(true)
+    // a definition of the dataset, extending Note: its fields, Email required, its icon; the widget is one now, its values
+    // kept, Nickname still its own; the editor closes
+    const stored = (await core.dataset.read(ana.id))!.stored
+    const person = stored['@extends'] as string
+    expect(person).toMatch(/^def:/)
+    expect((await core.dataset.read(person))?.stored).toMatchObject({
+      '@extends': 'core:widget-note',
+      '@name': 'Person',
+      '@fields': { '@icon': { '@default': 'person' }, email: { '@extends': 'core:string', '@max': 1000, '@label': 'Email' }, phone: { '@nullable': true } },
+    })
+    expect(((await core.dataset.read(person))?.stored['@fields'] as Record<string, unknown>)['email']).not.toHaveProperty('@nullable')
+    expect(stored).toMatchObject({ '@name': 'Ana', email: 'ana@x.org', text: 'Hi', '@fields': { nickname: { '@extends': 'core:string' } } })
+    expect(await editor()).toBeUndefined()
+    expect(await chips()).toEqual([{ id: person, name: 'Person', icon: 'person' }, { id: 'core:widget-note', name: 'Note', icon: 'note' }])
+    // each field beside its label says the definition that declares it, as a chip; one of its own says none, nor
+    // a note's text, which shows with no label
+    const fieldChips = async () => all(await view()).filter((one) => one.ui === 'core:ui-chips' && Array.isArray(one.attributes['@definitions'])).map((one) => (one.attributes['@chips'] as { name: string }[]).map((chip) => chip.name).join())
+    expect((await fieldChips()).sort()).toEqual(['Person', 'Person'])
+    // a widget that is not consolidable offers no Consolidate
+    const plain = await core.dataset.create('core:widget-note', { '@name': 'Plain', '@consolidable': false })
+    await go(plain.id)
+    expect(all(await view()).some((one) => one.ui === 'core:ui-text-button' && one.attributes['@text'] === 'Consolidate')).toBe(false)
+    await go(ana.id)
+    // a ready-made kind now: a new widget offers it
+    const kinds = await core.dataset.query({ '@extends': 'core:query-table', '@from': 'core:def', '@where': { 'core:chain()': { '@contains': 'core:widget-preset' } } })
+    expect(kinds.ids).toContain(person)
+    // Bo, a person with a salary: as a Person and an Employee, Employee holds the salary alone
+    const bo = await core.dataset.create(person, { '@name': 'Bo', email: 'bo@x.org' })
+    expect((await core.dataset.runStep(bo.id, { '@extends': '@add_field()', '@name': 'Salary', '@kind': 'number' })).ok).toBe(true)
+    await go(bo.id)
+    await run(buttonOf(await view(), 'Consolidate').attributes['@click'])
+    expect((await state())['@parents'].map((one) => [one.name, one.on, one.toggle !== null])).toEqual([['Person', true, true], ['Note', true, false]])
+    expect((await state())['@groups'].map((group) => [group.name, group.locked])).toEqual([['New definition', false], ['Person', true], ['Note', true]])
+    // Person off: its fields are the new definition's, never removed; Note now the one to switch off, Person back on
+    await run((await state())['@parents'][0]!.toggle)
+    const off = await state()
+    expect(off['@parents'].map((one) => [one.name, one.on, one.toggle !== null])).toEqual([['Person', false, true], ['Note', true, true]])
+    expect(off['@groups'][0]!.fields.map((one) => [one.key, one.remove === null])).toEqual([['email', true], ['phone', true], ['salary', false]])
+    // back on, and off again, then consolidated as Employee alone: extending Note, Person's fields its own
+    await run(off['@parents'][0]!.toggle)
+    expect((await state())['@parents'][0]!.on).toBe(true)
+    await run((await state())['@parents'][0]!.toggle)
+    await local(bo.id, { '@consolidation_name': 'Employee' })
+    expect((await consolidate()).ok).toBe(true)
+    const employee = (await core.dataset.read(bo.id))!.stored['@extends'] as string
+    expect((await core.dataset.read(employee))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@name': 'Employee', '@fields': { email: {}, phone: {}, salary: {} } })
+    expect((await core.dataset.read(bo.id))?.stored).toMatchObject({ email: 'bo@x.org' })
+    // Cy, a person with a salary too, as a Person and an Employee: extending Person, the salary alone
+    const cy = await core.dataset.create(person, { '@name': 'Cy', email: 'cy@x.org' })
+    await core.dataset.runStep(cy.id, { '@extends': '@add_field()', '@name': 'Salary', '@kind': 'number' })
+    await go(cy.id)
+    await run(buttonOf(await view(), 'Consolidate').attributes['@click'])
+    await local(cy.id, { '@consolidation_name': 'Manager' })
+    expect((await consolidate()).ok).toBe(true)
+    const manager = (await core.dataset.read(cy.id))!.stored['@extends'] as string
+    expect((await core.dataset.read(manager))?.stored['@extends']).toBe(person)
+    expect(Object.keys((await core.dataset.read(manager))?.stored['@fields'] as object).sort()).toEqual(['@icon', 'salary'])
+    // with no fields of its own, a kind of note all the same, a note wherever notes are picked
+    const reading = await core.dataset.create('core:widget-note', { '@name': 'Dune' })
+    await go(reading.id)
+    await run(buttonOf(await view(), 'Consolidate').attributes['@click'])
+    await local(reading.id, { '@consolidation_name': 'Reading note' })
+    expect((await consolidate()).ok).toBe(true)
+    const notes = await core.dataset.query({ '@extends': 'core:query-table', '@from': 'core:widget-note' })
+    expect(notes.ids).toContain(reading.id)
   })
 })
 
@@ -454,7 +607,14 @@ describe('dataset.md DS-23.67, DS-28.10: the icon of a widget', () => {
     expect(open.attributes['@title']).toBe('Icon')
     // the emojis, two of each new category among them (DS-23.58)
     const icons = open.attributes['@icons'] as { name: string; category: string }[]
-    for (const [category, names] of [['animals', ['cat', 'bird']], ['technology', ['laptop', 'phone', 'cluster']], ['buildings', ['house', 'office']], ['humans', ['person', 'people']]] as const) {
+    for (const [category, names] of [
+      ['animals', ['cat', 'bird', 'dog', 'fish', 'rabbit', 'turtle', 'butterfly']],
+      ['technology', ['laptop', 'phone', 'cluster']],
+      ['buildings', ['house', 'office']],
+      ['people', ['person', 'people', 'child', 'elder', 'student', 'worker', 'family']],
+      ['reactions', ['heart', 'thumbs-up', 'smile', 'sad', 'fire']],
+      ['office', ['briefcase', 'calendar', 'pencil', 'paperclip', 'chart']],
+    ] as const) {
       expect(icons.filter((one) => one.category === category).map((one) => one.name)).toEqual(names)
     }
     expect(icons.map((one) => one.name)).toContain('note')

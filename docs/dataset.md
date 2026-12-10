@@ -3304,6 +3304,7 @@ Conversions and `@self` run as §17 and §19 say.
   | `core:inline-list` | `core:count` | how many items it has |
   | `core:inline-list` | `core:empty` | whether it has none |
   | `core:boolean` | `core:not` | its opposite |
+  | `core:neuron` | `core:kinds` | the kinds it is: its chain, nearest first, but `core:neuron`, `core:widget` and `core:widget-preset` (DS-28.14) |
   | `core:field-kind` | `core:field-takes-target` | whether a field of the kind names what it holds: `relation` and `list` |
   | `core:field-kind` | `core:field-takes-value` | whether a field of the kind may be required, so given a value: all but `list` |
   | `core:list` | `core:count` | how many items it has |
@@ -3739,11 +3740,13 @@ it out, and a core UI draws it (`core-ui.md` §4).
   - **Controls:** `check`, `times`, `plus`, `minus` and `menu`. A core UI draws them as lines in the color of the
     text.
   - **Emojis:** the icons of widgets (DS-28.1), each in a category that an icon selector searches by (DS-23.67):
-    `widget`, `note`, `task`, `checklist`, `list`, `folder`, `brain` and `star`, of `widgets`; `cat` and `bird`, of `animals`;
-    `laptop`, `phone` and `cluster`, of `technology`; `house` and `office`, of `buildings`; and `person` and `people`, of
-    `humans`. A core UI draws them as emojis: minimalist colored pictures of an object or a concept, in their own
+    `widget`, `note`, `task`, `checklist`, `list`, `folder`, `brain` and `star`, of `widgets`; `cat`, `bird`, `dog`,
+    `fish`, `rabbit`, `turtle` and `butterfly`, of `animals`; `laptop`, `phone` and `cluster`, of `technology`; `house`
+    and `office`, of `buildings`; `person`, `people`, `child`, `elder`, `student`, `worker` and `family`, of `people`;
+    `heart`, `thumbs-up`, `smile`, `sad` and `fire`, of `reactions`; and `briefcase`, `calendar`, `pencil`, `paperclip`
+    and `chart`, of `office`. A core UI draws them as emojis: minimalist colored pictures of an object or a concept, in their own
     colors, the same in every theme.
-  - **UI icons:** `zoom-in`, `zoom-out`, `sun`, `moon`, `tab`, `pane` and `cloud`, pictures of what a person does to
+  - **UI icons:** `zoom-in`, `zoom-out`, `sun`, `moon`, `tab`, `pane`, `cloud` and `favorite`, a solid star, pictures of what a person does to
     the UI. A core UI draws them solid, in tones of one color, so they merge with the UI: the theme's `@icon` (DS-7.9),
     `@icon_hover` while the pointer is over the button that holds one, and `@icon_on` while that button is on
     (DS-23.66). Being under the pointer is UI state a core UI shows, never an event that runs a step or a value that
@@ -3787,8 +3790,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
   - **A local field** (§29) is set with `@set_local`, within the workspace the input stands in (DS-29.14), as it is
     written: the core gives its edits as local, with that workspace.
 - **DS-23.62** `core:ui-neuron-picker` shows the neuron a field names, and lets a person choose it. It declares
-  `@neuron`, a nullable `core:neuron-id`; `@field`, a `core:member-name`; `@implements`, a `core:def-id`, `core:neuron`
-  by default; `@placeholder`; `@adds`, a `core:boolean`, `false` by default; and `@target` and `@create`, which the
+  `@neuron`, a nullable `core:neuron-id`; `@field`, the key of a field, a `core:string`, one keyed by its type too
+  (DS-14.8); `@implements`, a `core:def-id`, `core:neuron` by default; `@placeholder`; `@adds`, a `core:boolean`, `false` by default; and `@target` and `@create`, which the
   core sets:
   - **What it names.** `@target` is the neuron that field of that neuron names, its id, its name (DS-29.10) and its
     icon (DS-23.58), or `null`. It edits that field as DS-23.19 says. The field is a relation, or an inline
@@ -3958,9 +3961,32 @@ it out, and a core UI draws it (`core-ui.md` §4).
   declares `@kind`, a `core:field-kind`, `text` by default; `@neuron`, a nullable `core:neuron-id`, and `@field`, a
   nullable `core:string`, the field it gives a value to, a local one too (§29); `@implements`, a nullable
   `core:def-id`; and `@invalid`, a `core:boolean`, `false` by default. For a `relation`, it is a neuron to pick of
-  `@implements`, or of any neuron when it is null, as a picker picks it (DS-23.62), with its `@target`, `@create` and
+  `@implements`, or of any ready-made widget (DS-28.9) when it is null, as a picker picks it (DS-23.62), with its `@target`, `@create` and
   choices. For any other kind, a core UI draws the input of that kind: a box to write text or a number in, a box to
   check, or a date to choose. While it is `@invalid` and has no value, a core UI marks it with a red border.
+- **DS-23.74** `core:ui-chips` shows the kinds a neuron is (DS-28.14). It declares `@neuron`, a nullable
+  `core:neuron-id`; `@definitions`, a nullable list of definition ids, shown instead of the neuron's kinds; and
+  `@chips`, which the core sets: each kind, nearest first, or each of `@definitions`, its id, its name and its icon. A core UI
+  draws each as a small chip of its icon and name, on as many lines as they take.
+- **DS-23.75** `core:ui-consolidation` shows the definition a widget is being consolidated as (DS-28.15). It declares
+  `@neuron`, a nullable `core:neuron-id`, the widget, and the core sets, from its local fields:
+  - **`@parents`:** each kind it is, nearest first, its id, name and icon, whether it is on, and `toggle`, the event
+    that switches it: the first `@consolidation_off` are off; the nearest one on is switched off, and the farthest one
+    off back on, one at a time; any other has none.
+  - **`@groups`:** its fields by definition. First the new definition's, not locked: the widget's fields of its own and
+    those of the kinds off, each its key, label, type ("Text", "Relation to Person", "List of Note"…), whether it is
+    required, `require`, the event that switches it, and for one of its own whether it is removed and `remove`, the
+    event that removes or restores it; a required one with no value is `invalid`. Then each kind on, locked, its
+    fields with their type and whether they are required.
+  A core UI draws the parents as chips, one that is off struck through, and each group under its name, a lock on one
+  that is locked, its fields one under another, Required a box to check and Remove or Restore a button, red while
+  invalid.
+- **DS-23.76** `core:ui-favorite` says whether a neuron, `@neuron`, a nullable `core:neuron-id`, is among the app's
+  favorites (DS-28.8), and adds it or takes it out. The core sets `@on`, whether an entry of the favorites' list names
+  it; `@click`, the event of that list that runs `@remove` with it when it is on and `@add` when it is not (DS-22.1);
+  `@label`, "Remove from favorites" or "Add to favorites"; and `@disabled`. The app's home is always a favorite: it is
+  on and disabled, with no event. A core UI draws it as an icon button (DS-23.66) of `@icon`, `favorite` by default,
+  on while `@on`, read as `@label`.
 ### Events
 
 - **DS-23.24** An event is something a person does to an element. Its attribute, such as `@click`, holds one of:
@@ -3992,7 +4018,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
 
   | UI | extends | its own attributes | children | what it is |
   | --- | --- | --- | --- | --- |
-  | `core:ui` | `core:inline` | `@of`: `core:source`?; `@order`: `core:number`, `0`; `@hidden`: `core:boolean`, `false`; `@color`, `@background`: `core:theme-color`? | | the context for anywhere |
+  | `core:ui` | `core:inline` | `@of`: `core:source`?; `@order`: `core:number`, `0`; `@hidden`, `@grow`: `core:boolean`, `false`; `@color`, `@background`: `core:theme-color`? | | the context for anywhere |
   | `core:ui-grid` | `core:ui` | DS-23.36 | in `@children` and `@fixed_children`, or one as its content (DS-23.34) | a layout of grids, or one element |
   | `core:ui-grid-row` | `core:ui` | `@click`: `core:event`? | yes | children side by side |
   | `core:ui-row-fluid` | `core:ui-grid-row` | | yes | a row that continues on another line |
@@ -4024,9 +4050,12 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-number-input` | `core:ui-input` | | no | a number to write in (DS-23.61) |
   | `core:ui-date-input` | `core:ui-input` | | no | a date to choose (DS-23.61) |
   | `core:ui-choice` | `core:ui-input` | `@options`, `@labels`, `@icons`: lists, nullable; `@kinds_of`: `core:def-id`, nullable; `@buttons`: `core:boolean`, `false` | no | one of its options, to choose (DS-23.61) |
+  | `core:ui-favorite` | `core:ui` | `@neuron`: `core:neuron-id`, nullable; `@icon`: `core:icon`, `favorite`; `@text`; `@on`, `@label`, `@click` and `@disabled`, which the core sets | no | whether a neuron is a favorite, a button that adds it or takes it out (DS-23.76) |
+  | `core:ui-chips` | `core:ui` | `@neuron`: `core:neuron-id`, nullable; `@chips`, which the core sets | no | the kinds a neuron is, as chips (DS-23.74) |
+  | `core:ui-consolidation` | `core:ui` | `@neuron`: `core:neuron-id`, nullable; `@parents` and `@groups`, which the core sets | no | a widget being consolidated: its parents and its fields by definition (DS-23.75) |
   | `core:ui-value-input` | `core:ui-input` | `@kind`: `core:field-kind`, `text`; `@neuron`, `@field`, `@implements`, nullable; `@invalid`: `core:boolean`, `false`; `@target`, `@create`, which the core sets | its choices, for a relation | a value of a kind of field, to give (DS-23.73) |
   | `core:ui-modal` | `core:ui` | `@title`: `core:string`, nullable; `@close`: `core:event`, nullable | yes | what it holds, over the whole workspace, until closed (DS-23.63) |
-  | `core:ui-neuron-picker` | `core:ui` | `@neuron`: `core:neuron-id`, nullable; `@field`: `core:member-name`; `@implements`: `core:def-id`, `core:neuron`; `@placeholder`; `@adds`: `core:boolean`, `false`; `@target` and `@create`, which the core sets | its choices | the neuron a field names, and those it may name, to choose one (DS-23.62) |
+  | `core:ui-neuron-picker` | `core:ui` | `@neuron`: `core:neuron-id`, nullable; `@field`: `core:string`; `@implements`: `core:def-id`, `core:neuron`; `@placeholder`; `@adds`: `core:boolean`, `false`; `@target` and `@create`, which the core sets | its choices | the neuron a field names, and those it may name, to choose one (DS-23.62) |
   | `core:ui-neuron-text` | `core:ui-input` | `@parts`, `@mention` and `@neuron_fields`, which the core sets | its choices | a neuron string to write in, each mark a link (DS-23.65) |
   | `core:ui-checkbox` | `core:ui-input` | | no | a box to check |
   | `core:ui-form` | `core:ui` | | yes | the fields of a neuron, to edit |
@@ -4040,6 +4069,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
   They are not inherited by its children. A severity shows the variable of the same name.
   Every `@text` sets `@multiline` to `true`, `@max` to 100,000, and no default of its own: the text of an
   element is required. An element leaves out a child that is `@hidden`. How each one looks is up to the core UI (DS-6.4).
+  A child of a row that sets `@grow` takes the width the others leave, its text cut past it; the others keep their
+  own width, as a name before the buttons of a row of the sidebar (DS-23.31).
 - **DS-23.27** The core gives no UI to a neuron or a value by the context it is shown in: widgets and the elements
   that show a thing say how it looks, and a thing with no entry under a key that is asked for shows nothing there
   (DS-16.15). The UI entries of core definitions are these, in `@to`, inherited along the chain (DS-9.6):
@@ -4107,10 +4138,12 @@ it out, and a core UI draws it (`core-ui.md` §4).
   - **The sidebar.** `@hidden` while `@sidebar_hidden`, with the background `@surface` and the standard padding: from
     `md` the first column of the frame, below `md` a fixed child over all of it (DS-23.47). On top, the settings of this device, a `core:ui-zoom` out and one in and a `core:ui-theme-switch`
     (`core-ui.md` UI-2.2, UI-5.2), and at the end an icon button (`core:ui-icon-button`) of the `times` icon, labelled `Close`, that sets `@sidebar_hidden` to `true`.
-    Below, scrolling down, the favorites, the items of `${core:widget-favorites.core:list}` with `@each` (DS-23.22),
-    so their steps run on the app: each a row of its icon and its name, a click on which runs `open`, and two icon
-    buttons (DS-23.66), the `tab` icon, which runs `open_in_tab`, and `+` and the `pane` icon, which runs
-    `open_in_pane`. Where the sidebar lies over the whole frame, as below `md`, a core UI closes it once a favorite is
+    Below, "FAVORITES", small, bold and muted, the name of the section; then, scrolling down, the favorites, the
+    items of `${core:widget-favorites.core:list}` with `@each` (DS-23.22), so their steps run on the app: each a row of
+    its icon and its name, which grows (`@grow`) so the rest keep their own width, a click on which runs `open`; then
+    its options together at its end, a `core:ui-row-options`: two icon buttons (DS-23.66), the `tab` icon, which runs
+    `open_in_tab`, and `+` and the `pane` icon, which runs `open_in_pane`; and a `core:ui-favorite` (DS-23.76), on,
+    which takes it out of the favorites, the home's never. Where the sidebar lies over the whole frame, as below `md`, a core UI closes it once a favorite is
     opened from it (`core-ui.md` UI-4.11); beside the main column it stays open. At the bottom, a line of
     1.75 rem holds a `core:ui-cluster-switch` (`core-ui.md` UI-7.1).
 
@@ -4283,7 +4316,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
   shows, divided into `@x_fixed_slots` columns and `@y_fixed_slots` lines, with no gaps. Each takes the cells from
   column `@x` and line `@y`, counted from the left and the top: `@x_size` columns and `@y_size` lines, where 0
   takes the rest up to the edge, and a size is at most what is left. They take no space, do not move when the
-  grid scrolls, and are drawn over what the grid holds, in the order of DS-23.8, the later over the earlier.
+  grid scrolls, and are drawn over what the grid holds, the lines a person drags between its children too
+  (DS-23.59), in the order of DS-23.8, the later over the earlier.
 
 ### The calculator
 
@@ -4748,7 +4782,8 @@ written, and what running one does.
 - **DS-24.30** `core:function-add-field`, named `@add_field` and declared by `core:neuron`, adds a field of its own to
   the data neuron it runs on (DS-8). It takes `@name`, a `core:string` of at most 100, as a person writes it; `@kind`,
   a `core:field-kind`, one of `text`, `long_text`, `number`, `yes_no`, `date`, `relation` and `list`, `text` by
-  default; `@target`, a nullable `core:def-id`, what a relation names or a list holds, any neuron when null;
+  default; `@target`, a nullable `core:def-id`, what a relation names or a list holds, any ready-made widget
+  (`core:widget-preset`, DS-28.9) when null;
   `@required`, a `core:boolean`, `false` by default; and `@value`, a nullable `core:primitive`:
   - **Its key** is the name in lower case, its words joined by `_`: "Due date" is `due_date`. Its `@label` is the
     name as written, when that differs.
@@ -4779,9 +4814,24 @@ written, and what running one does.
   Its result is the new neuron. Refused: a field that is neither a relation nor an inline `core:data-neuron-id`, and,
   for a relation, a definition whose chain does not hold the relation's type.
 - **DS-24.33** `core:function-add-item`, named `@add_item` and declared by `core:neuron`, adds `@item`, a
-  `core:data-neuron-id`, to the list the field `@field`, a `core:member-name`, of the neuron it runs on names. While the
+  `core:data-neuron-id`, to the list the field `@field`, the key of a field, of the neuron it runs on names. While the
   field names none, it first makes the list, of the `@items_extend` the field declares, and sets the field to it. Its
   item is added last (DS-22.6). Refused: a field that is no relation to a `core:list`.
+- **DS-24.34** `core:function-consolidate`, named `@consolidate` and run on a `core:widget-preset` (DS-28.9), makes
+  the widget a neuron of a new definition of the dataset. It takes `@name`, a `core:string` of at most 299, required;
+  `@icon`, a nullable `core:icon`; `@off`, a `core:integer`, `0` by default, how many of the kinds it is (DS-28.14),
+  nearest first, are left out; `@removed` and `@required`, inline lists of field keys:
+  - **The definition** extends the nearest kind not left out, or `core:widget-preset`. Its `@name` is `@name`, its
+    `@icon` defaults to `@icon`, and its fields are the widget's fields of its own but those removed, and the fields of
+    the kinds left out; one in `@required` is not nullable.
+  - **The widget** then extends it, keeping its id and its values; the fields removed stay its own.
+  - **Refused:** no name, and a required field the widget has no value for.
+
+  ```json
+  { "@extends": "@consolidate()", "@name": "Person", "@icon": "person", "@required": ["email"] }
+  { "_id": "def:…person", "@extends": "core:widget-note", "@name": "Person", "@fields": { "@icon": { "@default": "person" }, "email": { "@extends": "core:string", "@max": 1000, "@label": "Email" } } }
+  { "_id": "data:…ana", "@extends": "def:…person", "@name": "Ana", "email": "ana@x.org" }
+  ```
 
   ```json
   { "@extends": "@set_new()", "@field": "related", "@definition": "core:widget" }
@@ -4907,7 +4957,8 @@ as one.
 
 - **DS-25.26** The candidates of a table query from `core:def` are every definition its copy holds: the custom
   definitions of the dataset and the core definitions of the library its core runs (DS-6.1), each as its stored
-  form. A core finds core definitions in memory, with no index; DS-25.12 counts only the custom ones.
+  form. A core finds core definitions in memory, with no index; DS-25.12 counts only the custom ones. A core
+  definition read by its id reads as that same stored form, so a query gives it whether or not it was read before.
 - **DS-25.27** `core:neuron` has the key `core:chain` in `@to`, given by code: an inline list of the definitions
   in a neuron's chain (DS-8.4), from the one it extends up to `core:neuron`, and for a definition from itself. With
   it, a condition finds what implements a definition: `{ "core:chain()": { "@contains": "core:widget" } }`.
@@ -5205,7 +5256,8 @@ here is about UI alone.
     `core:define-ui-widget-form` (DS-26.21) when it has none; `@aside`, a nullable `core:element`; and
     `@scroll_y`, a `core:boolean`, `true` by default, since a list grows and a note may be long; and `@add_field`, a
     `core:boolean`, `true` by default, whether it offers Add field below its content and the field editor over it
-    (DS-28.7); `@add_field_hidden`, a `core:boolean`, `false` by default, whether Add field is hidden for now; and
+    (DS-28.7); `@add_field_hidden`, a `core:boolean`, `false` by default, whether Add field is hidden for now;
+    `@consolidate`, a `core:boolean`, `false` by default, whether it offers Consolidate (DS-28.15); and
     `@title`, a nullable `core:element`,
     the title input of its name in place of the plain one, such as one `@open` to write in. A content of its own
     has the fields a person added to the widget (DS-28.7) below it, as a form of those only, each taking only the
@@ -5213,9 +5265,11 @@ here is about UI alone.
   - **On top.** Its `@icon` as a `core:ui-icon` (DS-23.58), read as "Change icon", whose click opens its icon
     selector (DS-28.10), then its name as a `core:ui-title-input` (DS-23.57), or `@title`,
     with the theme's standard padding on both axes (DS-23.54), and its actions, its options, a `core:ui-flex` (DS-23.72)
-    of `@item_max_width` 7 aligned at its `end`, each its own width, its text cut past 7 rem. The line is 3.5 rem at
-    least and folds (DS-23.70): the title, 3 rem at least, its name cut past what it gets, and the options at its end
-    while the title and 7 rem for each option, with their gaps, fit; else the options on a line of their own under the
+    of `@item_max_width` 7 aligned at its `end`, each its own width, its text cut past 7 rem: first a
+    `core:ui-favorite` of it (DS-23.76), then `@actions`, then Consolidate when it offers it (DS-28.15). The line is
+    3.5 rem at least and folds (DS-23.70): the title, 3 rem at least, its name cut past what it gets, and the options
+    at its end while the title and the options, 2.5 rem for one that is an icon alone and 7 rem for any other, with
+    their gaps, fit; else the options on a line of their own under the
     title, where the flex wraps them on as many lines as they take. So the narrowest space shows every option, mobile
     first.
   - **Below.** The content, with the standard padding across only, so what it shows reaches its top and bottom edges
@@ -5241,7 +5295,7 @@ here is about UI alone.
     own. Core-reserved and local fields
     are not shown (DS-20.3, §29).
   - **Each field under its label.** Each field's cell holds its label above the element that fits it, small and
-    bold: the field's `@label`, else its name in words, `due_date` reading "Due date". A checkbox has it beside it,
+    bold, and beside the label, for a field a definition declares, that definition as a chip (DS-28.14): the field's `@label`, else its name in words, `due_date` reading "Due date". A checkbox has it beside it,
     as its `@placeholder`, instead. The element's paths start at the widget.
 
     | field | element |
@@ -5502,7 +5556,7 @@ extend them.
     it adds the field. Below, one under another: its kind, a `core:ui-choice` of buttons (DS-23.61) of each kind of
     DS-24.30, read as Text, Long text, Number, Yes / no, Date, Relation to and List; for a kind that
     `core:field-takes-target`, "Of" and a choice of buttons of the ready-made kinds of `core:widget-preset` (DS-28.9),
-    and "Anything" last, which chooses none; for a kind that `core:field-takes-value`, a box to check, "Required";
+    and "Anything" last, which chooses none: any ready-made widget; for a kind that `core:field-takes-value`, a box to check, "Required";
     while it is required, "Value" and a `core:ui-value-input` (DS-23.73) of `@new_field_value`, of that kind and of
     what it names, `@invalid` while `@new_field_invalid`; and Cancel and Add, at the end.
   - **`add_field`**, a function of `core:widget`: while the name is missing, or a required value but a yes or no,
@@ -5567,6 +5621,30 @@ extend them.
   row of its icon, its username and its roles. The main node adds the cluster to the app's favorites once, as
   `system`, after the home, when it sets the cluster up (`cli.md` CLI-6.2).
 
+- **DS-28.14** A widget shows the kinds it is as chips above its title (DS-26.19, DS-23.74): its chain but
+  `core:neuron`, `core:widget` and `core:widget-preset`, which every one is, nearest first, under `core:kinds`; a note
+  shows [Note], a person of the dataset's own [Person] [Note]. One of no kind but those shows none, and takes no room.
+  In its form, each field beside its label shows the definition that declares it as a chip, `@definitions` (DS-26.21);
+  one of its own shows none.
+- **DS-28.15** A ready-made widget (DS-28.9) is **consolidated** as a definition of its own: **Consolidate**, an option
+  `core:define-ui-widget` gives it with `@consolidate`, hidden while Add field is (DS-28.7) and while it is not
+  `@consolidable`, opens the consolidation editor over its workspace, a `core:ui-modal`. `core:widget-preset` declares
+  `@consolidable`, a `core:boolean`, `true` by default; a kind may set it, and `core:widget-folder` sets it to `false`,
+  what it holds being its own, so a folder offers no Consolidate (`@consolidate` `false`). A ready-made widget offers it
+  with no fields of its own too: a kind of note with no field more is still a note, wherever notes are picked.
+  - **Its local fields** (§29), declared by `core:widget-preset`: `@consolidation_hidden`, `true` by default;
+    `@consolidation_name`, a nullable `core:string`; `@consolidation_icon`, a nullable `core:icon`;
+    `@consolidation_off`, a `core:integer`, `0`; `@consolidation_removed` and `@consolidation_required`, inline lists of
+    field keys, `[]`; and `@consolidation_invalid`, a `core:boolean`, `false`.
+  - **The editor.** Its title is the name of the new definition, "Definition name" while empty, open to write in, and
+    `@invalid` while `@consolidation_invalid`. Below: its icon, a choice of buttons of every emoji (DS-23.58), the
+    widget's own at first; its parents and fields, a `core:ui-consolidation` (DS-23.75); Add field, where the widget has
+    the field editor (DS-28.7), which opens it over the consolidation editor, the field added the widget's own, so the
+    new definition's; and Cancel and Consolidate.
+  - **`open_consolidation`** opens it afresh, its icon the widget's; **`close_consolidation`**, which Cancel, the close
+    button and Escape run, hides it.
+  - **`consolidate`**: with no name, it sets `@consolidation_invalid` and makes nothing; else it runs `@consolidate`
+    (DS-24.34) with what the editor holds, then closes it. The new definition is a ready-made kind at once (DS-28.9).
 ### The recommended template
 
 - **DS-28.6** The recommended template (DS-1.13) of this library version writes:

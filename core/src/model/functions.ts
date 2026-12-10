@@ -571,7 +571,8 @@ export class Runner {
           if (key === '' || !isMemberName(key)) throw new Failed([refusal('not_valid', 'DS-24.30', ['@name'], { type: 'core:member-name', name })], label)
           const thing = await reading.neuron(neuron._id)
           if (thing?.judged.fields.has(key) === true) throw new Failed([refusal('not_valid', 'DS-24.30', ['@name'], { reason: 'a field of that name', key })], label)
-          const holds = (await string('@target')) ?? 'core:neuron'
+          // any ready-made widget when it names no kind of one (DS-28.9)
+          const holds = (await string('@target')) ?? 'core:widget-preset'
           const kinds: Record<string, JsonObject> = {
             text: { '@extends': 'core:string', '@max': 1000 },
             long_text: { '@extends': 'core:string', '@max': 10000, '@multiline': true },
@@ -592,6 +593,53 @@ export class Runner {
           const own = isObject(neuron['@fields']) ? (neuron['@fields'] as JsonObject) : {}
           const declaration: JsonObject = { ...kind, ...(required ? {} : { '@nullable': true }), ...(name !== key ? { '@label': name } : {}) }
           return ref(await this.writer.update(neuron._id, neuron._rev, { '@fields': { ...own, [key]: declaration }, ...(required ? { [key]: value } : {}) }))
+        }
+        case 'core:function-consolidate': {
+          // DS-24.34: the kinds it is, nearest first, of which `@off` are left out, their fields its own; its fields of its
+          // own but those removed, which stay its own, are the new definition's, which extends the nearest kind kept
+          const widget = await this.stored(neuronId(target), label)
+          const thing = await reading.neuron(widget._id)
+          const name = ((await string('@name')) ?? '').trim()
+          if (name === '') throw new Failed([refusal('required', 'DS-24.34', ['@name'], { field: '@name' })], label)
+          const listOf = async (key: string): Promise<string[]> => {
+            const bound = await param(key)
+            return bound?.kind === 'value' && Array.isArray(bound.value) ? (bound.value as Json[]).filter((one): one is string => typeof one === 'string') : []
+          }
+          const removed = new Set(await listOf('@removed'))
+          const required = new Set(await listOf('@required'))
+          const offBound = await param('@off')
+          const extendsId = String(widget['@extends'] ?? 'core:widget-preset')
+          const chain = chainOf(reading.snapshot, extendsId)
+          const kinds = chain.ok ? chain.chain.filter((id) => !['core:neuron', 'core:widget', 'core:widget-preset'].includes(id)) : []
+          const off = Math.min(offBound?.kind === 'value' && typeof offBound.value === 'number' ? offBound.value : 0, kinds.length)
+          const dropped = new Set(kinds.slice(0, off))
+          const parent = kinds[off] ?? 'core:widget-preset'
+          const own = isObject(widget['@fields']) ? (widget['@fields'] as JsonObject) : {}
+          const fields: Record<string, Json> = {}
+          const stays: Record<string, Json> = {}
+          for (const [key, field] of thing?.judged.fields ?? new Map()) {
+            if (key.startsWith('@') || field.declaration['@local'] === true) continue
+            const mine = field.declaredBy === widget._id
+            if (!mine && !dropped.has(field.declaredBy)) continue
+            const declaration = mine && isObject(own[key]) ? (own[key] as JsonObject) : field.declaration
+            if (mine && removed.has(key)) {
+              stays[key] = declaration
+              continue
+            }
+            if (!required.has(key)) {
+              fields[key] = declaration
+              continue
+            }
+            // a required field is one it has a value for already (DS-24.30)
+            const value = thing?.judged.values.get(key)?.value
+            if (value === null || value === undefined || value === '') throw new Failed([refusal('required', 'DS-24.34', ['@required'], { field: key })], label)
+            const { '@nullable': _nullable, ...rest } = declaration
+            fields[key] = rest
+          }
+          const icon = await string('@icon')
+          const made = await this.writer.create(parent, { '@name': name, '@fields': { ...(icon === null ? {} : { '@icon': { '@default': icon } }), ...fields } }, { as: 'definition' })
+          const now = await this.stored(widget._id, label)
+          return ref(await this.writer.update(now._id, now._rev, { '@extends': made.id, '@fields': stays }))
         }
         case 'core:function-add-item': {
           // DS-24.33: the list the field names, made the first time of what the field's list holds, then the item in it
@@ -1139,6 +1187,7 @@ export class Runner {
 const CORE = new Set([
   'core:function-add-field',
   'core:function-add-item',
+  'core:function-consolidate',
   'core:function-mention',
   'core:function-set-new',
   'core:function-set',

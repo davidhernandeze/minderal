@@ -12,6 +12,8 @@ import UiButton from './UiButton.vue'
 import UiIconButton from './UiIconButton.vue'
 import UiFlex from './UiFlex.vue'
 import UiValueInput from './UiValueInput.vue'
+import UiChips from './UiChips.vue'
+import UiConsolidation from './UiConsolidation.vue'
 import UiIconSelector from './UiIconSelector.vue'
 import UiContent from './UiContent.vue'
 import UiFlag from './UiFlag.vue'
@@ -90,6 +92,10 @@ const component = computed(() => {
       return UiNeuronPicker
     case 'core:ui-value-input':
       return UiValueInput
+    case 'core:ui-chips':
+      return UiChips
+    case 'core:ui-consolidation':
+      return UiConsolidation
     case 'core:ui-number-input':
     case 'core:ui-date-input':
     case 'core:ui-choice':
@@ -98,6 +104,7 @@ const component = computed(() => {
     case 'core:ui-input':
       return UiInput
     case 'core:ui-icon-button':
+    case 'core:ui-favorite':
       return UiIconButton
     case 'core:ui-flex':
       return UiFlex
@@ -150,7 +157,7 @@ watchEffect(() => {
   <GenericElement v-if="element.ui === null" :element="element" />
   <GenericElement v-else-if="component === undefined" :element="element" unsupported />
   <span v-else ref="node" class="element" :data-ui="element.ui" :data-key="element.key ?? undefined">
-    <component :is="component" :element="element" :as="drawn" :style="look" />
+    <component :is="component" :element="element" :as="drawn" :style="look" :class="{ grow: element.attributes['@grow'] === true }" />
     <!-- what was left out MAY be shown, and never stops the rest (core-ui.md UI-4.8) -->
     <button v-if="element.left_out.length > 0" class="left-out" :title="`${element.left_out.length} left out`" @click.stop="showLeftOut = !showLeftOut">
       {{ element.left_out.length }}
@@ -181,5 +188,10 @@ watchEffect(() => {
   font-size: 0.6875rem;
   margin: 0.125rem 0;
   padding-left: 1rem;
+}
+/* in a row, it takes the width the others leave (dataset.md DS-23.26), its text cut past it */
+.grow {
+  flex: 1 1 0;
+  min-width: 0;
 }
 </style>

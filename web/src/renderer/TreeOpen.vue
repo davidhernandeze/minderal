@@ -3,6 +3,7 @@ import type { Address, UiPart } from '@minderal/core'
 import { ref, watch } from 'vue'
 import { useRenderer, useWatchedReads } from './context'
 import ElementView from './ElementView.vue'
+import { isGone } from './sizes'
 
 /** What an open node shows, `core:ui-expanded`, a part of its own (dataset.md DS-23.23, DS-23.30). */
 const props = defineProps<{ address: Address }>()
@@ -14,6 +15,8 @@ const follow = useWatchedReads(core, () => void load())
 async function load(): Promise<void> {
   try {
     const next = await core.ui.element(props.address, 'core:ui')
+    // what held it changed under it: it keeps what it shows until it is drawn again, or no more
+    if (isGone(next.element)) return
     part.value = next
     failure.value = undefined
     follow(next.reads)

@@ -75,6 +75,8 @@ export const representationCode: ReadonlyMap<string, readonly RepresentationCode
       entry('core:neuron-id', (input) => stored(input)._id),
       // DS-25.27: the definitions of its chain, from the one it extends, or for a definition from itself
       entry('core:chain', (input) => chainOf(input)),
+      // DS-28.14: what kinds it is, from the nearest, but what every widget is
+      entry('core:kinds', (input) => chainOf(input).filter((id) => id !== stored(input)._id && !['core:neuron', 'core:widget', 'core:widget-preset'].includes(id))),
       // DS-25.28: the keys of @to its chain gives, its own first for a data neuron, each once, by code point
       entry('core:representation-keys', (input) => {
         const own = stored(input)

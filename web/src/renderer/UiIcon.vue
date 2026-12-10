@@ -27,16 +27,14 @@ const clickable = computed(() => runs !== undefined && runsStep(click.value))
     <UiGlyph v-else-if="UI_ICONS[icon]" :name="icon" />
     <span v-else class="icon-text">{{ text }}</span>
   </button>
-  <template v-else>
-  <!-- the icon of a widget: an emoji, in its own colors (DS-23.58) -->
-  <Emoji v-if="EMOJIS[icon]" :name="icon" :label="text || icon" />
+  <!-- else the icon alone, one root still: of a widget, an emoji in its own colors (DS-23.58); a control, lines; a UI icon, solid -->
+  <Emoji v-else-if="EMOJIS[icon]" :name="icon" :label="text || icon" />
   <svg v-else-if="paths[icon]" class="icon" viewBox="0 0 16 16" role="img" :aria-label="text">
     <title>{{ text }}</title>
     <path :d="paths[icon]" />
   </svg>
   <span v-else-if="UI_ICONS[icon]" class="ui-icon" role="img" :aria-label="text || icon"><UiGlyph :name="icon" /></span>
   <span v-else class="icon-text">{{ text }}</span>
-  </template>
 </template>
 
 <style scoped>

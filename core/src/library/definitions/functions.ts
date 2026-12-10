@@ -84,17 +84,30 @@ export const functionDefinitions: readonly StoredNeuron[] = [
     '@fields': {
       '@name': { '@extends': 'core:string', '@max': 100 },
       '@kind': { '@extends': 'core:field-kind', '@default': 'text' },
-      // DS-24.30: what a relation names, or a list holds; null for any neuron
+      // DS-24.30: what a relation names, or a list holds; null for any ready-made widget
       '@target': nullable('core:def-id'),
       '@required': { '@extends': 'core:boolean', '@default': false },
       '@value': nullable('core:primitive'),
     },
   },
   {
+    // DS-24.34: a widget made a neuron of a new definition of the dataset, which its fields of its own make
+    _id: 'core:function-consolidate',
+    '@extends': 'core:function',
+    '@runs_on': 'core:widget-preset',
+    '@fields': {
+      '@name': { '@extends': 'core:string', '@max': 299 },
+      '@icon': nullable('core:icon'),
+      '@off': { '@extends': 'core:integer', '@min': 0, '@max': 64, '@default': 0 },
+      '@removed': { '@extends': 'core:inline-list', '@items_extend': 'core:string', '@max_items': 256, '@default': [] },
+      '@required': { '@extends': 'core:inline-list', '@items_extend': 'core:string', '@max_items': 256, '@default': [] },
+    },
+  },
+  {
     // DS-24.33: a neuron added to the list a field names, the list made the first time
     _id: 'core:function-add-item',
     '@extends': 'core:function',
-    '@fields': { '@field': 'core:member-name', '@item': 'core:data-neuron-id' },
+    '@fields': { '@field': { '@extends': 'core:string', '@max': 300 }, '@item': 'core:data-neuron-id' },
   },
   // DS-24.31: a mark of a data neuron put in a neuron string of the neuron, where a person places it
   {
@@ -124,7 +137,7 @@ export const functionDefinitions: readonly StoredNeuron[] = [
 
 /** The core functions each definition declares in `@functions`, under their names (DS-24.12, DS-24.22). */
 export const functionDeclarations: ReadonlyMap<string, JsonObject> = new Map<string, JsonObject>([
-  ['core:neuron', { '@add_field': 'core:function-add-field()', '@set': 'core:function-set()', '@create': 'core:function-create()', '@delete': 'core:function-delete()', '@restore': 'core:function-restore()', '@log': 'core:function-log()', '@mention': 'core:function-mention()', '@set_new': 'core:function-set-new()', '@add_item': 'core:function-add-item()' }],
+  ['core:neuron', { '@add_field': 'core:function-add-field()', '@set': 'core:function-set()', '@create': 'core:function-create()', '@delete': 'core:function-delete()', '@restore': 'core:function-restore()', '@log': 'core:function-log()', '@mention': 'core:function-mention()', '@set_new': 'core:function-set-new()', '@add_item': 'core:function-add-item()', '@consolidate': 'core:function-consolidate()' }],
   ['core:list', { '@add': 'core:function-add()', '@add_new': 'core:function-add-new()', '@remove': 'core:function-remove()', '@move': 'core:function-move()' }],
   ['core:number', { '@increment': 'core:function-increment()', '@decrement': 'core:function-decrement()' }],
   ['core:boolean', { '@toggle': 'core:function-toggle()' }],

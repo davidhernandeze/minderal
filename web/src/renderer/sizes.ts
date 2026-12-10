@@ -42,6 +42,15 @@ export function within(size: Size, holds: HoldsFor | undefined): boolean {
   return meets(size.width, holds.min_width, holds.max_width) && meets(size.height, holds.min_height, holds.max_height)
 }
 
+/**
+ * Whether a part was asked for at an address that leads to nothing now (dataset.md DS-23.30): what held it changed since
+ * it was drawn, as when a person switches tabs, and what holds it is being drawn again, without it. Not an error to
+ * show: what is shown stays until then (core-ui.md UI-4.4).
+ */
+export function isGone(element: Element | null | undefined): boolean {
+  return element !== null && element !== undefined && element.ui === null && (element.error ?? []).some((one) => one.rule === 'DS-23.30' && one.values['reason'] === 'nothing at that address')
+}
+
 /** Whether a part was left out because no area threshold fits its space (dataset.md DS-26.11). */
 export function doesNotFit(element: Element): boolean {
   return element.ui === null && (element.error ?? []).some((one) => one.values['reason'] === 'does_not_fit')

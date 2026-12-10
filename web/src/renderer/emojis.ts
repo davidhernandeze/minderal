@@ -4,7 +4,7 @@
  * an emoji's are. Each is its shapes, drawn as SVG elements: never markup to parse (core-ui.md UI-3.1).
  */
 export interface Shape {
-  readonly tag: 'path' | 'rect' | 'circle'
+  readonly tag: 'path' | 'rect' | 'circle' | 'ellipse'
   readonly attrs: Readonly<Record<string, string>>
 }
 
@@ -75,6 +75,142 @@ export const EMOJIS: Readonly<Record<string, readonly Shape[]>> = {
     { tag: 'circle', attrs: { cx: '19', cy: '13', r: '1.6', fill: '#1F2A3A' } },
     { tag: 'path', attrs: { d: 'M24.5 14l5 2.2-5 2.2z', fill: '#F7B955' } },
   ],
+  // animals: a dog, tan, its ears brown and floppy, a dark nose
+  dog: [
+    { tag: 'circle', attrs: { cx: '16', cy: '17', r: '10', fill: '#D9A066' } },
+    { tag: 'path', attrs: { d: 'M6.5 9c-2 3-2 8 0 11l3-2c-1-3-1-6 0-8zM25.5 9c2 3 2 8 0 11l-3-2c1-3 1-6 0-8z', fill: '#8B5A2B' } },
+    { tag: 'ellipse', attrs: { cx: '16', cy: '22', rx: '5', ry: '3.5', fill: '#F2D2A9' } },
+    { tag: 'circle', attrs: { cx: '12.5', cy: '15.5', r: '1.5', fill: '#2B1D10' } },
+    { tag: 'circle', attrs: { cx: '19.5', cy: '15.5', r: '1.5', fill: '#2B1D10' } },
+    { tag: 'ellipse', attrs: { cx: '16', cy: '20.5', rx: '2', ry: '1.4', fill: '#2B1D10' } },
+  ],
+  // animals: a fish, orange, its tail behind it, one eye
+  fish: [
+    { tag: 'path', attrs: { d: 'M22 16l7-6v12z', fill: '#E8873A' } },
+    { tag: 'ellipse', attrs: { cx: '14', cy: '16', rx: '11', ry: '7.5', fill: '#F7A64A' } },
+    { tag: 'path', attrs: { d: 'M12 9.5c2 2 2 11 0 13', stroke: '#E8873A', 'stroke-width': '1.6', fill: 'none' } },
+    { tag: 'circle', attrs: { cx: '7.5', cy: '14.5', r: '1.6', fill: '#1F2A3A' } },
+  ],
+  // animals: a rabbit, white, its long ears pink inside
+  rabbit: [
+    { tag: 'ellipse', attrs: { cx: '11.5', cy: '8.5', rx: '3', ry: '7', fill: '#EDEDED' } },
+    { tag: 'ellipse', attrs: { cx: '20.5', cy: '8.5', rx: '3', ry: '7', fill: '#EDEDED' } },
+    { tag: 'ellipse', attrs: { cx: '11.5', cy: '8.5', rx: '1.4', ry: '5', fill: '#F7B6C8' } },
+    { tag: 'ellipse', attrs: { cx: '20.5', cy: '8.5', rx: '1.4', ry: '5', fill: '#F7B6C8' } },
+    { tag: 'circle', attrs: { cx: '16', cy: '20', r: '9', fill: '#F7F7F7', stroke: '#D5D5D5', 'stroke-width': '1' } },
+    { tag: 'circle', attrs: { cx: '12.5', cy: '19', r: '1.4', fill: '#2B2B2B' } },
+    { tag: 'circle', attrs: { cx: '19.5', cy: '19', r: '1.4', fill: '#2B2B2B' } },
+    { tag: 'path', attrs: { d: 'M14.6 22.5h2.8L16 24z', fill: '#E8708E' } },
+  ],
+  // animals: a turtle, its shell green with lighter plates, its head and feet out
+  turtle: [
+    { tag: 'circle', attrs: { cx: '26', cy: '18', r: '3.2', fill: '#8FCB6B' } },
+    { tag: 'ellipse', attrs: { cx: '9', cy: '24', rx: '2.5', ry: '2', fill: '#8FCB6B' } },
+    { tag: 'ellipse', attrs: { cx: '21', cy: '24', rx: '2.5', ry: '2', fill: '#8FCB6B' } },
+    { tag: 'path', attrs: { d: 'M4 22a11 10 0 0 1 22 0z', fill: '#4E9A3E' } },
+    { tag: 'path', attrs: { d: 'M11 22l2-6h4l2 6M15 16v-3', stroke: '#7CC35E', 'stroke-width': '1.6', fill: 'none' } },
+    { tag: 'circle', attrs: { cx: '27', cy: '17.2', r: '.8', fill: '#1F2A3A' } },
+  ],
+  // animals: a butterfly, its wings violet and pink, its body dark
+  butterfly: [
+    { tag: 'path', attrs: { d: 'M15.5 15C12 7 4 5 4 11s5 7 11.5 6z', fill: '#9B7BF0' } },
+    { tag: 'path', attrs: { d: 'M16.5 15C20 7 28 5 28 11s-5 7-11.5 6z', fill: '#9B7BF0' } },
+    { tag: 'path', attrs: { d: 'M15.5 17C10 17 6 20 8 24s6 1 7.5-5zM16.5 17c5.5 0 9.5 3 7.5 7s-6 1-7.5-5z', fill: '#F48FB1' } },
+    { tag: 'rect', attrs: { x: '15', y: '9', width: '2', height: '16', rx: '1', fill: '#3B2F4A' } },
+  ],
+  // people: a child, small, a yellow shirt, a tuft of hair
+  child: [
+    { tag: 'circle', attrs: { cx: '16', cy: '12', r: '5', fill: '#F2C29B' } },
+    { tag: 'path', attrs: { d: 'M13 7.5c1-2 5-2 6 0-2-.8-4-.8-6 0z', fill: '#8B5A2B' } },
+    { tag: 'path', attrs: { d: 'M9 28a7 8 0 0 1 14 0z', fill: '#F7C948' } },
+  ],
+  // people: an elder, gray hair, glasses, a purple coat
+  elder: [
+    { tag: 'path', attrs: { d: 'M10 10a6 6 0 0 1 12 0v1H10z', fill: '#C9CED6' } },
+    { tag: 'circle', attrs: { cx: '16', cy: '11.5', r: '5', fill: '#EEC1A0' } },
+    { tag: 'path', attrs: { d: 'M11.5 11.5h3.6M16.9 11.5h3.6M15.1 11.5h1.8', stroke: '#4A5568', 'stroke-width': '1.2', fill: 'none' } },
+    { tag: 'path', attrs: { d: 'M6 28a10 10 0 0 1 20 0z', fill: '#9F7AEA' } },
+  ],
+  // people: a student, a mortarboard cap, a blue sweater
+  student: [
+    { tag: 'circle', attrs: { cx: '16', cy: '13', r: '5', fill: '#F2C29B' } },
+    { tag: 'path', attrs: { d: 'M5 8l11-4 11 4-11 4z', fill: '#2D3748' } },
+    { tag: 'path', attrs: { d: 'M24 9v5', stroke: '#F7C948', 'stroke-width': '1.4' } },
+    { tag: 'path', attrs: { d: 'M6 28a10 10 0 0 1 20 0z', fill: '#4C8BF5' } },
+  ],
+  // people: a worker, a yellow hard hat, an orange vest
+  worker: [
+    { tag: 'circle', attrs: { cx: '16', cy: '12', r: '5', fill: '#E5B08A' } },
+    { tag: 'path', attrs: { d: 'M9.5 10a6.5 6.5 0 0 1 13 0zM8 10h16v1.6H8z', fill: '#F7C948' } },
+    { tag: 'path', attrs: { d: 'M6 28a10 10 0 0 1 20 0z', fill: '#F08A3E' } },
+    { tag: 'path', attrs: { d: 'M10 22v6M22 22v6', stroke: '#FFE08A', 'stroke-width': '1.6' } },
+  ],
+  // people: a family, two grown-ups and a child between them
+  family: [
+    { tag: 'circle', attrs: { cx: '9', cy: '10', r: '3.6', fill: '#F2C29B' } },
+    { tag: 'path', attrs: { d: 'M3 25a6 7 0 0 1 12 0z', fill: '#5CC8A8' } },
+    { tag: 'circle', attrs: { cx: '23', cy: '10', r: '3.6', fill: '#E5B08A' } },
+    { tag: 'path', attrs: { d: 'M17 25a6 7 0 0 1 12 0z', fill: '#7C8CF8' } },
+    { tag: 'circle', attrs: { cx: '16', cy: '17', r: '2.8', fill: '#F2C29B' } },
+    { tag: 'path', attrs: { d: 'M11.5 28a4.5 5 0 0 1 9 0z', fill: '#F7C948' } },
+  ],
+  // reactions: a heart, red
+  heart: [{ tag: 'path', attrs: { d: 'M16 27S4 19.5 4 11.5A6 6 0 0 1 16 9a6 6 0 0 1 12 2.5C28 19.5 16 27 16 27z', fill: '#F05A6E' } }],
+  // reactions: a thumb up, yellow, a blue cuff
+  'thumbs-up': [
+    { tag: 'path', attrs: { d: 'M12 14l4.5-9c2 0 3 1.5 2.5 3.5L18 13h6.5a2.5 2.5 0 0 1 2.4 3.1l-2.2 8.4A3 3 0 0 1 21.8 27H12z', fill: '#F7C948' } },
+    { tag: 'rect', attrs: { x: '5', y: '13', width: '6', height: '14', rx: '1.5', fill: '#4C8BF5' } },
+  ],
+  // reactions: a smile, a yellow face
+  smile: [
+    { tag: 'circle', attrs: { cx: '16', cy: '16', r: '12', fill: '#F7C948' } },
+    { tag: 'circle', attrs: { cx: '12', cy: '13', r: '1.6', fill: '#5A3E1B' } },
+    { tag: 'circle', attrs: { cx: '20', cy: '13', r: '1.6', fill: '#5A3E1B' } },
+    { tag: 'path', attrs: { d: 'M10.5 18.5a6 5.5 0 0 0 11 0', stroke: '#5A3E1B', 'stroke-width': '1.8', fill: 'none', 'stroke-linecap': 'round' } },
+  ],
+  // reactions: sad, a yellow face, its mouth down and a blue tear
+  sad: [
+    { tag: 'circle', attrs: { cx: '16', cy: '16', r: '12', fill: '#F7C948' } },
+    { tag: 'circle', attrs: { cx: '12', cy: '13', r: '1.6', fill: '#5A3E1B' } },
+    { tag: 'circle', attrs: { cx: '20', cy: '13', r: '1.6', fill: '#5A3E1B' } },
+    { tag: 'path', attrs: { d: 'M11 22a6 5 0 0 1 10 0', stroke: '#5A3E1B', 'stroke-width': '1.8', fill: 'none', 'stroke-linecap': 'round' } },
+    { tag: 'path', attrs: { d: 'M21.5 15.5c1.2 1.6 1.6 2.6 1.6 3.3a1.6 1.6 0 0 1-3.2 0c0-.7.4-1.7 1.6-3.3z', fill: '#6FB6F5' } },
+  ],
+  // reactions: fire, an orange flame, its heart yellow
+  fire: [
+    { tag: 'path', attrs: { d: 'M16 3c1 5 7 8 7 15a7 7 0 0 1-14 0c0-4 2-6 3-8 .5 2 1.5 3 2.5 3.5C14 10 15 6 16 3z', fill: '#F57C35' } },
+    { tag: 'path', attrs: { d: 'M16 15c.6 3 4 4 4 7.5a4 4 0 0 1-8 0c0-2.5 2-3.5 2.5-5.5.5 1 1 1.5 1.5 1.5z', fill: '#FFD35A' } },
+  ],
+  // office: a briefcase, brown, its handle and clasp
+  briefcase: [
+    { tag: 'path', attrs: { d: 'M12 9V7a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2', stroke: '#6B4423', 'stroke-width': '2', fill: 'none' } },
+    { tag: 'rect', attrs: { x: '4', y: '9', width: '24', height: '17', rx: '2.5', fill: '#A0673A' } },
+    { tag: 'rect', attrs: { x: '4', y: '15', width: '24', height: '2', fill: '#8A552E' } },
+    { tag: 'rect', attrs: { x: '14', y: '14', width: '4', height: '4', rx: '1', fill: '#F7C948' } },
+  ],
+  // office: a calendar, white, its top red, its rings dark
+  calendar: [
+    { tag: 'rect', attrs: { x: '5', y: '7', width: '22', height: '20', rx: '2.5', fill: '#F7F7F7', stroke: '#D5D5D5', 'stroke-width': '1' } },
+    { tag: 'path', attrs: { d: 'M5 9.5A2.5 2.5 0 0 1 7.5 7h17A2.5 2.5 0 0 1 27 9.5V13H5z', fill: '#F05A6E' } },
+    { tag: 'path', attrs: { d: 'M11 5v5M21 5v5', stroke: '#4A5568', 'stroke-width': '2', 'stroke-linecap': 'round' } },
+    { tag: 'path', attrs: { d: 'M10 17h3M15 17h3M20 17h2M10 22h3M15 22h3', stroke: '#A0AEC0', 'stroke-width': '2', 'stroke-linecap': 'round' } },
+  ],
+  // office: a pencil, yellow, its tip sharpened, its eraser pink
+  pencil: [
+    { tag: 'path', attrs: { d: 'M21 5l6 6-14 14-6-6z', fill: '#F7C948' } },
+    { tag: 'path', attrs: { d: 'M7 19l6 6-8 2z', fill: '#F2D2A9' } },
+    { tag: 'path', attrs: { d: 'M5 27l1-3.5 2.5 2.5z', fill: '#4A5568' } },
+    { tag: 'path', attrs: { d: 'M21 5l2-2a2 2 0 0 1 3 0l3 3a2 2 0 0 1 0 3l-2 2z', fill: '#F48FB1' } },
+  ],
+  // office: a paperclip, a silver wire
+  paperclip: [{ tag: 'path', attrs: { d: 'M20 9l-8.5 8.5a3 3 0 0 0 4.2 4.2l9-9a5 5 0 0 0-7-7l-9.5 9.5a7 7 0 0 0 9.9 9.9L25 18', stroke: '#8A94A6', 'stroke-width': '2.4', fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' } }],
+  // office: a chart, three bars rising, blue, green and violet, on a line
+  chart: [
+    { tag: 'rect', attrs: { x: '6', y: '17', width: '5', height: '9', rx: '1', fill: '#4C8BF5' } },
+    { tag: 'rect', attrs: { x: '13.5', y: '11', width: '5', height: '15', rx: '1', fill: '#5CC8A8' } },
+    { tag: 'rect', attrs: { x: '21', y: '6', width: '5', height: '20', rx: '1', fill: '#9F7AEA' } },
+    { tag: 'path', attrs: { d: 'M4 27h24', stroke: '#4A5568', 'stroke-width': '2', 'stroke-linecap': 'round' } },
+  ],
   // technology: a laptop, its screen blue, its base gray
   laptop: [
     { tag: 'rect', attrs: { x: '6', y: '7', width: '20', height: '14', rx: '2', fill: '#4A5568' } },
@@ -109,12 +245,12 @@ export const EMOJIS: Readonly<Record<string, readonly Shape[]>> = {
     { tag: 'path', attrs: { d: 'M10 7h3v3h-3zM14.5 7h3v3h-3zM19 7h3v3h-3zM10 12h3v3h-3zM14.5 12h3v3h-3zM19 12h3v3h-3zM10 17h3v3h-3zM19 17h3v3h-3z', fill: '#DCEBFF' } },
     { tag: 'rect', attrs: { x: '14', y: '21', width: '4', height: '7', fill: '#4A5568' } },
   ],
-  // humans: a person, a round head, a green shirt
+  // people: a person, a round head, a green shirt
   person: [
     { tag: 'circle', attrs: { cx: '16', cy: '10', r: '5.5', fill: '#F2C29B' } },
     { tag: 'path', attrs: { d: 'M6 28a10 10 0 0 1 20 0z', fill: '#5CC8A8' } },
   ],
-  // humans: people, one behind the other, violet and yellow
+  // people: people, one behind the other, violet and yellow
   people: [
     { tag: 'circle', attrs: { cx: '21', cy: '9', r: '4.5', fill: '#E5B08A' } },
     { tag: 'path', attrs: { d: 'M13 24a8 8 0 0 1 16 0z', fill: '#7C8CF8' } },
@@ -155,6 +291,8 @@ export const UI_ICONS: Readonly<Record<string, readonly Shape[]>> = {
     solid('circle', { cx: '23', cy: '19.5', r: '4.5' }),
     solid('rect', { x: '10', y: '19', width: '13', height: '5', rx: '0' }),
   ],
+  // a favorite: a solid star, which an icon button that is on draws in its on color (DS-23.76)
+  favorite: [solid('path', { d: 'M16 3.5l3.8 7.7 8.5 1.2-6.2 6 1.5 8.4L16 22.8l-7.6 4 1.5-8.4-6.2-6 8.5-1.2z' })],
   // a widget: four tiles, two solid and two of the lighter tone, one round
   widget: [solid('rect', { x: '5', y: '5', width: '10', height: '10', rx: '2.5' }), solid('rect', { x: '17', y: '5', width: '10', height: '10', rx: '2.5' }, true), solid('rect', { x: '5', y: '17', width: '10', height: '10', rx: '2.5' }, true), solid('circle', { cx: '22', cy: '22', r: '5' })],
 }

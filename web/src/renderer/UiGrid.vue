@@ -395,6 +395,8 @@ const overlayStyle = computed(() => ({
 .overlay {
   position: absolute;
   inset: 0;
+  /* over what it lies on, the lines a person drags between panes too (DS-23.59), under a menu (3000) */
+  z-index: 10;
   display: grid;
   pointer-events: none;
 }

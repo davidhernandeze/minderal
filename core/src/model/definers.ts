@@ -3,6 +3,7 @@ import { refusal, type PathStep, type Refusal } from '../neurons/refusals.js'
 import type { Primitives } from '../parsing/primitives.js'
 import { canonicalJson } from '../util/canonicalJson.js'
 import { compareCodePoints } from '../util/unicode.js'
+import { EMOJI_ICONS } from '../library/definitions/ui.js'
 import { chainOf, type Field, type Resolved } from './resolve.js'
 import type { Snapshot } from './Snapshot.js'
 
@@ -243,6 +244,8 @@ const stackCode: Code = (_set, all) => {
 
 /** DS-26.19: how wide an option is in a widget's top line at most, its text cut past it; and the least of its title there. */
 const ACTION_WIDTH = 7
+/** DS-26.19: how wide an option that is an icon alone is in a widget's top line. */
+const ICON_WIDTH = 2.5
 const TITLE_WIDTH = 3
 
 const responsive = (dictionary: JsonObject): JsonObject => ({ '@extends': 'core:define-ui-responsive', 'core:area-threshold-dictionary': dictionary })
@@ -263,6 +266,9 @@ const FIELD_KINDS: readonly (readonly [string, string])[] = [
   ['relation', 'Relation to'],
   ['list', 'List'],
 ]
+
+/** A definition's id, of the library or of the dataset: what a field may be declared by but its neuron. */
+const KIND = /^(core|def):/
 
 /** A small label above what it names, as a form's fields have (DS-26.21). */
 const smallLabel = (text: string): JsonObject => ({ 'core:ui-text': { '@text': text, '@font_size': 0.75, '@font_weight': 'bold' } })
@@ -359,6 +365,64 @@ const addField = {
 }
 
 /**
+ * DS-28.15: Consolidate, an option of a ready-made widget, and the consolidation editor it opens over the widget's
+ * workspace: the name of the new definition, in focus; its icon; its parents and its fields by definition
+ * (`core:ui-consolidation`); Add field, which opens the field editor over it; Cancel and Consolidate.
+ */
+const consolidation = {
+  action: { '@extends': 'core:ui-text-button', '@text': 'Consolidate', '@click': { '@extends': 'open_consolidation()' } } as JsonObject,
+  // Add field among its parts only where the widget has the field editor (DS-28.7)
+  cell: (adds: boolean): JsonObject => ({
+    '@x': 0,
+    '@y': 0,
+    '@x_size': 0,
+    '@y_size': 0,
+    '@hidden': '${@consolidation_hidden}',
+    'core:ui-modal': {
+      '@title': 'Consolidate',
+      '@close': { '@extends': 'close_consolidation()' },
+      name: {
+        '@extends': 'core:ui-title-input',
+        '@neuron': '${core:neuron-id()}',
+        '@field': '@consolidation_name',
+        '@placeholder': 'Definition name',
+        '@open': '${@consolidation_hidden.core:not()}',
+        '@invalid': '${@consolidation_invalid}',
+        '@enter': { '@extends': 'consolidate()' },
+      },
+      body: {
+        '@extends': 'core:ui-grid',
+        '@order': 1,
+        '@x_slots': 1,
+        '@y_slots': 0,
+        '@gap': 1,
+        '@children': {
+          icon: {
+            '@x_slots': 1,
+            '@y_slots': 0,
+            '@gap': 0.5,
+            '@children': {
+              label: smallLabel('Icon'),
+              icons: { '@order': 1, 'core:ui-choice': { '@value': '${@consolidation_icon}', '@options': EMOJI_ICONS.map(([name]) => name), '@icons': EMOJI_ICONS.map(([name]) => name), '@labels': EMOJI_ICONS.map(() => ''), '@buttons': true } },
+            },
+          },
+          definition: { '@order': 1, 'core:ui-consolidation': { '@neuron': '${core:neuron-id()}' } },
+          ...(adds ? { add_field: { '@order': 2, ...addField.button } } : {}),
+          actions: {
+            '@order': 3,
+            'core:ui-flex': {
+              '@align': 'end',
+              cancel: { '@extends': 'core:ui-button', '@text': 'Cancel', '@click': { '@extends': 'close_consolidation()' } },
+              consolidate: { '@extends': 'core:ui-button', '@order': 1, '@severity': 'info', '@text': 'Consolidate', '@click': { '@extends': 'consolidate()' } },
+            },
+          },
+        },
+      },
+    },
+  }),
+}
+
+/**
  * DS-28.10: the icon selector of every widget, over its workspace while `@icon_selector_hidden` is false on this
  * device; a click on the widget's icon opens it, choosing one runs `set_icon`, and its close button closes it.
  */
@@ -380,7 +444,7 @@ const iconSelector = {
  * that line while they fit, else on a line of their own under it, a flex (DS-23.72); below, its content, and from md its
  * aside beside it. `fixed` lies over all of it, as a widget's icon selector does.
  */
-function viewLayout(parts: { readonly icon: Json; readonly title: Json; readonly actions: readonly Json[]; readonly content: Json; readonly aside: Json | null; readonly scroll: boolean; readonly fixed?: JsonObject }): Json {
+function viewLayout(parts: { readonly icon: Json; readonly title: Json; readonly actions: readonly Json[]; readonly content: Json; readonly aside: Json | null; readonly scroll: boolean; readonly fixed?: JsonObject; readonly chips?: boolean }): Json {
   const { actions, content, aside, scroll } = parts
   // its icon (DS-23.58), then its title
   const heading = {
@@ -399,7 +463,10 @@ function viewLayout(parts: { readonly icon: Json; readonly title: Json; readonly
     '@align': 'end',
     ...Object.fromEntries(actions.map((action, index) => [`option_${String(index).padStart(2, '0')}`, { ...(isObject(action) ? action : {}), '@order': index }])),
   }
-  const row: JsonObject = actions.length === 0 ? {} : { actions: { '@order': 1, '@align_y': 'center', '@width': stackWidth(actions.length, ACTION_WIDTH, 0.5), actions: options } }
+  // an option that is an icon alone takes the width of one, any other 7 rem at most (DS-26.19)
+  const widthOf = (action: Json): number => (isObject(action) && ['core:ui-favorite', 'core:ui-icon-button'].includes(String(action['@extends'])) ? ICON_WIDTH : ACTION_WIDTH)
+  const width = actions.reduce<number>((sum, action) => sum + widthOf(action), 0) + Math.max(actions.length - 1, 0) * 0.5
+  const row: JsonObject = actions.length === 0 ? {} : { actions: { '@order': 1, '@align_y': 'center', '@width': width, actions: options } }
   // 3.5 rem at least, which a core UI draws taller when it folds (core-ui.md UI-6.2)
   const top = (): JsonObject => ({ '@height': 3.5, '@padding': 'both', '@x_slots': 0, '@y_slots': 1, '@gap': 0.5, '@fold': true, '@children': { title: { ...heading, '@x_size': 0, '@width': TITLE_WIDTH, '@height': 2 }, ...row } })
   const layout = (beside: boolean): JsonObject => ({
@@ -409,9 +476,13 @@ function viewLayout(parts: { readonly icon: Json; readonly title: Json; readonly
     '@gap': 0,
     ...(parts.fixed === undefined ? {} : { '@fixed_children': parts.fixed }),
     '@children': {
-      top: { ...top(), ...(beside ? { '@x_size': 3 } : {}) },
-      content: { '@order': 1, '@y_size': 0, '@scroll_y': scroll, '@padding': 'x', ...(beside ? { '@x_size': 2 } : {}), content },
-      ...(aside === null ? {} : { aside: { '@order': 2, '@padding': 'x', ...(beside ? { '@x_size': 1, '@y_size': 0, '@scroll_y': scroll } : {}), aside } }),
+      // DS-28.14: the kinds it is, as chips, above its title; none for a widget of no kind but a widget
+      ...(parts.chips === true
+        ? { kinds: { '@height': 1.75, '@padding': 'x', '@align_y': 'end', '@hidden': '${core:kinds().core:empty()}', ...(beside ? { '@x_size': 3 } : {}), 'core:ui-chips': { '@neuron': '${core:neuron-id()}' } } }
+        : {}),
+      top: { '@order': 1, ...top(), ...(beside ? { '@x_size': 3 } : {}) },
+      content: { '@order': 2, '@y_size': 0, '@scroll_y': scroll, '@padding': 'x', ...(beside ? { '@x_size': 2 } : {}), content },
+      ...(aside === null ? {} : { aside: { '@order': 3, '@padding': 'x', ...(beside ? { '@x_size': 1, '@y_size': 0, '@scroll_y': scroll } : {}), aside } }),
     },
   })
   return responsive({
@@ -438,7 +509,14 @@ const viewCode: Code = (_set, all) => {
 const widgetCode: Code = (_set, all) => {
   // Add field below its content, and the field editor it opens, unless it is turned off, as a list turns it off (DS-28.7)
   const adds = all.get('@add_field') !== false
-  const actions = array(all.get('@actions'))
+  const hidden = all.get('@add_field_hidden') ?? false
+  // DS-28.15: Consolidate last among its options, hidden while Add field is
+  const consolidates = all.get('@consolidate') === true
+  // DS-23.76: whether it is a favorite, a button that adds it or takes it out, first
+  const favorite: Json = { '@extends': 'core:ui-favorite', '@neuron': '${core:neuron-id()}' }
+  // Consolidate, hidden while Add field is, and on a widget that is not `@consolidable` (DS-28.15)
+  const consolidate: Json = { '@extends': 'core:ui-grid-row', ...(hidden === false ? {} : { '@hidden': hidden }), consolidate: { ...consolidation.action, '@hidden': '${@consolidable.core:not()}' } }
+  const actions = [favorite, ...array(all.get('@actions')), ...(consolidates ? [consolidate] : [])]
   // the form of its editable fields, by default (DS-26.21); a content of its own, with the fields a person added to the
   // widget below it (DS-28.7)
   const given = all.get('@content') ?? null
@@ -451,7 +529,6 @@ const widgetCode: Code = (_set, all) => {
         ? given
         : { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': { own: { own: given }, added: { '@order': 1, added: { '@extends': 'core:define-ui-widget-form', own_only: true } } } }
   // DS-28.7: Add field below the fields, last
-  const hidden = all.get('@add_field_hidden') ?? false
   const shown: Json = adds ? { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': { fields: { fields: content }, add_field: { '@order': 1, ...addField.button, ...(hidden === false ? {} : { '@hidden': hidden }) } } } : content
   return viewLayout({
     // DS-28.10: a click on its icon opens the icon selector
@@ -461,7 +538,9 @@ const widgetCode: Code = (_set, all) => {
     content: shown,
     aside: all.get('@aside') ?? null,
     scroll: all.get('@scroll_y') !== false,
-    fixed: { icons: iconSelector.cell, ...(adds ? { fields: addField.cell } : {}) },
+    // the consolidation editor under the field editor, which Add field opens over it
+    fixed: { icons: iconSelector.cell, ...(consolidates ? { consolidation: consolidation.cell(adds) } : {}), ...(adds ? { fields: addField.cell } : {}) },
+    chips: true,
   })
 }
 
@@ -488,7 +567,13 @@ function fieldCell(field: Field, order: number, context: DefinerContext): JsonOb
     '@y_slots': 0,
     '@gap': 0.25,
     '@children': {
-      label: { 'core:ui-text': { '@text': fieldLabel(field), '@font_size': 0.75, '@font_weight': 'bold' } },
+      // its label, and beside it the definition that declares it, a small chip (DS-28.14), none for one of its own
+      label: {
+        'core:ui-grid-row': {
+          text: { '@extends': 'core:ui-text', '@text': fieldLabel(field), '@font_size': 0.75, '@font_weight': 'bold' },
+          ...(KIND.test(field.declaredBy) && !['core:neuron', 'core:widget', 'core:widget-preset'].includes(field.declaredBy) ? { kind: { '@extends': 'core:ui-chips', '@order': 1, '@definitions': [field.declaredBy] } } : {}),
+        },
+      },
       field: { '@order': 1, ...content },
     },
   }
@@ -629,9 +714,12 @@ const panesCode: Code = (_set, all) => {
             close: { '@order': 4, 'core:ui-icon-button': { '@icon': 'times', '@label': 'Close', '@click': sidebarHidden(true) } },
           },
         },
-        // the favorites: a click opens one in the workspace in focus; its buttons, on a new tab or on a new pane
+        // DS-23.31: the name of the section, small and in capitals
+        label: { '@order': 1, '@height': 1.25, '@align_y': 'end', 'core:ui-text': { '@text': 'FAVORITES', '@font_size': 0.75, '@font_weight': 'bold', '@color': '@neutral' } },
+        // the favorites: a click opens one in the workspace in focus; its name takes what its buttons leave, which open it
+        // on a new tab or on a new pane, and take it out of the favorites (DS-23.76), the home never
         favorites: {
-          '@order': 1,
+          '@order': 2,
           '@y_size': 0,
           '@scroll_y': true,
           'core:ui-grid-list': {
@@ -641,14 +729,20 @@ const panesCode: Code = (_set, all) => {
               '@click': opening('open()'),
               // its icon, by what any neuron converts to (DS-23.58): a favorite need not be a widget, nor have an @icon
               'core:ui-icon': { '@icon': '${favorite.core:icon()}', '@text': '' },
-              'core:ui-title-input': { '@order': 1, '@neuron': '${favorite.core:neuron-id()}', '@font_size': 0.75, '@font_weight': 'normal', '@disabled': true },
-              tab: opens('open_in_tab()', 'tab', '', 'Open in a new tab', 2),
-              pane: opens('open_in_pane()', 'pane', '+', 'Open in a new pane', 3),
+              'core:ui-title-input': { '@order': 1, '@grow': true, '@neuron': '${favorite.core:neuron-id()}', '@font_size': 0.75, '@font_weight': 'normal', '@disabled': true },
+              // its options together at the end, close to each other (DS-23.26)
+              options: {
+                '@extends': 'core:ui-row-options',
+                '@order': 2,
+                tab: opens('open_in_tab()', 'tab', '', 'Open in a new tab', 0),
+                pane: opens('open_in_pane()', 'pane', '+', 'Open in a new pane', 1),
+                favorite: { '@extends': 'core:ui-favorite', '@order': 2, '@neuron': '${favorite.core:neuron-id()}' },
+              },
             },
           },
         },
         // at the bottom, the cloud and its switch: on while the dataset is in a cluster; off, it starts one (core-ui.md UI-7.1)
-        cloud: { '@order': 2, '@height': 1.75, '@align_y': 'center', 'core:ui-cluster-switch': {} },
+        cloud: { '@order': 3, '@height': 1.75, '@align_y': 'center', 'core:ui-cluster-switch': {} },
       },
     }
   }
