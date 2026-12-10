@@ -310,9 +310,9 @@ describe('core-ui.md §5 sizes', () => {
     expect(getComputedStyle(document.documentElement).fontSize).toBe('22px')
     const stage = host.querySelector('.stage') as HTMLElement
     expect([stage.clientWidth, stage.clientHeight]).toEqual([480, 800])
-    // the workspace is the window less the app's line of pane buttons, 2.5 rem (DS-23.31); a pane with one tab shows
+    // the workspace is the window less the app's line of pane buttons, 2 rem (DS-23.31); a pane with one tab shows
     // no tab bar (DS-29.16)
-    const workspace = 800 / 22 - 2.5
+    const workspace = 800 / 22 - 2
     const line = (workspace - 11) / 12
     const titled = host.querySelector('.content .grid') as HTMLElement
     near(box(host.querySelector('.content [data-cell="title"]') as HTMLElement, titled).height, 2 * line + 1, 'the title')

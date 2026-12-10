@@ -147,7 +147,7 @@ export const appDefinitions: readonly StoredNeuron[] = [
         '@max_width': 48,
         '@children': {
           crumbs: {
-            '@height': 2,
+            '@height': 1.5,
             '@hidden': '${core:breadcrumb.core:empty()}',
             '@x_slots': 0,
             '@y_slots': 1,

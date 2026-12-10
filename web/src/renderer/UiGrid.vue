@@ -210,6 +210,11 @@ function align(value: unknown): 'start' | 'center' | 'end' | 'stretch' {
 }
 
 const place = (cell: Cell | undefined) => (cell === undefined ? {} : { gridColumn: `${cell.x + 1} / span ${cell.x_span}`, gridRow: `${cell.y + 1} / span ${cell.y_span}` })
+/** A child that scrolls down, on an axis that grows, is as tall as its `@height` and scrolls what is more (DS-23.46). */
+function held(child: Element): Record<string, string> {
+  const height = child.attributes['@height']
+  return Array.isArray(layout.value?.y_tracks) && child.attributes['@scroll_y'] === true && typeof height === 'number' ? { height: `${height}rem` } : {}
+}
 const overlayStyle = computed(() => ({
   gridTemplateColumns: `repeat(${attributes.value['@x_fixed_slots'] ?? 12}, minmax(0, 1fr))`,
   gridTemplateRows: `repeat(${attributes.value['@y_fixed_slots'] ?? 12}, minmax(0, 1fr))`,
@@ -226,7 +231,7 @@ const overlayStyle = computed(() => ({
       <div v-if="content" class="cell content-cell" :class="{ 'grows-y': scrollY }">
         <ElementView :element="content" />
       </div>
-      <div v-for="child in placed" :key="child.key ?? ''" class="cell" :data-cell="child.key ?? undefined" :style="place(layout?.children[child.key ?? ''])">
+      <div v-for="child in placed" :key="child.key ?? ''" class="cell" :data-cell="child.key ?? undefined" :style="{ ...place(layout?.children[child.key ?? '']), ...held(child) }">
         <ElementView :element="child" />
       </div>
     </div>
@@ -347,12 +352,15 @@ const overlayStyle = computed(() => ({
 }
 /* a content that scrolls down has no limit down (dataset.md DS-23.46): a grid it is takes the height it needs, at
    least what the grid shows, so what is longer scrolls rather than squeezes */
+/* a content that scrolls down is as tall as it takes, at least what one sees: never pressed into it (DS-23.46) */
 .grows-y > :deep(.element > .grid-frame) {
+  height: auto;
   min-height: 100%;
   display: flex;
   flex-direction: column;
 }
 .grows-y > :deep(.element > .grid-frame > .grid) {
+  height: auto;
   flex: 1 0 auto;
 }
 /* the lines a person drags between the columns and lines of a resizable grid: thin, wider to grab */

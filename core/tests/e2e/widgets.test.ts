@@ -168,8 +168,12 @@ describe('dataset.md DS-26.19, DS-26.20: core:define-ui-widget', () => {
     const core = await createTracked()
     const wide = await at(core, 80)
     const top = (shown: Element) => shown.children.find((one) => one.key === 'top')!
-    // the folder sets its actions and content; core:widget gives the rest (DS-26.20): its kinds as chips, then the top
-    expect(wide.layout?.y_tracks).toEqual([1.75, 3.5, 'fill'])
+    // the folder sets its actions and content; core:widget gives the rest (DS-26.20): the top, its kinds as chips under
+    // its name (DS-28.14), then its content
+    expect(wide.layout?.y_tracks).toEqual([3.5, 'fill'])
+    const title = top(wide).children.find((one) => one.key === 'title')!
+    expect(title.children.map((one) => one.key)).toEqual(['name', 'kinds'])
+    expect(title.children[0]!.children.find((one) => one.key === 'name')?.children[0]?.attributes['@font_size']).toBe(1.75)
     // its title takes what its actions leave: an icon 2.5 rem, a gap between
     expect(top(wide).layout?.x_tracks).toEqual(['fill', 5.5])
     // whether it is a favorite (DS-23.76), and its own action; no Consolidate, a folder never is (DS-28.15); no Add
@@ -178,9 +182,9 @@ describe('dataset.md DS-26.19, DS-26.20: core:define-ui-widget', () => {
       ['', 'favorite', 'The home, always a favorite'],
       ['+', 'widget', 'New widget'],
     ])
-    // 9 rem: the title, 3 at least, and its actions do not fit on one line: the actions under it
+    // 9 rem: the title, 10 at least, and its actions do not fit on one line: the actions under it
     const narrow = await at(core, 9)
-    expect([top(narrow).layout?.x_tracks, top(narrow).layout?.y_tracks]).toEqual([1, [2, 0]])
+    expect([top(narrow).layout?.x_tracks, top(narrow).layout?.y_tracks]).toEqual([1, [2.5, 0]])
     expect(narrow.children.find((one) => one.key === 'content')?.attributes['@scroll_y']).toBe(true)
   })
 
@@ -766,10 +770,10 @@ describe('dataset.md DS-23.70, DS-26.12: mobile first, what folds', () => {
       return { top, options: all(top).find((one) => one.ui === 'core:ui-flex')! }
     }
     // the options: a flex of text buttons, 7 rem each at most, at its end, wrapping, in their order
-    const wide = await at(40)
+    const wide = await at(44)
     expect(wide.options.attributes).toMatchObject({ '@item_max_width': 7, '@gap': 0.5, '@align': 'end', '@wrap': true })
     expect(wide.options.children.map((one) => one.attributes['@text'])).toEqual(['+ User', '+ Admin', '+ Dataset', '+ Node'])
-    // 33 rem and wider: on the title line, the title taking what they leave
+    // 42 rem and wider, the title 10 at least: on the title line, the title taking what they leave
     expect(wide.top.layout?.x_tracks).toEqual(['fill', 29.5])
     // narrower, as a phone with twice the text: under the title, where the flex wraps them
     const phone = await at(9)

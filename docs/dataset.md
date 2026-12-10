@@ -3813,7 +3813,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
   until a person closes it. It declares `@title`, a nullable `core:string`, and `@close`, a nullable `core:event`
   (DS-23.24):
   - **How it shows.** A core UI draws it over the workspace's panel, not in the cell where it is written: a header of
-    its title and a close button, and below it what it holds, which scrolls. A `core:ui-title-input` it holds is its
+    its title and a close button, and below it what it holds, as tall as it takes, never pressed into the panel,
+    which scrolls. A `core:ui-title-input` it holds is its
     title instead, in the header, open to write in when it opens; else it puts the first box to write in in focus.
   - **Closing.** The close button, or Escape, runs `@close`. What it closes is up to that event, such as a local
     value that hides it, and with none it has no close button.
@@ -4124,7 +4125,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
     column holds `panes`, filling it, a grid each cell of which asks one pane for its `core:ui` (DS-23.17), and a
     button of the `menu` icon (DS-23.58) that sets `@sidebar_hidden` to `false`. From `md` that button is a fixed child
     of the main column (DS-23.47), `menu`, at its bottom left, in the cells from column 0 and line 11, 2 across and 1
-    down, with the standard padding (DS-23.54), so scrolling never moves it. Below `md` it stands in a line of 2.5 rem on
+    down, with the standard padding (DS-23.54), so scrolling never moves it. Below `md` it stands in a line of 2 rem on
     top, with the standard padding across, the panes below it:
 
     | panes | layout |
@@ -4308,7 +4309,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
 - **DS-23.46** What a grid holds is clipped to its area. A grid that sets `@scroll_y` gives its content, or its
   children on an axis that grows, no limit down, and scrolls down; `@scroll_x` does the same across. On a divided
   axis of a grid with children, they change nothing. With `@scrollbar_hidden`, a core UI shows no scrollbar for it:
-  it scrolls the same, by touch, wheel or keys. Where a grid is scrolled is UI state (`core-ui.md` UI-4.5),
+  it scrolls the same, by touch, wheel or keys. A child that sets `@scroll_y` and `@height`, on an axis that grows,
+  is as tall as its `@height` and scrolls what is more. Where a grid is scrolled is UI state (`core-ui.md` UI-4.5),
   never stored. The window holds the grid of the app as a grid with `@scroll_y` does. A divided axis that is given
   no limit divides the visible length of the nearest grid that scrolls on that axis, or of the window:
   `"@y_slots": 12` there is twelfths of what one sees.
@@ -5263,11 +5265,12 @@ here is about UI alone.
     has the fields a person added to the widget (DS-28.7) below it, as a form of those only, each taking only the
     height it needs, one after another. A content that is itself a form shows them already.
   - **On top.** Its `@icon` as a `core:ui-icon` (DS-23.58), read as "Change icon", whose click opens its icon
-    selector (DS-28.10), then its name as a `core:ui-title-input` (DS-23.57), or `@title`,
+    selector (DS-28.10), then its name as a `core:ui-title-input` (DS-23.57), or `@title`, of `@font_size` 1.75, larger
+    than any field so it stands apart from them,
     with the theme's standard padding on both axes (DS-23.54), and its actions, its options, a `core:ui-flex` (DS-23.72)
     of `@item_max_width` 7 aligned at its `end`, each its own width, its text cut past 7 rem: first a
     `core:ui-favorite` of it (DS-23.76), then `@actions`, then Consolidate when it offers it (DS-28.15). The line is
-    3.5 rem at least and folds (DS-23.70): the title, 3 rem at least, its name cut past what it gets, and the options
+    3.5 rem at least and folds (DS-23.70): the title, 10 rem at least, its name cut past what it gets, and the options
     at its end while the title and the options, 2.5 rem for one that is an icon alone and 7 rem for any other, with
     their gaps, fit; else the options on a line of their own under the
     title, where the flex wraps them on as many lines as they take. So the narrowest space shows every option, mobile
@@ -5621,7 +5624,7 @@ extend them.
   row of its icon, its username and its roles. The main node adds the cluster to the app's favorites once, as
   `system`, after the home, when it sets the cluster up (`cli.md` CLI-6.2).
 
-- **DS-28.14** A widget shows the kinds it is as chips above its title (DS-26.19, DS-23.74): its chain but
+- **DS-28.14** A widget shows the kinds it is as small chips below its name (DS-26.19, DS-23.74): its chain but
   `core:neuron`, `core:widget` and `core:widget-preset`, which every one is, nearest first, under `core:kinds`; a note
   shows [Note], a person of the dataset's own [Person] [Note]. One of no kind but those shows none, and takes no room.
   In its form, each field beside its label shows the definition that declares it as a chip, `@definitions` (DS-26.21);
@@ -5638,7 +5641,7 @@ extend them.
     field keys, `[]`; and `@consolidation_invalid`, a `core:boolean`, `false`.
   - **The editor.** Its title is the name of the new definition, "Definition name" while empty, open to write in, and
     `@invalid` while `@consolidation_invalid`. Below: its icon, a choice of buttons of every emoji (DS-23.58), the
-    widget's own at first; its parents and fields, a `core:ui-consolidation` (DS-23.75); Add field, where the widget has
+    widget's own at first, 10 rem tall and scrolling down (DS-23.46); its parents and fields, a `core:ui-consolidation` (DS-23.75); Add field, where the widget has
     the field editor (DS-28.7), which opens it over the consolidation editor, the field added the widget's own, so the
     new definition's; and Cancel and Consolidate.
   - **`open_consolidation`** opens it afresh, its icon the widget's; **`close_consolidation`**, which Cancel, the close
@@ -5764,7 +5767,7 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
   shows the crumbs on one line, each cut to `@crumb_max_width` rem, every crumb but the last going to its neuron
   with `@navigate`. The line is never narrower than its crumbs: it does not squeeze them, and on a narrow window the
   grid that holds it scrolls across, with no scrollbar shown, keeping the last crumb in view. A workspace's panel shows
-  it above the title, from the second crumb on, in a cell that sets `@scroll_x` and `@scrollbar_hidden`, hidden by
+  it above the title, from the second crumb on, small, in a line of 1.5 rem, in a cell that sets `@scroll_x` and `@scrollbar_hidden`, hidden by
   `${core:breadcrumb.core:empty()}` so that it takes no room until then (DS-23.32).
 
 - **DS-29.11** A neuron opened with no way there, such as from an address, is opened with `@trace`. When the

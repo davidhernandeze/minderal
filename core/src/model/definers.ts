@@ -246,7 +246,9 @@ const stackCode: Code = (_set, all) => {
 const ACTION_WIDTH = 7
 /** DS-26.19: how wide an option that is an icon alone is in a widget's top line. */
 const ICON_WIDTH = 2.5
-const TITLE_WIDTH = 3
+const TITLE_WIDTH = 10
+/** The size of a widget's name, larger than any field's (DS-26.19). */
+const TITLE_SIZE = 1.75
 
 const responsive = (dictionary: JsonObject): JsonObject => ({ '@extends': 'core:define-ui-responsive', 'core:area-threshold-dictionary': dictionary })
 
@@ -403,7 +405,7 @@ const consolidation = {
             '@gap': 0.5,
             '@children': {
               label: smallLabel('Icon'),
-              icons: { '@order': 1, 'core:ui-choice': { '@value': '${@consolidation_icon}', '@options': EMOJI_ICONS.map(([name]) => name), '@icons': EMOJI_ICONS.map(([name]) => name), '@labels': EMOJI_ICONS.map(() => ''), '@buttons': true } },
+              icons: { '@order': 1, '@height': 10, '@scroll_y': true, 'core:ui-choice': { '@value': '${@consolidation_icon}', '@options': EMOJI_ICONS.map(([name]) => name), '@icons': EMOJI_ICONS.map(([name]) => name), '@labels': EMOJI_ICONS.map(() => ''), '@buttons': true } },
             },
           },
           definition: { '@order': 1, 'core:ui-consolidation': { '@neuron': '${core:neuron-id()}' } },
@@ -452,7 +454,7 @@ function viewLayout(parts: { readonly icon: Json; readonly title: Json; readonly
     '@y_slots': 1,
     '@gap': 0.5,
     '@align_y': 'center',
-    '@children': { icon: parts.icon, name: { '@order': 1, '@x_size': 0, content: parts.title } },
+    '@children': { icon: parts.icon, name: { '@order': 1, '@x_size': 0, content: isObject(parts.title) ? { ...parts.title, '@font_size': TITLE_SIZE } : parts.title } },
   }
   // mobile first (DS-23.70): its title and its options on one line while they fit, each 7 rem at most; else the options
   // on a line of their own under the title, a flex that wraps them at its end, each its own width (DS-23.72)
@@ -468,7 +470,10 @@ function viewLayout(parts: { readonly icon: Json; readonly title: Json; readonly
   const width = actions.reduce<number>((sum, action) => sum + widthOf(action), 0) + Math.max(actions.length - 1, 0) * 0.5
   const row: JsonObject = actions.length === 0 ? {} : { actions: { '@order': 1, '@align_y': 'center', '@width': width, actions: options } }
   // 3.5 rem at least, which a core UI draws taller when it folds (core-ui.md UI-6.2)
-  const top = (): JsonObject => ({ '@height': 3.5, '@padding': 'both', '@x_slots': 0, '@y_slots': 1, '@gap': 0.5, '@fold': true, '@children': { title: { ...heading, '@x_size': 0, '@width': TITLE_WIDTH, '@height': 2 }, ...row } })
+  // DS-28.14: the kinds it is, as small chips, below its name; none for a widget of no kind but a widget
+  const kinds: JsonObject = parts.chips === true ? { kinds: { '@order': 1, '@height': 1.5, '@align_y': 'start', '@hidden': '${core:kinds().core:empty()}', 'core:ui-chips': { '@neuron': '${core:neuron-id()}' } } } : {}
+  const title: JsonObject = { '@x_slots': 1, '@y_slots': 0, '@gap': 0, '@align_y': 'center', '@children': { name: { ...heading, '@height': 2.5 }, ...kinds } }
+  const top = (): JsonObject => ({ '@height': 3.5, '@padding': 'both', '@x_slots': 0, '@y_slots': 1, '@gap': 0.5, '@fold': true, '@children': { title: { ...title, '@x_size': 0, '@width': TITLE_WIDTH, '@height': 2.5 }, ...row } })
   const layout = (beside: boolean): JsonObject => ({
     '@extends': 'core:ui-grid',
     '@x_slots': beside ? 3 : 1,
@@ -476,11 +481,7 @@ function viewLayout(parts: { readonly icon: Json; readonly title: Json; readonly
     '@gap': 0,
     ...(parts.fixed === undefined ? {} : { '@fixed_children': parts.fixed }),
     '@children': {
-      // DS-28.14: the kinds it is, as chips, above its title; none for a widget of no kind but a widget
-      ...(parts.chips === true
-        ? { kinds: { '@height': 1.75, '@padding': 'x', '@align_y': 'end', '@hidden': '${core:kinds().core:empty()}', ...(beside ? { '@x_size': 3 } : {}), 'core:ui-chips': { '@neuron': '${core:neuron-id()}' } } }
-        : {}),
-      top: { '@order': 1, ...top(), ...(beside ? { '@x_size': 3 } : {}) },
+      top: { ...top(), ...(beside ? { '@x_size': 3 } : {}) },
       content: { '@order': 2, '@y_size': 0, '@scroll_y': scroll, '@padding': 'x', ...(beside ? { '@x_size': 2 } : {}), content },
       ...(aside === null ? {} : { aside: { '@order': 3, '@padding': 'x', ...(beside ? { '@x_size': 1, '@y_size': 0, '@scroll_y': scroll } : {}), aside } }),
     },
@@ -753,7 +754,7 @@ const panesCode: Code = (_set, all) => {
     '@y_slots': 0,
     '@gap': 0,
     '@children': {
-      top: { '@height': 2.5, '@padding': 'x', '@align_x': 'start', '@align_y': 'center', open: menu },
+      top: { '@height': 2, '@padding': 'x', '@align_x': 'start', '@align_y': 'center', open: menu },
       panes: { '@order': 1, '@y_size': 0, ...panes },
     },
   }

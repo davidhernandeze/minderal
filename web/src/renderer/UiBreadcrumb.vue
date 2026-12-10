@@ -70,7 +70,7 @@ watch(crumbs, () => nextTick(showLast), { immediate: true, flush: 'post' })
 .breadcrumb {
   width: max-content;
   min-width: 100%;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 ol {

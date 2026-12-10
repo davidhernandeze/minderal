@@ -24,15 +24,15 @@ const chips = computed<Chip[]>(() => (Array.isArray(props.element.attributes['@c
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.375rem;
+  gap: 0.25rem;
   min-width: 0;
 }
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 0.3em;
-  padding: 0.0625rem 0.5rem;
-  font-size: 0.75rem;
+  padding: 0 0.375rem;
+  font-size: 0.6875rem;
   line-height: 1.5;
   color: var(--muted);
   background: color-mix(in srgb, var(--border) 35%, transparent);

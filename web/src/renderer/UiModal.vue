@@ -98,4 +98,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', escape))
   overflow-y: auto;
   padding: 0.75rem 1rem;
 }
+/* what it holds is as tall as it takes, never pressed into the panel: the body scrolls it */
+.body > :deep(.element > .grid-frame),
+.body > :deep(.element > .grid-frame > .grid) {
+  height: auto;
+}
 </style>

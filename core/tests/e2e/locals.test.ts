@@ -184,7 +184,7 @@ describe('dataset.md DS-23.31, DS-29.15, DS-29.16: the app, its panes and their 
     expect(main.fixed?.map((one) => one.key)).toEqual(['menu'])
     expect(main.layout?.fixed['menu']).toEqual({ x: 0, y: 11, x_span: 2, y_span: 1 })
     const narrowMain = (await core.ui.app({ width: 30, height: 40 })).element
-    expect([narrowMain.layout?.y_tracks, narrowMain.children.map((one) => one.key)]).toEqual([[2.5, 'fill'], ['top', 'panes']])
+    expect([narrowMain.layout?.y_tracks, narrowMain.children.map((one) => one.key)]).toEqual([[2, 'fill'], ['top', 'panes']])
     expect(main.children.find((child) => child.key === 'panes')?.layout?.children).toEqual({ pane_0: { x: 0, y: 0, x_span: 1, y_span: 1 } })
     // the pane: with one tab, no tab bar, and the workspace it shows filling it
     const shownPane = all(app).find((one) => one.thing?.kind === 'neuron' && one.thing.id === pane && one.key === 'core:ui')
@@ -195,12 +195,12 @@ describe('dataset.md DS-23.31, DS-29.15, DS-29.16: the app, its panes and their 
     expect(panel?.layout?.y_tracks).toEqual(['fill'])
     // never wider than 48 rem, centered: its breadcrumb and what it shows in one column (DS-23.32, DS-23.64)
     expect(panel?.attributes['@max_width']).toBe(48)
-    // what it shows lays itself out: the kinds it is, a folder, as chips (DS-28.14), a widget's top bar of 3.5 rem with
-    // its title, larger and bold (DS-23.56, DS-23.57), and its content with the standard padding, which scrolls down (DS-26.19)
+    // what it shows lays itself out: a widget's top bar of 3.5 rem with its title, larger and bold, and the kinds it is,
+    // a folder, as chips under its name (DS-23.56, DS-23.57, DS-28.14), and its content with the standard padding, which scrolls down (DS-26.19)
     const view = await shown(core)
-    expect(view.layout?.y_tracks).toEqual([1.75, 3.5, 'fill'])
+    expect(view.layout?.y_tracks).toEqual([3.5, 'fill'])
     // its title is its icon, then its name, mind. (DS-26.19, DS-23.57, DS-28.6)
-    expect((await titleOf(core))?.attributes).toMatchObject({ '@text': 'mind.', '@font_size': 1.25, '@font_weight': 'bold' })
+    expect((await titleOf(core))?.attributes).toMatchObject({ '@text': 'mind.', '@font_size': 1.75, '@font_weight': 'bold' })
     expect(all(view.children.find((one) => one.key === 'top')!).find((one) => one.ui === 'core:ui-icon')?.attributes['@icon']).toBe('brain')
     expect(view.children.find((one) => one.key === 'content')?.attributes).toMatchObject({ '@padding': 'x', '@scroll_y': true })
     // with nothing chosen, it shows the app's home, a widget list with no padding of its own (DS-28.5)
@@ -490,7 +490,7 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     expect(await names(core)).toEqual(['mind.', 'Groceries'])
     // each crumb with its icon (DS-23.58): the home's brain, a widget list's list
     expect((await crumbsOf(core))?.map((one) => (one as { icon?: string }).icon)).toEqual(['brain', 'folder'])
-    expect(await panel()).toEqual([2, 'fill'])
+    expect(await panel()).toEqual([1.5, 'fill'])
     await go(plain)
     // a widget with no name reads "Unnamed" (DS-28.1)
     expect(await names(core)).toEqual(['mind.', 'Groceries', 'Unnamed'])
