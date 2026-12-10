@@ -46,6 +46,8 @@ export type { Cell, GridOutput } from './model/grid.js'
 export type { LeftOut, LeftOutReason, ListItem, Page, PageRequest, Place } from './model/lists.js'
 export { labelOf } from './model/paths.js'
 export { escapeNeuronText, markOf } from './model/mentions.js'
+// dataset.md §30: how a markdown text reads, splits into sections, and is edited
+export * as markdown from './parsing/markdown/index.js'
 export type { DocumentChange, NewDocument, StoredDocument } from './dataset/Documents.js'
 export type { Bound, RunReport } from './model/functions.js'
 export type { CreateOptions, Impact, OwnForm as Draft, ParseReport, UpdateOptions } from './model/write.js'

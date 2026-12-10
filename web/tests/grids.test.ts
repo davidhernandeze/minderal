@@ -399,7 +399,7 @@ describe('dataset.md DS-23.64, DS-23.32: a workspace on a wide window', () => {
     await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': note.id })
     history.replaceState(null, '', `${location.pathname}?window=2000x600`)
     const host = mount(AppView, { core }, {})
-    await until(() => host.querySelector('.neuron-text') !== null, 8000)
+    await until(() => host.querySelector('.markdown') !== null, 8000)
     await settle()
     // the widget's top, the last: the frame has a top line of its own (DS-23.31)
     const widget = [...host.querySelectorAll<HTMLElement>('[data-cell="top"]')].at(-1)!.closest('.grid-frame') as HTMLElement

@@ -79,9 +79,10 @@ up the guarantee that a dataset never runs code.
   DS-6.5), and only after it has parsed as the variable's type.
 - **UI-3.4** A theme value that does not parse as its variable's type is treated as missing: the
   core UI uses the type's default (UI-2.4).
-- **UI-3.5** Formatted text is stored as a structured value of a core type: a tree of nodes, each
-  of a kind the core library defines, never as markup. A core UI builds its elements node by node,
-  and renders every string inside a node as text (UI-3.1). Links follow UI-3.2.
+- **UI-3.5** Formatted text is stored as a structured value of a core type, a tree of nodes each of a kind the core
+  library defines, or as a markdown text (`dataset.md` §30), which the library's own grammar reads into pieces;
+  never as markup. A core UI builds its elements node by node, and renders every string inside a node or a piece as
+  text (UI-3.1). Links follow UI-3.2.
 - **UI-3.6** New kinds of formatted text node come only with the core library (`dataset.md`
   DS-13.2). A core UI that meets a node kind it does not support shows that node's text without
   formatting.
@@ -100,8 +101,7 @@ up the guarantee that a dataset never runs code.
 
 ### Deferred
 
-- The formatted text type: its node kinds, their attributes, and whether a core accepts input
-  such as Markdown and converts it into the tree. Not yet specified.
+- The formatted text type: its node kinds and their attributes. Not yet specified.
 
 ## §4 Drawing
 
@@ -133,8 +133,8 @@ The core works out elements (`dataset.md` §23). A core UI draws them.
   place too small for what it got. When a part is left out as `does_not_fit` (`dataset.md` DS-26.11), it asks the
   same thing for its `core:ui-button`, when it has one (`dataset.md` DS-23.27), at the same size.
 - **UI-4.11** Where the app's sidebar lies over the whole frame, a fixed child (`dataset.md` DS-23.31, DS-23.47), a core
-  UI closes it once a person opens a favorite from it, in the workspace in focus, on a new tab or on a new pane, by
-  setting `@sidebar_hidden` to `true`. Where it stands beside the main column, it stays open. It is the core UI that
+  UI closes it once a person opens a favorite from it, in the workspace in focus, on a new tab or on a new pane, or
+  opens a preset or adds a widget of one from it (DS-28.16), by setting `@sidebar_hidden` to `true`. Where it stands beside the main column, it stays open. It is the core UI that
   knows which: the same favorites, asked for alone, do not say where the sidebar stands.
 - **UI-4.12** A part asked for again at an address that leads to nothing now (`dataset.md` DS-23.30) is one whose
   holder changed since it was drawn, as when a person switches tabs quickly, and that holder is being drawn again
@@ -285,4 +285,63 @@ The first case of `grid-cases.json`, the titled list, in a browser.
   its history long after it was true. The orchestrator already tells it to every node.
 - **UI-7.3** Managing a cluster is the orchestrator's: a password asked at each action keeps it so, with no session left
   on a device that anyone may pick up.
+
+## §8 Markdown editor
+
+How a core UI edits a markdown text (`dataset.md` §30, DS-23.78).
+
+- **UI-8.1** A person types in a text box that holds the text as written, transparent but for its caret and
+  selection, over the same text drawn as it reads. Both lay the text out alike, with one font, size, spacing and
+  line height and no wrapping, and the pieces of each line keep its characters (`dataset.md` DS-30.5), so each
+  character is drawn where it is typed. Drawing changes colours, weight and style, never a width. A line wider than
+  the editor scrolls across, and the text box itself never scrolls.
+- **UI-8.2** It draws again only the lines that changed, at most once a frame, so the last edit always shows and
+  none waits for another.
+- **UI-8.3** Its keys are those of DS-30.9, made through the browser's own edits so its undo keeps them:
+
+  | keys | what they do |
+  | --- | --- |
+  | Enter, Backspace, a character that opens a pair | DS-30.9 |
+  | Tab, Shift+Tab | indent and outdent list items, or two spaces |
+  | Alt+↑, Alt+↓ | move the line, past deeper ones |
+  | Ctrl+Shift+↑, Ctrl+Shift+↓ | move the line into the block beside it |
+  | Ctrl+D, Alt+Shift+↓, Alt+Shift+↑ | copy the lines below, or above |
+  | Alt+Shift+Backspace | delete the lines |
+  | Home, End; with Ctrl or ⌘ | the start or end of the line, of the text; with Shift the selection grows |
+
+  An on-screen keyboard that does not report Enter and Backspace as keys has them caught as they write.
+- **UI-8.4** A mark is drawn as a chip of the neuron it names, its icon and name, or of the field it reads, its
+  value, as wide as the mark is written, so the text after it stays in place; while the caret is in it, the mark
+  shows as written. A dot that starts a word lists the neurons a mark may name, as a neuron text does
+  (`dataset.md` DS-23.65), right after a mark that mark's fields, and `.@` the fields of the neuron it edits; the one
+  chosen is written in place of the dot and what follows it.
+- **UI-8.5** Ctrl or ⌘ and a click opens a link in a new window (UI-3.2), or the neuron a mark names in a new tab of
+  the pane in focus. With the caret on a link, where it goes shows below it. A code block's opening fence has a
+  button that copies the lines between its fences.
+- **UI-8.6** It saves as a text input does (`dataset.md` DS-23.61). What another person saves comes in while nothing
+  written here waits to be saved, the caret where it was, or at the end when it was at the end.
+- **UI-8.7** A gutter at the left has a row for each line shown, as tall as it. Each line that folds has a toggle
+  there, which folds it or opens it (`dataset.md` DS-30.11). A folded line shows how many lines it holds after its
+  end, and a folded code block's copy button copies what it holds.
+- **UI-8.8** Folding takes the lines out of the text box, and a caret inside goes to the end of the line that folds
+  them. What it saves is the text with every fold put back. The editor keeps its folds through the core's `@fold` and
+  `@unfold`, so the same lines show folded the next time it is drawn on this device.
+- **UI-8.9** A bar under the text holds outdent, indent, move up and move down, which act on the caret's line as
+  their keys do and are disabled where they do nothing. It also holds A− and A+, which run `@smaller` and `@larger`,
+  and line numbers, a two-state icon button (`dataset.md` DS-23.66) that runs `@toggle_line_numbers`. Line numbers
+  show in the gutter, the caret's in the accent colour. The bar never takes the caret from the text, so an on-screen
+  keyboard stays open. It stays at the bottom of the editor while the editor is in view, and above an on-screen
+  keyboard while one is open.
+- **UI-8.10** A text kept in sections (`dataset.md` DS-30.13) saves as a text input does, by running its `@save`
+  given `text`, the whole text, and reads what is saved as one text, so a person sees no seam between sections.
+
+### Rationale
+
+- **UI-8.1** A text box keeps everything a person expects of one: the caret, selection, undo, spelling, input methods
+  and on-screen keyboards. Drawing the same characters under it, in place, shows the text as it reads without taking
+  any of that away.
+- **UI-8.2** Drawing a long text whole at every key would lag behind the typing.
+- **UI-8.8** A fold that only hid lines in the drawing would leave them in the text box, where the caret would still
+  walk through them. Taking them out of it makes a folded text edit as short as it looks.
+- **UI-8.9** On a phone there is no Tab or Alt. The bar gives the edits that need them a button, where a thumb is.
 

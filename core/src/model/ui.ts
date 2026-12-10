@@ -161,6 +161,9 @@ const STRUCTURE = new Set(['@extends', '@children', '@fixed_children'])
 const DICTIONARY = 'core:area-threshold-dictionary'
 /** How many definer values MAY be inside one another (DS-26.5). */
 const MAX_DEFINERS = 8
+/** DS-30.11: the sizes a markdown text is shown at on a device, and the step A− and A+ take. */
+const MARKDOWN_SIZES = [0.75, 2] as const
+const MARKDOWN_SIZE_STEP = 0.125
 
 /**
  * One length of a space (DS-23.40): its value in rem, or null for no limit, and how it follows the size the part
@@ -822,9 +825,19 @@ export class Elements {
       if (edits !== undefined) element.edits = edits
       this.labelEdited(element, thing)
     }
+    // DS-23.78: a markdown text as this device shows it, and what changes that
+    let owner: { neuron: string; field: string } | undefined = element.edits !== undefined && element.edits.local !== true ? element.edits : undefined
+    if (uiChain.includes('core:ui-markdown')) {
+      // DS-30.13: a text kept in sections is the widget's, which saves it by its event; its text, theirs put together
+      if (owner === undefined && attributes['@save'] !== null && attributes['@save'] !== undefined && thing.kind === 'neuron') {
+        owner = { neuron: thing.id, field: '@sections' }
+        attributes['@value'] = await this.sectionsText(attributes['@sections'] ?? null)
+      }
+      Object.assign(attributes, await this.markdownOf(owner, context))
+    }
     if (uiChain.includes('core:ui-neuron-text')) {
       // DS-23.65: its parts, each mark a link, and what puts a mark in it, with the neurons a mark may name
-      const list = await this.neuronText(attributes, element.edits, context)
+      const list = await this.neuronText(attributes, owner, context)
       if (list !== undefined) element.children = [list]
       return { element }
     }
@@ -842,11 +855,14 @@ export class Elements {
     // DS-23.74, DS-23.75: the kinds a neuron is as chips; a widget being consolidated, its parents and its fields
     if (uiChain.includes('core:ui-chips')) {
       const given = attributes['@definitions']
-      attributes['@chips'] = Array.isArray(given) ? await Promise.all(given.filter((one): one is string => typeof one === 'string').map(async (one) => this.kindOf(one, context))) : await this.chipsOf(attributes['@neuron'] ?? null, context)
+      const chips = Array.isArray(given) ? await Promise.all(given.filter((one): one is string => typeof one === 'string').map(async (one) => this.kindOf(one, context))) : await this.chipsOf(attributes['@neuron'] ?? null, context)
+      attributes['@chips'] = await this.chipsOpening(chips, context)
     }
     // DS-23.76: whether a neuron is a favorite, and the step that adds it or takes it out
     if (uiChain.includes('core:ui-favorite')) Object.assign(attributes, await this.favoriteOf(attributes['@neuron'] ?? null, context))
     if (uiChain.includes('core:ui-consolidation')) Object.assign(attributes, await this.consolidationOf(attributes['@neuron'] ?? null, context))
+    // DS-23.77: a preset's fields by definition, its own to change unless it is the library's
+    if (uiChain.includes('core:ui-definition-fields')) Object.assign(attributes, await this.definitionFieldsOf(attributes['@definition'] ?? null, context))
     // DS-23.61: the ready-made kinds of a definition as the options of a choice, each with its name and icon
     if (uiChain.includes('core:ui-choice') && typeof attributes['@kinds_of'] === 'string') Object.assign(attributes, await this.kindsOf(attributes['@kinds_of'], context))
     // DS-23.73: a value of a relation is a neuron to pick, as a picker picks it; any other an input of its kind
@@ -925,11 +941,13 @@ export class Elements {
 
   /** A field a person may edit (DS-23.19): not one only the core sets, nor one of a neuron that is not valid. */
   private async editable(origin: { neuron: string; field: string } | undefined): Promise<{ neuron: string; field: string; local?: true; workspace?: string } | undefined> {
-    if (origin === undefined || CORE_SET.has(origin.field)) return undefined
+    // nor one of the library's definitions, which are never written (DS-28.16)
+    if (origin === undefined || CORE_SET.has(origin.field) || origin.neuron.startsWith('core:')) return undefined
     const neuron = await this.ui.neuron(origin.neuron)
     if (neuron === undefined || neuron.judged.state === 'unresolved' || neuron.judged.broken.some((one) => one.code !== 'required')) return undefined
-    // a local field is the device's, set with @set_local, within the workspace it is read in (DS-29.6, DS-29.14)
-    if (neuron.judged.fields.get(origin.field)?.declaration['@local'] === true) {
+    // a local field is the device's, set with @set_local, within the workspace it is read in (DS-29.6, DS-29.14); so is
+    // every field of a local neuron, which the device keeps whole (DS-29.12)
+    if (neuron.judged.fields.get(origin.field)?.declaration['@local'] === true || isLocalId(origin.neuron)) {
       return { neuron: origin.neuron, field: origin.field, local: true, ...(this.ui.workspace === undefined ? {} : { workspace: this.ui.workspace }) }
     }
     return { neuron: origin.neuron, field: origin.field }
@@ -1050,7 +1068,7 @@ export class Elements {
    * mark may name, those with an `@name` other than the app, each row its icon and name. `@neuron_fields` lists the fields
    * of the neuron it edits, as a mark of its name lists them, but the field it edits.
    */
-  private async neuronText(attributes: Record<string, Json>, edits: Element['edits'], context: Context): Promise<Element | undefined> {
+  private async neuronText(attributes: Record<string, Json>, edits: { neuron: string; field: string } | undefined, context: Context): Promise<Element | undefined> {
     const value = attributes['@value']
     const parsed = parseNeuronString(typeof value === 'string' ? value : '')
     const app = await this.ui.neuron(singletonId('core:app'))
@@ -1089,13 +1107,16 @@ export class Elements {
     attributes['@parts'] = parts
     attributes['@mention'] = null
     attributes['@neuron_fields'] = null
-    if (edits === undefined || edits.local === true || attributes['@disabled'] === true) return undefined
+    if (edits === undefined || attributes['@disabled'] === true) return undefined
     const neuron = await this.ui.neuron(edits.neuron)
     if (neuron === undefined) return undefined
     // the fields of the neuron it edits, which a mark of it may read: not the one it edits
     attributes['@neuron_fields'] = (await this.markFields(neuron, context)).filter((field) => (field as JsonObject).name !== edits.field)
-    const mention = await this.attribute({ '@extends': '@mention()', '@field': edits.field }, { '@extends': 'core:event' }, this.startingAt(neuron), context.budget)
-    if ('value' in mention) attributes['@mention'] = mention.value
+    // a mark put in a field of it; a text it saves by an event has none
+    if (neuron.judged.fields.has(edits.field)) {
+      const mention = await this.attribute({ '@extends': '@mention()', '@field': edits.field }, { '@extends': 'core:event' }, this.startingAt(neuron), context.budget)
+      if ('value' in mention) attributes['@mention'] = mention.value
+    }
     const entry: JsonObject = {
       '@search': true,
       '@each': 'picked',
@@ -1265,6 +1286,27 @@ export class Elements {
     return chain?.ok === true ? chain.chain.filter((id) => !['core:neuron', 'core:widget', 'core:widget-preset'].includes(id)) : []
   }
 
+  /**
+   * DS-23.74: each chip of a preset (DS-28.16) with `open`, the event that opens it in the preset editor of the workspace
+   * it is shown in; with none, the workspace in focus.
+   */
+  private async chipsOpening(chips: readonly Json[], context: Context): Promise<Json[]> {
+    const workspace = this.ui.workspace === undefined ? undefined : await this.ui.neuron(this.ui.workspace)
+    const app = await this.ui.neuron(singletonId('core:app'))
+    const on = workspace ?? app
+    if (on === undefined) return [...chips]
+    return Promise.all(
+      chips.map(async (chip) => {
+        const id = (chip as JsonObject)['id']
+        const chain = typeof id === 'string' ? chainOf(this.ui.snapshot, id) : undefined
+        if (chain?.ok !== true || !chain.chain.includes('core:widget-preset')) return chip
+        const step: JsonObject = { '@extends': workspace === undefined ? 'edit_preset()' : 'open_preset()', preset: id as string }
+        const made = await this.attribute(step, { '@extends': 'core:event' }, this.startingAt(on), context.budget)
+        return { ...(chip as JsonObject), open: 'value' in made ? made.value : null }
+      }),
+    )
+  }
+
   /** DS-23.74: the kinds a neuron is, nearest first, each its id, name and icon. */
   private async chipsOf(id: Json, context: Context): Promise<Json[]> {
     const neuron = typeof id === 'string' ? await this.ui.neuron(id) : undefined
@@ -1290,6 +1332,64 @@ export class Elements {
     if (has('core:data-neuron-id')) return 'Relation'
     if (has('core:string')) return field.declaration['@multiline'] === true ? 'Long text' : 'Text'
     return await named(field.type)
+  }
+
+  /**
+   * DS-23.78, DS-30.11: how a markdown text is shown on this device, read from the widget whose field it edits: line
+   * numbers, the size, and the lines of that field folded. Each change is an event of the widget: line numbers switched,
+   * the size a step smaller or larger, at most and at least as far as it goes; and a line folded or opened, the line as
+   * the person's fold gives it with the field's key before it, as "text\n## Day 1". Text of no widget shows as its
+   * defaults, and nothing changes them.
+   */
+  private async markdownOf(edits: { neuron: string; field: string } | undefined, context: Context): Promise<Record<string, Json>> {
+    const shown: Record<string, Json> = { '@fold_key': edits?.field ?? null, '@line_numbers': false, '@size': 1, '@folds': [], '@toggle_line_numbers': null, '@smaller': null, '@larger': null, '@fold': null, '@unfold': null }
+    const widget = edits === undefined ? undefined : await this.ui.neuron(edits.neuron)
+    if (widget === undefined || edits === undefined) return shown
+    const extendsId = widget.stored['@extends']
+    const chain = typeof extendsId === 'string' ? chainOf(this.ui.snapshot, extendsId) : undefined
+    if (chain?.ok !== true || !chain.chain.includes('core:widget')) return shown
+    const values = widget.judged.values
+    const on = values.get('@markdown_line_numbers')?.value === true
+    const sizeValue = values.get('@markdown_size')?.value
+    const size = typeof sizeValue === 'number' ? sizeValue : 1
+    const foldsValue = values.get('@markdown_folds')?.value
+    const prefix = `${edits.field} `
+    const folds = (Array.isArray(foldsValue) ? foldsValue : []).filter((one): one is string => typeof one === 'string' && one.startsWith(prefix)).map((one) => one.slice(prefix.length))
+    const event = async (step: JsonObject): Promise<Json> => {
+      const made = await this.attribute(step, { '@extends': 'core:event' }, this.startingAt(widget), context.budget)
+      return 'value' in made ? made.value : null
+    }
+    const sized = async (to: number): Promise<Json> => (to < MARKDOWN_SIZES[0] || to > MARKDOWN_SIZES[1] ? null : event({ '@extends': '@set_local()', '@neuron': widget.id, '@values': { '@markdown_size': to } }))
+    return {
+      '@fold_key': edits.field,
+      '@line_numbers': on,
+      '@size': size,
+      '@folds': folds,
+      '@toggle_line_numbers': await event({ '@extends': '@set_local()', '@neuron': widget.id, '@values': { '@markdown_line_numbers': !on } }),
+      '@smaller': await sized(size - MARKDOWN_SIZE_STEP),
+      '@larger': await sized(size + MARKDOWN_SIZE_STEP),
+      '@fold': await event({ '@extends': '@push_local()', '@neuron': widget.id, '@field': '@markdown_folds' }),
+      '@unfold': await event({ '@extends': '@remove_local()', '@neuron': widget.id, '@field': '@markdown_folds' }),
+    }
+  }
+
+  /** DS-30.13: the text of the sections of a list, in order, put back together (DS-30.8); a section with none is empty. */
+  private async sectionsText(id: Json): Promise<string> {
+    const list = typeof id === 'string' ? await this.ui.neuron(id) : undefined
+    if (list === undefined || this.ui.lists === undefined) return ''
+    const sections: string[] = []
+    let after: string | undefined
+    while (true) {
+      const page = await this.ui.lists.items(list, { limit: 500, ...(after === undefined ? {} : { after }) })
+      for (const item of page.items) {
+        const section = await this.ui.neuron(item.id)
+        if (section === undefined || section.stored['@parent'] !== list.id) continue
+        const value = section.judged.values.get('core:markdown')?.value
+        sections.push(typeof value === 'string' ? value : '')
+      }
+      if (page.next === null) return sections.join('\n')
+      after = page.next
+    }
   }
 
   /**
@@ -1350,6 +1450,42 @@ export class Elements {
     const groups: Json[] = [{ id: null, name: 'New definition', locked: false, fields: fresh }]
     for (const [kind, fields] of byKind) if (fields.length > 0) groups.push({ ...(await this.kindOf(kind, context)), locked: true, fields })
     return { '@parents': parents, '@groups': groups }
+  }
+
+  /**
+   * DS-23.77: the fields a definition gives its neurons, by the definition that declares each: its own first, each with
+   * Remove, and Required to switch off, when it is the dataset's; then each definition it extends, nearest first, locked.
+   */
+  private async definitionFieldsOf(id: Json, context: Context): Promise<{ '@parents': Json[]; '@groups': Json[] }> {
+    const definition = typeof id === 'string' ? await this.ui.neuron(id) : undefined
+    const resolved = definition === undefined ? undefined : this.ui.judge.resolve(definition.id)
+    if (definition === undefined || resolved === undefined) return { '@parents': [], '@groups': [] }
+    // the library's definitions are never written (DS-28.16)
+    const locked = !definition.id.startsWith('def:')
+    const event = async (step: JsonObject): Promise<Json> => {
+      const made = await this.attribute(step, { '@extends': 'core:event' }, this.startingAt(definition), context.budget)
+      return 'value' in made ? made.value : null
+    }
+    const kinds = resolved.chain.filter((one) => one !== definition.id && !['core:neuron', 'core:widget', 'core:widget-preset'].includes(one))
+    const own: Json[] = []
+    const byKind = new Map<string, Json[]>(kinds.map((kind) => [kind, []]))
+    for (const [key, field] of resolved.fields) {
+      if (key.startsWith('@') || field.declaration['@local'] === true) continue
+      const row = { key, label: fieldLabel(field), type: await this.typeLabel(field, context), required: field.declaration['@nullable'] !== true }
+      if (field.declaredBy !== definition.id) {
+        byKind.get(field.declaredBy)?.push(row)
+        continue
+      }
+      own.push({
+        ...row,
+        remove: locked ? null : await event({ '@extends': '@remove_field()', '@definition': definition.id, '@field': key }),
+        // a field is made optional, never required: the neurons it has would have no value for it (DS-14.17)
+        require: locked || !row.required ? null : await event({ '@extends': '@set_field_required()', '@definition': definition.id, '@field': key, '@required': false }),
+      })
+    }
+    const groups: Json[] = [{ ...(await this.kindOf(definition.id, context)), locked, fields: own }]
+    for (const [kind, fields] of byKind) if (fields.length > 0) groups.push({ ...(await this.kindOf(kind, context)), locked: true, fields })
+    return { '@parents': [], '@groups': groups }
   }
 
   /** DS-23.61: the definitions whose chain holds one but it, by name: as options, each with its name and its icon. */

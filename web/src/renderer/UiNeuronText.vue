@@ -2,7 +2,7 @@
 import { escapeNeuronText, markOf, type Element, type Json, type UiPage } from '@minderal/core'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
 import { useRenderer } from './context'
-import { EMOJIS } from './emojis'
+import { EMOJIS, emojiNode } from './emojis'
 import { runsStep, useRuns } from './runs'
 import { useFieldSave } from './useFieldSave'
 
@@ -62,26 +62,10 @@ const editor = ref<HTMLDivElement>()
 const host = ref<HTMLDivElement>()
 /** Whether nothing is written, so its placeholder shows. */
 const empty = ref(true)
-const SVG = 'http://www.w3.org/2000/svg'
 /** The mark each link draws. */
 const marks = new WeakMap<Node, Mark>()
 
 // ---- drawing: texts as text, marks as links, built as nodes, never parsed from markup (core-ui.md UI-3.1)
-
-function iconOf(name: string | undefined): SVGSVGElement | undefined {
-  const shapes = name === undefined ? undefined : EMOJIS[name]
-  if (shapes === undefined) return undefined
-  const svg = document.createElementNS(SVG, 'svg')
-  svg.setAttribute('viewBox', '0 0 32 32')
-  svg.setAttribute('aria-hidden', 'true')
-  svg.classList.add('emoji')
-  for (const shape of shapes) {
-    const one = document.createElementNS(SVG, shape.tag)
-    for (const [key, value] of Object.entries(shape.attrs)) one.setAttribute(key, value)
-    svg.append(one)
-  }
-  return svg
-}
 
 /** A link: a neuron by its icon and name; a reference to a field by its value, highlighted; unknown when not here. */
 function linkOf(part: Mark): HTMLElement {
@@ -106,7 +90,7 @@ function linkOf(part: Mark): HTMLElement {
     return link
   }
   link.title = part.name
-  const icon = iconOf(part.icon)
+  const icon = emojiNode(part.icon)
   if (icon !== undefined) link.append(icon)
   link.append(document.createTextNode(part.name === '' ? '…' : part.name))
   return link

@@ -88,8 +88,18 @@ export const functionDefinitions: readonly StoredNeuron[] = [
       '@target': nullable('core:def-id'),
       '@required': { '@extends': 'core:boolean', '@default': false },
       '@value': nullable('core:primitive'),
+      // DS-24.30: a definition of the dataset to add it to instead, as a preset editor does (DS-28.16)
+      '@definition': nullable('core:def-neuron-id'),
     },
   },
+  // DS-24.35: whether a field a definition of the dataset declares must be given
+  {
+    _id: 'core:function-set-field-required',
+    '@extends': 'core:function',
+    '@fields': { '@definition': 'core:def-neuron-id', '@field': 'core:member-name', '@required': { '@extends': 'core:boolean', '@default': true } },
+  },
+  // DS-24.36: a field a definition of the dataset declares, taken away
+  { _id: 'core:function-remove-field', '@extends': 'core:function', '@fields': { '@definition': 'core:def-neuron-id', '@field': 'core:member-name' } },
   {
     // DS-24.34: a widget made a neuron of a new definition of the dataset, which its fields of its own make
     _id: 'core:function-consolidate',
@@ -121,6 +131,8 @@ export const functionDefinitions: readonly StoredNeuron[] = [
       '@reads': nullable('core:member-name'),
     },
   },
+  // DS-30.12: a markdown text written to the sections of a list, only what changed
+  { _id: 'core:function-set-markdown', '@extends': 'core:function', '@runs_on': 'core:list', '@fields': { '@text': nullable('core:markdown') } },
   {
     // DS-24.32: a new neuron of a definition, which a field of the neuron then names
     _id: 'core:function-set-new',
@@ -137,8 +149,8 @@ export const functionDefinitions: readonly StoredNeuron[] = [
 
 /** The core functions each definition declares in `@functions`, under their names (DS-24.12, DS-24.22). */
 export const functionDeclarations: ReadonlyMap<string, JsonObject> = new Map<string, JsonObject>([
-  ['core:neuron', { '@add_field': 'core:function-add-field()', '@set': 'core:function-set()', '@create': 'core:function-create()', '@delete': 'core:function-delete()', '@restore': 'core:function-restore()', '@log': 'core:function-log()', '@mention': 'core:function-mention()', '@set_new': 'core:function-set-new()', '@add_item': 'core:function-add-item()', '@consolidate': 'core:function-consolidate()' }],
-  ['core:list', { '@add': 'core:function-add()', '@add_new': 'core:function-add-new()', '@remove': 'core:function-remove()', '@move': 'core:function-move()' }],
+  ['core:neuron', { '@add_field': 'core:function-add-field()', '@set': 'core:function-set()', '@create': 'core:function-create()', '@delete': 'core:function-delete()', '@restore': 'core:function-restore()', '@log': 'core:function-log()', '@mention': 'core:function-mention()', '@set_new': 'core:function-set-new()', '@add_item': 'core:function-add-item()', '@consolidate': 'core:function-consolidate()', '@set_field_required': 'core:function-set-field-required()', '@remove_field': 'core:function-remove-field()' }],
+  ['core:list', { '@add': 'core:function-add()', '@add_new': 'core:function-add-new()', '@remove': 'core:function-remove()', '@move': 'core:function-move()', '@set_markdown': 'core:function-set-markdown()' }],
   ['core:number', { '@increment': 'core:function-increment()', '@decrement': 'core:function-decrement()' }],
   ['core:boolean', { '@toggle': 'core:function-toggle()' }],
 ])

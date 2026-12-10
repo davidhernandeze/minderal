@@ -3174,7 +3174,7 @@ Conversions and `@self` run as §17 and §19 say.
   | `@remove_any_other_special_characters` | list of strings of one character, nullable | `null` | the special characters that stay; the others are removed |
   | `@trim` | `core:boolean` | `false` | removes white space at both ends |
   | `@slice` | `core:integer`, 0 or more, nullable | `null` | keeps that many characters, the first ones |
-  | `@max` | `core:integer`, 0 to 100,000 | `1000` | refuses a longer text |
+  | `@max` | `core:integer`, 0 to 100,000, nullable | `1000` | refuses a longer text; `null` sets no limit but the size of the neuron (DS-5.6) |
   | `@min` | `core:integer`, 0 or more, nullable | `null` | refuses a shorter text |
   | `@options` | list of strings, nullable | `null` | the only values accepted |
 
@@ -3186,7 +3186,8 @@ Conversions and `@self` run as §17 and §19 say.
   3. `@trim`;
   4. `@slice`, when not `null`: keeps the first characters and, when `@trim` is `true`, removes white
      space at the end;
-  5. `@max`, `@min` and `@options`, in that order: refuse. A value equals an option when every character is the same.
+  5. `@max`, unless it is `null`, `@min` and `@options`, in that order: refuse. A value equals an option when every
+     character is the same.
 - **DS-21.8** `core:string` converts `core:boolean` to `true` or `false`, `core:number` to its text
   (DS-21.17), and `core:neuron` as DS-17.19 says.
 
@@ -3307,6 +3308,7 @@ Conversions and `@self` run as §17 and §19 say.
   | `core:neuron` | `core:kinds` | the kinds it is: its chain, nearest first, but `core:neuron`, `core:widget` and `core:widget-preset` (DS-28.14) |
   | `core:field-kind` | `core:field-takes-target` | whether a field of the kind names what it holds: `relation` and `list` |
   | `core:field-kind` | `core:field-takes-value` | whether a field of the kind may be required, so given a value: all but `list` |
+  | `core:def-id` | `core:library` | whether it names a definition of the library's, `core:…`, which is never written (DS-28.16) |
   | `core:list` | `core:count` | how many items it has |
   | `core:neuron` | `core:string`, `core:neuron-id` | its id |
   | `core:neuron` | `core:def-id` | the id of the definition it extends directly |
@@ -3967,8 +3969,10 @@ it out, and a core UI draws it (`core-ui.md` §4).
   check, or a date to choose. While it is `@invalid` and has no value, a core UI marks it with a red border.
 - **DS-23.74** `core:ui-chips` shows the kinds a neuron is (DS-28.14). It declares `@neuron`, a nullable
   `core:neuron-id`; `@definitions`, a nullable list of definition ids, shown instead of the neuron's kinds; and
-  `@chips`, which the core sets: each kind, nearest first, or each of `@definitions`, its id, its name and its icon. A core UI
-  draws each as a small chip of its icon and name, on as many lines as they take.
+  `@chips`, which the core sets: each kind, nearest first, or each of `@definitions`, its id, its name and its icon, and
+  for a preset (DS-28.16) `open`, the event that runs `open_preset` with it on the workspace the chip is shown in, or
+  `edit_preset` on the app outside one. A core UI draws each as a small chip of its icon and name, on as many lines as
+  they take, one with `open` a button that runs it.
 - **DS-23.75** `core:ui-consolidation` shows the definition a widget is being consolidated as (DS-28.15). It declares
   `@neuron`, a nullable `core:neuron-id`, the widget, and the core sets, from its local fields:
   - **`@parents`:** each kind it is, nearest first, its id, name and icon, whether it is on, and `toggle`, the event
@@ -3988,6 +3992,28 @@ it out, and a core UI draws it (`core-ui.md` §4).
   `@label`, "Remove from favorites" or "Add to favorites"; and `@disabled`. The app's home is always a favorite: it is
   on and disabled, with no event. A core UI draws it as an icon button (DS-23.66) of `@icon`, `favorite` by default,
   on while `@on`, read as `@label`.
+- **DS-23.78** `core:ui-markdown` extends `core:ui-neuron-text` and edits a markdown text (§30): the core sets its
+  `@parts`, `@mention` and `@neuron_fields`, and the neurons a mark may name, as for a neuron text (DS-23.65). A core UI
+  draws the text as it reads, each line by its pieces (DS-30.5), and a person writes in the text as it is written, as
+  `core-ui.md` §8 says. A field whose type is `core:markdown` is written in one in a widget's form (DS-26.21).
+  A text kept in sections (DS-30.13) has no field to edit. It is given `@sections`, a nullable `core:data-neuron-id`,
+  the list that holds them, and `@save`, a `core:event` of the widget it stands on, which a core UI runs given `text`,
+  the whole text. The core sets its `@value` to the text of the sections, put back together (DS-30.8), and reads the
+  fields a mark may read from that widget. `@fold_key` is the key its folds are kept under: the field it edits, or
+  `@sections`.
+  The core also sets how the text shows on this device, from the widget whose field it edits (DS-30.11):
+  `@line_numbers`, a `core:boolean`, `false`; `@size`, a `core:number` from 0.75 to 2, `1`; and `@folds`, the lines of
+  that field folded. It sets five events of that widget: `@toggle_line_numbers` switches line numbers; `@smaller` and
+  `@larger` set the size 0.125 smaller or larger, and are null at the end of its range; `@fold` and `@unfold` run
+  `@push_local` and `@remove_local` on `@markdown_folds` (DS-29.13), and the core UI gives `@value`, the field's key,
+  a space and the line. A text that is no widget's shows as the defaults, and its events are null.
+- **DS-23.77** `core:ui-definition-fields` shows the fields a definition, `@definition`, a nullable `core:def-id`, gives
+  its neurons (DS-28.16). The core sets `@parents`, empty, and `@groups`, as DS-23.75 does: first the definition's own
+  fields, under its name, then each definition it extends, nearest first, but `core:neuron`, `core:widget` and
+  `core:widget-preset`, locked. Each of its own has `remove`, the event that runs `@remove_field` (DS-24.36), and, while
+  required, `require`, the event that runs `@set_field_required` with `false` (DS-24.35): a field is made optional,
+  never required, as DS-14.17 says. A definition of the library's is locked too, its fields with neither. A core UI
+  draws it as DS-23.75 says.
 ### Events
 
 - **DS-23.24** An event is something a person does to an element. Its attribute, such as `@click`, holds one of:
@@ -4054,10 +4080,12 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-favorite` | `core:ui` | `@neuron`: `core:neuron-id`, nullable; `@icon`: `core:icon`, `favorite`; `@text`; `@on`, `@label`, `@click` and `@disabled`, which the core sets | no | whether a neuron is a favorite, a button that adds it or takes it out (DS-23.76) |
   | `core:ui-chips` | `core:ui` | `@neuron`: `core:neuron-id`, nullable; `@chips`, which the core sets | no | the kinds a neuron is, as chips (DS-23.74) |
   | `core:ui-consolidation` | `core:ui` | `@neuron`: `core:neuron-id`, nullable; `@parents` and `@groups`, which the core sets | no | a widget being consolidated: its parents and its fields by definition (DS-23.75) |
+  | `core:ui-definition-fields` | `core:ui` | `@definition`: `core:def-id`, nullable; `@parents` and `@groups`, which the core sets | no | the fields a preset gives, by definition (DS-23.77) |
   | `core:ui-value-input` | `core:ui-input` | `@kind`: `core:field-kind`, `text`; `@neuron`, `@field`, `@implements`, nullable; `@invalid`: `core:boolean`, `false`; `@target`, `@create`, which the core sets | its choices, for a relation | a value of a kind of field, to give (DS-23.73) |
   | `core:ui-modal` | `core:ui` | `@title`: `core:string`, nullable; `@close`: `core:event`, nullable | yes | what it holds, over the whole workspace, until closed (DS-23.63) |
   | `core:ui-neuron-picker` | `core:ui` | `@neuron`: `core:neuron-id`, nullable; `@field`: `core:string`; `@implements`: `core:def-id`, `core:neuron`; `@placeholder`; `@adds`: `core:boolean`, `false`; `@target` and `@create`, which the core sets | its choices | the neuron a field names, and those it may name, to choose one (DS-23.62) |
   | `core:ui-neuron-text` | `core:ui-input` | `@parts`, `@mention` and `@neuron_fields`, which the core sets | its choices | a neuron string to write in, each mark a link (DS-23.65) |
+  | `core:ui-markdown` | `core:ui-neuron-text` | those of a neuron text; `@sections`: `core:data-neuron-id`, nullable; `@save`: `core:event`, nullable; `@fold_key`: `core:string`, nullable, set by the core; `@line_numbers`: `core:boolean`, `false`; `@size`: `core:number`, `1`; `@folds`, `@toggle_line_numbers`, `@smaller`, `@larger`, `@fold`, `@unfold`: `core:primitive`, nullable, set by the core | its choices | a markdown text to write in, drawn as it reads (DS-23.78) |
   | `core:ui-checkbox` | `core:ui-input` | | no | a box to check |
   | `core:ui-form` | `core:ui` | | yes | the fields of a neuron, to edit |
   | `core:ui-table-row` | `core:ui-grid-row` | | yes | a row of a table |
@@ -4119,6 +4147,9 @@ it out, and a core UI draws it (`core-ui.md` §4).
     makes that workspace's breadcrumb anew, traced from the home to the neuron (DS-29.11), whatever way the workspace
     went before: `open` first navigates it to the home, which empties its breadcrumb, then to the neuron with
     `@trace`.
+  - **Presets.** Two functions of the app, each given `preset`, a `core:def-id` (DS-28.16): `edit_preset` runs
+    `open_preset` on the workspace in focus; `new_of_preset` runs `add_of` on the home (DS-28.5), then `open` with the
+    widget it added.
   - **The frame.** Its `core:ui` is `core:define-ui-panes` given `${core:pane-id[]}` (DS-26.18). It fills the
     window. From `md` (DS-23.38) it is a row: the sidebar, a column of 14 rem, and the main column, filling the rest;
     a closed sidebar takes no space (DS-23.35). Below `md` it is the main column alone, the sidebar over it. The main
@@ -4139,14 +4170,18 @@ it out, and a core UI draws it (`core-ui.md` §4).
   - **The sidebar.** `@hidden` while `@sidebar_hidden`, with the background `@surface` and the standard padding: from
     `md` the first column of the frame, below `md` a fixed child over all of it (DS-23.47). On top, the settings of this device, a `core:ui-zoom` out and one in and a `core:ui-theme-switch`
     (`core-ui.md` UI-2.2, UI-5.2), and at the end an icon button (`core:ui-icon-button`) of the `times` icon, labelled `Close`, that sets `@sidebar_hidden` to `true`.
-    Below, "FAVORITES", small, bold and muted, the name of the section; then, scrolling down, the favorites, the
+    Below, one list that scrolls down as a whole, its sections one after another, each as tall as its items take and
+    under its name, small (`@font_size` 0.5), bold and muted. First "FAVORITES" and the favorites, the
     items of `${core:widget-favorites.core:list}` with `@each` (DS-23.22), so their steps run on the app: each a row of
     its icon and its name, which grows (`@grow`) so the rest keep their own width, a click on which runs `open`; then
     its options together at its end, a `core:ui-row-options`: two icon buttons (DS-23.66), the `tab` icon, which runs
     `open_in_tab`, and `+` and the `pane` icon, which runs `open_in_pane`; and a `core:ui-favorite` (DS-23.76), on,
     which takes it out of the favorites, the home's never. Where the sidebar lies over the whole frame, as below `md`, a core UI closes it once a favorite is
-    opened from it (`core-ui.md` UI-4.11); beside the main column it stays open. At the bottom, a line of
-    1.75 rem holds a `core:ui-cluster-switch` (`core-ui.md` UI-7.1).
+    opened from it (`core-ui.md` UI-4.11); beside the main column it stays open. Then "PRESETS" and every ready-made
+    kind (DS-28.9), the empty one too, by name (DS-28.16): each a row of its icon and its name, which grows, a click on
+    which runs `edit_preset`, and at its end a `core:ui-row-options` of one icon button, `+` and the `widget` icon,
+    which runs `new_of_preset`. At the bottom, a line of 1.75 rem holds a `core:ui-cluster-switch` (`core-ui.md`
+    UI-7.1).
 
   ```json
   { "_id": "data:…app", "@extends": "core:app", "core:neuron": "data:…home", "core:widget-favorites": "data:…favorites" }
@@ -4156,7 +4191,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   { "@extends": "core:ui-grid", "@x_slots": 0, "@y_slots": 1, "@gap": 0, "@children": {
       "sidebar": { "@width": 16, "@hidden": "${@sidebar_hidden}", "@background": "@surface", "…": "…" },
       "main": { "@order": 1, "@x_size": 0, "@x_slots": 1, "@y_slots": 0, "@gap": 0, "@children": {
-        "top": { "@height": 2.5, "@padding": "x", "@align_x": "start", "@align_y": "center",
+        "top": { "@height": 2, "@padding": "x", "@align_x": "start", "@align_y": "center",
           "open": { "@extends": "core:ui-button", "@icon": "menu", "@text": "", "@click": "…" } },
         "panes": { "@order": 1, "@y_size": 0, "@x_slots": 2, "@y_slots": 1, "@gap": 0, "@resizable": true,
           "@children": { "pane_0": { "@order": 0, "core:ui": { "@of": "local:…p1" } },
@@ -4180,7 +4215,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   ```json
   { "@extends": "core:ui-grid", "@x_slots": 1, "@y_slots": 0, "@gap": 0,
     "@children": {
-      "crumbs":  { "@height": 2, "@hidden": "${core:breadcrumb.core:empty()}", "@x_slots": 0, "@y_slots": 1, "@gap": 0,
+      "crumbs":  { "@height": 1.5, "@hidden": "${core:breadcrumb.core:empty()}", "@x_slots": 0, "@y_slots": 1, "@gap": 0,
                    "@align_y": "end",
                    "@children": {
                      "start": { "@width": 1 },
@@ -4715,6 +4750,7 @@ written, and what running one does.
   | `core:function-add-new` | `@add_new` | `core:list` | `@definition`: `core:def-id`, nullable; `@values`, `{}`; `@own`: `core:boolean`, `false`; `@place` | creates a neuron of `@definition`, or of `@items_extend`, and puts it in the list: as a child when `@own`, else by an entry | the new neuron |
   | `core:function-remove` | `@remove` | `core:list` | `@item`: a neuron | takes it out: deletes its entry, or empties its `@parent` | the neuron |
   | `core:function-move` | `@move` | `core:list` | `@item`: a neuron; `@place`; `@before`, `@after`: a neuron, nullable | moves it there (DS-20.14) | the neuron |
+  | `core:function-set-markdown` | `@set_markdown` | `core:list` | `@text`: `core:markdown`, nullable | writes the text to the list's sections, only what changed (DS-30.12) | the list |
   | `core:function-increment`, `core:function-decrement` | `@increment`, `@decrement` | `core:number` | `@by`: `core:number`, `1` | adds it to, or takes it from, the field | the new value |
   | `core:function-toggle` | `@toggle` | `core:boolean` | | turns the field to the other value | the new value |
   | `core:function-check` | `@check` | anything | `@that`: `core:condition`; `@message`: `core:string`, `@max` 299 | fails with the message unless `@that` holds | `null` |
@@ -4786,7 +4822,9 @@ written, and what running one does.
   a `core:field-kind`, one of `text`, `long_text`, `number`, `yes_no`, `date`, `relation` and `list`, `text` by
   default; `@target`, a nullable `core:def-id`, what a relation names or a list holds, any ready-made widget
   (`core:widget-preset`, DS-28.9) when null;
-  `@required`, a `core:boolean`, `false` by default; and `@value`, a nullable `core:primitive`:
+  `@required`, a `core:boolean`, `false` by default; `@value`, a nullable `core:primitive`; and `@definition`, a
+  nullable `core:def-neuron-id`, a definition of the dataset to add it to instead of the neuron, where it is never
+  required, having no value to give:
   - **Its key** is the name in lower case, its words joined by `_`: "Due date" is `due_date`. Its `@label` is the
     name as written, when that differs.
   - **Its declaration**, by kind: `core:string` of at most 1,000; `core:string` of at most 10,000, `@multiline`;
@@ -4837,6 +4875,20 @@ written, and what running one does.
 
   ```json
   { "@extends": "@set_new()", "@field": "related", "@definition": "core:widget" }
+  ```
+- **DS-24.35** `core:function-set-field-required`, named `@set_field_required` and declared by `core:neuron`, sets
+  whether a field a definition of the dataset declares of its own must be given. It takes `@definition`, a
+  `core:def-neuron-id`; `@field`, a `core:member-name`; and `@required`, a `core:boolean`, `true` by default. Optional,
+  the field is `@nullable`; required, it is not, which DS-14.17 refuses unless parsing `null` into it is accepted.
+  Refused: a field the definition does not declare of its own.
+- **DS-24.36** `core:function-remove-field`, named `@remove_field` and declared by `core:neuron`, takes away a field a
+  definition of the dataset declares of its own: `@definition`, a `core:def-neuron-id`, and `@field`, a
+  `core:member-name`. The neurons that have a value for it keep it, then invalid until it is taken away (DS-8.18).
+  Refused: a field the definition does not declare of its own.
+
+  ```json
+  { "@extends": "@set_field_required()", "@definition": "def:…person", "@field": "email", "@required": false }
+  { "@extends": "@remove_field()", "@definition": "def:…person", "@field": "nickname" }
   ```
 
 ### Examples
@@ -5521,9 +5573,10 @@ extend them.
 
   | widget | fields | its row |
   | --- | --- | --- |
-  | `core:widget-note` | `text`: `core:neuron-string`, at most 10,000; `@indexed_by` `["text"]`, so the notes that name a neuron are found (DS-20.27) | the text, to edit, as a `core:ui-neuron-text` (DS-23.65); opened, its form, its text as tall as what is written, so the fields after it stand right below, the placeholder "Write something…", the widget scrolling down as it grows (DS-26.19) |
+  | `core:widget-note` | `text`: `core:markdown` (DS-30.10); `@indexed_by` `["text"]`, so the notes that name a neuron are found (DS-20.27) | the text, to edit, as a `core:ui-markdown` (DS-23.78); opened, its form, its text as tall as what is written, so the fields after it stand right below, the placeholder "Write something…", the widget scrolling down as it grows (DS-26.19) |
   | `core:widget-task` | `title`: `core:string`, at most 299; `done`: `core:boolean`, `false` | a checkbox for `done`, and the title to edit, its placeholder "Title"; opened, its form (DS-26.21) |
   | `core:widget-checklist` | `title`: `core:string`, at most 299; `tasks`: a relation to a `core:list` whose items extend `core:widget-task`, nullable | opened, `+ Task` (DS-28.4) and its form, its tasks each as a task's own row (DS-26.21) |
+  | `core:widget-markdown` | `core:list`: a relation to a `core:list` of `core:markdown-section`, nullable (DS-30.13) | opened, its text in a `core:ui-markdown`, no + Field |
 
   Their texts are nullable, and `done` is `false` by default: a widget is created empty, as `+ New` makes it
   (DS-28.5), and its person writes it. Each definition has a `@name`, by which the selector of a widget list finds it
@@ -5648,6 +5701,28 @@ extend them.
     button and Escape run, hides it.
   - **`consolidate`**: with no name, it sets `@consolidation_invalid` and makes nothing; else it runs `@consolidate`
     (DS-24.34) with what the editor holds, then closes it. The new definition is a ready-made kind at once (DS-28.9).
+- **DS-28.16** Every ready-made kind (DS-28.9) is a **preset**, listed in the sidebar (DS-23.31), and edited in the
+  **preset editor**, a `core:ui-modal` over the workspace in focus, which the workspace's panel holds as a fixed child
+  (DS-23.32). A preset of the library's, `core:…` (`core:library`), is shown as it is, never written.
+  - **Its fields**, declared by `core:workspace`, which the device keeps with the rest of it (DS-29.12): `@preset`, a
+    nullable `core:def-id`; `@preset_hidden`, `true` by default; and for its field editor `@preset_field_hidden`,
+    `true`, `@preset_field_name`, a nullable `core:string`, `@preset_field_kind`, `text`, `@preset_field_target`, a
+    nullable `core:def-id`, and `@preset_field_invalid`, `false`.
+  - **The editor.** Its title is the preset's `@name`, open to edit; below, its fields by definition, a
+    `core:ui-definition-fields` (DS-23.77); and Add field, hidden for a preset of the library's, which opens the
+    field editor of DS-28.7 over it, with no Required nor value: it runs `@add_field` with `@definition` (DS-24.30).
+  - **Its functions**, of the workspace: `open_preset`, given `preset`, opens it on that preset; `close_preset`, which
+    the close button and Escape run, hides it; `open_preset_field` and `close_preset_field` open and close the field
+    editor; `add_preset_field` adds the field, or with no name sets `@preset_field_invalid`.
+  - **A widget of it.** `core:widget-folder` declares `add_of`, given `preset`: it adds a new widget of that preset to
+    its list, made the first time, shaped already, its result the widget.
+
+  ```json
+  8b0c…/local:…w1/@preset → "def:…person"
+  { "_id": "def:…person", "@extends": "core:widget-note", "@name": "Person",
+    "@fields": { "email": { "@extends": "core:string", "@max": 1000, "@label": "Email", "@nullable": true } } }
+  { "_id": "data:…", "@extends": "def:…person", "@shaped": true }
+  ```
 ### The recommended template
 
 - **DS-28.6** The recommended template (DS-1.13) of this library version writes:
@@ -5914,4 +5989,167 @@ A button that shows an item in a router that its neuron names in a field `router
   not open in the other.
 - **DS-29.15** Tabs keep many places at hand while one fills a pane, and each device opens and closes its own.
 - **DS-29.16** Panes show places side by side, each with its own tabs, as an editor shows groups of files. Keeping it as a neuron lets definitions, UIs and functions reach it as any other.
+
+## §30 Markdown
+
+A markdown text is text a person writes and reads as it is drawn: headings, lists, emphasis, links and code, each
+marked with a few characters that stay where they are written. How a text reads is the same in the core and in every
+core UI: `core/src/parsing/markdown` reads it, and exports it.
+
+### Lines
+
+- **DS-30.1** A markdown text is its lines, split at U+000A. What a line is, and what is inside it, depends on that
+  line alone, and on the code block it is in (DS-30.3). Positions in it count UTF-16 code units, as an editor's do.
+- **DS-30.2** A line outside code is one of:
+  - a **heading**: one to three `#`, then one space or more; its level is the number of `#`;
+  - a **list item**: an indent of spaces, then a marker, `-`, `*`, `+`, or 1 to 4 digits and `.` or `)`, then one
+    space or more, or the end of the line. Its level is its indent divided by 2, rounded down. An item is never more
+    than one level below the line above it, an item, or 0 below any other line, and never past 8;
+  - **blank**, when it is empty;
+  - **text**, any other.
+- **DS-30.3** A line whose first characters but spaces are three backticks is a **fence**. A fence opens a **code
+  block**, and the next fence closes it. A block holds the lines between its fences, taken as written: a `#` there
+  is no heading, and nothing inside them is read (DS-30.4). An opening fence names the block's language: what follows
+  its backticks, in lower case, `js` for ` ```js `. A block that is not closed runs to the end of the text.
+
+### Inside a line
+
+- **DS-30.4** Inside a heading after its marker, a list item after its marker, and a line of text, from the first
+  character on:
+  - `**…**` and `__…__` are **bold**, and `*…*` and `_…_` are **italic**, what they hold starting and ending with a
+    character that is not a space. `__` and `_` do not mark next to a letter, a digit or `_` outside them, so
+    `snake_case` is text. Bold and italic nest two deep; deeper, what they hold is text;
+  - one backtick or more, then what they hold, then as many backticks, is **code**: what it holds is taken as written;
+  - a **link** is `http://` or `https://` and what follows up to a space, `localhost` and what follows, or a host
+    name or an IPv4 address with `:` and a port, starting a line or after a space, `(` or `[`. The punctuation at its
+    end, `.,;:!?)]'"`, is not part of it. Where it goes is what is written, with `http://` before it when it names
+    no scheme;
+  - a **mark** of a neuron string (DS-21.27) is as written; `{{{{` is a `{{` that is text.
+- **DS-30.5** A line is read into **pieces** in order: text, a marker, bold, italic, code, a link, a mark, a list
+  item's bullet, and a word of code (DS-30.6). Every piece keeps its characters, markers included, so the pieces of a
+  line put together are the line: a core UI draws them over the text a person types, each character where it is
+  written, and draws the markers dimmed.
+
+  ```json
+  "- see **this** at localhost:5173"
+  [ { "kind": "bullet", "text": "-" }, { "kind": "text", "text": " see " },
+    { "kind": "marker", "text": "**" }, { "kind": "bold", "text": "this", "pieces": [ { "kind": "text", "text": "this" } ] },
+    { "kind": "marker", "text": "**" }, { "kind": "text", "text": " at " },
+    { "kind": "link", "text": "localhost:5173", "href": "http://localhost:5173" } ]
+  ```
+- **DS-30.6** In a code block of `js`, `javascript`, `jsx`, `mjs`, `cjs`, `ts`, `typescript`, `tsx` or `json`, each
+  word of a line is a piece of what it is: a keyword, a string, a comment, a number, a literal (`true`, `null`,
+  `this`…), or a call, a name before `(`; the rest is text. A `/* … */` comment or a template string that does not
+  end on its line goes on to the next.
+
+### Sections
+
+- **DS-30.7** A heading opens a **section** that runs to the next heading of its level or a higher one, so a `##`
+  section is inside the `#` one above it. A section **folds**: it shows its heading, and keeps the lines below it
+  aside. A code block folds too, from its opening fence to its closing one. A heading that nothing follows before
+  the next one does not fold.
+- **DS-30.8** A text is **split** into sections at every heading outside code, of any level, and the lines before
+  the first heading are one of their own when there are any; put back together, joined with U+000A, they are the
+  text. Given the sections a text was and the ones it is now, each new section takes the place of an old one: those
+  that are the same at the start and at the end first; then, in between, one whose first line is the same, wherever
+  it moved; then the one at its place, its first line edited. A new section that takes none is new, and an old one
+  that none takes is gone.
+
+  ```json
+  "Packing\n- passport\n# Day 1\nfly\n## Morning"
+  [ "Packing\n- passport", "# Day 1\nfly", "## Morning" ]
+  ```
+
+### The type
+
+- **DS-30.10** `core:markdown` extends `core:neuron-string` (DS-21.27) and sets `@max` to `null`: a markdown text has
+  no limit but the size of the neuron it is in (DS-5.6), and its marks name neurons as a neuron string's do. Any
+  widget gives itself a markdown text by declaring a field of it, which its form writes in a `core:ui-markdown`
+  (DS-23.78); a note's `text` is one (DS-28.3).
+
+  ```json
+  { "_id": "core:markdown", "@extends": "core:neuron-string", "@max": null }
+  { "@fields": { "minutes": { "@extends": "core:markdown", "@nullable": true } } }
+  ```
+
+### Folds and how a text shows
+
+- **DS-30.11** What a line **folds** (DS-30.7) is taken out of the lines a person edits and kept with that line, with
+  its own folds, so a section folded inside one stays folded when that one opens again. The text is always the
+  lines shown with every fold put back, so folding never changes it. A folded fence opens a block that ends at once.
+  After an edit, each fold goes with its line: to the same line wherever it moved, or to the line in its place that
+  was edited while the count of lines stays. A fold whose line is gone comes back as lines, right after what changed,
+  so no text is lost. A line shown has the number it has in the text, counting the lines folds hold.
+
+  `core:widget` keeps how its markdown shows on each device, in local fields (DS-29.6):
+
+  | field | type | default | what it is |
+  | --- | --- | --- | --- |
+  | `@markdown_line_numbers` | `core:boolean` | `false` | whether line numbers show |
+  | `@markdown_size` | `core:number`, 0.75 to 2 | `1` | the size of the text, times the editor's own |
+  | `@markdown_folds` | `core:inline-list` of `core:string`, at most 256 | `[]` | the lines folded |
+
+  A fold is the key of its field, a space and the line, as `"text ## Day 1"`. A field's key has no space (DS-12.1),
+  so the first space ends it. Two lines that read the same fold together.
+
+### A text kept in sections
+
+- **DS-30.12** `core:markdown-section` extends `core:neuron` and holds a part of a text, from a heading to the next, or
+  the lines before the first one, in its `core:markdown`. The sections of a text are the own children of a
+  `core:list` (DS-22.3), in order. `core:function-set-markdown`, named `@set_markdown`, runs on that list and writes a
+  text to it in one run, so it is saved whole or not at all (DS-24.19):
+  - the text is split into sections (DS-30.8), none for an empty one, and each is matched to a section the list had;
+  - one matched whose text changed is written, and one that did not is left as it is;
+  - one matched that comes before a section it came after is moved after the one before it now;
+  - one that is new is created in its place;
+  - one that no section matched is deleted.
+
+  ```json
+  { "_id": "data:…list", "@extends": "core:list", "@items_extend": "core:markdown-section" }
+  { "_id": "data:…s1", "@extends": "core:markdown-section", "@parent": "data:…list", "core:markdown": "Packing\n- passport" }
+  { "_id": "data:…s2", "@extends": "core:markdown-section", "@parent": "data:…list", "core:markdown": "# Day 1\nfly" }
+  ```
+- **DS-30.13** `core:widget-markdown` extends `core:widget-preset` and is named "Markdown", its icon `pencil`. Its
+  `core:list` is the list of its sections, made the first time its text is written. Its function `set_markdown`,
+  given `text`, makes that list when it has none, then runs `@set_markdown` on it. Its `core:ui` is a
+  `core:ui-markdown` with `@sections` its list and `@save` that function (DS-23.78), and no + Field.
+
+  ```json
+  { "_id": "data:…md", "@extends": "core:widget-markdown", "@name": "Trip plan", "core:list": "data:…list" }
+  ```
+
+### Editing
+
+- **DS-30.9** What an editor of a markdown text does as a person types, each an edit from the text and the selection:
+  - **Enter** on a list item past its marker starts an item at the same level, a number one more; on an item with no
+    text, the item goes and the line is left empty. In code, and on any other line, it is a line break;
+  - **Backspace** inside an empty pair takes both away; right after a list item's marker, a nested item goes up one
+    level, and one at the top loses its marker;
+  - **a character that opens a pair**, `(`, `[`, `{`, `'`, `"`, `*`, `_` or a backtick, adds its closer after the
+    caret, or wraps the selection, which stays selected. It does not open right before a letter or a digit, and `'`,
+    `"`, `*`, `_` and a backtick not right after one. A closer typed in front of the same one steps over it; inside an
+    empty `*|*`, `_|_` or pair of backticks, another nests. The third backtick at the start of a line opens a code
+    block, its closing fence on the line below;
+  - **Tab** and **Shift+Tab** take the list items the selection touches one level down or up (DS-30.2); Tab on any
+    other line writes two spaces;
+  - **moving a line** up or down goes past the lines that are deeper than it, to the last place at its own level of
+    the block it reaches; **moving it into** the line beside it swaps them, and a list item takes the level of the item
+    it meets;
+  - **duplicating** copies the lines the selection touches below them, the selection on the copy, or above them;
+    **deleting** them leaves the caret on the next line, or on the one above at the end of the text;
+  - **Home** goes to the first character of the line that is not a space, then to its start; **End** to its end; to
+    the start or the end of the text, or growing the selection, as a core UI binds them.
+
+### Rationale
+
+- **DS-30.1** One reading of a text, in the core, lets the core and every core UI agree on what a person wrote: its
+  headings, its links, the sections it is split into.
+- **DS-30.5** Markers that stay where they are written keep every character in its place, so a person edits the text
+  itself, with the caret, selection, undo and input methods of a plain text box, and sees it drawn as it reads.
+- **DS-30.8** A text stored whole is one neuron, and two people who write in it at once conflict (DS-4.2). Split at
+  its headings, each section is a neuron of its own, and two people who write in different sections never conflict.
+- **DS-30.11** Folds and the size belong to the person reading on a device, not to the text: kept locally, they never
+  conflict and never travel. Kept by the line, as written, they survive the text changing around them.
+- **DS-30.12** Only the sections that changed are written, so a person who writes under one heading never conflicts
+  with one who writes under another; one run keeps a text from being saved half.
 

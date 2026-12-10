@@ -22,6 +22,7 @@ import { insertMark } from './mentions.js'
 import { Budget, Reading, type NeuronThing, type Scope, type Thing } from './represent.js'
 import { applyLayer, chainOf, type Field } from './resolve.js'
 import { Writer } from './write.js'
+import { matchSections, splitSections } from '../parsing/markdown/sections.js'
 import { AskFailed, type RunOptions } from './asking.js'
 
 /**
@@ -567,7 +568,9 @@ export class Runner {
           // no key at all, is refused
           const name = ((await string('@name')) ?? '').trim()
           const key = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(?=[0-9])/, 'f_')
-          const neuron = await this.stored(neuronId(target), label)
+          // on a definition given, never on the neuron it runs on, and never required there: it has no value to give
+          const into = await string('@definition')
+          const neuron = await this.stored(into ?? neuronId(target), label)
           if (key === '' || !isMemberName(key)) throw new Failed([refusal('not_valid', 'DS-24.30', ['@name'], { type: 'core:member-name', name })], label)
           const thing = await reading.neuron(neuron._id)
           if (thing?.judged.fields.has(key) === true) throw new Failed([refusal('not_valid', 'DS-24.30', ['@name'], { reason: 'a field of that name', key })], label)
@@ -585,7 +588,7 @@ export class Runner {
           const kindName = (await string('@kind')) ?? 'text'
           const kind = kinds[kindName] ?? kinds['text']!
           // a required field has its value at once; a list is never required, it starts empty
-          const required = kindName !== 'list' && (await param('@required'))?.kind === 'value' && ((await param('@required')) as { value: Json }).value === true
+          const required = into === null && kindName !== 'list' && (await param('@required'))?.kind === 'value' && ((await param('@required')) as { value: Json }).value === true
           const given = await param('@value')
           let value: Json = given === null ? null : given.kind === 'neuron' ? given.id : given.value
           if (required && kindName === 'yes_no' && value === null) value = false
@@ -593,6 +596,23 @@ export class Runner {
           const own = isObject(neuron['@fields']) ? (neuron['@fields'] as JsonObject) : {}
           const declaration: JsonObject = { ...kind, ...(required ? {} : { '@nullable': true }), ...(name !== key ? { '@label': name } : {}) }
           return ref(await this.writer.update(neuron._id, neuron._rev, { '@fields': { ...own, [key]: declaration }, ...(required ? { [key]: value } : {}) }))
+        }
+        case 'core:function-set-field-required':
+        case 'core:function-remove-field': {
+          // DS-24.35, DS-24.36: a field of the definition's own, never one of a definition it extends
+          const definition = await this.stored((await string('@definition')) as string, label)
+          const field = (await string('@field')) as string
+          const own = isObject(definition['@fields']) ? (definition['@fields'] as JsonObject) : {}
+          const declared = own[field]
+          if (!isObject(declared)) throw new Failed([refusal('not_valid', 'DS-24.35', ['@field'], { reason: 'no field of its own', field })], label)
+          if (id === 'core:function-remove-field') {
+            const { [field]: _gone, ...rest } = own
+            return ref(await this.writer.update(definition._id, definition._rev, { '@fields': rest }))
+          }
+          const bound = await param('@required')
+          const required = bound?.kind === 'value' ? bound.value !== false : true
+          const { '@nullable': _nullable, ...kept } = declared as JsonObject
+          return ref(await this.writer.update(definition._id, definition._rev, { '@fields': { ...own, [field]: required ? kept : { ...kept, '@nullable': true } } }))
         }
         case 'core:function-consolidate': {
           // DS-24.34: the kinds it is, nearest first, of which `@off` are left out, their fields its own; its fields of its
@@ -746,6 +766,60 @@ export class Runner {
             await this.writer.update(child._id, child._rev, { '@parent': null })
           }
           return { kind: 'neuron', id: item }
+        }
+        case 'core:function-set-markdown': {
+          // DS-30.12: the text split at its headings; each section matched to one it was, and only what changed written
+          const list = neuronId(target)
+          const thing = await reading.neuron(list)
+          if (thing === undefined || reading.lists === undefined) throw new Failed([refusal('nothing_there', 'DS-30.12', [], { list })], label)
+          const text = (await string('@text')) ?? ''
+          const ids: string[] = []
+          const before: string[] = []
+          let after_: string | undefined
+          while (true) {
+            const page = await reading.lists.items(thing, after_ === undefined ? { limit: 500 } : { limit: 500, after: after_ })
+            for (const item of page.items) {
+              // a section is the list's own: one it names by an entry is not one it keeps
+              const stored = await this.staged.get(item.id, false)
+              if (stored === undefined || stored['@parent'] !== list) continue
+              ids.push(item.id)
+              before.push(typeof stored['core:markdown'] === 'string' ? stored['core:markdown'] : '')
+            }
+            if (page.next === null) break
+            after_ = page.next
+          }
+          const sections = text === '' ? [] : splitSections(text)
+          const matched = matchSections(before, sections)
+          let previous: string | null = null
+          let furthest = -1
+          for (const [index, section] of sections.entries()) {
+            const old = matched[index] ?? null
+            const value = section === '' ? null : section
+            if (old === null) {
+              const made = await this.writer.create('core:markdown-section', { '@parent': list, 'core:markdown': value }, { place: previous === null ? 'first' : { after: previous } })
+              previous = made.id
+              continue
+            }
+            const id = ids[old]!
+            if (before[old] !== section) {
+              const stored = await this.stored(id, label)
+              await this.writer.update(stored._id, stored._rev, { 'core:markdown': value })
+            }
+            // one that moved goes after the one before it now
+            if (old < furthest) {
+              const stored = await this.stored(id, label)
+              await this.writer.move(stored._id, stored._rev, previous === null ? 'first' : { after: previous })
+            }
+            furthest = Math.max(furthest, old)
+            previous = id
+          }
+          const kept = new Set(matched.filter((one): one is number => one !== null))
+          for (const [index, id] of ids.entries()) {
+            if (kept.has(index)) continue
+            const stored = await this.stored(id, label)
+            await this.writer.delete(stored._id, stored._rev)
+          }
+          return { kind: 'neuron', id: list }
         }
         case 'core:function-move': {
           const list = neuronId(target)
@@ -1188,6 +1262,8 @@ const CORE = new Set([
   'core:function-add-field',
   'core:function-add-item',
   'core:function-consolidate',
+  'core:function-set-field-required',
+  'core:function-remove-field',
   'core:function-mention',
   'core:function-set-new',
   'core:function-set',
@@ -1199,6 +1275,7 @@ const CORE = new Set([
   'core:function-add-new',
   'core:function-remove',
   'core:function-move',
+  'core:function-set-markdown',
   'core:function-increment',
   'core:function-decrement',
   'core:function-toggle',

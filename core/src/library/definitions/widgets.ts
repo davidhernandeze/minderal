@@ -34,6 +34,11 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
       '@new_field_invalid': { '@extends': 'core:boolean', '@local': true, '@default': false },
       // DS-28.10: a click on its icon opens the icon selector on this device
       '@icon_selector_hidden': { '@extends': 'core:boolean', '@local': true, '@default': true },
+      // DS-30.11: how its markdown is shown on this device: with line numbers, at a size, and the lines folded, each
+      // the key of its field, which has no space, a space and the line, as "text ## Day 1"
+      '@markdown_line_numbers': { '@extends': 'core:boolean', '@local': true, '@default': false },
+      '@markdown_size': { '@extends': 'core:number', '@min': 0.75, '@max': 2, '@local': true, '@default': 1 },
+      '@markdown_folds': { '@extends': 'core:inline-list', '@items_extend': 'core:string', '@max_items': 256, '@local': true, '@default': [] },
     },
     '@functions': {
       // DS-28.10: its icon, as the icon selector gives it; then the selector closes
@@ -157,17 +162,51 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
     '@extends': 'core:widget-preset',
     '@name': 'Note',
     '@description': 'A text to keep.',
-    '@fields': { '@icon': { '@default': 'note' }, text: { '@extends': 'core:neuron-string', '@max': 10000, '@nullable': true } },
+    '@fields': { '@icon': { '@default': 'note' }, text: { '@extends': 'core:markdown', '@nullable': true } },
     // DS-28.3: the neurons its text names can be found from them (DS-20.27)
     '@indexed_by': ['text'],
-    // DS-28.3: its text, which names neurons, as tall as what is written, the widget scrolling down as it grows
+    // DS-28.3: its text, markdown that names neurons (§30), as tall as what is written, the widget scrolling down as it grows
     '@to': {
       'core:ui': {
         '@extends': 'core:define-ui-widget',
-        // its form (DS-26.21), its text a neuron text as tall as it needs, the fields after it right below
-        '@content': { '@extends': 'core:define-ui-widget-form', inputs: { text: { 'core:ui-neuron-text': { '@value': '${text}', '@placeholder': 'Write something…' } } } },
+        // its form (DS-26.21), its text a markdown editor as tall as it needs, the fields after it right below
+        '@content': { '@extends': 'core:define-ui-widget-form', inputs: { text: { 'core:ui-markdown': { '@value': '${text}', '@placeholder': 'Write something…' } } } },
       },
       'core:ui-grid-row': { text: { 'core:ui-neuron-text': { '@value': '${text}' } } },
+    },
+  },
+  {
+    // DS-30.12: a part of a markdown text, from a heading to the next, or what comes before the first one
+    _id: 'core:markdown-section',
+    '@extends': 'core:neuron',
+    '@description': 'A part of a markdown text, from one heading to the next.',
+    '@fields': { 'core:markdown': { '@nullable': true } },
+  },
+  {
+    // DS-30.13: a markdown text kept in sections, each a neuron of its own, so two people who write in different
+    // sections never conflict; its list made the first time it is written
+    _id: 'core:widget-markdown',
+    '@extends': 'core:widget-preset',
+    '@name': 'Markdown',
+    '@description': 'A text of headings, lists and code, kept in sections.',
+    '@fields': { '@icon': { '@default': 'pencil' }, 'core:list': { '@nullable': true } },
+    '@functions': {
+      set_markdown: {
+        '@fields': { text: { '@extends': 'core:markdown', '@nullable': true } },
+        '@steps': [
+          { '@if': { 'core:list': null }, '@extends': '@create()', '@definition': 'core:list', '@values': { '@items_extend': 'core:markdown-section' }, '@result': 'made' },
+          { '@if': { 'core:list': null }, '@extends': '@set()', '@values': { 'core:list': '${made}' } },
+          { '@extends': 'core:list.@set_markdown()', '@text': '${text}' },
+        ],
+      },
+    },
+    '@to': {
+      'core:ui': {
+        '@extends': 'core:define-ui-widget',
+        // its text is all it holds: no + Field
+        '@add_field': false,
+        '@content': { '@extends': 'core:ui-markdown', '@sections': '${core:list}', '@save': { '@extends': 'set_markdown()' }, '@placeholder': 'Write something…' },
+      },
     },
   },
   {
@@ -222,6 +261,16 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
       'core:list': { '@nullable': true },
     },
     '@functions': {
+      // DS-28.16: adds a new widget of a preset to its list, made the first time, shaped already; its result is the widget
+      add_of: {
+        '@fields': { preset: 'core:def-id' },
+        '@steps': [
+          { '@if': { 'core:list': null }, '@extends': '@create()', '@definition': 'core:list', '@values': { '@items_extend': 'core:widget' }, '@result': 'made' },
+          { '@if': { 'core:list': null }, '@extends': '@set()', '@values': { 'core:list': '${made}' } },
+          { '@extends': 'core:list.@add_new()', '@definition': '${preset}', '@values': { '@shaped': true }, '@result': 'added' },
+          { '@extends': '@return()', '@value': '${added}' },
+        ],
+      },
       // adds a new widget to its list, made the first time, not shaped yet (DS-28.9), and opens it
       add_widget: {
         '@steps': [

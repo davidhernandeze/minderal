@@ -1,8 +1,73 @@
 import type { JsonObject, StoredNeuron } from '../../neurons/format.js'
+import { fieldEditor } from './ui.js'
 
 /**
  * The app, its panes, tabs and workspaces, and its themes (DS-1.10, DS-7.3–7.9, DS-23.31, §29).
  */
+
+/**
+ * DS-23.32: a router's panel: where it has been, from the second crumb on, and below it what it shows, filling the rest;
+ * what it shows lays itself out, its title, padding and scrolling included, as a widget does (DS-26.19). The whole panel
+ * is never wider than 48 rem, centered: wide enough for a widget laid out side by side from md, as the cluster's, and
+ * not as wide as a large window (DS-23.64)
+ */
+const ROUTER_PANEL: JsonObject = {
+  '@extends': 'core:ui-grid',
+  '@x_slots': 1,
+  '@y_slots': 0,
+  '@gap': 0,
+  '@max_width': 48,
+  '@children': {
+    crumbs: {
+      '@height': 1.5,
+      '@hidden': '${core:breadcrumb.core:empty()}',
+      '@x_slots': 0,
+      '@y_slots': 1,
+      '@gap': 0,
+      '@align_y': 'end',
+      // the standard padding across on each side (DS-23.54), so the crumbs stand over the title below them
+      '@children': {
+        start: { '@width': 1 },
+        // on a narrow window the crumbs scroll across, whole, the last kept in view (DS-29.10)
+        line: { '@order': 1, '@x_size': 0, '@scroll_x': true, '@scrollbar_hidden': true, 'core:ui-breadcrumb': { '@router': '${core:neuron-id()}' } },
+        end: { '@order': 2, '@width': 1 },
+      },
+    },
+    content: { '@order': 1, '@y_size': 0, 'core:ui-router': { '@of': '${core:data-neuron-id}', '@ui': '${core:ui-id}' } },
+  },
+}
+
+/** DS-28.16: the local fields of a workspace that its preset editor's field editor holds (DS-28.7). */
+const PRESET_FIELD = { hidden: '@preset_field_hidden', name: '@preset_field_name', kind: '@preset_field_kind', target: '@preset_field_target', invalid: '@preset_field_invalid' }
+
+/**
+ * DS-28.16: the preset editor, a modal over a workspace: the preset's name, its title, and its fields by definition;
+ * Add field, which opens the field editor over it. A preset of the library's is shown as it is, never changed.
+ */
+const PRESET_EDITOR: JsonObject = {
+  '@x': 0,
+  '@y': 0,
+  '@x_size': 0,
+  '@y_size': 0,
+  '@hidden': '${@preset_hidden}',
+  'core:ui-modal': {
+    '@title': 'Preset',
+    '@close': { '@extends': 'close_preset()' },
+    name: { '@extends': 'core:ui-title-input', '@neuron': '${@preset}', '@field': '@name', '@placeholder': 'Preset name' },
+    body: {
+      '@extends': 'core:ui-grid',
+      '@order': 1,
+      '@x_slots': 1,
+      '@y_slots': 0,
+      '@gap': 1,
+      '@children': {
+        fields: { 'core:ui-definition-fields': { '@definition': '${@preset}' } },
+        // only a preset of the dataset's own takes a field more
+        add_field: { '@order': 1, '@height': 2.5, '@align_x': 'start', '@align_y': 'center', '@hidden': '${@preset.core:library()}', 'core:ui-text-button': { '@text': 'Add field', '@click': { '@extends': 'open_preset_field()' } } },
+      },
+    },
+  },
+}
 
 const color = 'core:color'
 
@@ -88,6 +153,19 @@ export const appDefinitions: readonly StoredNeuron[] = [
           { '@extends': '@navigate()', '@router': '${core:workspace-id}', '@neuron': '${neuron}', '@trace': true },
         ],
       },
+      // DS-28.16: a preset opened in its editor, over the workspace in focus
+      edit_preset: {
+        '@fields': { preset: 'core:def-id' },
+        '@steps': [{ '@extends': 'core:workspace-id.open_preset()', preset: '${preset}' }],
+      },
+      // DS-28.16: a new widget of a preset, under the home, opened in the workspace in focus
+      new_of_preset: {
+        '@fields': { preset: 'core:def-id' },
+        '@steps': [
+          { '@extends': 'core:neuron.add_of()', preset: '${preset}', '@result': 'added' },
+          { '@extends': 'open()', neuron: '${added}' },
+        ],
+      },
       // DS-29.16: one more pane, with one tab on the home, in focus; up to 4
       add_pane: [
         {
@@ -134,37 +212,8 @@ export const appDefinitions: readonly StoredNeuron[] = [
       // DS-29.10: the neurons it went through after the home, in order, the one shown last
       'core:breadcrumb': {},
     },
-    // DS-23.32: a panel: where it has been, from the second crumb on, and below it what it shows, filling the rest; what
-    // it shows lays itself out, its title, padding and scrolling included, as a widget does (DS-26.19). The whole panel
-    // is never wider than 48 rem, centered: wide enough for a widget laid out side by side from md, as the cluster's,
-    // and not as wide as a large window (DS-23.64)
-    '@to': {
-      'core:ui': {
-        '@extends': 'core:ui-grid',
-        '@x_slots': 1,
-        '@y_slots': 0,
-        '@gap': 0,
-        '@max_width': 48,
-        '@children': {
-          crumbs: {
-            '@height': 1.5,
-            '@hidden': '${core:breadcrumb.core:empty()}',
-            '@x_slots': 0,
-            '@y_slots': 1,
-            '@gap': 0,
-            '@align_y': 'end',
-            // the standard padding across on each side (DS-23.54), so the crumbs stand over the title below them
-            '@children': {
-              start: { '@width': 1 },
-              // on a narrow window the crumbs scroll across, whole, the last kept in view (DS-29.10)
-              line: { '@order': 1, '@x_size': 0, '@scroll_x': true, '@scrollbar_hidden': true, 'core:ui-breadcrumb': { '@router': '${core:neuron-id()}' } },
-              end: { '@order': 2, '@width': 1 },
-            },
-          },
-          content: { '@order': 1, '@y_size': 0, 'core:ui-router': { '@of': '${core:data-neuron-id}', '@ui': '${core:ui-id}' } },
-        },
-      },
-    },
+    // DS-23.32: its panel
+    '@to': { 'core:ui': ROUTER_PANEL },
   },
   {
     // DS-29.16: a pane of the app on a device: its tabs, and the workspace it shows
@@ -209,6 +258,41 @@ export const appDefinitions: readonly StoredNeuron[] = [
     _id: 'core:workspace',
     '@extends': 'core:router',
     '@description': 'A place of the app on this device: what it shows, where it went, and its own local values.',
+    // DS-28.16: the preset editor, over it, kept by this device as the rest of it is (DS-29.12): the preset it edits, and the field editor over it
+    '@fields': {
+      '@preset': { '@extends': 'core:def-id', '@nullable': true },
+      '@preset_hidden': { '@extends': 'core:boolean', '@default': true },
+      '@preset_field_hidden': { '@extends': 'core:boolean', '@default': true },
+      '@preset_field_name': { '@extends': 'core:string', '@max': 100, '@nullable': true },
+      '@preset_field_kind': { '@extends': 'core:field-kind', '@default': 'text' },
+      '@preset_field_target': { '@extends': 'core:def-id', '@nullable': true },
+      '@preset_field_invalid': { '@extends': 'core:boolean', '@default': false },
+    },
+    '@functions': {
+      // DS-28.16: the preset editor opens on a preset, its field editor closed
+      open_preset: {
+        '@fields': { preset: 'core:def-id' },
+        '@steps': [{ '@extends': '@set_local()', '@neuron': '${core:neuron-id()}', '@values': { '@preset': '${preset}', '@preset_hidden': false, '@preset_field_hidden': true } }],
+      },
+      close_preset: [{ '@extends': '@set_local()', '@neuron': '${core:neuron-id()}', '@values': { '@preset_hidden': true, '@preset_field_hidden': true } }],
+      open_preset_field: [
+        {
+          '@extends': '@set_local()',
+          '@neuron': '${core:neuron-id()}',
+          '@values': { '@preset_field_hidden': false, '@preset_field_name': null, '@preset_field_kind': 'text', '@preset_field_target': null, '@preset_field_invalid': false },
+        },
+      ],
+      close_preset_field: [{ '@extends': '@set_local()', '@neuron': '${core:neuron-id()}', '@values': { '@preset_field_hidden': true, '@preset_field_invalid': false } }],
+      // DS-28.16: the field the editor holds, added to the preset; a name is marked while missing
+      add_preset_field: [
+        { '@if': { '@preset_field_name': null }, '@extends': '@set_local()', '@neuron': '${core:neuron-id()}', '@values': { '@preset_field_invalid': true } },
+        { '@if': { '@preset_field_name': null }, '@extends': '@return()' },
+        { '@extends': '@add_field()', '@definition': '${@preset}', '@name': '${@preset_field_name}', '@kind': '${@preset_field_kind}', '@target': '${@preset_field_target}' },
+        { '@extends': 'close_preset_field()' },
+      ],
+    },
+    // DS-23.32, DS-28.16: its panel, and over it the preset editor and its field editor
+    '@to': { 'core:ui': { ...ROUTER_PANEL, '@fixed_children': { preset: PRESET_EDITOR, field: fieldEditor(PRESET_FIELD, { close: 'close_preset_field()', add: 'add_preset_field()' }) } } },
   },
   {
     _id: 'core:theme',

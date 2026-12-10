@@ -161,6 +161,8 @@ export const representationCode: ReadonlyMap<string, readonly RepresentationCode
   ['core:inline-list', [entry('core:count', (input) => (input.value as readonly Json[]).length), entry('core:empty', (input) => (input.value as readonly Json[]).length === 0)]],
   ['core:list', [entry('core:count', () => null)]],
   ['core:boolean', [booleanIcon, entry('core:not', (input) => input.value !== true)]],
+  // DS-28.16: whether a definition is the library's, which is never written
+  ['core:def-id', [entry('core:library', (input) => (input.value as string).startsWith('core:'))]],
   // DS-24.30: whether a field of the kind names what it holds, a relation or a list, and whether it may be required
   ['core:field-kind', [entry('core:field-takes-target', (input) => input.value === 'relation' || input.value === 'list'), entry('core:field-takes-value', (input) => input.value !== 'list')]],
 ])

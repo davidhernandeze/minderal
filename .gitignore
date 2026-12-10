@@ -30,3 +30,4 @@ minderal-test-*/
 *.pkg
 *.dmg
 *.msi
+/temp

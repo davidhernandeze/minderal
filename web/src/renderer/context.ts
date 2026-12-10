@@ -21,6 +21,8 @@ export const rendererKey: InjectionKey<Renderer> = Symbol('renderer')
  * above it; undefined outside any.
  */
 export const modalHostKey: InjectionKey<() => HTMLElement | undefined> = Symbol('modal host')
+/** The workspace whose panel an element is drawn in, if any: a modal inside it is drawn over that panel (DS-23.63). */
+export const panelKey: InjectionKey<() => string | undefined> = Symbol('panel')
 
 /**
  * The size, in rem, of the container of the nearest part that was asked for at one: the window, or the area of a

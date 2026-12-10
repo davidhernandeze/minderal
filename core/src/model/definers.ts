@@ -3,7 +3,7 @@ import { refusal, type PathStep, type Refusal } from '../neurons/refusals.js'
 import type { Primitives } from '../parsing/primitives.js'
 import { canonicalJson } from '../util/canonicalJson.js'
 import { compareCodePoints } from '../util/unicode.js'
-import { EMOJI_ICONS } from '../library/definitions/ui.js'
+import { EMOJI_ICONS, fieldEditor, smallLabel } from '../library/definitions/ui.js'
 import { chainOf, type Field, type Resolved } from './resolve.js'
 import type { Snapshot } from './Snapshot.js'
 
@@ -258,22 +258,9 @@ const responsive = (dictionary: JsonObject): JsonObject => ({ '@extends': 'core:
  * padding, filling the rest and scrolling down unless `@scroll_y` is false. From `md` the aside stands beside the
  * content, a third of the width, and below it under `md`.
  */
-/** DS-28.7: the kinds of field a person adds to a widget, each a button of the field editor. */
-const FIELD_KINDS: readonly (readonly [string, string])[] = [
-  ['text', 'Text'],
-  ['long_text', 'Long text'],
-  ['number', 'Number'],
-  ['yes_no', 'Yes / no'],
-  ['date', 'Date'],
-  ['relation', 'Relation to'],
-  ['list', 'List'],
-]
-
 /** A definition's id, of the library or of the dataset: what a field may be declared by but its neuron. */
 const KIND = /^(core|def):/
 
-/** A small label above what it names, as a form's fields have (DS-26.21). */
-const smallLabel = (text: string): JsonObject => ({ 'core:ui-text': { '@text': text, '@font_size': 0.75, '@font_weight': 'bold' } })
 
 /**
  * DS-28.7: Add field, below a widget's content, and the field editor it opens over the widget's workspace: the name of
@@ -282,88 +269,11 @@ const smallLabel = (text: string): JsonObject => ({ 'core:ui-text': { '@text': t
  */
 const addField = {
   button: { '@height': 2.5, '@align_x': 'start', '@align_y': 'center', 'core:ui-text-button': { '@text': 'Add field', '@click': { '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@field_form_hidden': false } } } } as JsonObject,
-  cell: {
-    '@x': 0,
-    '@y': 0,
-    '@x_size': 0,
-    '@y_size': 0,
-    '@hidden': '${@field_form_hidden}',
-    'core:ui-modal': {
-      '@title': 'New field',
-      '@close': { '@extends': 'close_field_form()' },
-      // its name, the modal's title, open to write in (DS-23.63)
-      name: {
-        '@extends': 'core:ui-title-input',
-        '@neuron': '${core:neuron-id()}',
-        '@field': '@new_field_name',
-        '@placeholder': 'Field name',
-        '@open': '${@field_form_hidden.core:not()}',
-        '@invalid': '${@new_field_invalid}',
-        '@enter': { '@extends': 'add_field()' },
-      },
-      body: {
-        '@extends': 'core:ui-grid',
-        '@order': 1,
-        '@x_slots': 1,
-        '@y_slots': 0,
-        '@gap': 1,
-        '@children': {
-        kind: {
-          '@order': 1,
-          'core:ui-choice': { '@value': '${@new_field_kind}', '@options': FIELD_KINDS.map(([kind]) => kind), '@labels': FIELD_KINDS.map(([, label]) => label), '@buttons': true },
-        },
-        // DS-28.7: what a relation names, or a list holds: a ready-made kind (DS-28.9), or anything
-        target: {
-          '@order': 2,
-          '@hidden': '${@new_field_kind.core:field-takes-target().core:not()}',
-          '@x_slots': 1,
-          '@y_slots': 0,
-          '@gap': 0.5,
-          '@children': {
-            label: smallLabel('Of'),
-            kinds: { '@order': 1, 'core:ui-choice': { '@value': '${@new_field_target}', '@kinds_of': 'core:widget-preset', '@placeholder': 'Anything', '@buttons': true } },
-          },
-        },
-        required: {
-          '@order': 3,
-          '@hidden': '${@new_field_kind.core:field-takes-value().core:not()}',
-          'core:ui-checkbox': { '@value': '${@new_field_required}', '@placeholder': 'Required' },
-        },
-        // DS-28.7: a required field has its value from the start
-        value: {
-          '@order': 4,
-          '@hidden': '${@new_field_required.core:not()}',
-          '@x_slots': 1,
-          '@y_slots': 0,
-          '@gap': 0.5,
-          '@children': {
-            label: smallLabel('Value'),
-            input: {
-              '@order': 1,
-              'core:ui-value-input': {
-                '@value': '${@new_field_value}',
-                '@kind': '${@new_field_kind}',
-                '@neuron': '${core:neuron-id()}',
-                '@field': '@new_field_value',
-                '@implements': '${@new_field_target}',
-                '@invalid': '${@new_field_invalid}',
-                '@placeholder': 'Its value',
-              },
-            },
-          },
-        },
-        actions: {
-          '@order': 5,
-          'core:ui-flex': {
-            '@align': 'end',
-            cancel: { '@extends': 'core:ui-button', '@text': 'Cancel', '@click': { '@extends': 'close_field_form()' } },
-            add: { '@extends': 'core:ui-button', '@order': 1, '@severity': 'info', '@text': 'Add', '@click': { '@extends': 'add_field()' } },
-          },
-        },
-        },
-      },
-    },
-  } as JsonObject,
+  // its locals are the widget's own (DS-28.7), and a required field has its value from the start
+  cell: fieldEditor(
+    { hidden: '@field_form_hidden', name: '@new_field_name', kind: '@new_field_kind', target: '@new_field_target', invalid: '@new_field_invalid', required: '@new_field_required', value: '@new_field_value' },
+    { close: 'close_field_form()', add: 'add_field()' },
+  ),
 }
 
 /**
@@ -626,6 +536,8 @@ export function fieldElement(field: Field, snapshot: Snapshot): JsonObject | und
   const options = field.declaration['@options']
   if (Array.isArray(options)) return { 'core:ui-choice': { '@value': path, '@options': options } }
   // DS-23.65: a text that names neurons, each mark a link
+  // DS-30.10: markdown is written in its editor
+  if (chain.includes('core:markdown')) return { 'core:ui-markdown': { '@value': path } }
   if (chain.includes('core:neuron-string')) return { 'core:ui-neuron-text': { '@value': path } }
   if (chain.includes('core:string')) return { [field.declaration['@multiline'] === true ? 'core:ui-text-area' : 'core:ui-text-input']: { '@value': path } }
   // any other inline value: what it is, as text, not edited here
@@ -685,6 +597,9 @@ const routerCode: Code = (_set, all) => ({
  * settings of this device, its button to close, and the app's favorites, each opened in the workspace in focus, on a
  * new tab or on a new pane.
  */
+/** DS-23.31: the name of a section of the sidebar, small, bold, muted and in capitals, above its items. */
+const sectionLabel = (text: string, order: number): JsonObject => ({ '@order': order, '@height': 1, '@align_y': 'end', 'core:ui-text': { '@text': text, '@font_size': 0.5, '@font_weight': 'bold', '@color': '@neutral' } })
+
 const panesCode: Code = (_set, all) => {
   const ids = array(all.get('core:pane-id[]')).filter((one): one is string => typeof one === 'string').slice(0, 4)
   const count = Math.max(ids.length, 1)
@@ -715,35 +630,64 @@ const panesCode: Code = (_set, all) => {
             close: { '@order': 4, 'core:ui-icon-button': { '@icon': 'times', '@label': 'Close', '@click': sidebarHidden(true) } },
           },
         },
-        // DS-23.31: the name of the section, small and in capitals
-        label: { '@order': 1, '@height': 1.25, '@align_y': 'end', 'core:ui-text': { '@text': 'FAVORITES', '@font_size': 0.75, '@font_weight': 'bold', '@color': '@neutral' } },
-        // the favorites: a click opens one in the workspace in focus; its name takes what its buttons leave, which open it
-        // on a new tab or on a new pane, and take it out of the favorites (DS-23.76), the home never
-        favorites: {
-          '@order': 2,
+        // DS-23.31: its sections one after another, each its name, small and in capitals, then its items, as tall as they
+        // take; they scroll down together
+        lists: {
+          '@order': 1,
           '@y_size': 0,
           '@scroll_y': true,
-          'core:ui-grid-list': {
-            '@of': '${core:widget-favorites.core:list}',
-            '@each': 'favorite',
-            'core:ui-grid-row': {
-              '@click': opening('open()'),
-              // its icon, by what any neuron converts to (DS-23.58): a favorite need not be a widget, nor have an @icon
-              'core:ui-icon': { '@icon': '${favorite.core:icon()}', '@text': '' },
-              'core:ui-title-input': { '@order': 1, '@grow': true, '@neuron': '${favorite.core:neuron-id()}', '@font_size': 0.75, '@font_weight': 'normal', '@disabled': true },
-              // its options together at the end, close to each other (DS-23.26)
-              options: {
-                '@extends': 'core:ui-row-options',
-                '@order': 2,
-                tab: opens('open_in_tab()', 'tab', '', 'Open in a new tab', 0),
-                pane: opens('open_in_pane()', 'pane', '+', 'Open in a new pane', 1),
-                favorite: { '@extends': 'core:ui-favorite', '@order': 2, '@neuron': '${favorite.core:neuron-id()}' },
+          '@x_slots': 1,
+          '@y_slots': 0,
+          '@gap': 0.5,
+          '@children': {
+            favorites_label: sectionLabel('FAVORITES', 0),
+            // the favorites: a click opens one in the workspace in focus; its name takes what its buttons leave, which open
+            // it on a new tab or on a new pane, and take it out of the favorites (DS-23.76), the home never
+            favorites: {
+              '@order': 1,
+              'core:ui-grid-list': {
+                '@of': '${core:widget-favorites.core:list}',
+                '@each': 'favorite',
+                'core:ui-grid-row': {
+                  '@click': opening('open()'),
+                  // its icon, by what any neuron converts to (DS-23.58): a favorite need not be a widget, nor have an @icon
+                  'core:ui-icon': { '@icon': '${favorite.core:icon()}', '@text': '' },
+                  'core:ui-title-input': { '@order': 1, '@grow': true, '@neuron': '${favorite.core:neuron-id()}', '@font_size': 0.75, '@font_weight': 'normal', '@disabled': true },
+                  // its options together at the end, close to each other (DS-23.26)
+                  options: {
+                    '@extends': 'core:ui-row-options',
+                    '@order': 2,
+                    tab: opens('open_in_tab()', 'tab', '', 'Open in a new tab', 0),
+                    pane: opens('open_in_pane()', 'pane', '+', 'Open in a new pane', 1),
+                    favorite: { '@extends': 'core:ui-favorite', '@order': 2, '@neuron': '${favorite.core:neuron-id()}' },
+                  },
+                },
+              },
+            },
+            // DS-28.16: every ready-made kind, the empty one too, by name: a click opens it in the preset editor, and its
+            // button adds a widget of it under the home
+            presets_label: sectionLabel('PRESETS', 2),
+            presets: {
+              '@order': 3,
+              'core:ui-grid-list': {
+                '@of': { '@extends': 'core:query-table', '@from': 'core:def', '@where': { 'core:chain()': { '@contains': 'core:widget-preset' } }, '@order_by': ['@name'] },
+                '@each': 'preset',
+                'core:ui-grid-row': {
+                  '@click': { '@extends': 'edit_preset()', preset: '${preset.core:neuron-id()}' },
+                  'core:ui-icon': { '@icon': '${preset.core:icon()}', '@text': '' },
+                  'core:ui-text': { '@order': 1, '@grow': true, '@text': '${preset.@name}', '@font_size': 0.75 },
+                  options: {
+                    '@extends': 'core:ui-row-options',
+                    '@order': 2,
+                    new: { '@extends': 'core:ui-icon-button', '@icon': 'widget', '@text': '+', '@label': 'New widget of it, under the home', '@click': { '@extends': 'new_of_preset()', preset: '${preset.core:neuron-id()}' } },
+                  },
+                },
               },
             },
           },
         },
         // at the bottom, the cloud and its switch: on while the dataset is in a cluster; off, it starts one (core-ui.md UI-7.1)
-        cloud: { '@order': 3, '@height': 1.75, '@align_y': 'center', 'core:ui-cluster-switch': {} },
+        cloud: { '@order': 2, '@height': 1.75, '@align_y': 'center', 'core:ui-cluster-switch': {} },
       },
     }
   }

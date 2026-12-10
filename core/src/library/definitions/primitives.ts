@@ -28,7 +28,8 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
       '@remove_any_other_special_characters': nullable('core:inline-list', { '@items_extend': 'core:string', '@max_items': 1000 }),
       '@trim': { '@extends': 'core:boolean', '@default': false },
       '@slice': nullable('core:integer', { '@min': 0 }),
-      '@max': { '@extends': 'core:integer', '@default': 1000, '@min': 0, '@max': 100000 },
+      // DS-21.6: null for no limit but the size of the neuron (DS-5.6)
+      '@max': { '@extends': 'core:integer', '@default': 1000, '@min': 0, '@max': 100000, '@nullable': true },
       '@min': nullable('core:integer', { '@min': 0 }),
       '@options': nullable('core:inline-list', { '@items_extend': 'core:string', '@max_items': 1000 }),
     },
@@ -42,6 +43,8 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:time', '@extends': 'core:string' },
   // DS-21.27: text that names data neurons by marks, which a core UI shows as links
   { _id: 'core:neuron-string', '@extends': 'core:string', '@multiline': true, '@max': 100000 },
+  // DS-30.10: a neuron string read as markdown (§30), with no limit but the size of the neuron (DS-21.6)
+  { _id: 'core:markdown', '@extends': 'core:neuron-string', '@max': null },
   { _id: 'core:color', '@extends': 'core:string', '@trim': true, '@default': '#808080' },
   { _id: 'core:theme-color', '@extends': 'core:string' },
 
@@ -64,6 +67,7 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   // DS-24.30: what a field a person adds is: a value of a kind, a relation to a neuron, or a list of them
   { _id: 'core:field-kind', '@extends': 'core:string', '@max': 20, '@options': ['text', 'long_text', 'number', 'yes_no', 'date', 'relation', 'list'] },
   { _id: 'core:field-takes-target', '@extends': 'core:boolean' },
+  { _id: 'core:library', '@extends': 'core:boolean' },
   { _id: 'core:field-takes-value', '@extends': 'core:boolean' },
   {
     _id: 'core:decimal',

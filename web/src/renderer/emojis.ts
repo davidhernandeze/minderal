@@ -305,3 +305,20 @@ export const LINES: Readonly<Record<string, string>> = {
   minus: 'M3 8h10',
   menu: 'M2.5 4h11M2.5 8h11M2.5 12h11',
 }
+
+/** An emoji as an SVG node, built shape by shape, never from markup (core-ui.md UI-3.1); undefined for one not known. */
+export function emojiNode(name: string | undefined): SVGSVGElement | undefined {
+  const shapes = name === undefined ? undefined : EMOJIS[name]
+  if (shapes === undefined) return undefined
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 32 32')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.classList.add('emoji')
+  for (const shape of shapes) {
+    const one = document.createElementNS('http://www.w3.org/2000/svg', shape.tag)
+    for (const [key, value] of Object.entries(shape.attrs)) one.setAttribute(key, value)
+    svg.append(one)
+  }
+  return svg
+}
+

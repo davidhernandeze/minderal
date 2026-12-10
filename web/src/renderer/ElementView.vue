@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Element } from '@minderal/core'
 import { computed, inject, provide, ref, watchEffect } from 'vue'
-import { modalHostKey, rendererKey, useRenderer } from './context'
+import { modalHostKey, panelKey, rendererKey, useRenderer } from './context'
 import { useElementMap } from './inspector'
 import { describeRefusal } from './describe'
 import GenericElement from './GenericElement.vue'
@@ -28,6 +28,7 @@ import UiText from './UiText.vue'
 import UiTitleInput from './UiTitleInput.vue'
 import UiTextArea from './UiTextArea.vue'
 import UiNeuronText from './UiNeuronText.vue'
+import UiMarkdown from './UiMarkdown.vue'
 import UiTabs from './UiTabs.vue'
 import UiNeuronPicker from './UiNeuronPicker.vue'
 import UiModal from './UiModal.vue'
@@ -72,6 +73,8 @@ const component = computed(() => {
       return UiTextArea
     case 'core:ui-neuron-text':
       return UiNeuronText
+    case 'core:ui-markdown':
+      return UiMarkdown
     case 'core:ui-modal':
       return UiModal
     case 'core:ui-zoom':
@@ -95,6 +98,7 @@ const component = computed(() => {
     case 'core:ui-chips':
       return UiChips
     case 'core:ui-consolidation':
+    case 'core:ui-definition-fields':
       return UiConsolidation
     case 'core:ui-number-input':
     case 'core:ui-date-input':
@@ -138,9 +142,13 @@ const parent = useRenderer()
 // read when a neuron is opened: the same view may draw another workspace's panel later, as when the app shows another tab
 const panelOf = (): string | undefined => (props.element.thing?.kind === 'neuron' && props.element.thing.id.startsWith('local:') ? props.element.thing.id : undefined)
 provide(rendererKey, { ...parent, openNeuron: (id: string, router?: string) => parent.openNeuron(id, router ?? panelOf()) })
-// a panel is where the modals inside it are drawn, over all of it: the element its own UI draws (DS-23.63)
+// a panel is where the modals inside it are drawn, over all of it: the element its own UI draws (DS-23.63); the elements
+// inside that UI are of the same workspace, and draw them there too, never in themselves
 const outerHost = inject(modalHostKey, undefined)
-provide(modalHostKey, () => (panelOf() !== undefined ? ((node.value?.firstElementChild as HTMLElement | null) ?? undefined) : outerHost?.()))
+const outerPanel = inject(panelKey, () => undefined)
+const newPanel = (): boolean => panelOf() !== undefined && panelOf() !== outerPanel()
+provide(panelKey, () => panelOf() ?? outerPanel())
+provide(modalHostKey, () => (newPanel() ? ((node.value?.firstElementChild as HTMLElement | null) ?? undefined) : outerHost?.()))
 const showLeftOut = ref(false)
 /** The colors it sets, by the name of a theme variable (core-ui.md UI-2.3, UI-2.5). */
 const theme = useTheme()

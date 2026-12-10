@@ -180,7 +180,7 @@ describe('core-ui.md §1 and §4 drawing', () => {
     await data.runStep(note, { '@extends': '@set()', '@values': { '@extends': 'core:widget-note', '@shaped': true } })
     await data.update(note, (await data.read(note))!.rev, { '@name': 'Shopping', text: 'Milk' })
     let host = mount(AppView, { core })
-    const area = (): string => host.querySelector('.neuron-text .area')?.textContent ?? ''
+    const area = (): string => host.querySelector<HTMLTextAreaElement>('.markdown textarea')?.value ?? ''
     const row = (): HTMLElement | null => host.querySelector('.row.clickable')
     await until(() => row()?.textContent?.includes('Shopping') === true, 8000)
     await clickUntil(row, () => area() === 'Milk')
@@ -423,7 +423,7 @@ describe('trees (dataset.md DS-23.23)', () => {
     const kinds = (): string[] => [...host.querySelectorAll('.flex .ui-button')].map((one) => one.textContent?.trim() ?? '')
     await until(() => kinds().includes('Note'))
     expect(host.textContent).toContain('What is?')
-    expect(kinds()).toEqual(['Skip', 'Folder', 'Note'])
+    expect(kinds()).toEqual(['Skip', 'Folder', 'Markdown', 'Note'])
     // still in focus once they show; "Unnamed", with the widget icon, until it has a name
     expect(document.activeElement?.classList.contains('box')).toBe(true)
     expect(host.querySelector('.title-input .box')?.getAttribute('placeholder')).toBe('Unnamed')
@@ -437,7 +437,7 @@ describe('trees (dataset.md DS-23.23)', () => {
     await core.dataset.runStep((await core.ui.panes()).workspace!, { '@extends': '@navigate()', '@router': (await core.ui.panes()).workspace!, '@neuron': null })
     const note = await add()
     await until(() => kinds().includes('Note'))
-    await clickUntil(() => [...host.querySelectorAll<HTMLButtonElement>('.flex .ui-button')].find((one) => one.textContent?.trim() === 'Note'), () => host.querySelector('.neuron-text') !== null)
+    await clickUntil(() => [...host.querySelectorAll<HTMLButtonElement>('.flex .ui-button')].find((one) => one.textContent?.trim() === 'Note'), () => host.querySelector('.markdown') !== null)
     expect((await core.dataset.read(note))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@shaped': true })
     await settle()
   })

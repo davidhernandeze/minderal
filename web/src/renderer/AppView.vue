@@ -169,7 +169,7 @@ watch(
  */
 function openedFromSidebar(event: MouseEvent): void {
   const target = event.target instanceof Element ? event.target : null
-  if (target?.closest('[data-fixed="sidebar"] [data-cell="favorites"]') == null) return
+  if (target?.closest('[data-fixed="sidebar"] :is([data-cell="favorites"], [data-cell="presets"])') == null) return
   void (async () => {
     await nextTick()
     while (runs.running.value) await new Promise((resolve) => setTimeout(resolve, 30))
@@ -254,9 +254,8 @@ onBeforeUnmount(() => observer?.disconnect())
 
 <template>
   <main class="app-view" :style="themed">
-    <div v-if="runs.running.value || (runs.last.value && describeRun(runs.last.value) !== null)" class="runs" role="status">
-      <span v-if="runs.running.value" class="muted">Running…</span>
-      <span v-else-if="runs.last.value" class="report" :class="{ failed: !runs.last.value.ok }">{{ describeRun(runs.last.value) }}</span>
+    <div v-if="!runs.running.value && runs.last.value && describeRun(runs.last.value) !== null" class="runs" role="status">
+      <span class="report" :class="{ failed: !runs.last.value.ok }">{{ describeRun(runs.last.value) }}</span>
     </div>
     <div ref="stage" class="stage" :class="{ fixed: fixedWindow }" :style="stageStyle" :data-theme="theme?.id" @click.capture="openedFromSidebar">
       <ElementView v-if="part" :element="part.element" />

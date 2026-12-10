@@ -1,6 +1,7 @@
-import { NeuronRefusedError, type Element } from '@minderal/core'
+import { NeuronRefusedError, type Element, type RunReport } from '@minderal/core'
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { useRenderer } from './context'
+import { describeRun } from './runs'
 
 /**
  * The saves of each neuron, one after another, whichever input makes them: two inputs of one widget that save at once
@@ -20,7 +21,9 @@ export async function saveAll(): Promise<void> {
  * Saving as a person goes (dataset.md DS-23.61): the field an input edits (DS-23.19) is saved at once for a pick, or a
  * moment after they stop writing and when they leave it, each save after the one before. An emptied text is null.
  * What is stored comes in whenever nothing they wrote waits to be saved, `pending` false, also while the input is in
- * focus, so what another person saves shows; a refused value leaves the field as it was, and says why.
+ * focus, so what another person saves shows; a refused value leaves the field as it was, and says why. An input with no
+ * field to edit but a `@save` event, such as a markdown text kept in sections (DS-30.13), saves by running it, given
+ * `text`.
  */
 export function useFieldSave(element: Ref<Element>): {
   readonly editable: Ref<boolean>
@@ -36,7 +39,12 @@ export function useFieldSave(element: Ref<Element>): {
   flush(): Promise<void>
 } {
   const { core } = useRenderer()
-  const editable = computed(() => element.value.edits !== undefined && element.value.attributes['@disabled'] !== true)
+  /** The event that saves it, when it has no field to edit. */
+  const saver = computed(() => {
+    const event = element.value.attributes['@save']
+    return element.value.edits === undefined && event !== null && typeof event === 'object' && !Array.isArray(event) && Object.hasOwn(event, '@run') ? event : undefined
+  })
+  const editable = computed(() => (element.value.edits !== undefined || saver.value !== undefined) && element.value.attributes['@disabled'] !== true)
   const refused = ref<string>()
   const focused = ref(false)
   let waiting: { value: unknown } | undefined
@@ -50,11 +58,18 @@ export function useFieldSave(element: Ref<Element>): {
     timer = undefined
     waiting = undefined
     held.value = false
-    const edits = element.value.edits
+    const event = saver.value
+    const on = event?.['@on']
+    const edits = element.value.edits ?? (event !== undefined && on !== null && typeof on === 'object' && !Array.isArray(on) && typeof on['id'] === 'string' ? { neuron: on['id'], field: '', run: event } : undefined)
     if (!editable.value || edits === undefined) return
     saves.value += 1
     const next = value === '' ? null : value
     const saving = (queues.get(edits.neuron) ?? Promise.resolve()).then(async () => {
+      if ('run' in edits) {
+        const report = await core.ui.run(edits.run, { text: next as never }).catch((error: unknown) => error)
+        refused.value = report instanceof Error ? report.message : !(report as RunReport).ok ? describeRun(report as RunReport) ?? 'not saved' : undefined
+        return
+      }
       // a local field is the device's: set with @set_local, within the workspace it is read in (DS-29.6, DS-29.14)
       if (edits.local === true) {
         const run = await core.dataset.runStep(edits.neuron, { '@extends': '@set_local()', '@neuron': edits.neuron, '@values': { [edits.field]: next as never } }, new Map(), edits.workspace === undefined ? {} : { workspace: edits.workspace })

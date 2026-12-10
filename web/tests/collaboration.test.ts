@@ -56,12 +56,12 @@ async function write(core: Core, id: string, values: Record<string, unknown>): P
 }
 
 describe('dataset.md DS-23.61, core-ui.md UI-4.4: two people on one widget', () => {
-  it('a note: B sees what A saves, before and after B writes there, while B is still in its text', { timeout: 120_000 }, async () => {
+  it('UI-8.6: a note: B sees what A saves, before and after B writes there, while B is still in its text', { timeout: 120_000 }, async () => {
     const { a, id, host } = await twoOn('core:widget-note', { text: 'first' })
-    const area = (): HTMLElement => host.querySelector('.neuron-text .area') as HTMLElement
-    await until(() => area()?.textContent === 'first')
+    const area = (): HTMLTextAreaElement => host.querySelector('.markdown textarea') as HTMLTextAreaElement
+    await until(() => area()?.value === 'first')
     await write(a, id, { text: 'from A' })
-    await until(() => area().textContent === 'from A')
+    await until(() => area().value === 'from A')
     // B writes, and stays in the text once it is saved
     await userEvent.click(area())
     await userEvent.keyboard('{End} and B')
@@ -69,7 +69,7 @@ describe('dataset.md DS-23.61, core-ui.md UI-4.4: two people on one widget', () 
     expect(document.activeElement).toBe(area())
     // A writes again: B sees it, still in the text, without opening the note again
     await write(a, id, { text: 'from A, again' })
-    await until(() => area().textContent === 'from A, again')
+    await until(() => area().value === 'from A, again')
     expect(document.activeElement).toBe(area())
     // and B writes on from there
     await userEvent.keyboard('!')

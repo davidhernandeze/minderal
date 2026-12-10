@@ -50,6 +50,7 @@ describe('public API', () => {
       'listEntryId',
       'logListId',
       'markOf',
+      'markdown',
       'openDataset',
       'parseColor',
       'parseDefName',

@@ -71,8 +71,9 @@ const stringCode: PrimitiveCode = {
       next(args['@trim'] === true ? trimEnd(cut) : cut)
     }),
     parser('@max', ['@max'], 'DS-21.7', ({ input, args, next, reject }) => {
-      const max = args['@max'] as number
-      if (length(input as string) > max) reject('too_long', { limit: max })
+      // null: no limit but the size of the neuron (DS-21.6, DS-5.6)
+      const max = args['@max']
+      if (typeof max === 'number' && length(input as string) > max) reject('too_long', { limit: max })
       else next()
     }),
     parser('@min', ['@min'], 'DS-21.7', ({ input, args, next, reject }) => {

@@ -17,7 +17,7 @@ const storied = async (core: Core) =>
 
 async function textOf(core: Core, note: string): Promise<Element> {
   await go(core, note)
-  return all(await shown(core)).find((one) => one.ui === 'core:ui-neuron-text')!
+  return all(await shown(core)).find((one) => one.chain.includes('core:ui-neuron-text'))!
 }
 
 describe('dataset.md DS-21.27: core:neuron-string', () => {
@@ -141,7 +141,7 @@ describe('dataset.md DS-23.65, DS-28.3: a neuron text', () => {
     const contact = (await core.dataset.create('core:widget', { '@name': 'Contact', '@fields': { email: { '@extends': 'core:string', '@nullable': true }, story: { '@extends': 'core:neuron-string', '@nullable': true } } }, { as: 'definition' })).id
     const ana = await core.dataset.create(contact, { '@name': 'Ana', email: 'ana@example.com', story: 'Write to ' })
     await go(core, ana.id)
-    const text = all(await shown(core)).find((one) => one.ui === 'core:ui-neuron-text')!
+    const text = all(await shown(core)).find((one) => one.chain.includes('core:ui-neuron-text'))!
     expect(text.attributes['@neuron_fields']).toEqual([{ name: 'email', label: 'Email', value: 'ana@example.com' }])
     // `.@email`: a mark of its own email
     expect((await core.ui.run(text.attributes['@mention'] as never, { '@target': ana.id, '@at': 9, '@reads': 'email' })).ok).toBe(true)

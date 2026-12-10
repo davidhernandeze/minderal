@@ -97,11 +97,12 @@ describe('dataset.md DS-28.5: adding widgets to the home', () => {
     const kinds = async () => (await core.ui.items(all(await grid()).find((one) => one.items !== undefined)!.items!.address, {}, size)).items.map((one) => all(one.element).find((child) => child.ui === 'core:ui-button')!)
     expect((await kinds()).map((one) => [one.attributes['@text'], one.attributes['@icon']])).toEqual([
       ['Folder', 'folder'],
+      ['Markdown', 'pencil'],
       ['Note', 'note'],
     ])
     // the dataset's own ready-made kinds too (DS-25.26)
     await core.dataset.create('core:widget-preset', { '@name': 'Recipe' }, { as: 'definition' })
-    expect((await kinds()).map((one) => one.attributes['@text'])).toEqual(['Folder', 'Note', 'Recipe'])
+    expect((await kinds()).map((one) => one.attributes['@text'])).toEqual(['Folder', 'Markdown', 'Note', 'Recipe'])
     // a person names it and presses Enter: it stays the empty widget, shaped, of that name, still open where it was,
     // and What is? is gone; its title no longer opens by itself
     await core.dataset.update(widget, (await core.dataset.read(widget))!.rev, { '@name': 'Groceries' })
@@ -358,7 +359,7 @@ describe('dataset.md DS-24.30, DS-28.7: adding fields to a widget', () => {
     await local({ '@new_field_name': 'Shelf', '@new_field_kind': 'relation' })
     const target = all((await editor())!).find((one) => one.attributes['@kinds_of'] === 'core:widget-preset')!
     expect(target.edits).toEqual({ neuron: task.id, field: '@new_field_target', local: true, workspace: router })
-    expect(target.attributes).toMatchObject({ '@options': ['core:widget-folder', 'core:widget-note'], '@labels': ['Folder', 'Note'], '@icons': ['folder', 'note'], '@placeholder': 'Anything', '@value': null, '@buttons': true })
+    expect(target.attributes).toMatchObject({ '@options': ['core:widget-folder', 'core:widget-markdown', 'core:widget-note'], '@labels': ['Folder', 'Markdown', 'Note'], '@icons': ['folder', 'pencil', 'note'], '@placeholder': 'Anything', '@value': null, '@buttons': true })
     await local({ '@new_field_target': 'core:widget-folder', '@new_field_required': true })
     expect(all((await editor())!).find((one) => one.attributes['@kinds_of'] === 'core:widget-preset')?.attributes['@value']).toBe('core:widget-folder')
     const value = all((await editor())!).find((one) => one.ui === 'core:ui-value-input')!
@@ -395,7 +396,7 @@ describe('dataset.md DS-24.30, DS-28.7: adding fields to a widget', () => {
     // ready-made widget, not any neuron
     await core.ui.run(open.attributes['@click'] as never)
     await local({ '@new_field_name': 'Any', '@new_field_kind': 'relation' })
-    expect(all((await editor())!).find((one) => one.attributes['@kinds_of'] === 'core:widget-preset')?.attributes['@options']).toEqual(['core:widget-folder', 'core:widget-note'])
+    expect(all((await editor())!).find((one) => one.attributes['@kinds_of'] === 'core:widget-preset')?.attributes['@options']).toEqual(['core:widget-folder', 'core:widget-markdown', 'core:widget-note'])
     expect(all((await editor())!).find((one) => one.ui === 'core:ui-value-input')).toBeUndefined()
     expect((await add()).ok).toBe(true)
     expect(((await core.dataset.read(task.id))!.stored['@fields'] as Record<string, unknown>)['any']).toEqual({ '@extends': 'core:widget-preset', '@nullable': true, '@label': 'Any' })
@@ -452,7 +453,9 @@ describe('dataset.md DS-28.14, DS-28.15, DS-24.34, DS-23.74, DS-23.75: kinds as 
     const core = await createTracked()
     const router = await workspaceOf(core)
     const view = async () => shown(core)
-    const chips = async () => all(await view()).find((one) => one.ui === 'core:ui-chips')?.attributes['@chips']
+    const chipsOpening = async () => all(await view()).find((one) => one.ui === 'core:ui-chips')?.attributes['@chips'] as { id: string; open?: unknown }[]
+    // each chip of a preset opens it in the preset editor (DS-23.74, DS-28.16); here, what it shows
+    const chips = async () => (await chipsOpening()).map(({ open: _open, ...chip }) => chip)
     const go = async (id: string) => core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': id })
     const local = async (id: string, values: Record<string, unknown>) => core.dataset.runStep(id, { '@extends': '@set_local()', '@neuron': id, '@values': values as never }, new Map(), { workspace: router })
     const editor = async () => all(await view()).find((one) => one.ui === 'core:ui-modal' && one.attributes['@title'] === 'Consolidate')
@@ -505,6 +508,10 @@ describe('dataset.md DS-28.14, DS-28.15, DS-24.34, DS-23.74, DS-23.75: kinds as 
     expect(stored).toMatchObject({ '@name': 'Ana', email: 'ana@x.org', text: 'Hi', '@fields': { nickname: { '@extends': 'core:string' } } })
     expect(await editor()).toBeUndefined()
     expect(await chips()).toEqual([{ id: person, name: 'Person', icon: 'person' }, { id: 'core:widget-note', name: 'Note', icon: 'note' }])
+    // its chip opens Person in the preset editor of the workspace it is shown in
+    expect((await run((await chipsOpening())[0]!.open)).ok).toBe(true)
+    expect((await core.dataset.read(router))?.values['@preset']?.value).toBe(person)
+    expect((await core.dataset.read(router))?.values['@preset_hidden']?.value).toBe(false)
     // each field beside its label says the definition that declares it, as a chip; one of its own says none, nor
     // a note's text, which shows with no label
     const fieldChips = async () => all(await view()).filter((one) => one.ui === 'core:ui-chips' && Array.isArray(one.attributes['@definitions'])).map((one) => (one.attributes['@chips'] as { name: string }[]).map((chip) => chip.name).join())
@@ -570,16 +577,22 @@ describe('dataset.md DS-23.60, DS-26.21: a text of many lines', () => {
   })
 })
 
-describe('dataset.md DS-23.65, DS-28.3: the note', () => {
-  it('a note shows its text as a neuron text as tall as it needs, with no label, a placeholder while it is empty, editing its text', async () => {
+describe('dataset.md DS-23.65, DS-23.78, DS-28.3, DS-30.10: the note', () => {
+  it('a note shows its text, markdown, in a markdown editor as tall as it needs, with no label, a placeholder while it is empty, editing its text', async () => {
     const core = await createTracked()
     const router = await workspaceOf(core)
     const note = await core.dataset.create('core:widget-note', {})
     await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': note.id })
     const view = await shown(core)
-    const area = all(view).find((one) => one.ui === 'core:ui-neuron-text')
+    const area = all(view).find((one) => one.ui === 'core:ui-markdown')
     expect(area?.attributes).toMatchObject({ '@value': null, '@placeholder': 'Write something…', '@parts': [] })
     expect(area?.edits).toEqual({ neuron: note.id, field: 'text' })
+    // a markdown editor is a neuron text: its marks and the neurons a mark may name, as one's (DS-23.78, DS-23.65)
+    expect(area?.chain.slice(0, 2)).toEqual(['core:ui-markdown', 'core:ui-neuron-text'])
+    // its text is markdown, with no limit but the size of the neuron (DS-30.10, DS-21.6)
+    const long = `# Notes\n${'- an item\n'.repeat(20000)}`
+    await core.dataset.update(note.id, (await core.dataset.read(note.id))!.rev, { text: long })
+    expect((await core.dataset.read(note.id))?.values['text']?.value).toBe(long)
     // no label shows over it; what reads it aloud names the field it edits
     expect(area?.label).toBe('Text')
     // as tall as what is written, so what follows it stands right below; the widget scrolls down as it grows (DS-26.19)
@@ -590,9 +603,75 @@ describe('dataset.md DS-23.65, DS-28.3: the note', () => {
     const editing = (await core.dataset.edit(note.id))!
     expect((await editing.set('text', 'Milk\nEggs')).ok).toBe(true)
     await editing.save()
-    const again = all(await shown(core)).find((one) => one.ui === 'core:ui-neuron-text')
+    const again = all(await shown(core)).find((one) => one.ui === 'core:ui-markdown')
     expect(again?.attributes['@value']).toBe('Milk\nEggs')
     expect(again?.attributes['@parts']).toEqual([{ text: 'Milk\nEggs' }])
+  })
+})
+
+describe('dataset.md DS-23.78, DS-30.11: how markdown is shown on a device', () => {
+  it('line numbers, the size and the lines folded are the widget\'s on this device, each changed by an event of it', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const note = await core.dataset.create('core:widget-note', { text: '# A\none\n# B\ntwo' })
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': note.id })
+    const editor = async () => all(await shown(core)).find((one) => one.ui === 'core:ui-markdown')!
+    const first = await editor()
+    expect(first.attributes).toMatchObject({ '@line_numbers': false, '@size': 1, '@folds': [] })
+    expect((await core.ui.run(first.attributes['@toggle_line_numbers'] as never)).ok).toBe(true)
+    expect((await core.ui.run(first.attributes['@larger'] as never)).ok).toBe(true)
+    // a fold is the field's key and the line; another field's are not this one's
+    expect((await core.ui.run(first.attributes['@fold'] as never, { '@value': 'text # B' })).ok).toBe(true)
+    expect((await core.ui.run(first.attributes['@fold'] as never, { '@value': 'other # A' })).ok).toBe(true)
+    const second = await editor()
+    expect(second.attributes).toMatchObject({ '@line_numbers': true, '@size': 1.125, '@folds': ['# B'] })
+    // what it keeps is the device's, never written to the note (DS-29.6)
+    expect((await core.dataset.read(note.id))?.stored['@markdown_folds']).toBeUndefined()
+    expect((await core.ui.run(second.attributes['@unfold'] as never, { '@value': 'text # B' })).ok).toBe(true)
+    expect((await core.ui.run(second.attributes['@toggle_line_numbers'] as never)).ok).toBe(true)
+    expect((await editor()).attributes).toMatchObject({ '@line_numbers': false, '@folds': [] })
+    // the size goes as far as it goes, no further
+    for (let step = 0; step < 10; step++) {
+      const smaller = (await editor()).attributes['@smaller']
+      if (smaller === null) break
+      await core.ui.run(smaller as never)
+    }
+    expect((await editor()).attributes).toMatchObject({ '@size': 0.75, '@smaller': null })
+  })
+})
+
+describe('dataset.md DS-30.12, DS-30.13: a markdown text kept in sections', () => {
+  it('its text is saved to a list of sections, one per heading, only those that changed written, and read back whole', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const doc = await core.dataset.create('core:widget-markdown', { '@name': 'Trip' })
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': doc.id })
+    const editor = async () => all(await shown(core)).find((one) => one.ui === 'core:ui-markdown')!
+    const first = await editor()
+    // no field to edit: it saves by its event, its folds under a key of their own
+    expect(first.edits).toBeUndefined()
+    expect(first.attributes).toMatchObject({ '@value': '', '@sections': null, '@fold_key': '@sections' })
+    const text = 'Packing\n- passport\n# Day 1\nfly\n## Morning\ncoffee'
+    expect((await core.ui.run(first.attributes['@save'] as never, { text })).ok).toBe(true)
+    const list = (await core.dataset.read(doc.id))?.values['core:list']?.value as string
+    const sections = async () => {
+      const page = await core.dataset.children(list)
+      return Promise.all(page.items.map(async (item) => (await core.dataset.read(item.id))!))
+    }
+    expect((await sections()).map((one) => one.stored['core:markdown'])).toEqual(['Packing\n- passport', '# Day 1\nfly', '## Morning\ncoffee'])
+    expect((await editor()).attributes['@value']).toBe(text)
+    // an edit to one section writes that one; a new heading makes a new one, in its place
+    const revs = (await sections()).map((one) => one.rev)
+    const second = await editor()
+    expect((await core.ui.run(second.attributes['@save'] as never, { text: 'Packing\n- passport\n# Day 1\nfly at 9\n# Day 2\nrest\n## Morning\ncoffee' })).ok).toBe(true)
+    const now = await sections()
+    expect(now.map((one) => one.stored['core:markdown'])).toEqual(['Packing\n- passport', '# Day 1\nfly at 9', '# Day 2\nrest', '## Morning\ncoffee'])
+    expect([now[0]!.rev, now[3]!.rev]).toEqual([revs[0], revs[2]])
+    expect(now[1]!.rev).not.toBe(revs[1])
+    // a section moved goes with its text; one taken out is deleted
+    expect((await core.ui.run(second.attributes['@save'] as never, { text: '## Morning\ncoffee\n# Day 1\nfly at 9' })).ok).toBe(true)
+    expect((await sections()).map((one) => one.stored['core:markdown'])).toEqual(['## Morning\ncoffee', '# Day 1\nfly at 9'])
+    expect((await editor()).attributes['@value']).toBe('## Morning\ncoffee\n# Day 1\nfly at 9')
   })
 })
 
@@ -782,3 +861,55 @@ describe('dataset.md DS-23.70, DS-26.12: mobile first, what folds', () => {
   })
 })
 
+
+describe('dataset.md DS-28.16, DS-23.77, DS-24.35, DS-24.36: presets', () => {
+  it('the sidebar lists every preset; one opens in its editor over the workspace in focus, the dataset’s own to change; + adds a widget of it under the home', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const person = await core.dataset.create('core:widget-note', { '@name': 'Person', '@fields': { email: { '@extends': 'core:string', '@max': 1000, '@label': 'Email' }, nickname: { '@extends': 'core:string', '@nullable': true } } }, { as: 'definition' })
+    await core.dataset.runStep(core.ui.appId, { '@extends': '@set_local()', '@neuron': core.ui.appId, '@values': { '@sidebar_hidden': false } })
+    const app = async () => (await core.ui.app({ width: 80, height: 40 })).element
+    const run = async (event: unknown) => core.ui.run(event as never)
+    // PRESETS below the favorites, each its icon, its name, which grows, and +
+    const sidebar = all(await app()).find((one) => one.key === 'sidebar')!
+    // one list that scrolls down as a whole: FAVORITES, its items, then PRESETS and its items, each as tall as it takes,
+    // the names of the sections small
+    const lists = sidebar.children.find((one) => one.key === 'lists')!
+    expect([lists.attributes['@scroll_y'], lists.children.map((one) => one.key)]).toEqual([true, ['favorites_label', 'favorites', 'presets_label', 'presets']])
+    expect(all(lists).filter((one) => one.ui === 'core:ui-text' && ['FAVORITES', 'PRESETS'].includes(String(one.attributes['@text']))).map((one) => one.attributes['@font_size'])).toEqual([0.5, 0.5])
+    const list = all(sidebar).filter((one) => one.items !== undefined).at(-1)!
+    const rows = (await core.ui.items(list.items!.address, {}, { width: 20, height: 40 })).items.map((one) => one.element)
+    expect(rows.map((row) => all(row).find((one) => one.ui === 'core:ui-text')?.attributes['@text'])).toEqual(['Empty widget', 'Folder', 'Markdown', 'Note', 'Person'])
+    // a click on Note opens it in the editor, as it is: no Required to switch, no Remove, no Add field
+    expect((await run(rows[3]!.attributes['@click'])).ok).toBe(true)
+    const editor = async () => all(await app()).find((one) => one.ui === 'core:ui-modal' && one.attributes['@title'] === 'Preset')
+    const groups = async () => all((await editor())!).find((one) => one.ui === 'core:ui-definition-fields')!.attributes['@groups'] as { id: string; locked: boolean; fields: { key: string; required: boolean; remove: unknown; require: unknown }[] }[]
+    expect((await groups()).map((one) => [one.id, one.locked, one.fields.map((field) => [field.key, field.remove ?? null, field.require ?? null])])).toEqual([['core:widget-note', true, [['text', null, null]]]])
+    expect(all((await editor())!).find((one) => one.ui === 'core:ui-title-input')?.edits).toBeUndefined()
+    expect(all((await editor())!).some((one) => one.attributes['@text'] === 'Add field')).toBe(false)
+    // Person: its name to edit, its own fields to require or remove, Note's locked
+    expect((await run(rows[4]!.attributes['@click'])).ok).toBe(true)
+    expect(all((await editor())!).find((one) => one.ui === 'core:ui-title-input')?.edits).toEqual({ neuron: person.id, field: '@name' })
+    expect((await groups()).map((one) => [one.id, one.locked, one.fields.map((field) => [field.key, field.required, (field.require ?? null) !== null, (field.remove ?? null) !== null])])).toEqual([
+      [person.id, false, [['email', true, true, true], ['nickname', false, false, true]]],
+      ['core:widget-note', true, [['text', false, false, false]]],
+    ])
+    // a required field is made optional; an optional one is never made required, its neurons having no value for it (DS-14.17)
+    expect((await run((await groups())[0]!.fields[0]!.require)).ok).toBe(true)
+    expect(((await core.dataset.read(person.id))?.stored['@fields'] as Record<string, unknown>)['email']).toEqual({ '@extends': 'core:string', '@max': 1000, '@label': 'Email', '@nullable': true })
+    // Add field opens the field editor over it, which adds a field to Person
+    expect((await run(buttonOf((await editor())!, 'Add field').attributes['@click'])).ok).toBe(true)
+    await core.dataset.runStep(router, { '@extends': '@set_local()', '@neuron': router, '@values': { '@preset_field_name': 'Phone' } }, new Map(), { workspace: router })
+    const field = all(await app()).find((one) => one.ui === 'core:ui-modal' && one.attributes['@title'] === 'New field')!
+    expect((await run(buttonOf(field, 'Add').attributes['@click'])).ok).toBe(true)
+    expect(Object.keys((await core.dataset.read(person.id))?.stored['@fields'] as object)).toEqual(['email', 'nickname', 'phone'])
+    expect((await run((await groups())[0]!.fields[0]!.remove)).ok).toBe(true)
+    expect(Object.keys((await core.dataset.read(person.id))?.stored['@fields'] as object)).toEqual(['nickname', 'phone'])
+    // + adds a Person to the home, shaped, and opens it
+    expect((await run(iconButtonOf(rows[4]!, 'widget').attributes['@click'])).ok).toBe(true)
+    const opened = (await core.dataset.read(router))?.values['core:data-neuron-id']?.value as string
+    expect((await core.dataset.read(opened))?.stored).toMatchObject({ '@extends': person.id, '@shaped': true })
+    const home = (await core.dataset.read(await homeOf(core)))!.stored['core:list'] as string
+    expect((await core.dataset.items(home, { limit: 1000 })).items.map((one) => one.id)).toContain(opened)
+  })
+})

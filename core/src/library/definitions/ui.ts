@@ -9,6 +9,118 @@ import type { JsonObject, StoredNeuron } from '../../neurons/format.js'
 
 /** The core UI's own pictures (DS-23.58). */
 /** DS-23.58: the emojis, the icons of widgets, each in its category, which an icon selector searches by (DS-23.67). */
+/** DS-28.7: the kinds of field a person adds, each a button of the field editor. */
+export const FIELD_KINDS: readonly (readonly [string, string])[] = [
+  ['text', 'Text'],
+  ['long_text', 'Long text'],
+  ['number', 'Number'],
+  ['yes_no', 'Yes / no'],
+  ['date', 'Date'],
+  ['relation', 'Relation to'],
+  ['list', 'List'],
+]
+
+/** A small label above what it names, as a form's fields have (DS-26.21). */
+export const smallLabel = (text: string): JsonObject => ({ 'core:ui-text': { '@text': text, '@font_size': 0.75, '@font_weight': 'bold' } })
+
+/**
+ * DS-28.7: the field editor, a modal over the workspace, of the local fields of the neuron whose UI holds it: the name
+ * of the field, in focus; its kind; for a relation or a list, the ready-made kind it names, or anything; where it has
+ * them, whether it is required, and then its value; Cancel and Add, which run `close` and `add` of that neuron.
+ */
+export function fieldEditor(
+  locals: { readonly hidden: string; readonly name: string; readonly kind: string; readonly target: string; readonly invalid: string; readonly required?: string; readonly value?: string },
+  events: { readonly close: string; readonly add: string },
+): JsonObject {
+  const { required, value } = locals
+  return {
+    '@x': 0,
+    '@y': 0,
+    '@x_size': 0,
+    '@y_size': 0,
+    '@hidden': `\${${locals.hidden}}`,
+    'core:ui-modal': {
+      '@title': 'New field',
+      '@close': { '@extends': events.close },
+      // its name, the modal's title, open to write in (DS-23.63)
+      name: {
+        '@extends': 'core:ui-title-input',
+        '@neuron': '${core:neuron-id()}',
+        '@field': locals.name,
+        '@placeholder': 'Field name',
+        '@open': `\${${locals.hidden}.core:not()}`,
+        '@invalid': `\${${locals.invalid}}`,
+        '@enter': { '@extends': events.add },
+      },
+      body: {
+        '@extends': 'core:ui-grid',
+        '@order': 1,
+        '@x_slots': 1,
+        '@y_slots': 0,
+        '@gap': 1,
+        '@children': {
+          kind: {
+            '@order': 1,
+            'core:ui-choice': { '@value': `\${${locals.kind}}`, '@options': FIELD_KINDS.map(([kind]) => kind), '@labels': FIELD_KINDS.map(([, label]) => label), '@buttons': true },
+          },
+          // DS-28.7: what a relation names, or a list holds: a ready-made kind (DS-28.9), or anything
+          target: {
+            '@order': 2,
+            '@hidden': `\${${locals.kind}.core:field-takes-target().core:not()}`,
+            '@x_slots': 1,
+            '@y_slots': 0,
+            '@gap': 0.5,
+            '@children': {
+              label: smallLabel('Of'),
+              kinds: { '@order': 1, 'core:ui-choice': { '@value': `\${${locals.target}}`, '@kinds_of': 'core:widget-preset', '@placeholder': 'Anything', '@buttons': true } },
+            },
+          },
+          ...(required === undefined || value === undefined
+            ? {}
+            : {
+                required: {
+                  '@order': 3,
+                  '@hidden': `\${${locals.kind}.core:field-takes-value().core:not()}`,
+                  'core:ui-checkbox': { '@value': `\${${required}}`, '@placeholder': 'Required' },
+                },
+                // DS-28.7: a required field has its value from the start
+                value: {
+                  '@order': 4,
+                  '@hidden': `\${${required}.core:not()}`,
+                  '@x_slots': 1,
+                  '@y_slots': 0,
+                  '@gap': 0.5,
+                  '@children': {
+                    label: smallLabel('Value'),
+                    input: {
+                      '@order': 1,
+                      'core:ui-value-input': {
+                        '@value': `\${${value}}`,
+                        '@kind': `\${${locals.kind}}`,
+                        '@neuron': '${core:neuron-id()}',
+                        '@field': value,
+                        '@implements': `\${${locals.target}}`,
+                        '@invalid': `\${${locals.invalid}}`,
+                        '@placeholder': 'Its value',
+                      },
+                    },
+                  },
+                },
+              }),
+          actions: {
+            '@order': 5,
+            'core:ui-flex': {
+              '@align': 'end',
+              cancel: { '@extends': 'core:ui-button', '@text': 'Cancel', '@click': { '@extends': events.close } },
+              add: { '@extends': 'core:ui-button', '@order': 1, '@severity': 'info', '@text': 'Add', '@click': { '@extends': events.add } },
+            },
+          },
+        },
+      },
+    },
+  }
+}
+
 export const EMOJI_ICONS: readonly (readonly [string, string])[] = [
   ['widget', 'widgets'],
   ['note', 'widgets'],
@@ -137,7 +249,7 @@ export const uiDefinitions: readonly StoredNeuron[] = [
     '@text': '',
     // DS-23.57: the core reads the field into @text; @placeholder shows while it is empty, by default the name of its definition
     '@fields': {
-      '@neuron': nullable('core:data-neuron-id'),
+      '@neuron': nullable('core:neuron-id'),
       '@field': { '@extends': 'core:string', '@max': 100, '@default': '@name' },
       '@placeholder': nullable('core:string'),
       // shown as it is, never edited
@@ -314,6 +426,13 @@ export const uiDefinitions: readonly StoredNeuron[] = [
     '@fields': { '@neuron': nullable('core:neuron-id'), '@parents': nullable('core:primitive'), '@groups': nullable('core:primitive') },
   },
   {
+    // DS-23.77: a preset's fields by definition, which the core sets, with the steps that change its own
+    _id: 'core:ui-definition-fields',
+    '@extends': 'core:ui',
+    '@description': 'The fields a definition gives its neurons, by the definition that declares each.',
+    '@fields': { '@definition': nullable('core:def-id'), '@parents': nullable('core:primitive'), '@groups': nullable('core:primitive') },
+  },
+  {
     // DS-23.73: the value of a field of a kind, to give: an input of that kind, or a neuron to pick of a definition
     _id: 'core:ui-value-input',
     '@extends': 'core:ui-input',
@@ -361,6 +480,29 @@ export const uiDefinitions: readonly StoredNeuron[] = [
     '@extends': 'core:ui-input',
     '@description': 'Text that names neurons, each a link, to write in.',
     '@fields': { '@parts': nullable('core:primitive'), '@mention': nullable('core:primitive'), '@neuron_fields': nullable('core:primitive') },
+  },
+  {
+    // DS-23.78: a markdown text to write in (§30), drawn as it reads; a neuron text, so the core sets its marks and the
+    // neurons a mark may name as it does for one (DS-23.65)
+    _id: 'core:ui-markdown',
+    '@extends': 'core:ui-neuron-text',
+    '@description': 'A markdown text to write in, drawn as it reads.',
+    // DS-23.78: how it is shown on this device, which the core reads from the widget it edits (DS-30.11), and the
+    // events that change it: line numbers on or off, the size a step smaller or larger, a line folded or opened
+    '@fields': {
+      // DS-30.13: a text kept in sections, the list that holds them, and the event that saves it, given `text`
+      '@sections': nullable('core:data-neuron-id'),
+      '@save': nullable('core:event'),
+      '@fold_key': nullable('core:string', { '@max': 300 }),
+      '@line_numbers': flag(),
+      '@size': { '@extends': 'core:number', '@min': 0.75, '@max': 2, '@default': 1 },
+      '@folds': nullable('core:primitive'),
+      '@toggle_line_numbers': nullable('core:primitive'),
+      '@smaller': nullable('core:primitive'),
+      '@larger': nullable('core:primitive'),
+      '@fold': nullable('core:primitive'),
+      '@unfold': nullable('core:primitive'),
+    },
   },
   { _id: 'core:ui-checkbox', '@extends': 'core:ui-input', '@description': 'A box to check.' },
   { _id: 'core:ui-form', '@extends': 'core:ui', '@description': 'The fields of a neuron, to edit.' },

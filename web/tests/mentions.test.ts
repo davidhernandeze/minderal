@@ -31,7 +31,9 @@ describe('dataset.md DS-23.65, DS-24.31: writing a mark', () => {
     const core = await createDataset({ home: `minderal-app-test-${crypto.randomUUID()}` })
     cores.push(core)
     const person = await core.dataset.create('core:widget-note', { '@name': 'David' })
-    const note = await core.dataset.create('core:widget-note', { '@name': 'Plans' })
+    // a widget whose text is a neuron string, which a neuron text writes; a note's is markdown, which its editor writes
+    const story = (await core.dataset.create('core:widget', { '@name': 'Story', '@fields': { text: { '@extends': 'core:neuron-string', '@nullable': true } } }, { as: 'definition' })).id
+    const note = await core.dataset.create(story, { '@name': 'Plans' })
     await core.ui.app({ width: 80, height: 40 })
     const workspace = (await core.ui.panes()).workspace!
     await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': note.id })
