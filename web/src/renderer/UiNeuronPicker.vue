@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import type { Element } from '@minderal/core'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, toRef, watch } from 'vue'
 import { useRenderer } from './context'
 import Emoji from './Emoji.vue'
-import ElementView from './ElementView.vue'
-import { runsStep, useRuns } from './runs'
-import UiGlyph from './UiGlyph.vue'
+import PickerChoices from './PickerChoices.vue'
+import { useFieldSave } from './useFieldSave'
 
 /**
  * A neuron picker (dataset.md DS-23.62): the neuron a field names, by its icon and name, which a click opens, × empties;
- * or its placeholder while it names none. Choose… shows the searchable list of the neurons it may name, as + New shows
- * the widget selector: a click on one sets the field at once, and the list closes; Dismiss closes it. Beside it, + and
- * the widget icon make a new empty widget, which the field then names, where the core says one fits (`@new`).
+ * and a searchable dropdown: a box to write in, which shows the neurons it may name, narrowed as a person writes, each
+ * a row to choose, that sets the field, or with `@adds` adds it to the list the field names. Where a name alone makes
+ * one (`@create`), its last option is Create, which makes one of that name and chooses it. A required one that is
+ * empty is marked red (`@invalid`).
  */
 const props = defineProps<{ element: Element }>()
 const { core, openNeuron } = useRenderer()
@@ -27,54 +27,90 @@ const target = computed<Target | undefined>(() => {
   if (typeof id !== 'string') return undefined
   return { id, name: typeof name === 'string' ? name : id, icon: typeof icon === 'string' ? icon : undefined }
 })
-const placeholder = computed(() => (typeof props.element.attributes['@placeholder'] === 'string' ? props.element.attributes['@placeholder'] : ''))
+const placeholder = computed(() => (typeof props.element.attributes['@placeholder'] === 'string' ? props.element.attributes['@placeholder'] : 'Search…'))
+const adds = computed(() => props.element.attributes['@adds'] === true)
+const creates = computed(() => (typeof props.element.attributes['@create'] === 'string' ? props.element.attributes['@create'] : undefined))
+const invalid = computed(() => props.element.attributes['@invalid'] === true && target.value === undefined)
 const editable = computed(() => props.element.edits !== undefined)
 const choices = computed(() => props.element.children[0])
-const runs = useRuns()
-const made = computed(() => props.element.attributes['@new'] ?? null)
-const canMake = computed(() => editable.value && runs !== undefined && runsStep(made.value))
-function make(): void {
-  open.value = false
-  void runs?.run(made.value)
-}
+const { save } = useFieldSave(toRef(props, 'element'))
 const open = ref(false)
-// a choice sets the field: the list closes when what it names changes
+const text = ref('')
+const root = ref<HTMLElement>()
+
+function close(): void {
+  open.value = false
+  text.value = ''
+}
+// a choice sets the field: the dropdown closes when what it names changes
 watch(
   () => target.value?.id,
-  () => {
-    open.value = false
-  },
+  () => close(),
 )
+// a click outside it closes it
+function outside(event: PointerEvent): void {
+  if (open.value && !root.value?.contains(event.target as Node)) close()
+}
+window.addEventListener('pointerdown', outside)
+onBeforeUnmount(() => window.removeEventListener('pointerdown', outside))
+/** A row chosen: its own click sets or adds it; then the dropdown closes. */
+function chosen(): void {
+  setTimeout(close, 0)
+}
+
+/** Create: a neuron of what it picks, named as written, then chosen as a row is. */
+async function create(): Promise<void> {
+  const definition = creates.value
+  const edits = props.element.edits
+  const name = text.value.trim()
+  if (definition === undefined || edits === undefined || name === '') return
+  const made = await core.dataset.create(definition, { '@name': name })
+  if (adds.value) await core.dataset.runStep(edits.neuron, { '@extends': '@add_item()', '@field': edits.field, '@item': made.id })
+  else await save(made.id)
+  close()
+}
 
 async function clear(): Promise<void> {
-  const edits = props.element.edits
-  if (edits === undefined) return
-  await core.dataset.runStep(edits.neuron, { '@extends': '@set()', '@values': { [edits.field]: null } })
+  await save(null)
 }
 </script>
 
 <template>
-  <div class="picker">
-    <div class="line">
-      <button v-if="target" type="button" class="target" :title="target.name || target.icon" @click="openNeuron(target.id)">
+  <div ref="root" class="picker" :class="{ invalid }">
+    <div v-if="target" class="line">
+      <button type="button" class="target" :title="target.name || target.icon" @click="openNeuron(target.id)">
         <Emoji :name="target.icon" /><span v-if="target.name !== ''" class="name">{{ target.name }}</span>
       </button>
-      <span v-else class="empty">{{ placeholder }}</span>
-      <button v-if="target && editable" type="button" class="quiet" :aria-label="`Empty ${placeholder}`" title="Empty" @click="clear">×</button>
-      <button v-if="editable && choices" type="button" class="quiet choose" @click="open = !open">{{ open ? 'Dismiss' : 'Choose…' }}</button>
-      <button v-if="canMake" type="button" class="icon-button new" aria-label="New widget" title="New widget" @click="make"><span class="text">+</span><UiGlyph name="widget" /></button>
+      <button v-if="editable && !adds" type="button" class="quiet" :aria-label="`Empty ${placeholder}`" title="Empty" @click="clear">×</button>
     </div>
-    <div v-if="open && choices" class="choices">
-      <ElementView :element="choices" />
+    <div v-if="editable && choices" class="dropdown">
+      <input
+        v-model="text"
+        class="search"
+        type="search"
+        role="combobox"
+        :aria-expanded="open"
+        :placeholder="target ? 'Change…' : placeholder"
+        :aria-label="element.label ?? placeholder"
+        @focus="open = true"
+        @keydown.esc.prevent="close"
+        @keydown.enter.prevent="creates && text.trim() !== '' ? create() : undefined"
+      />
+      <ul v-if="open" class="options" role="listbox" @click="chosen">
+        <PickerChoices :element="choices" :text="text" />
+        <li v-if="creates && text.trim() !== ''" class="create" role="option" @click.stop="create">Create “{{ text.trim() }}”</li>
+      </ul>
     </div>
+    <span v-else-if="!target" class="empty">{{ placeholder }}</span>
   </div>
 </template>
 
 <style scoped>
 .picker {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.375rem;
   min-width: 0;
 }
 .line {
@@ -117,7 +153,52 @@ async function clear(): Promise<void> {
 .quiet:hover {
   color: var(--text, inherit);
 }
-.choose {
-  margin-left: auto;
+.dropdown {
+  position: relative;
+}
+/* a box that shows where it is, as an input's */
+.search {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  outline: none;
+}
+.search:focus {
+  border-color: var(--accent);
+}
+.invalid .search {
+  border-color: var(--danger, #c0392b);
+  box-shadow: 0 0 0 1px var(--danger, #c0392b);
+}
+.options {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  right: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.12);
+}
+.create {
+  padding: 0.375rem 0.625rem;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+  border-top: 1px solid var(--border);
+}
+.create:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 </style>

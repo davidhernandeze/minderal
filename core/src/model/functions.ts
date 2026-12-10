@@ -571,19 +571,46 @@ export class Runner {
           if (key === '' || !isMemberName(key)) throw new Failed([refusal('not_valid', 'DS-24.30', ['@name'], { type: 'core:member-name', name })], label)
           const thing = await reading.neuron(neuron._id)
           if (thing?.judged.fields.has(key) === true) throw new Failed([refusal('not_valid', 'DS-24.30', ['@name'], { reason: 'a field of that name', key })], label)
+          const holds = (await string('@target')) ?? 'core:neuron'
           const kinds: Record<string, JsonObject> = {
             text: { '@extends': 'core:string', '@max': 1000 },
             long_text: { '@extends': 'core:string', '@max': 10000, '@multiline': true },
             number: { '@extends': 'core:number' },
             yes_no: { '@extends': 'core:boolean' },
             date: { '@extends': 'core:date' },
-            link: { '@extends': 'core:neuron' },
-            widget: { '@extends': 'core:widget' },
+            relation: { '@extends': holds },
+            list: { '@extends': 'core:list', '@items_extend': holds },
           }
-          const kind = kinds[(await string('@kind')) ?? 'text'] ?? kinds['text']!
+          const kindName = (await string('@kind')) ?? 'text'
+          const kind = kinds[kindName] ?? kinds['text']!
+          // a required field has its value at once; a list is never required, it starts empty
+          const required = kindName !== 'list' && (await param('@required'))?.kind === 'value' && ((await param('@required')) as { value: Json }).value === true
+          const given = await param('@value')
+          let value: Json = given === null ? null : given.kind === 'neuron' ? given.id : given.value
+          if (required && kindName === 'yes_no' && value === null) value = false
+          if (required && (value === null || value === '')) throw new Failed([refusal('required', 'DS-24.30', ['@value'], { field: key })], label)
           const own = isObject(neuron['@fields']) ? (neuron['@fields'] as JsonObject) : {}
-          const declaration: JsonObject = { ...kind, '@nullable': true, ...(name !== key ? { '@label': name } : {}) }
-          return ref(await this.writer.update(neuron._id, neuron._rev, { '@fields': { ...own, [key]: declaration } }))
+          const declaration: JsonObject = { ...kind, ...(required ? {} : { '@nullable': true }), ...(name !== key ? { '@label': name } : {}) }
+          return ref(await this.writer.update(neuron._id, neuron._rev, { '@fields': { ...own, [key]: declaration }, ...(required ? { [key]: value } : {}) }))
+        }
+        case 'core:function-add-item': {
+          // DS-24.33: the list the field names, made the first time of what the field's list holds, then the item in it
+          const neuron = await this.stored(neuronId(target), label)
+          const field = (await string('@field')) as string
+          const item = (await string('@item')) as string
+          const declared = (await reading.neuron(neuron._id))?.judged.fields.get(field)
+          const types = declared === undefined ? undefined : chainOf(reading.snapshot, declared.type)
+          if (declared?.kind !== 'relation' || types === undefined || !types.ok || !types.chain.includes('core:list')) {
+            throw new Failed([refusal('not_valid', 'DS-24.33', ['@field'], { reason: 'no field that names a list', field })], label)
+          }
+          let list = typeof neuron[field] === 'string' ? (neuron[field] as string) : undefined
+          if (list === undefined) {
+            const holds = declared.declaration['@items_extend']
+            list = (await this.writer.create('core:list', typeof holds === 'string' ? { '@items_extend': holds } : {})).id
+            const now = await this.stored(neuron._id, label)
+            await this.writer.update(now._id, now._rev, { [field]: list })
+          }
+          return ref(await this.writer.create('core:list-entry', { '@parent': list, '@item': item }, { place: 'last' }))
         }
         case 'core:function-mention': {
           // DS-24.31: the mark put at its place in a neuron string of the neuron, which names a data neuron there is
@@ -1111,6 +1138,7 @@ export class Runner {
 /** The core functions with code, by id (DS-24.12). */
 const CORE = new Set([
   'core:function-add-field',
+  'core:function-add-item',
   'core:function-mention',
   'core:function-set-new',
   'core:function-set',

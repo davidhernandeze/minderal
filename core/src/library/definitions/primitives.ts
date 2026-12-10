@@ -61,6 +61,10 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   // DS-16.12: whether a list holds nothing
   { _id: 'core:empty', '@extends': 'core:boolean' },
   { _id: 'core:not', '@extends': 'core:boolean' },
+  // DS-24.30: what a field a person adds is: a value of a kind, a relation to a neuron, or a list of them
+  { _id: 'core:field-kind', '@extends': 'core:string', '@max': 20, '@options': ['text', 'long_text', 'number', 'yes_no', 'date', 'relation', 'list'] },
+  { _id: 'core:field-takes-target', '@extends': 'core:boolean' },
+  { _id: 'core:field-takes-value', '@extends': 'core:boolean' },
   {
     _id: 'core:decimal',
     '@extends': 'core:primitive',

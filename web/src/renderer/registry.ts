@@ -28,6 +28,7 @@ export const SUPPORTED = [
   'core:ui-input',
   'core:ui-icon-button',
   'core:ui-flex',
+  'core:ui-value-input',
   'core:ui-text-button',
   'core:ui-danger-button',
   'core:ui-button',

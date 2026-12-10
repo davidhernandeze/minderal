@@ -236,8 +236,8 @@ describe('dataset.md DS-23.31, DS-29.15, DS-29.16: the app, its panes and their 
     // each tab is named by what its workspace shows; the one shown is marked
     const list = await addWidget(core, await homeOf(core), 'core:widget-folder')
     await core.dataset.runStep(tabs[1]!.workspace, { '@extends': '@navigate()', '@router': tabs[1]!.workspace, '@neuron': list })
-    expect((await bars(core))[0]!.map((tab) => [tab.name, tab.selected])).toEqual([['mind.', false], ['Folder', true]])
-    expect((await titleOf(core))?.attributes['@placeholder']).toBe('Folder')
+    expect((await bars(core))[0]!.map((tab) => [tab.name, tab.selected])).toEqual([['mind.', false], ['Unnamed', true]])
+    expect((await titleOf(core))?.attributes['@placeholder']).toBe('Unnamed')
     // choosing a tab is setting the workspace its pane shows
     await run({ '@extends': '@set_local()', '@neuron': pane, '@values': { 'core:workspace-id': first.workspace } })
     expect((await bars(core))[0]!.map((tab) => tab.selected)).toEqual([true, false])
@@ -452,12 +452,12 @@ describe('dataset.md DS-16.22, DS-23.57, DS-29.9: the title follows the router',
       expect(shown?.edits).toEqual({ neuron: made.id, field: '@name' })
       return shown?.attributes['@placeholder']
     }
-    expect(await show('core:widget-folder')).toBe('Folder')
-    expect(await show('core:widget-checklist')).toBe('Checklist')
-    expect(await show('core:widget')).toBe('Widget')
-    // a definition with no name of its own: the nearest that has one
+    // DS-28.1: a widget with no name reads "Unnamed", whatever its kind, the dataset's own too
+    expect(await show('core:widget-folder')).toBe('Unnamed')
+    expect(await show('core:widget-checklist')).toBe('Unnamed')
+    expect(await show('core:widget')).toBe('Unnamed')
     const own = await core.dataset.create('core:widget-folder', { '@fields': { aisle: { '@extends': 'core:string', '@nullable': true } } }, definition)
-    expect(await show(own.id)).toBe('Folder')
+    expect(await show(own.id)).toBe('Unnamed')
     // a neuron that is no widget has no title
     expect(await show('core:neuron')).toBeNull()
   })
@@ -492,16 +492,16 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     expect((await crumbsOf(core))?.map((one) => (one as { icon?: string }).icon)).toEqual(['brain', 'folder'])
     expect(await panel()).toEqual([2, 'fill'])
     await go(plain)
-    // a neuron with no name goes by the name of its kind (DS-16.11)
-    expect(await names(core)).toEqual(['mind.', 'Groceries', 'Note'])
+    // a widget with no name reads "Unnamed" (DS-28.1)
+    expect(await names(core)).toEqual(['mind.', 'Groceries', 'Unnamed'])
     // the router keeps the neurons after the default, with what each was called
     expect((await core.dataset.read(router))?.values['core:breadcrumb']?.value).toEqual([
       { id: groceries, name: 'Groceries' },
-      { id: plain, name: 'Note' },
+      { id: plain, name: 'Unnamed' },
     ])
     // what a crumb shows is what its neuron is called now
     await core.dataset.update(groceries, (await core.dataset.read(groceries))!.rev, { '@name': 'Shopping' })
-    expect(await names(core)).toEqual(['mind.', 'Shopping', 'Note'])
+    expect(await names(core)).toEqual(['mind.', 'Shopping', 'Unnamed'])
   })
 
   it('going to a neuron it holds cuts it there; the default, or null, clears it; it follows where a person went, not relations', async () => {
@@ -541,17 +541,17 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     const note = await addWidget(core, inner, 'core:widget-note')
     await core.dataset.update(outer, (await core.dataset.read(outer))!.rev, { '@name': 'Outer' })
     // through the lists that hold each widget, and the widget lists that hold those lists
-    expect(await trace(note)).toEqual(['mind.', 'Outer', 'Folder', 'Note'])
+    expect(await trace(note)).toEqual(['mind.', 'Outer', 'Unnamed', 'Unnamed'])
     // a checklist holds its tasks by a relation to its own list
     const checklist = await addWidget(core, home, 'core:widget-checklist')
     expect((await core.dataset.runStep(checklist, { '@extends': 'add_task()' })).ok).toBe(true)
     const tasks = (await core.dataset.read(checklist))?.stored.tasks as string
     const entry = (await core.dataset.children(tasks, {})).items[0]!.id
     const task = (await core.dataset.read(entry))?.stored['@item'] as string
-    expect(await trace(task)).toEqual(['mind.', 'Checklist', 'Task'])
+    expect(await trace(task)).toEqual(['mind.', 'Unnamed', 'Unnamed'])
     // held by nothing that leads to the default: the default and the neuron
     const loose = (await core.dataset.create('core:widget-note', {})).id
-    expect(await trace(loose)).toEqual(['mind.', 'Note'])
+    expect(await trace(loose)).toEqual(['mind.', 'Unnamed'])
     // what the breadcrumb holds already is cut, as any navigation does (DS-29.10)
     await go(null)
     await go(outer)

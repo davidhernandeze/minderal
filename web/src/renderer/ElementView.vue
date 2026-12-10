@@ -11,6 +11,7 @@ import './renderer.css'
 import UiButton from './UiButton.vue'
 import UiIconButton from './UiIconButton.vue'
 import UiFlex from './UiFlex.vue'
+import UiValueInput from './UiValueInput.vue'
 import UiIconSelector from './UiIconSelector.vue'
 import UiContent from './UiContent.vue'
 import UiFlag from './UiFlag.vue'
@@ -87,6 +88,8 @@ const component = computed(() => {
       return UiGraph
     case 'core:ui-neuron-picker':
       return UiNeuronPicker
+    case 'core:ui-value-input':
+      return UiValueInput
     case 'core:ui-number-input':
     case 'core:ui-date-input':
     case 'core:ui-choice':

@@ -51,8 +51,9 @@ export function useRenderer(): Renderer {
 }
 
 /**
- * Asks for a part again when a neuron it read changes (core-ui.md UI-4.4), at most once a frame. The
- * caller keeps its UI state, such as the page it shows, across each ask.
+ * Asks for a part again when a neuron it read changes (core-ui.md UI-4.4), at most once every 16 ms, whether or not the
+ * page is being painted: a window in the background, or a frame off screen, keeps up too. The caller keeps its UI
+ * state, such as the page it shows, across each ask.
  */
 export function useWatchedReads(core: Core, refresh: () => void): (reads: Reads) => void {
   let stop: (() => void) | undefined
@@ -60,10 +61,10 @@ export function useWatchedReads(core: Core, refresh: () => void): (reads: Reads)
   const schedule = (): void => {
     if (pending) return
     pending = true
-    requestAnimationFrame(() => {
+    setTimeout(() => {
       pending = false
       refresh()
-    })
+    }, 16)
   }
   onScopeDispose(() => stop?.())
   return (reads) => {

@@ -253,42 +253,109 @@ const responsive = (dictionary: JsonObject): JsonObject => ({ '@extends': 'core:
  * padding, filling the rest and scrolling down unless `@scroll_y` is false. From `md` the aside stands beside the
  * content, a third of the width, and below it under `md`.
  */
-/** DS-28.7: the kinds of field a person adds to a widget, each a button of the field + Field adds. */
+/** DS-28.7: the kinds of field a person adds to a widget, each a button of the field editor. */
 const FIELD_KINDS: readonly (readonly [string, string])[] = [
   ['text', 'Text'],
   ['long_text', 'Long text'],
   ['number', 'Number'],
   ['yes_no', 'Yes / no'],
   ['date', 'Date'],
-  ['link', 'Link'],
-  ['widget', 'Widget'],
+  ['relation', 'Relation to'],
+  ['list', 'List'],
 ]
 
+/** A small label above what it names, as a form's fields have (DS-26.21). */
+const smallLabel = (text: string): JsonObject => ({ 'core:ui-text': { '@text': text, '@font_size': 0.75, '@font_weight': 'bold' } })
+
 /**
- * DS-28.7: + Field, an action of every widget, and the field it adds while it is being added: the last cell of the form,
- * shaped as a field is, its label the name to write, open to write in, and below it a button for each kind, which adds
- * the field, and one that cancels.
+ * DS-28.7: Add field, below a widget's content, and the field editor it opens over the widget's workspace: the name of
+ * the field, in focus; its kind; for a relation or a list, the ready-made kind it names, or anything; whether it is
+ * required, and then its value; Cancel and Add.
  */
 const addField = {
-  action: { '@extends': 'core:ui-icon-button', '@text': '+', '@label': 'Add a field', '@click': { '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@field_form_hidden': false } } },
-  draft: (order: number): JsonObject => ({
-    '@order': order,
+  button: { '@height': 2.5, '@align_x': 'start', '@align_y': 'center', 'core:ui-text-button': { '@text': 'Add field', '@click': { '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@field_form_hidden': false } } } } as JsonObject,
+  cell: {
+    '@x': 0,
+    '@y': 0,
+    '@x_size': 0,
+    '@y_size': 0,
     '@hidden': '${@field_form_hidden}',
-    '@x_slots': 1,
-    '@y_slots': 0,
-    '@gap': 0.25,
-    '@children': {
-      label: { 'core:ui-title-input': { '@neuron': '${core:neuron-id()}', '@field': '@new_field_name', '@placeholder': 'New field', '@font_size': 0.75, '@font_weight': 'normal', '@open': true } },
-      kinds: {
+    'core:ui-modal': {
+      '@title': 'New field',
+      '@close': { '@extends': 'close_field_form()' },
+      // its name, the modal's title, open to write in (DS-23.63)
+      name: {
+        '@extends': 'core:ui-title-input',
+        '@neuron': '${core:neuron-id()}',
+        '@field': '@new_field_name',
+        '@placeholder': 'Field name',
+        '@open': '${@field_form_hidden.core:not()}',
+        '@invalid': '${@new_field_invalid}',
+        '@enter': { '@extends': 'add_field()' },
+      },
+      body: {
+        '@extends': 'core:ui-grid',
         '@order': 1,
-        // on as many lines as they need
-        'core:ui-row-fluid': {
-          ...Object.fromEntries(FIELD_KINDS.map(([kind, text], index) => [kind, { '@extends': 'core:ui-button', '@order': index, '@text': text, '@click': { '@extends': 'add_field()', kind } }])),
-          cancel: { '@extends': 'core:ui-button', '@order': FIELD_KINDS.length, '@text': '×', '@click': { '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@field_form_hidden': true, '@new_field_name': null } } },
+        '@x_slots': 1,
+        '@y_slots': 0,
+        '@gap': 1,
+        '@children': {
+        kind: {
+          '@order': 1,
+          'core:ui-choice': { '@value': '${@new_field_kind}', '@options': FIELD_KINDS.map(([kind]) => kind), '@labels': FIELD_KINDS.map(([, label]) => label), '@buttons': true },
+        },
+        // DS-28.7: what a relation names, or a list holds: a ready-made kind (DS-28.9), or anything
+        target: {
+          '@order': 2,
+          '@hidden': '${@new_field_kind.core:field-takes-target().core:not()}',
+          '@x_slots': 1,
+          '@y_slots': 0,
+          '@gap': 0.5,
+          '@children': {
+            label: smallLabel('Of'),
+            kinds: { '@order': 1, 'core:ui-choice': { '@value': '${@new_field_target}', '@kinds_of': 'core:widget-preset', '@placeholder': 'Anything', '@buttons': true } },
+          },
+        },
+        required: {
+          '@order': 3,
+          '@hidden': '${@new_field_kind.core:field-takes-value().core:not()}',
+          'core:ui-checkbox': { '@value': '${@new_field_required}', '@placeholder': 'Required' },
+        },
+        // DS-28.7: a required field has its value from the start
+        value: {
+          '@order': 4,
+          '@hidden': '${@new_field_required.core:not()}',
+          '@x_slots': 1,
+          '@y_slots': 0,
+          '@gap': 0.5,
+          '@children': {
+            label: smallLabel('Value'),
+            input: {
+              '@order': 1,
+              'core:ui-value-input': {
+                '@value': '${@new_field_value}',
+                '@kind': '${@new_field_kind}',
+                '@neuron': '${core:neuron-id()}',
+                '@field': '@new_field_value',
+                '@implements': '${@new_field_target}',
+                '@invalid': '${@new_field_invalid}',
+                '@placeholder': 'Its value',
+              },
+            },
+          },
+        },
+        actions: {
+          '@order': 5,
+          'core:ui-flex': {
+            '@align': 'end',
+            cancel: { '@extends': 'core:ui-button', '@text': 'Cancel', '@click': { '@extends': 'close_field_form()' } },
+            add: { '@extends': 'core:ui-button', '@order': 1, '@severity': 'info', '@text': 'Add', '@click': { '@extends': 'add_field()' } },
+          },
+        },
         },
       },
     },
-  }),
+  } as JsonObject,
 }
 
 /**
@@ -369,8 +436,9 @@ const viewCode: Code = (_set, all) => {
 
 /** DS-26.19: a widget, as a view (DS-26.22) of its own: its icon opens the icon selector, its name is edited in place. */
 const widgetCode: Code = (_set, all) => {
-  // + Field, unless it is turned off, as a list turns it off (DS-28.7)
-  const actions = [...array(all.get('@actions')), ...(all.get('@add_field') === false ? [] : [addField.action as unknown as Json])]
+  // Add field below its content, and the field editor it opens, unless it is turned off, as a list turns it off (DS-28.7)
+  const adds = all.get('@add_field') !== false
+  const actions = array(all.get('@actions'))
   // the form of its editable fields, by default (DS-26.21); a content of its own, with the fields a person added to the
   // widget below it (DS-28.7)
   const given = all.get('@content') ?? null
@@ -382,15 +450,17 @@ const widgetCode: Code = (_set, all) => {
       : form
         ? given
         : { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': { own: { own: given }, added: { '@order': 1, added: { '@extends': 'core:define-ui-widget-form', own_only: true } } } }
+  // DS-28.7: Add field below the fields, last
+  const shown: Json = adds ? { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': { fields: { fields: content }, add_field: { '@order': 1, ...addField.button } } } : content
   return viewLayout({
     // DS-28.10: a click on its icon opens the icon selector
     icon: { 'core:ui-icon': { '@icon': '${@icon}', '@text': 'Change icon', '@click': iconSelector.open } },
     title: isObject(all.get('@title')) ? (all.get('@title') as Json) : { '@extends': 'core:ui-title-input', '@neuron': '${core:neuron-id()}' },
     actions,
-    content,
+    content: shown,
     aside: all.get('@aside') ?? null,
     scroll: all.get('@scroll_y') !== false,
-    fixed: { icons: iconSelector.cell },
+    fixed: { icons: iconSelector.cell, ...(adds ? { fields: addField.cell } : {}) },
   })
 }
 
@@ -409,7 +479,7 @@ export function fieldLabel(field: Field): string {
 function fieldCell(field: Field, order: number, context: DefinerContext): JsonObject | undefined {
   const content = fieldElement(field, context.snapshot)
   if (content === undefined) return undefined
-  // a box to check names itself beside it; any other field has its label above it, small and muted
+  // a box to check names itself beside it; any other field has its label above it, small and bold
   if (Object.hasOwn(content, 'core:ui-checkbox')) return { '@order': order, ...content }
   return {
     '@order': order,
@@ -417,7 +487,7 @@ function fieldCell(field: Field, order: number, context: DefinerContext): JsonOb
     '@y_slots': 0,
     '@gap': 0.25,
     '@children': {
-      label: { 'core:ui-text': { '@text': fieldLabel(field), '@font_size': 0.75, '@color': '@neutral' } },
+      label: { 'core:ui-text': { '@text': fieldLabel(field), '@font_size': 0.75, '@font_weight': 'bold' } },
       field: { '@order': 1, ...content },
     },
   }
@@ -434,16 +504,26 @@ export function fieldElement(field: Field, snapshot: Snapshot): JsonObject | und
   const chain = chainOfType.ok ? chainOfType.chain : []
   if (field.kind === 'relation') {
     const picker = { 'core:ui-neuron-picker': { '@neuron': '${core:neuron-id()}', '@field': field.name, '@implements': field.type } }
-    // a list: its items, nested, each a row of its icon and name that opens it, as a widget list shows its own (DS-28.5)
+    // a list: its items, nested, each a row of its icon and name that opens it, as a folder shows its own (DS-28.5);
+    // below them, a picker of what it holds, which adds one, the list made the first time (DS-24.33)
     if (chain.includes('core:list')) {
+      const holds = field.declaration['@items_extend']
       return {
-        'core:ui-grid-list': {
-          '@of': path,
-          'core:ui-grid-row': {
-            '@click': { '@open': '${@}' },
-            'core:ui-icon': { '@icon': '${core:icon()}', '@text': '' },
-            'core:ui-title-input': { '@order': 1, '@neuron': '${core:neuron-id()}', '@font_size': 1, '@font_weight': 'normal', '@disabled': true },
+        '@x_slots': 1,
+        '@y_slots': 0,
+        '@gap': 0.25,
+        '@children': {
+          items: {
+            'core:ui-grid-list': {
+              '@of': path,
+              'core:ui-grid-row': {
+                '@click': { '@open': '${@}' },
+                'core:ui-icon': { '@icon': '${core:icon()}', '@text': '' },
+                'core:ui-title-input': { '@order': 1, '@neuron': '${core:neuron-id()}', '@font_size': 1, '@font_weight': 'normal', '@disabled': true },
+              },
+            },
           },
+          add: { '@order': 1, 'core:ui-neuron-picker': { '@neuron': '${core:neuron-id()}', '@field': field.name, '@implements': typeof holds === 'string' ? holds : 'core:neuron', '@adds': true, '@placeholder': 'Add…' } },
         },
       }
     }
@@ -500,8 +580,6 @@ const widgetFormCode: Code = (_set, all, context) => {
     const cell = fieldCell(field, order, context)
     if (cell !== undefined) children[field.name] = cell
   }
-  // the field + Field is adding, last (DS-28.7)
-  children['new_field'] = addField.draft(order + 1)
   return { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': children }
 }
 

@@ -3304,6 +3304,8 @@ Conversions and `@self` run as §17 and §19 say.
   | `core:inline-list` | `core:count` | how many items it has |
   | `core:inline-list` | `core:empty` | whether it has none |
   | `core:boolean` | `core:not` | its opposite |
+  | `core:field-kind` | `core:field-takes-target` | whether a field of the kind names what it holds: `relation` and `list` |
+  | `core:field-kind` | `core:field-takes-value` | whether a field of the kind may be required, so given a value: all but `list` |
   | `core:list` | `core:count` | how many items it has |
   | `core:neuron` | `core:string`, `core:neuron-id` | its id |
   | `core:neuron` | `core:def-id` | the id of the definition it extends directly |
@@ -3721,12 +3723,15 @@ it out, and a core UI draws it (`core-ui.md` §4).
   `@neuron`, a nullable `core:data-neuron-id`; `@field`, the key of a field, a `core:string`, `@name` by default;
   `@placeholder`, a nullable `core:string`; `@disabled`, a `core:boolean`, `false` by default; `@open`, a
   `core:boolean`, `false` by default, open to write in as soon as it shows, also when it takes the place of another
-  title; and `@enter`, a nullable `core:event` (DS-23.24) that pressing Enter in it runs once what was written is saved. Its `@text` is the text of that field of that neuron (DS-16.10), or
+  title; `@enter`, a nullable `core:event` (DS-23.24) that pressing Enter in it runs once what was written is saved;
+  and `@invalid`, a `core:boolean`, `false` by default: a name that must be given and was not, which a core UI marks
+  with a red border while it is empty. Its `@text` is the text of that field of that neuron (DS-16.10), or
   empty when the field is null or there is no such neuron; what an element sets for it gives way. It edits that field
   as DS-23.19 says, when it is an inline field a person may edit and it is not `@disabled`; a neuron with no such field, as any but a widget
   has no `@name` (DS-28.1), shows it and edits nothing. While `@text` is empty it shows `@placeholder`,
-  which is not the field's value and is never written; with none set, it is the neuron's `core:def-name`
-  (DS-16.11), unless the field is the empty string, empty on purpose, which has none (DS-28.1), so a new folder shows "Folder" and at worst a widget shows "Widget". A core UI shows it as
+  which is not the field's value and is never written; with none set, it is "Unnamed" for the name of a widget, any
+  widget (DS-28.1), and for any other the neuron's `core:def-name` (DS-16.11), unless the field is the empty string,
+  empty on purpose, which has none (DS-28.1). A core UI shows it as
   the title, an input in its place when a person clicks it; it saves the field when the person confirms or leaves,
   setting it to `null` when emptied, and leaves it as it was when the person cancels. It takes only the width of its
   text, and a click on it that edits does not reach what holds it, such as a row that opens on a click (DS-23.24).
@@ -3753,15 +3758,25 @@ it out, and a core UI draws it (`core-ui.md` §4).
   in the dataset. A line never leaves less than a tenth of the length to either side.
 - **DS-23.60** `core:ui-text-area` extends `core:ui-input` and declares `@placeholder`, a nullable `core:string`. It is
   text of many lines that edits its field as DS-23.19 says:
-  - **How it shows.** No box around it: no border, outline, background or handle. It fills where it stands, and
-    scrolls inside itself. While the field is empty it shows `@placeholder`, which is never written.
+  - **How it shows.** A box that shows where it is, as an input's (DS-23.61), a few lines tall at least, with no
+    handle. It fills where it stands, and scrolls inside itself. While the field is empty it shows `@placeholder`,
+    which is never written.
   - **Saving.** A core UI saves the field as a person writes, a moment after they stop and when they leave it, and
     sets it to `null` when emptied.
 
 - **DS-23.61** Every `core:ui-input` declares `@placeholder`, a nullable `core:string`: what it shows while it is
   empty, never written. `core:ui-number-input` is a number to write in, `core:ui-date-input` a date to choose, and
-  `core:ui-choice` one of its `@options`, a list of strings. A core UI draws an input with no box around it, so it reads as the text it holds. A checkbox shows
-  its placeholder beside it. A core UI saves the field an input edits (DS-23.19) as a person goes:
+  `core:ui-choice` one of its `@options`, a list of strings. A core UI draws a box to write in so it shows where it
+  is: a border and a background, the border stronger in focus, and red while it is `@invalid` and empty (DS-23.73).
+  A checkbox shows its placeholder beside it.
+  - **A choice** also declares `@labels`, what each option reads as, in order; `@icons`, a `core:icon` for each, or
+    null; `@kinds_of`, a nullable `core:def-id`; and `@buttons`, a `core:boolean`, `false` by default. With `@kinds_of`,
+    the core gives as its options the ready-made kinds of that definition (DS-28.9): the definitions whose chain holds it
+    but it, by `@name`, each its id, its name as its label and its icon. A core UI draws a choice as a list to open, or
+    with `@buttons` as a row of buttons, on as many lines as they take, each its icon and label, the one chosen marked;
+    a choice with a placeholder has one more, last, its placeholder, which chooses none.
+
+  A core UI saves the field an input edits (DS-23.19) as a person goes:
   - **At once** for a check or a choice.
   - **A moment after they stop**, and when they leave the input, for what they write.
   - **Emptied**, a text is `null`.
@@ -3773,18 +3788,22 @@ it out, and a core UI draws it (`core-ui.md` §4).
     written: the core gives its edits as local, with that workspace.
 - **DS-23.62** `core:ui-neuron-picker` shows the neuron a field names, and lets a person choose it. It declares
   `@neuron`, a nullable `core:neuron-id`; `@field`, a `core:member-name`; `@implements`, a `core:def-id`, `core:neuron`
-  by default; `@placeholder`; and `@target` and `@new`, which the core sets:
+  by default; `@placeholder`; `@adds`, a `core:boolean`, `false` by default; and `@target` and `@create`, which the
+  core sets:
   - **What it names.** `@target` is the neuron that field of that neuron names, its id, its name (DS-29.10) and its
     icon (DS-23.58), or `null`. It edits that field as DS-23.19 says. The field is a relation, or an inline
-    `core:data-neuron-id`.
+    `core:data-neuron-id`, or a local field of either (§29), set with `@set_local()`.
   - **What it may name.** Its one child, `choices`, is a searchable `core:ui-grid-list` of the neurons that implement
-    `@implements`. Each row shows a neuron's icon and name, and a click on it sets the field to it with `@set()`.
-  - **A new one.** Where it edits the field and a new widget fits it, one whose chain holds the field's type, or an inline `core:data-neuron-id`, `@new` is the event `@set_new()` (DS-24.32) for that field,
-    `core:widget-preset` and `@values` `{ "@shaped": false }` (DS-28.9), which a person then names and shapes; else `null`.
-  - **How it shows.** A core UI shows the target by its icon and name, which a click opens, and a way to empty it, or
-    the placeholder while it names none. As a modal shows over a workspace (DS-23.63), `Choose…` shows the choices
-    until one is chosen or the person dismisses them. Beside it, while `@new` is an event, `+` and the `widget` UI icon
-    run it. It shows nothing of the neuron it names but its icon and name.
+    `@implements`. Each row shows a neuron's icon and name, and a click on it sets the field to it with `@set()`. With
+    `@adds`, the field names a list (DS-22.1): a click adds the neuron to it with `@add_item()` (DS-24.33), and the
+    picker names nothing itself.
+  - **A new one.** `@create` is `@implements` when a name alone makes a neuron of it: it is a widget, which has a
+    name, and each field of its own is nullable or has a default; else `null`.
+  - **How it shows.** A core UI shows the target by its icon and name, which a click opens, and a way to empty it; and
+    below it a searchable dropdown: a box to write in, which opens on focus a list of the choices, narrowed as a person
+    writes, each a row to choose. While `@create` is a definition and something is written, its last option is
+    Create, which makes a neuron of that definition named as written and chooses it, as a row would. A click outside it,
+    or Escape, closes it. It shows nothing of the neuron it names but its icon and name.
 
 - **DS-23.63** `core:ui-modal` holds its children over the whole panel of the workspace it stands in (DS-23.32),
   until a person closes it. It declares `@title`, a nullable `core:string`, and `@close`, a nullable `core:event`
@@ -3934,6 +3953,13 @@ it out, and a core UI draws it (`core-ui.md` §4).
       "node": { "@extends": "core:ui-text-button", "@order": 1, "@text": "+ Node" } } } }
   ```
 
+- **DS-23.73** `core:ui-value-input` extends `core:ui-input`: a value of a kind of field (DS-24.30), to give. It
+  declares `@kind`, a `core:field-kind`, `text` by default; `@neuron`, a nullable `core:neuron-id`, and `@field`, a
+  nullable `core:string`, the field it gives a value to, a local one too (§29); `@implements`, a nullable
+  `core:def-id`; and `@invalid`, a `core:boolean`, `false` by default. For a `relation`, it is a neuron to pick of
+  `@implements`, or of any neuron when it is null, as a picker picks it (DS-23.62), with its `@target`, `@create` and
+  choices. For any other kind, a core UI draws the input of that kind: a box to write text or a number in, a box to
+  check, or a date to choose. While it is `@invalid` and has no value, a core UI marks it with a red border.
 ### Events
 
 - **DS-23.24** An event is something a person does to an element. Its attribute, such as `@click`, holds one of:
@@ -3976,7 +4002,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-text` | `core:ui` | `@text`: `core:string`; `@font_size`: `core:size`, 0.5 to 4, `1`; `@font_weight`: `normal`, `medium` or `bold`, `normal` | no | text, of that size in rem and weight (DS-23.56) |
   | `core:ui-title` | `core:ui-text` | its `@font_size` is `1.25` and its `@font_weight` `bold` | no | a title (DS-23.56) |
   | `core:ui-breadcrumb` | `core:ui` | `@router`: `core:neuron-id`, nullable; `@crumbs`: `core:breadcrumb`, nullable, which the core sets; `@crumb_max_width`: `core:size`, 1 to 32, `10` | no | where a router has been, from its second crumb on (DS-29.10) |
-  | `core:ui-title-input` | `core:ui-title` | `@neuron`: `core:data-neuron-id`, nullable; `@field`: `core:member-name`, `@name`; `@placeholder`: `core:string`, nullable; `@disabled`: `core:boolean`, `false` | no | a title a person clicks to edit, the field's text or its stand-in (DS-23.57) |
+  | `core:ui-title-input` | `core:ui-title` | `@neuron`: `core:data-neuron-id`, nullable; `@field`: `core:member-name`, `@name`; `@placeholder`: `core:string`, nullable; `@disabled`, `@open`, `@invalid`: `core:boolean`, `false`; `@enter`: `core:event`, nullable | no | a title a person clicks to edit, the field's text or its stand-in (DS-23.57) |
   | `core:ui-icon` | `core:ui` | `@icon`: `core:icon`; `@text`: `core:string`, what it is read as; `@click`: `core:event`? | no | a picture from the core UI's own set, a button with `@click` |
   | `core:ui-icon-selector` | `core:ui` | `@title`: `core:string`?; `@selected`, `@close`: `core:event`?; `@icons`, which the core sets | no | the emojis to choose one from, over its workspace (DS-23.67) |
   | `core:ui-flag` | `core:ui` | `@text`: `core:string`; `@severity`: `core:severity`, `neutral` | no | a short mark |
@@ -3993,12 +4019,13 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-invite` | `core:ui` | `@target`: `user`, `admin`, `dataset` or `node`, `user`; `@text`: `core:string`? | no | an invitation made through the orchestrator's API with the password of this node's user (`core-ui.md` UI-7.3) |
   | `core:ui-input` | `core:ui` | `@placeholder`: `core:string`, nullable (DS-23.61); `@value`: `core:primitive`?; `@disabled`: `core:boolean`, `false` | no | the context for editing |
   | `core:ui-text-input` | `core:ui-input` | | no | a box to write in |
-  | `core:ui-text-area` | `core:ui-input` | | no | text of many lines, with no box, filling where it stands (DS-23.60) |
+  | `core:ui-text-area` | `core:ui-input` | | no | text of many lines, in a box, filling where it stands (DS-23.60) |
   | `core:ui-number-input` | `core:ui-input` | | no | a number to write in (DS-23.61) |
   | `core:ui-date-input` | `core:ui-input` | | no | a date to choose (DS-23.61) |
-  | `core:ui-choice` | `core:ui-input` | `@options`: a list of strings, nullable | no | one of its options, to choose (DS-23.61) |
+  | `core:ui-choice` | `core:ui-input` | `@options`, `@labels`, `@icons`: lists, nullable; `@kinds_of`: `core:def-id`, nullable; `@buttons`: `core:boolean`, `false` | no | one of its options, to choose (DS-23.61) |
+  | `core:ui-value-input` | `core:ui-input` | `@kind`: `core:field-kind`, `text`; `@neuron`, `@field`, `@implements`, nullable; `@invalid`: `core:boolean`, `false`; `@target`, `@create`, which the core sets | its choices, for a relation | a value of a kind of field, to give (DS-23.73) |
   | `core:ui-modal` | `core:ui` | `@title`: `core:string`, nullable; `@close`: `core:event`, nullable | yes | what it holds, over the whole workspace, until closed (DS-23.63) |
-  | `core:ui-neuron-picker` | `core:ui` | `@neuron`: `core:neuron-id`, nullable; `@field`: `core:member-name`; `@implements`: `core:def-id`, `core:neuron`; `@placeholder`; `@target`, which the core sets | its choices | the neuron a field names, and those it may name, to choose one (DS-23.62) |
+  | `core:ui-neuron-picker` | `core:ui` | `@neuron`: `core:neuron-id`, nullable; `@field`: `core:member-name`; `@implements`: `core:def-id`, `core:neuron`; `@placeholder`; `@adds`: `core:boolean`, `false`; `@target` and `@create`, which the core sets | its choices | the neuron a field names, and those it may name, to choose one (DS-23.62) |
   | `core:ui-neuron-text` | `core:ui-input` | `@parts`, `@mention` and `@neuron_fields`, which the core sets | its choices | a neuron string to write in, each mark a link (DS-23.65) |
   | `core:ui-checkbox` | `core:ui-input` | | no | a box to check |
   | `core:ui-form` | `core:ui` | | yes | the fields of a neuron, to edit |
@@ -4718,14 +4745,23 @@ written, and what running one does.
   code receives is an input like any other: it is parsed, and never run (DS-13.1).
 
 - **DS-24.30** `core:function-add-field`, named `@add_field` and declared by `core:neuron`, adds a field of its own to
-  the data neuron it runs on (DS-8). It takes `@name`, a `core:string` of at most 100, as a person writes it, and
-  `@kind`, one of `text`, `long_text`, `number`, `yes_no`, `date`, `link` and `widget`, `text` by default:
+  the data neuron it runs on (DS-8). It takes `@name`, a `core:string` of at most 100, as a person writes it; `@kind`,
+  a `core:field-kind`, one of `text`, `long_text`, `number`, `yes_no`, `date`, `relation` and `list`, `text` by
+  default; `@target`, a nullable `core:def-id`, what a relation names or a list holds, any neuron when null;
+  `@required`, a `core:boolean`, `false` by default; and `@value`, a nullable `core:primitive`:
   - **Its key** is the name in lower case, its words joined by `_`: "Due date" is `due_date`. Its `@label` is the
     name as written, when that differs.
-  - **Its declaration**, nullable, by kind: `core:string` of at most 1,000; `core:string` of at most 10,000,
-    `@multiline`; `core:number`; `core:boolean`; `core:date`; a relation to `core:neuron`; a relation to
-    `core:widget`.
-  - **Refused:** a name that gives no key, or a key the neuron has a field of already.
+  - **Its declaration**, by kind: `core:string` of at most 1,000; `core:string` of at most 10,000, `@multiline`;
+    `core:number`; `core:boolean`; `core:date`; a relation to `@target`; a relation to a `core:list` whose
+    `@items_extend` is `@target`. It is nullable unless it is `@required`; a list never is, and starts empty.
+  - **A required field** is given `@value` in the same write; a yes or no with none is `false`.
+  - **Refused:** a name that gives no key, a key the neuron has a field of already, and a required field with no
+    value.
+
+  ```json
+  { "@extends": "@add_field()", "@name": "Shelf", "@kind": "relation", "@target": "core:widget-folder", "@required": true, "@value": "data:01b7…" }
+  { "@fields": { "shelf": { "@extends": "core:widget-folder", "@label": "Shelf" } }, "shelf": "data:01b7…" }
+  ```
 - **DS-24.31** `core:function-mention`, named `@mention` and declared by `core:neuron`, puts a mark (DS-21.27) of
   `@target` in the field `@field` of the neuron it runs on, `@at` parts from its start, as DS-21.27 counts them. With
   `@reads`, the mark reads that field of `@target`; without, its name. It reads the field as it is when it runs, so
@@ -4741,6 +4777,10 @@ written, and what running one does.
   `core:member-name`, of the neuron it runs on to it.
   Its result is the new neuron. Refused: a field that is neither a relation nor an inline `core:data-neuron-id`, and,
   for a relation, a definition whose chain does not hold the relation's type.
+- **DS-24.33** `core:function-add-item`, named `@add_item` and declared by `core:neuron`, adds `@item`, a
+  `core:data-neuron-id`, to the list the field `@field`, a `core:member-name`, of the neuron it runs on names. While the
+  field names none, it first makes the list, of the `@items_extend` the field declares, and sets the field to it. Its
+  item is added last (DS-22.6). Refused: a field that is no relation to a `core:list`.
 
   ```json
   { "@extends": "@set_new()", "@field": "related", "@definition": "core:widget" }
@@ -5163,7 +5203,8 @@ here is about UI alone.
   - **Its parameters.** `@actions`, a `core:element-list`, `[]` by default; `@content`, a nullable `core:element`,
     `core:define-ui-widget-form` (DS-26.21) when it has none; `@aside`, a nullable `core:element`; and
     `@scroll_y`, a `core:boolean`, `true` by default, since a list grows and a note may be long; and `@add_field`, a
-    `core:boolean`, `true` by default, whether it offers `+ Field` (DS-28.7); and `@title`, a nullable `core:element`,
+    `core:boolean`, `true` by default, whether it offers Add field below its content and the field editor over it
+    (DS-28.7); and `@title`, a nullable `core:element`,
     the title input of its name in place of the plain one, such as one `@open` to write in. A content of its own
     has the fields a person added to the widget (DS-28.7) below it, as a form of those only, each taking only the
     height it needs, one after another. A content that is itself a form shows them already.
@@ -5198,7 +5239,7 @@ here is about UI alone.
     own. Core-reserved and local fields
     are not shown (DS-20.3, §29).
   - **Each field under its label.** Each field's cell holds its label above the element that fits it, small and
-    muted: the field's `@label`, else its name in words, `due_date` reading "Due date". A checkbox has it beside it,
+    bold: the field's `@label`, else its name in words, `due_date` reading "Due date". A checkbox has it beside it,
     as its `@placeholder`, instead. The element's paths start at the widget.
 
     | field | element |
@@ -5211,19 +5252,19 @@ here is about UI alone.
     | `core:string`, `@multiline` | `core:ui-text-area` (DS-23.60) |
     | any other `core:string` | `core:ui-text-input` |
     | `core:data-neuron-id` | `core:ui-neuron-picker` of any neuron (DS-23.62) |
-    | a relation to a `core:list` | a `core:ui-grid-list` of its items, each a row of its icon and name that opens it |
+    | a relation to a `core:list` | a `core:ui-grid-list` of its items, each a row of its icon and name that opens it; below them a `core:ui-neuron-picker` with `@adds` of what the list holds (DS-23.62), which adds one, Add… while empty |
     | a relation to any other neuron, a widget too | a `core:ui-neuron-picker` of its definition |
     | any other inline value | its text, not edited |
 
   - **Its own way.** A widget gives a field the cell to show it in instead through `inputs`, so it says how its
     nested widgets show: a checklist's tasks are each a task's own row (DS-28.4). A cell that is `@hidden` shows no
-    field. A core UI keeps no box around these inputs (DS-23.61).
+    field. A core UI draws these inputs as boxes that show where they are (DS-23.61).
 - **DS-26.22** `core:define-ui-view` defines `core:ui`: any neuron laid out as a widget is, its parts read, never
   edited. Its parameters are `@icon` and `@title`, nullable texts; `@actions`, a `core:element-list`, `[]`; `@content`
   and `@aside`, nullable elements; and `@scroll_y`, a `core:boolean`, `true`. On top, its icon and its title, a
   `core:ui-title`, and its options at the end of that line, as DS-26.19 lays out a widget's; below, its content, and
   from `md` its aside beside it. `core:define-ui-widget` lays a widget out the same way, its name a
-  `core:ui-title-input` and its icon opening the icon selector (DS-28.10), with `+ Field` among its options.
+  `core:ui-title-input` and its icon opening the icon selector (DS-28.10), with Add field below its content (DS-28.7).
   A definer that extends it gives a kind of neuron its own view with the defaults of its parameters, such as:
   ```json
   { "_id": "core:define-ui-user", "@extends": "core:define-ui-view",
@@ -5408,11 +5449,12 @@ extend them.
   (DS-26.19), which shows the form of its fields unless a widget sets its content. It declares `@name`,
   a nullable `core:string` of at most 299, what a person calls it, which it gives under `core:string` when it is not
   empty, and its id otherwise (DS-16.11); and `@icon`, a `core:icon` (DS-23.58), `widget` by default, which each core
-  widget overrides (DS-14.13): `note`, `task`, `checklist` and, for a widget list, `list`. A
+  widget overrides (DS-14.13): `note`, `task`, `checklist` and, for a folder, `folder`. A
   **widget** is a data neuron that implements it: something a person uses in an app, grouping what belongs
   together. Only a widget holds `@name`: any other data neuron that holds it is invalid (DS-8.7). A `@name` that is the
   empty string is no name on purpose: wherever a widget is named, by its title (DS-23.57), a crumb (DS-29.10) or a tab
-  (DS-29.15), it shows its icon alone, with no stand-in. A `null` one is no name yet, and shows the name of its kind. A widget is a leaf: no core widget is a list, and one that holds other neurons does so through a
+  (DS-29.15), it shows its icon alone, with no stand-in. A `null` one is no name yet: the widget reads "Unnamed",
+  whatever its kind, in its title, its crumbs, its tabs and wherever it is listed, its icon saying what it is. A widget is a leaf: no core widget is a list, and one that holds other neurons does so through a
   relation to a list (DS-28.4).
 - **DS-28.2** What holds a widget says how it shows there: a widget list draws each of its widgets with its own
   item entry (DS-23.20, DS-28.5), whatever entries the widget has.
@@ -5438,35 +5480,49 @@ extend them.
   the workspace the person added it from, with `@navigate` (DS-29.7); and gives it. Its `core:ui` is
   `core:define-ui-widget` (DS-26.19, DS-26.20). Its one action is `+ New`, an icon button (DS-23.66) of `+` and the
   `widget` icon, read as "New widget", which calls `add_widget`: the widget exists at once, and the person names it
-  and shapes it where it is open (DS-28.9). Its content is a grid of one cell, `items`: a `core:ui-grid-list` of its list, whose item entry is a
-  `core:ui-grid-row` that opens the widget on a click and shows its `@icon`, and its `@name` as a `@disabled`
-  `core:ui-title-input` (DS-23.57) of text size and weight, with the name of its kind while it has none. It is not
-  edited there: a person renames a widget where it is open, in its title.
+  and shapes it where it is open (DS-28.9). Its content is a grid of two cells, one under the other: `items`, a
+  `core:ui-grid-list` of its list, whose item entry is a `core:ui-grid-row` that opens the widget on a click and shows
+  its `@icon`, and its `@name` as a `@disabled` `core:ui-title-input` (DS-23.57) of text size and weight, "Unnamed"
+  while it has none; and `new`, `+ New` again below them, a `core:ui-text-button` that calls `add_widget`. A widget is
+  not renamed there: a person renames it where it is open, in its title.
 
-- **DS-28.7** A widget has `+ Field`, an action its `core:define-ui-widget` gives (DS-26.19), an icon button
-  (DS-23.66) of `+` alone, read as "Add a field", so a person adds
-  fields to it as they go. A list sets `@add_field` to `false`, so what it holds is not confused with fields of its
-  own: the folder and the checklist offer none. A widget offers no button to add a widget inside it; one that
-  holds others does so through a list (DS-28.1). What `+ Field` uses and does:
-  - **Its two local fields** (§29), declared by `core:widget`: `@field_form_hidden`, `true` by default, and
-    `@new_field_name`, a nullable `core:string` of at most 100.
-  - **The field being added.** `+ Field` sets `@field_form_hidden` to `false`, which shows, as the last cell of the
-    widget's form (DS-26.21), a field being added, shaped as a field is. Its label is a `core:ui-title-input` of
-    `@new_field_name`, its placeholder "New field", open to write in (`@open`): the name of the field to add. Below it,
-    where a field's input is, a fluid row holds a button for each kind of DS-24.30 (Text, Long text, Number, Yes / no,
-    Date, Link and Widget) and `×`, which hides it again and empties the name.
-  - **`add_field`**, a function of `core:widget` given `kind`, runs `@add_field` with that name and kind, then empties
-    the name and hides the field being added. The new field shows in its place.
+- **DS-28.7** A widget has **Add field**, a `core:ui-text-button` its `core:define-ui-widget` gives below its
+  content (DS-26.19), so a person adds fields to it as they go. A list sets `@add_field` to `false`, so what it holds is
+  not confused with fields of its own: the folder and the checklist offer none. A widget offers no button to add a
+  widget inside it; one that holds others does so through a list (DS-28.1). What Add field uses and does:
+  - **Its local fields** (§29), declared by `core:widget`, the field being added: `@field_form_hidden`, `true` by
+    default; `@new_field_name`, a nullable `core:string` of at most 100; `@new_field_kind`, a `core:field-kind`,
+    `text`; `@new_field_target`, a nullable `core:def-id`; `@new_field_required`, a `core:boolean`, `false`;
+    `@new_field_value`, a nullable `core:primitive`; and `@new_field_invalid`, a `core:boolean`, `false`.
+  - **The field editor.** Add field sets `@field_form_hidden` to `false`, which shows a `core:ui-modal` (DS-23.63),
+    a fixed child of the widget over its workspace, titled "New field": its title is a `core:ui-title-input` of
+    `@new_field_name`, "Field name" while empty, open to write in, and `@invalid` while `@new_field_invalid`; Enter in
+    it adds the field. Below, one under another: its kind, a `core:ui-choice` of buttons (DS-23.61) of each kind of
+    DS-24.30, read as Text, Long text, Number, Yes / no, Date, Relation to and List; for a kind that
+    `core:field-takes-target`, "Of" and a choice of buttons of the ready-made kinds of `core:widget-preset` (DS-28.9),
+    and "Anything" last, which chooses none; for a kind that `core:field-takes-value`, a box to check, "Required";
+    while it is required, "Value" and a `core:ui-value-input` (DS-23.73) of `@new_field_value`, of that kind and of
+    what it names, `@invalid` while `@new_field_invalid`; and Cancel and Add, at the end.
+  - **`add_field`**, a function of `core:widget`: while the name is missing, or a required value but a yes or no,
+    it sets `@new_field_invalid` and adds nothing; else it runs `@add_field` with the name, the kind, what it names,
+    whether it is required and its value, then `close_field_form`. The new field shows in the form.
+  - **`close_field_form`**, which Cancel, the close button and Escape run, hides the editor and forgets the field
+    being added, its local fields back to their defaults.
+
+  ```json
+  { "_id": "local:…", "@new_field_name": "Shelf", "@new_field_kind": "relation", "@new_field_target": "core:widget-folder",
+    "@new_field_required": true, "@new_field_value": "data:01b7…" }
+  ```
 - **DS-28.8** `core:widget-favorites` extends `core:widget`, never a kind a person makes, so it is no ready-made
   widget: the neurons a person keeps at hand, any of them, the home among them, named `Favorites`, its `@icon` `star`.
   It declares `core:list`, nullable, as a folder does (DS-28.5). Its list is stored, so every copy holds the same
   favorites, each a reference to a neuron of the dataset (DS-22.3). The app's sidebar shows them (DS-23.31).
-- **DS-28.9** `core:widget-preset` extends `core:widget`, named `New widget`: a **ready-made** widget. It is the
+- **DS-28.9** `core:widget-preset` extends `core:widget`, named `Empty widget`: a **ready-made** widget. It is the
   empty one, and each kind a person makes from it extends it: `core:widget-note` and `core:widget-folder`, and the
-  dataset's own. It declares `@shaped`, a `core:boolean`, `true` by default; only a new widget a folder adds, or `@new`
-  makes (DS-23.62), is `false`, **not shaped yet**. Its `core:ui` is `core:define-ui-widget`:
-  - **Its title** is its name, open to write in (`@open`) while it is not shaped, `${@shaped.core:not()}`, with "New
-    widget" and the `widget` icon while it has none; its `@enter` sets `@shaped` to `true`, so it stays the empty widget.
+  dataset's own. It declares `@shaped`, a `core:boolean`, `true` by default; only a new widget a folder adds is
+  `false`, **not shaped yet**. Its `core:ui` is `core:define-ui-widget`:
+  - **Its title** is its name, open to write in (`@open`) while it is not shaped, `${@shaped.core:not()}`, "Unnamed"
+    with the `widget` icon while it has none; its `@enter` sets `@shaped` to `true`, so it stays the empty widget.
   - **Its content**, hidden once it is shaped, is the text "What is?" and a `core:ui-flex` (DS-23.72): `Skip`, a button
     that sets `@shaped` to `true`, and then a `core:ui-grid-list` of the definitions whose chain holds
     `core:widget-preset` but it, by `@name`, the dataset's own too (DS-25.27, DS-25.28), each a `core:ui-button` of its
@@ -5492,7 +5548,7 @@ extend them.
   ```
 - **DS-28.11** `core:widget-readonly`, named `Read-only value`, shows one value to read, its name what it is: its
   fields `of`, a nullable relation, `field`, a nullable `core:string`, and `count_of`, a nullable `core:def-id`, are those
-  of its `core:ui-readonly` (DS-23.68). Its `core:ui` is `core:define-ui-widget` with no `+ Field`.
+  of its `core:ui-readonly` (DS-23.68). Its `core:ui` is `core:define-ui-widget` with no Add field.
 - **DS-28.12** `core:widget-graph`, named `Graph`, its `@icon` `cluster`: its fields `center`, a nullable relation,
   `nodes_of`, a nullable `core:def-id`, and `presence`, a `core:boolean`, `false`, are those of its `core:ui-graph`
   (DS-23.69), which fills its content.

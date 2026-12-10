@@ -51,7 +51,7 @@ describe('dataset.md DS-23.20, DS-28.5: the home', () => {
     expect(row).toMatchObject({ ui: 'core:ui-grid-row', thing: { kind: 'neuron', id: note.id }, attributes: { '@click': { '@open': note.id } } })
     // its picture, the note's by default, and its name, with the name of its kind while it has none (DS-23.57)
     expect(row?.children.map((one: Element) => [one.ui, one.attributes['@icon'] ?? one.attributes['@text']])).toEqual([['core:ui-icon', 'note'], ['core:ui-title-input', '']])
-    expect(row?.children[1]).toMatchObject({ attributes: { '@placeholder': 'Note', '@font_size': 1, '@font_weight': 'normal', '@disabled': true } })
+    expect(row?.children[1]).toMatchObject({ attributes: { '@placeholder': 'Unnamed', '@font_size': 1, '@font_weight': 'normal', '@disabled': true } })
     // shown, not edited: its name is edited where the widget is open
     expect(row?.children[1]?.edits).toBeUndefined()
   })
@@ -71,7 +71,7 @@ describe('dataset.md DS-28.5: adding widgets to the home', () => {
       return run.result as unknown as string
     }
     // + and the widget icon is an action of the widget, at the end of its title (DS-26.19)
-    expect(listKeys(await grid())).toEqual(['items'])
+    expect(listKeys(await grid())).toEqual(['items', 'new'])
     expect(iconButtonOf(await grid(), 'widget').attributes).toMatchObject({ '@text': '+', '@label': 'New widget' })
     const widget = await add()
     // the new widget is in the home's list, a ready-made one not shaped yet, and the workspace it was added from shows it (DS-29.7)
@@ -83,7 +83,7 @@ describe('dataset.md DS-28.5: adding widgets to the home', () => {
     expect((await grid()).thing).toEqual({ kind: 'neuron', id: widget })
     // its name, open to write in, "New widget" while it has none, with the widget icon
     const title = all(await grid()).find((one) => one.ui === 'core:ui-title-input')!
-    expect(title.attributes).toMatchObject({ '@text': '', '@placeholder': 'New widget', '@open': true })
+    expect(title.attributes).toMatchObject({ '@text': '', '@placeholder': 'Unnamed', '@open': true })
     expect(all(await grid()).find((one) => one.ui === 'core:ui-icon')?.attributes['@icon']).toBe('widget')
     expect(title.edits).toEqual({ neuron: widget, field: '@name' })
     // What is?, then a flex: Skip first, then the ready-made kinds but the empty one, by name, each its icon and name
@@ -143,8 +143,8 @@ describe('dataset.md DS-16.11, DS-28.5: names, and widget lists inside widget li
       const title = await titleOf(core)
       return title?.attributes['@text'] || title?.attributes['@placeholder']
     }
-    // with no name, the title shows its definition's name, and its text is its id
-    expect(await shownText(note)).toBe('Note')
+    // with no name, the title reads "Unnamed" (DS-28.1), and its text is its id
+    expect(await shownText(note)).toBe('Unnamed')
     expect((await core.dataset.represent(note, 'core:string'))).toMatchObject({ ok: true, value: { value: note } })
     const named = await core.dataset.read(note)
     await core.dataset.update(note, named!.rev, { '@name': 'Milk' })
@@ -230,7 +230,7 @@ describe('dataset.md DS-26.21, DS-26.18, DS-23.61, DS-23.62: the form of a widge
     const core = await createTracked()
     const link = await core.dataset.create((await definition(core)).id, {})
     const shown = await formOf(core, link.id)
-    const form = all(shown).find((one) => one.key === 'content' && one.ui === 'core:ui-grid' && one.children.some((child) => child.key === 'size'))!
+    const form = all(shown).find((one) => one.ui === 'core:ui-grid' && one.children.some((child) => child.key === 'size'))!
     const element = (key: string) => all(form.children.find((one) => one.key === key)!.children.find((one) => one.key === 'field')!).find((one) => one.ui !== 'core:ui-grid')!
     const label = (key: string) => all(form.children.find((one) => one.key === key)!).find((one) => one.ui === 'core:ui-text')?.attributes['@text']
     expect(form.children.map((one) => one.key)).toEqual(['size', 'mood', 'any', 'note', 'items', 'due_date'])
@@ -260,17 +260,24 @@ describe('dataset.md DS-26.21, DS-26.18, DS-23.61, DS-23.62: the form of a widge
     expect(all(await formOf(core, link.id)).some((one) => one.ui === 'core:ui-neuron-text')).toBe(false)
   })
 
-  it('DS-23.62, DS-24.32: where a widget fits the field, @new makes a new widget not shaped yet, which the field then names', async () => {
+  it('DS-23.62, DS-24.32: Create where a name alone makes what the field names; @set_new makes a neuron of a definition, with values, which the field then names', async () => {
     const core = await createTracked()
     const link = await core.dataset.create((await definition(core)).id, {})
     const pickerOf = async (field: string) => all(await formOf(core, link.id)).find((one) => one.ui === 'core:ui-neuron-picker' && one.edits?.field === field)!
-    // a note does not fit a field of notes: no @new there
-    expect((await pickerOf('note')).attributes['@new']).toBeNull()
-    const made = await core.ui.run((await pickerOf('any')).attributes['@new'] as never)
+    // a note is made from a name alone: Create; any neuron is not
+    expect((await pickerOf('note')).attributes['@create']).toBe('core:widget-note')
+    expect((await pickerOf('any')).attributes['@create']).toBeNull()
+    // nor is a widget with a field that must be given
+    const strict = await core.dataset.create('core:widget-preset', { '@name': 'Card', '@fields': { code: { '@extends': 'core:string', '@max': 10 } } }, { as: 'definition' })
+    const holder = await core.dataset.create('core:widget', { '@fields': { card: { '@extends': strict.id, '@nullable': true } } }, { as: 'definition' })
+    const held = await core.dataset.create(holder.id, {})
+    expect(all(await formOf(core, held.id)).find((one) => one.ui === 'core:ui-neuron-picker')?.attributes['@create']).toBeNull()
+    // @set_new: a new neuron of a definition, with values, named by the field
+    const made = await core.dataset.runStep(link.id, { '@extends': '@set_new()', '@field': 'any', '@definition': 'core:widget-preset', '@values': { '@shaped': false } })
     expect(made.ok, JSON.stringify(made)).toBe(true)
     const named = (await core.dataset.read(link.id))?.stored.any as string
     expect(await core.dataset.read(named)).toMatchObject({ extends: 'core:widget-preset', stored: { '@shaped': false } })
-    expect((await pickerOf('any')).attributes['@target']).toMatchObject({ id: named, icon: 'widget' })
+    expect((await pickerOf('any')).attributes['@target']).toMatchObject({ id: named, name: 'Unnamed', icon: 'widget' })
     // refused: a field that names no neuron, and a definition not of the field's type
     const refused = async (step: Record<string, unknown>) => (await core.dataset.runStep(link.id, { '@extends': '@set_new()', ...step } as never)).failed?.refusals.map((one) => [one.code, one.rule])
     expect(await refused({ '@field': 'size', '@definition': 'core:widget' })).toContainEqual(['not_valid', 'DS-24.32'])
@@ -296,58 +303,103 @@ describe('dataset.md DS-26.21, DS-26.18, DS-23.61, DS-23.62: the form of a widge
 })
 
 describe('dataset.md DS-24.30, DS-28.7: adding fields to a widget', () => {
-  it('+ Field adds a field shaped as a field at the end of the form, its name to write and its kinds below; one adds it; a name it has is refused', async () => {
+  it('DS-28.7, DS-24.30, DS-24.33, DS-23.73: Add field opens the field editor over the workspace: its name, its kind, what a relation or a list names, whether it is required and its value; Add adds it', async () => {
     const core = await createTracked()
     const router = await workspaceOf(core)
     const task = await core.dataset.create('core:widget-task', { title: 'Call' })
     await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': task.id })
     const view = async () => shown(core)
-    const draftOf = async () => all(await view()).find((one) => one.key === 'new_field')
-    // a task is no list: it offers + Field (DS-28.7)
-    const plus = iconButtonOf(await view(), 'Add a field')
-    expect(await draftOf()).toBeUndefined()
-    expect((await core.ui.run(plus.attributes['@click'] as never)).ok).toBe(true)
-    // the last cell of the form, after its fields
-    const form = all(await view()).find((one) => one.ui === 'core:ui-grid' && one.children.some((child) => child.key === 'new_field'))!
-    expect(form.children.map((one) => one.key)).toEqual(['title', 'done', 'new_field'])
-    const modal = (await draftOf())!
-    // its label is the name to write, open to write in: a title input of a local value of the widget, within the workspace (DS-29.14)
+    const editor = async () => all(await view()).find((one) => one.ui === 'core:ui-modal')
+    const local = async (values: Record<string, unknown>) => core.dataset.runStep(task.id, { '@extends': '@set_local()', '@neuron': task.id, '@values': values as never }, new Map(), { workspace: router })
+    const add = async () => core.ui.run(buttonOf((await editor())!, 'Add').attributes['@click'] as never)
+    // a task is no list: Add field below its fields, and no + among its options (DS-28.7)
+    const first = await view()
+    expect(() => iconButtonOf(first, 'Add a field')).toThrow()
+    const open = buttonOf(await view(), 'Add field')
+    expect(await editor()).toBeUndefined()
+    expect((await core.ui.run(open.attributes['@click'] as never)).ok).toBe(true)
+    // over the workspace: its name, open to write in, a local value of the widget within the workspace (DS-29.14)
+    const modal = (await editor())!
+    expect(modal.attributes['@title']).toBe('New field')
     const name = all(modal).find((one) => one.ui === 'core:ui-title-input')!
-    expect(name.attributes).toMatchObject({ '@text': '', '@placeholder': 'New field', '@open': true })
+    expect(name.attributes).toMatchObject({ '@text': '', '@placeholder': 'Field name', '@open': true, '@invalid': false })
     expect(name.edits).toEqual({ neuron: task.id, field: '@new_field_name', local: true, workspace: router })
-    await core.dataset.runStep(task.id, { '@extends': '@set_local()', '@neuron': task.id, '@values': { '@new_field_name': 'Due date' } }, new Map(), { workspace: router })
-    const kinds = all(modal).filter((one) => one.ui === 'core:ui-button').map((one) => one.attributes['@text'])
-    expect(kinds).toEqual(['Text', 'Long text', 'Number', 'Yes / no', 'Date', 'Link', 'Widget', '×'])
-    const date = buttonOf(modal, 'Date')
-    const added = await core.ui.run(date.attributes['@click'] as never)
-    expect(added.ok, JSON.stringify(added.failed)).toBe(true)
-    // a field of its own, keyed by its name in words, labelled as written; it takes the place of the one being added
+    // its kinds, as buttons, Text chosen; nothing to name for a value of a kind, nor a value while it is not required
+    const kind = all(modal).find((one) => one.ui === 'core:ui-choice' && one.attributes['@labels'] !== null && Array.isArray(one.attributes['@options']) && (one.attributes['@options'] as string[]).includes('list'))!
+    expect(kind.attributes).toMatchObject({ '@value': 'text', '@buttons': true, '@labels': ['Text', 'Long text', 'Number', 'Yes / no', 'Date', 'Relation to', 'List'] })
+    expect(all(modal).some((one) => one.attributes['@kinds_of'] === 'core:widget-preset')).toBe(false)
+    expect(all(modal).some((one) => one.ui === 'core:ui-value-input')).toBe(false)
+    // Add with no name: nothing added, the name marked
+    expect((await add()).ok).toBe(true)
+    expect((await core.dataset.read(task.id))?.stored['@fields']).toBeUndefined()
+    expect(all((await editor())!).find((one) => one.ui === 'core:ui-title-input')?.attributes['@invalid']).toBe(true)
+    // a name and a kind: a field of its own, keyed by its name in words, labelled as written; the editor closes, forgotten
+    await local({ '@new_field_name': 'Due date', '@new_field_kind': 'date' })
+    // the name as written shows as the editor's title
+    expect(all((await editor())!).find((one) => one.ui === 'core:ui-title-input')?.attributes['@text']).toBe('Due date')
+    expect((await add()).ok).toBe(true)
     expect((await core.dataset.read(task.id))?.stored['@fields']).toEqual({ due_date: { '@extends': 'core:date', '@nullable': true, '@label': 'Due date' } })
-    expect(await draftOf()).toBeUndefined()
-    const input = fieldOf(await view(), 'Due date')!
-    expect(input.edits).toEqual({ neuron: task.id, field: 'due_date' })
+    expect(await editor()).toBeUndefined()
+    expect(fieldOf(await view(), 'Due date')?.edits).toEqual({ neuron: task.id, field: 'due_date' })
+    // Relation to: the ready-made kinds to name, as buttons with their icons, or anything; required, then its value
+    await core.ui.run(open.attributes['@click'] as never)
+    await local({ '@new_field_name': 'Shelf', '@new_field_kind': 'relation' })
+    const target = all((await editor())!).find((one) => one.attributes['@kinds_of'] === 'core:widget-preset')!
+    expect(target.edits).toEqual({ neuron: task.id, field: '@new_field_target', local: true, workspace: router })
+    expect(target.attributes).toMatchObject({ '@options': ['core:widget-folder', 'core:widget-note'], '@labels': ['Folder', 'Note'], '@icons': ['folder', 'note'], '@placeholder': 'Anything', '@value': null, '@buttons': true })
+    await local({ '@new_field_target': 'core:widget-folder', '@new_field_required': true })
+    expect(all((await editor())!).find((one) => one.attributes['@kinds_of'] === 'core:widget-preset')?.attributes['@value']).toBe('core:widget-folder')
+    const value = all((await editor())!).find((one) => one.ui === 'core:ui-value-input')!
+    // a neuron to pick of that kind, which a name alone makes: Create
+    expect(value.attributes).toMatchObject({ '@kind': 'relation', '@create': 'core:widget-folder', '@target': null })
+    expect(value.edits).toMatchObject({ neuron: task.id, field: '@new_field_value', local: true })
+    const shelf = await core.dataset.create('core:widget-folder', { '@name': 'Books' })
+    const choices = await core.ui.items(value.children[0]!.items!.address, {}, { width: 40, height: 46 })
+    expect(choices.items.map((one) => one.element.thing)).toContainEqual({ kind: 'neuron', id: shelf.id })
+    // required and with no value: nothing added, the value marked
+    expect((await add()).ok).toBe(true)
+    expect(Object.keys((await core.dataset.read(task.id))?.stored['@fields'] as object)).toEqual(['due_date'])
+    expect(all((await editor())!).find((one) => one.ui === 'core:ui-value-input')?.attributes['@invalid']).toBe(true)
+    const picked = choices.items.find((one) => one.element.thing?.kind === 'neuron' && one.element.thing.id === shelf.id)!
+    expect((await core.ui.run(picked.element.attributes['@click'] as never)).ok).toBe(true)
+    expect((await add()).ok).toBe(true)
+    const stored = (await core.dataset.read(task.id))!.stored
+    expect((stored['@fields'] as Record<string, unknown>)['shelf']).toEqual({ '@extends': 'core:widget-folder', '@label': 'Shelf' })
+    expect(stored['shelf']).toBe(shelf.id)
+    // List: what it holds, a ready-made kind; never required; it adds through its own picker, the list made the first time
+    await core.ui.run(open.attributes['@click'] as never)
+    await local({ '@new_field_name': 'Readings', '@new_field_kind': 'list', '@new_field_target': 'core:widget-note' })
+    expect(all((await editor())!).some((one) => one.ui === 'core:ui-checkbox' && one.attributes['@placeholder'] === 'Required')).toBe(false)
+    expect((await add()).ok).toBe(true)
+    expect(((await core.dataset.read(task.id))!.stored['@fields'] as Record<string, unknown>)['readings']).toEqual({ '@extends': 'core:list', '@items_extend': 'core:widget-note', '@nullable': true, '@label': 'Readings' })
+    const adder = all(await view()).find((one) => one.ui === 'core:ui-neuron-picker' && one.edits?.field === 'readings')!
+    expect(adder.attributes).toMatchObject({ '@adds': true, '@implements': 'core:widget-note', '@create': 'core:widget-note' })
+    const note = await core.dataset.create('core:widget-note', { '@name': 'Dune' })
+    expect((await core.dataset.runStep(task.id, { '@extends': '@add_item()', '@field': 'readings', '@item': note.id })).ok).toBe(true)
+    const list = (await core.dataset.read(task.id))!.stored['readings'] as string
+    expect((await core.dataset.read(list))?.stored['@items_extend']).toBe('core:widget-note')
+    expect(await Promise.all((await core.dataset.children(list, {})).items.map(async (entry) => (await core.dataset.read(entry.id))?.stored['@item']))).toEqual([note.id])
     // a field it has already is refused
     const again = await core.dataset.runStep(task.id, { '@extends': '@add_field()', '@name': 'Title', '@kind': 'text' })
     expect([again.ok, again.failed?.refusals[0]?.rule]).toEqual([false, 'DS-24.30'])
-    // a widget that shows itself its own way shows the fields added to it below that (DS-26.19): the home, a widget list
+    // a widget that shows itself its own way shows the fields added to it below that (DS-26.19): the home, a folder
     const home = await homeOf(core)
     expect((await core.dataset.runStep(home, { '@extends': '@add_field()', '@name': 'Budget', '@kind': 'number' })).ok).toBe(true)
     await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': null })
     expect(fieldOf(await view(), 'Budget')?.ui).toBe('core:ui-number-input')
-    expect(listKeys(await view())).toEqual(['items'])
-    // a list offers no + Field, though it may still be given fields (DS-28.7): the widget list and the checklist
-    const listView = await view()
-    expect(() => iconButtonOf(listView, 'Add a field')).toThrow()
+    // a list offers no Add field, though it may still be given fields (DS-28.7): the folder and the checklist
+    const homeView = await view()
+    expect(() => buttonOf(homeView, 'Add field')).toThrow()
     const checklist = await core.dataset.create('core:widget-checklist', { title: 'Trip' })
     await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': checklist.id })
     const checklistView = await view()
     expect(buttonOf(checklistView, '+ Task').attributes['@text']).toBe('+ Task')
-    expect(() => iconButtonOf(checklistView, 'Add a field')).toThrow()
+    expect(() => buttonOf(checklistView, 'Add field')).toThrow()
   })
 })
 
 describe('dataset.md DS-23.60, DS-26.21: a text of many lines', () => {
-  it('shows as a text area, with no box, editing its field', async () => {
+  it('shows as a text area, in a box, editing its field', async () => {
     const core = await createTracked()
     const definition = await core.dataset.create('core:widget', { '@name': 'Diary', '@fields': { entry: { '@extends': 'core:string', '@multiline': true, '@max': 10000, '@nullable': true } } }, { as: 'definition' })
     const diary = await core.dataset.create(definition.id, { entry: 'Rain\nSun' })

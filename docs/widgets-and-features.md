@@ -57,7 +57,7 @@ A panel left open, a name being typed, which tab is shown: these are about one p
 would pay a write and a sync on every device for each of them (DS-4.6). They are **local values**: fields declared
 with `@local`, which a device sets with `@set_local` and never writes into the neuron (§29). What a device keeps whole,
 such as its panes, tabs and workspaces, are **local neurons**, with `local:` ids (DS-29.12). A **workspace** scopes
-the local values of the neurons it shows (DS-29.14): a widget can have its + Field form open in one pane and closed in
+the local values of the neurons it shows (DS-29.14): a widget can have its field editor open in one pane and closed in
 another.
 
 ### The spec first, and rules cited by tests
@@ -72,7 +72,7 @@ A widget is a neuron whose definition implements `core:widget` (DS-28.1). From `
 
 - `@name`, its name, and `@icon`, its picture, one of the core UI's own emojis (DS-23.58). An empty name is no name
   on purpose: it shows by its icon alone. A null one shows the name of its kind.
-- `+ Field`, which adds a field to this one widget (DS-28.7), with two local fields that run it.
+- Add field, which adds a field to this one widget (DS-28.7), with the local fields of the field editor that run it.
 - Its `core:ui`: `core:define-ui-widget` (DS-26.19). On top, its icon, its name as a title to click and edit, and its
   actions at the end of the line, which move below it in a narrow space. Below, its content, the form of its fields
   by default, with the theme's standard padding across, filling the rest and scrolling down. The workspace that shows
@@ -83,7 +83,7 @@ A widget is a neuron whose definition implements `core:widget` (DS-28.1). From `
 A counter: a number, a step, and a button that adds the step to the number.
 
 ```json
-{ "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4f01", "@extends": "core:widget", "@name": "Counter",
+{ "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4f01", "@extends": "core:widget-preset", "@name": "Counter",
   "@fields": {
     "@icon": { "@default": "check" },
     "count": { "@extends": "core:integer", "@default": 0 },
@@ -96,14 +96,14 @@ A counter: a number, a step, and a button that adds the step to the number.
 { "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4f02", "@extends": "def:…4f01", "@name": "Push-ups", "count": 12 }
 ```
 
-Opened, it shows the check and `Push-ups`, with its actions, `+1` and `+ Field`, at the end of the line; below, `Count` and `Step` each above a number box,
+Opened, it shows the check and `Push-ups`, with its action, `+1`, at the end of the line; below, `Count` and `Step` each above a number box,
 saved as a person types (DS-23.61). Nothing in it is about how to draw a button or a number box: those are the core
-UI's. A new widget offers `Counter` as a kind at once, since it implements `core:widget` and has a `core:ui`
-(DS-28.9).
+UI's. A new widget offers `Counter` as a kind at once, under "What is?", since it extends `core:widget-preset`, a
+ready-made widget (DS-28.9).
 
 What to notice:
 
-- **Its `core:ui` names only what differs.** The title, the padding, the scrolling, `+ Field` and the form come from
+- **Its `core:ui` names only what differs.** The title, the padding, the scrolling, Add field and the form come from
   `core:widget`'s value of the same definer (DS-26.20).
 - **Its behaviour is a function of its own** (§24), run by an event (DS-23.24). A step reads like a sentence: on
   `count`, `@increment`, by `${step}`.
@@ -128,7 +128,7 @@ below that content (DS-26.19).
 
 ### State of the screen, not of the data
 
-Anything that opens, closes or is being typed is a local field. A widget keeps its + Field form open or closed in
+Anything that opens, closes or is being typed is a local field. A widget keeps its field editor open or closed in
 `@field_form_hidden`, and the name being given to a new field in `@new_field_name`, both local: a button runs
 `@set_local`, and the form is hidden by `${@field_form_hidden}`.
 

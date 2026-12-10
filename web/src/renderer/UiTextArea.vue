@@ -50,20 +50,25 @@ function leave(): void {
 }
 /* no box around it: no border, outline, background or handle; it scrolls inside itself */
 .area {
+  box-sizing: border-box;
   flex: 1;
-  min-height: 0;
+  min-height: 4.5rem;
   width: 100%;
   margin: 0;
-  padding: 0;
-  border: none;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
   outline: none;
   box-shadow: none;
-  background: transparent;
+  background: var(--surface);
   color: inherit;
   font: inherit;
   line-height: 1.5;
   resize: none;
   overflow-y: auto;
+}
+.area:focus {
+  border-color: var(--accent);
 }
 .area::placeholder {
   color: var(--muted);

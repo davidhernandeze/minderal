@@ -839,6 +839,15 @@ export class Elements {
     if (uiChain.includes('core:ui-icon-selector')) attributes['@icons'] = EMOJI_ICONS.map(([name, category]) => ({ name, category }))
     // DS-29.15: the tabs of the app, each with the name of what its workspace shows, the one shown marked
     if (uiChain.includes('core:ui-tabs')) attributes['@tabs'] = await this.tabs(attributes['@pane'] ?? null, context)
+    // DS-23.61: the ready-made kinds of a definition as the options of a choice, each with its name and icon
+    if (uiChain.includes('core:ui-choice') && typeof attributes['@kinds_of'] === 'string') Object.assign(attributes, await this.kindsOf(attributes['@kinds_of'], context))
+    // DS-23.73: a value of a relation is a neuron to pick, as a picker picks it; any other an input of its kind
+    if (uiChain.includes('core:ui-value-input') && attributes['@kind'] === 'relation') {
+      const picked = await this.picker({ ...attributes, '@implements': attributes['@implements'] ?? 'core:neuron' }, context, attributes)
+      if (picked.edits !== undefined) element.edits = picked.edits
+      if (picked.list !== undefined) element.children = [picked.list]
+      return { element }
+    }
     if (uiChain.includes('core:ui-neuron-picker')) {
       // DS-23.62: what it names, and the list to choose from, its one child
       const picked = await this.picker(attributes, context)
@@ -974,38 +983,42 @@ export class Elements {
    * or null; it edits that field when a person may (DS-23.19). Its one child, `choices`, is a searchable list of the
    * neurons that implement `@implements`, each a row of its icon and text whose click sets the field to it.
    */
-  private async picker(attributes: Record<string, Json>, context: Context): Promise<{ edits?: { neuron: string; field: string; local?: true; workspace?: string }; list?: Element }> {
+  private async picker(given: Record<string, Json>, context: Context, out: Record<string, Json> = given): Promise<{ edits?: { neuron: string; field: string; local?: true; workspace?: string }; list?: Element }> {
+    const attributes = given
     const id = attributes['@neuron']
     const field = attributes['@field']
     const neuron = typeof id === 'string' ? await this.ui.neuron(id) : undefined
-    attributes['@target'] = null
+    out['@target'] = null
+    out['@create'] = null
     if (neuron === undefined || typeof field !== 'string') return {}
     const declared = neuron.judged.fields.get(field)
     if (declared === undefined) return {}
-    const value = neuron.judged.values.get(field)?.value
+    // DS-23.62: a picker that adds to a list: what the list holds is what it picks, and it names nothing itself
+    const adds = attributes['@adds'] === true
+    const value = adds ? undefined : neuron.judged.values.get(field)?.value
     const target = typeof value === 'string' ? await this.ui.neuron(value) : undefined
+    const implementsId = typeof attributes['@implements'] === 'string' ? attributes['@implements'] : 'core:neuron'
+    // DS-23.62: Create, where a name alone makes a neuron of what it picks
+    if (await this.creatable(implementsId)) out['@create'] = implementsId
     if (target !== undefined) {
       const icon = await this.ui.represent(target, 'core:icon', context.budget)
-      attributes['@target'] = { id: target.id, name: await this.ui.label(target, context.budget), ...(icon.ok && icon.value?.kind === 'value' && typeof icon.value.value === 'string' ? { icon: icon.value.value } : {}) }
+      out['@target'] = { id: target.id, name: await this.ui.label(target, context.budget), ...(icon.ok && icon.value?.kind === 'value' && typeof icon.value.value === 'string' ? { icon: icon.value.value } : {}) }
     }
     const edits = await this.editable({ neuron: neuron.id, field })
-    // DS-23.62: a new widget, which the field then names, where a widget fits it
-    attributes['@new'] = null
-    const widget = chainOf(this.ui.snapshot, 'core:widget-preset')
-    if (edits !== undefined && (declared.kind !== 'relation' || (widget.ok && widget.chain.includes(declared.type)))) {
-      const made = await this.attribute({ '@extends': '@set_new()', '@field': field, '@definition': 'core:widget-preset', '@values': { '@shaped': false } }, { '@extends': 'core:event' }, this.startingAt(neuron), context.budget)
-      if ('value' in made) attributes['@new'] = made.value
-    }
-    // the choices: a relation is set to the neuron, an id field to its id
-    const implementsId = typeof attributes['@implements'] === 'string' ? attributes['@implements'] : 'core:neuron'
-    const chosen = declared.kind === 'relation' ? '${picked}' : '${picked.core:neuron-id()}'
+    // the choices: a relation is set to the neuron, an id field to its id, a local one on this device; a list adds it
+    const chosen = declared.kind === 'relation' && !adds ? '${picked}' : '${picked.core:neuron-id()}'
+    const click: JsonObject = adds
+      ? { '@extends': '@add_item()', '@field': field, '@item': '${picked.core:neuron-id()}' }
+      : edits?.local === true
+        ? { '@extends': '@set_local()', '@neuron': neuron.id, '@values': { [field]: chosen } }
+        : { '@extends': '@set()', '@values': { [field]: chosen } }
     const entry: JsonObject = {
       '@search': true,
       '@each': 'picked',
       '@of': { '@extends': 'core:query-table', '@from': implementsId, '@where': { 'core:string()': { '@contains': '${@search}' } } },
       'core:ui-grid-row': {
         // the step runs on the neuron whose field it is: the layer starts there
-        '@click': { '@extends': '@set()', '@values': { [field]: chosen } },
+        '@click': click,
         // its icon and its name, as a widget list's rows show them (DS-28.5)
         'core:ui-icon': { '@icon': '${picked.core:icon()}', '@text': '' },
         'core:ui-title-input': { '@order': 1, '@neuron': '${picked.core:neuron-id()}', '@font_size': 1, '@font_weight': 'normal', '@disabled': true },
@@ -1183,6 +1196,47 @@ export class Elements {
     return page.ok ? [...page.value.ids] : undefined
   }
 
+  /**
+   * DS-23.62: whether a name alone makes a neuron of a definition: a widget, which has a name, whose every field of its
+   * own is nullable or has a default.
+   */
+  private async creatable(definition: string): Promise<boolean> {
+    await this.ui.neuron(definition)
+    const chain = chainOf(this.ui.snapshot, definition)
+    if (!chain.ok || !chain.chain.includes('core:widget')) return false
+    const resolved = this.ui.judge.resolve(definition)
+    if (resolved === undefined) return false
+    for (const [name, field] of resolved.fields) {
+      if (name.startsWith('@') || field.declaredBy === 'core:neuron' || field.declaration['@local'] === true || field.declaration['@nullable'] === true) continue
+      const configured = field.kind === 'inline' ? this.ui.judge.primitives.configure(field.declaration) : undefined
+      if (configured?.ok === true && configured.value.default !== undefined) continue
+      return false
+    }
+    return true
+  }
+
+  /** DS-23.61: the definitions whose chain holds one but it, by name: as options, each with its name and its icon. */
+  private async kindsOf(definition: string, context: Context): Promise<{ '@options': Json[]; '@labels': Json[]; '@icons': Json[] }> {
+    const none = { '@options': [], '@labels': [], '@icons': [] }
+    const app = await this.ui.neuron(singletonId('core:app'))
+    if (app === undefined) return none
+    const query = { '@extends': 'core:query-table', '@from': 'core:def', '@where': { 'core:chain()': { '@contains': definition }, 'core:neuron-id()': { '@not': definition } }, '@order_by': ['@name'] }
+    const bound = await bindQuery(this.ui, query, app, new Map(), context.budget)
+    if (!bound.ok) return none
+    const page = await runQuery(this.ui, this.ui.lookups, bound.value, { offset: 0, limit: 64 })
+    if (!page.ok) return none
+    const result: { '@options': Json[]; '@labels': Json[]; '@icons': Json[] } = { '@options': [], '@labels': [], '@icons': [] }
+    for (const id of page.value.ids) {
+      const kind = await this.ui.neuron(id)
+      if (kind === undefined) continue
+      const icon = await this.ui.represent(kind, 'core:icon', context.budget)
+      result['@options'].push(id)
+      result['@labels'].push(await this.ui.label(kind, context.budget))
+      result['@icons'].push(icon.ok && icon.value?.kind === 'value' && typeof icon.value.value === 'string' ? icon.value.value : null)
+    }
+    return result
+  }
+
   /** A layer of nothing but where its paths start. */
   private startingAt(start: Thing): Layer {
     return { attributes: {}, children: {}, grid: {}, fixed: {}, start, scope: new Map(), quiet: false }
@@ -1205,8 +1259,16 @@ export class Elements {
     // a field that is empty on purpose has no stand-in: it shows nothing (DS-28.1)
     const empty = reached.ok && reached.value?.kind === 'value' && reached.value.value === ''
     if (attributes['@placeholder'] === null && !empty) {
+      // DS-28.1: a widget's name reads "Unnamed" while it has none; any other neuron's, the name of its kind
+      const extendsId = neuron.stored['@extends']
+      const chain = typeof extendsId === 'string' ? chainOf(this.ui.snapshot, extendsId) : undefined
       const named = await this.ui.represent(neuron, 'core:def-name', context.budget)
-      attributes['@placeholder'] = named.ok && named.value?.kind === 'value' && typeof named.value.value === 'string' ? named.value.value : null
+      attributes['@placeholder'] =
+        field === '@name' && neuron.id.startsWith('data:') && chain?.ok === true && chain.chain.includes('core:widget')
+          ? 'Unnamed'
+          : named.ok && named.value?.kind === 'value' && typeof named.value.value === 'string'
+            ? named.value.value
+            : null
     }
     const text = await this.ui.text(reached.ok ? reached.value : null, context.budget)
     attributes['@text'] = text.ok ? (text.value ?? '') : ''

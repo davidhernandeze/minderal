@@ -23,9 +23,15 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
     '@fields': {
       '@name': { '@extends': 'core:string', '@max': 299, '@nullable': true },
       '@icon': { '@extends': 'core:icon', '@default': 'widget' },
-      // DS-28.7: + Field opens a modal on this device, which asks the name of the field to add
+      // DS-28.7: Add field opens the field editor on this device, over its workspace: the field being added, a draft
       '@field_form_hidden': { '@extends': 'core:boolean', '@local': true, '@default': true },
       '@new_field_name': { '@extends': 'core:string', '@max': 100, '@local': true, '@nullable': true },
+      '@new_field_kind': { '@extends': 'core:field-kind', '@local': true, '@default': 'text' },
+      '@new_field_target': { '@extends': 'core:def-id', '@local': true, '@nullable': true },
+      '@new_field_required': { '@extends': 'core:boolean', '@local': true, '@default': false },
+      '@new_field_value': { '@extends': 'core:primitive', '@local': true, '@nullable': true },
+      // DS-28.7: what Add found missing, marked until it is given
+      '@new_field_invalid': { '@extends': 'core:boolean', '@local': true, '@default': false },
       // DS-28.10: a click on its icon opens the icon selector on this device
       '@icon_selector_hidden': { '@extends': 'core:boolean', '@local': true, '@default': true },
     },
@@ -38,14 +44,23 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
           { '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@icon_selector_hidden': true } },
         ],
       },
-      // DS-28.7: a field of its own, named as the modal says, of a kind; then the modal closes
-      add_field: {
-        '@fields': { kind: 'core:string' },
-        '@steps': [
-          { '@extends': '@add_field()', '@name': '${@new_field_name}', '@kind': '${kind}' },
-          { '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@new_field_name': null, '@field_form_hidden': true } },
-        ],
-      },
+      // DS-28.7: the field the editor holds, added: a name, and a value when it is required, are marked while missing
+      add_field: [
+        { '@if': { '@new_field_name': null }, '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@new_field_invalid': true } },
+        { '@if': { '@new_field_name': null }, '@extends': '@return()' },
+        { '@if': { '@new_field_required': true, '@new_field_value': null, '@new_field_kind': { '@not': 'yes_no' } }, '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@new_field_invalid': true } },
+        { '@if': { '@new_field_required': true, '@new_field_value': null, '@new_field_kind': { '@not': 'yes_no' } }, '@extends': '@return()' },
+        { '@extends': '@add_field()', '@name': '${@new_field_name}', '@kind': '${@new_field_kind}', '@target': '${@new_field_target}', '@required': '${@new_field_required}', '@value': '${@new_field_value}' },
+        { '@extends': 'close_field_form()' },
+      ],
+      // DS-28.7: the field editor closes, and what it held is forgotten
+      close_field_form: [
+        {
+          '@extends': '@set_local()',
+          '@neuron': '${@}',
+          '@values': { '@field_form_hidden': true, '@new_field_name': null, '@new_field_kind': 'text', '@new_field_target': null, '@new_field_required': false, '@new_field_value': null, '@new_field_invalid': false },
+        },
+      ],
     },
     // DS-26.19: its UI is a definer value, laid out for the space it stands in; each kind of widget sets what it
     // changes, its content and its actions, or gives a definer of its own that extends it (DS-26.20)
@@ -57,7 +72,7 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
     // button; Enter or Skip keeps it empty, a kind makes it of that kind, and any keeps its id, so it stays open
     _id: 'core:widget-preset',
     '@extends': 'core:widget',
-    '@name': 'New widget',
+    '@name': 'Empty widget',
     '@description': 'A ready-made widget; just added, one to name and shape.',
     '@fields': { '@shaped': { '@extends': 'core:boolean', '@default': true } },
     '@to': {
@@ -203,6 +218,8 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
                 },
               },
             },
+            // DS-28.5: + New below them too, as on top
+            new: { '@order': 1, '@height': 2.5, '@align_x': 'start', '@align_y': 'center', 'core:ui-text-button': { '@text': '+ New', '@click': { '@extends': 'add_widget()' } } },
           },
         },
       },

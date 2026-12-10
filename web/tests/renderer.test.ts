@@ -57,6 +57,15 @@ async function settle(): Promise<void> {
   }
 }
 
+/** Clicks what `find` gives until `done`: a redraw may replace a button just as it is clicked. */
+async function clickUntil(find: () => HTMLElement | undefined | null, done: () => boolean, timeout = 10_000): Promise<void> {
+  await until(() => {
+    if (done()) return true
+    find()?.click()
+    return false
+  }, timeout)
+}
+
 async function until(check: () => boolean, timeout = 4000): Promise<number> {
   const started = performance.now()
   while (!check()) {
@@ -291,24 +300,75 @@ describe('trees (dataset.md DS-23.23)', () => {
     await settle()
   })
 
-  it('DS-23.62: + and the widget icon beside Choose… make a new widget not shaped yet, which the field then names', async () => {
+  it('DS-23.62: the picker is a searchable dropdown of what it may name, narrowed as one writes; Create makes one of that name and chooses it', async () => {
     const core = await fresh()
-    const kind = (await core.dataset.create('core:widget', { '@name': 'Card', '@fields': { link: { '@extends': 'core:neuron', '@nullable': true } } }, definition)).id
+    const kind = (await core.dataset.create('core:widget', { '@name': 'Card', '@fields': { link: { '@extends': 'core:widget-note', '@nullable': true } } }, definition)).id
     const card = await core.dataset.create(kind, { '@name': 'Mine' })
+    await core.dataset.create('core:widget-note', { '@name': 'Shopping' })
+    await core.dataset.create('core:widget-note', { '@name': 'Travel' })
     await core.ui.app({ width: 80, height: 40 })
     const workspace = (await core.ui.panes()).workspace!
     await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': card.id })
     const host = mount(AppView, { core })
-    await until(() => host.querySelector('.picker .new') !== null)
-    expect(host.querySelector('.picker .new svg')?.getAttribute('data-icon')).toBe('widget')
-    ;(host.querySelector('.picker .new') as HTMLButtonElement).click()
+    await until(() => host.querySelector('.picker .search') !== null)
+    const search = host.querySelector('.picker .search') as HTMLInputElement
+    search.focus()
+    const options = (): string[] => [...host.querySelectorAll('.picker .options .option')].map((one) => one.textContent?.trim() ?? '')
+    await until(() => options().length === 2)
+    expect(options()).toEqual(expect.arrayContaining(['Shopping', 'Travel']))
+    // narrowed as one writes, and Create last
+    await userEvent.type(search, 'Groc')
+    await until(() => options().length === 0)
+    expect(host.querySelector('.picker .create')?.textContent).toBe('Create “Groc”')
+    ;(host.querySelector('.picker .create') as HTMLElement).click()
     await until(() => host.querySelector('.picker .target') !== null)
     const named = (await core.dataset.read(card.id))?.stored.link as string
-    expect((await core.dataset.read(named))?.stored).toMatchObject({ '@extends': 'core:widget-preset', '@shaped': false })
+    expect((await core.dataset.read(named))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@name': 'Groc' })
+    expect(host.querySelector('.picker .target')?.textContent).toContain('Groc')
     await settle()
   })
 
-  it('DS-28.9: + on the home opens a new widget, its name in focus, What is?, Skip and the ready-made kinds; a name and Enter keep it empty; Note makes a note', async () => {
+  it('DS-28.7: Add field opens the field editor over the workspace, its name in focus; Add with no name marks it; a required relation to a folder, created on the spot, is added', { timeout: 60_000 }, async () => {
+    const core = await fresh()
+    const task = await core.dataset.create('core:widget-task', { title: 'Call' })
+    await core.ui.app({ width: 80, height: 40 })
+    const workspace = (await core.ui.panes()).workspace!
+    await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': task.id })
+    const host = mount(AppView, { core })
+    const button = (text: string): HTMLButtonElement | undefined => [...host.querySelectorAll<HTMLButtonElement>('button')].find((one) => one.textContent?.trim() === text)
+    await until(() => button('Add field') !== undefined)
+    button('Add field')!.click()
+    // over the workspace, its name in focus
+    await until(() => host.querySelector('.modal, [role="dialog"]') !== null && document.activeElement?.classList.contains('box') === true)
+    // Add with no name: marked red, nothing added
+    button('Add')!.click()
+    await until(() => host.querySelector('.title-input .invalid') !== null)
+    expect((await core.dataset.read(task.id))?.stored['@fields']).toBeUndefined()
+    // a name, Relation to, Folder, Required
+    ;(host.querySelector('.title-input .invalid') as HTMLElement).click()
+    await userEvent.keyboard('Shelf')
+    await until(() => button('Relation to') !== undefined)
+    await clickUntil(() => button('Relation to'), () => button('Relation to')?.classList.contains('chosen') === true && button('Folder') !== undefined)
+    await clickUntil(() => button('Folder'), () => button('Folder')?.classList.contains('chosen') === true)
+    const required = [...host.querySelectorAll<HTMLLabelElement>('label.check')].find((one) => one.textContent?.includes('Required'))!
+    required.querySelector('input')!.click()
+    // its value: a folder, made on the spot from a name
+    await until(() => host.querySelector('[role="dialog"] .picker .search, .modal .picker .search') !== null)
+    const search = host.querySelector('[role="dialog"] .picker .search, .modal .picker .search') as HTMLInputElement
+    search.focus()
+    await userEvent.type(search, 'Books')
+    await until(() => host.querySelector('.picker .create') !== null)
+    ;(host.querySelector('.picker .create') as HTMLElement).click()
+    await until(() => host.querySelector('[role="dialog"] .picker .target, .modal .picker .target') !== null)
+    button('Add')!.click()
+    await expect.poll(async () => (await core.dataset.read(task.id))?.stored['@fields'], { timeout: 5000 }).toEqual({ shelf: { '@extends': 'core:widget-folder', '@label': 'Shelf' } })
+    const shelf = (await core.dataset.read(task.id))?.stored['shelf'] as string
+    expect((await core.dataset.read(shelf))?.stored).toMatchObject({ '@extends': 'core:widget-folder', '@name': 'Books' })
+    await until(() => host.querySelector('[role="dialog"], .modal') === null)
+    await settle()
+  })
+
+  it('DS-28.9: + on the home opens a new widget, its name in focus, What is?, Skip and the ready-made kinds; a name and Enter keep it empty; Note makes a note', { timeout: 60_000 }, async () => {
     const core = await fresh()
     await core.ui.app({ width: 80, height: 40 })
     const host = mount(AppView, { core })
@@ -326,9 +386,9 @@ describe('trees (dataset.md DS-23.23)', () => {
     await until(() => kinds().includes('Note'))
     expect(host.textContent).toContain('What is?')
     expect(kinds()).toEqual(['Skip', 'Folder', 'Note'])
-    // still in focus once they show; "New widget", with the widget icon, until it has a name
+    // still in focus once they show; "Unnamed", with the widget icon, until it has a name
     expect(document.activeElement?.classList.contains('box')).toBe(true)
-    expect(host.querySelector('.title-input .box')?.getAttribute('placeholder')).toBe('New widget')
+    expect(host.querySelector('.title-input .box')?.getAttribute('placeholder')).toBe('Unnamed')
     // a name and Enter: the empty widget of that name, shaped, still open, What is? gone
     await userEvent.keyboard('Groceries{Enter}')
     await expect.poll(async () => (await core.dataset.read(widget))?.stored, { timeout: 5000 }).toMatchObject({ '@extends': 'core:widget-preset', '@name': 'Groceries', '@shaped': true })
@@ -339,8 +399,7 @@ describe('trees (dataset.md DS-23.23)', () => {
     await core.dataset.runStep((await core.ui.panes()).workspace!, { '@extends': '@navigate()', '@router': (await core.ui.panes()).workspace!, '@neuron': null })
     const note = await add()
     await until(() => kinds().includes('Note'))
-    ;([...host.querySelectorAll<HTMLButtonElement>('.flex .ui-button')].find((one) => one.textContent?.trim() === 'Note'))!.click()
-    await until(() => host.querySelector('.neuron-text') !== null, 8000)
+    await clickUntil(() => [...host.querySelectorAll<HTMLButtonElement>('.flex .ui-button')].find((one) => one.textContent?.trim() === 'Note'), () => host.querySelector('.neuron-text') !== null)
     expect((await core.dataset.read(note))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@shaped': true })
     await settle()
   })

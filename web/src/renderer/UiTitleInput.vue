@@ -14,6 +14,8 @@ const props = defineProps<{ element: Element }>()
 const { core } = useRenderer()
 const runs = useRuns()
 const text = computed(() => (typeof props.element.attributes['@text'] === 'string' ? props.element.attributes['@text'] : ''))
+/** DS-23.57: a name that must be given and was not: marked while it is empty. */
+const missing = computed(() => props.element.attributes['@invalid'] === true && (editing.value ? typed.value.trim() === '' : text.value === ''))
 const placeholder = computed(() => (typeof props.element.attributes['@placeholder'] === 'string' ? props.element.attributes['@placeholder'] : ''))
 const editable = computed(() => props.element.edits !== undefined)
 const WEIGHTS: Record<string, number> = { normal: 400, medium: 500, bold: 700 }
@@ -142,6 +144,7 @@ function cancel(): void {
       ref="box"
       v-model="typed"
       class="box"
+      :class="{ invalid: missing }"
       type="text"
       :style="style"
       :placeholder="placeholder"
@@ -156,7 +159,7 @@ function cancel(): void {
     <span
       v-else
       class="shown"
-      :class="{ empty: text === '', blank: text === '' && placeholder === '', editable }"
+      :class="{ empty: text === '', blank: text === '' && placeholder === '', editable, invalid: missing }"
       :style="style"
       :role="editable ? 'button' : undefined"
       :tabindex="editable ? 0 : undefined"
@@ -170,6 +173,7 @@ function cancel(): void {
 </template>
 
 <style scoped>
+
 /* it takes only the width of its text, as text does, so the rest of a row stays the row's */
 .title-input {
   display: flex;
@@ -218,5 +222,12 @@ function cancel(): void {
 .refused {
   color: var(--danger);
   font-size: 0.6875rem;
+}
+/* a name that must be given and was not: a red border while it is empty (DS-23.57), over the box's own */
+.title-input .box.invalid,
+.title-input .shown.invalid {
+  outline: 2px solid var(--danger, #c0392b);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
 }
 </style>

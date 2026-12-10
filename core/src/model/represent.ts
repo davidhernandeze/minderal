@@ -371,6 +371,10 @@ export class Reading {
   async label(thing: NeuronThing, budget: Budget = new Budget()): Promise<string> {
     const name = thing.judged.values.get('@name')?.value
     if (typeof name === 'string') return name
+    // DS-28.1: a widget with no name reads "Unnamed", whatever its kind
+    const extendsId = thing.stored['@extends']
+    const chain = typeof extendsId === 'string' && thing.id.startsWith('data:') ? chainOf(this.snapshot, extendsId) : undefined
+    if (chain?.ok === true && chain.chain.includes('core:widget')) return 'Unnamed'
     const kind = await this.represent(thing, 'core:def-name', budget)
     if (kind.ok && kind.value?.kind === 'value' && typeof kind.value.value === 'string' && kind.value.value !== '') return kind.value.value
     const text = await this.text(thing, budget)

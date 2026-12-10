@@ -121,6 +121,8 @@ export const uiDefinitions: readonly StoredNeuron[] = [
       // shown as it is, never edited
       '@disabled': { '@extends': 'core:boolean', '@default': false },
       // DS-23.57: open to write in as soon as it shows, as a name that is being given
+      // DS-23.57: a field that must be given and was not, marked while it is empty
+      '@invalid': { '@extends': 'core:boolean', '@default': false },
       '@open': { '@extends': 'core:boolean', '@default': false },
       // DS-23.57: what pressing Enter in it runs, once what was written is saved
       '@enter': nullable('core:event'),
@@ -248,7 +250,30 @@ export const uiDefinitions: readonly StoredNeuron[] = [
     _id: 'core:ui-choice',
     '@extends': 'core:ui-input',
     '@description': 'One of a few options, to choose.',
-    '@fields': { '@options': nullable('core:primitive') },
+    // DS-23.61: its options, what each reads as, the ready-made kinds of a definition as options, and as buttons
+    '@fields': {
+      '@options': nullable('core:primitive'),
+      '@labels': nullable('core:primitive'),
+      '@icons': nullable('core:primitive'),
+      '@kinds_of': nullable('core:def-id'),
+      '@buttons': { '@extends': 'core:boolean', '@default': false },
+    },
+  },
+  {
+    // DS-23.73: the value of a field of a kind, to give: an input of that kind, or a neuron to pick of a definition
+    _id: 'core:ui-value-input',
+    '@extends': 'core:ui-input',
+    '@description': 'A value of a kind of field, to give.',
+    '@fields': {
+      '@kind': { '@extends': 'core:field-kind', '@default': 'text' },
+      '@neuron': nullable('core:neuron-id'),
+      // a field of the neuron, its own or a local one, as a title input's (DS-23.57)
+      '@field': nullable('core:string', { '@max': 100 }),
+      '@implements': nullable('core:def-id'),
+      '@invalid': { '@extends': 'core:boolean', '@default': false },
+      '@target': nullable('core:primitive'),
+      '@create': nullable('core:primitive'),
+    },
   },
   {
     // DS-23.60: text of many lines, with no box around it, filling where it stands; what is shown while it is empty
@@ -268,8 +293,10 @@ export const uiDefinitions: readonly StoredNeuron[] = [
       '@implements': { '@extends': 'core:def-id', '@default': 'core:neuron' },
       '@placeholder': nullable('core:string'),
       '@target': nullable('core:primitive'),
-      // DS-23.62: the event that makes a new widget the field names, which the core sets where one fits
-      '@new': nullable('core:primitive'),
+      // DS-23.62: a definition a neuron of which a name alone makes, offered as Create; and whether a choice is added
+      // to the list the field names rather than set
+      '@create': nullable('core:primitive'),
+      '@adds': { '@extends': 'core:boolean', '@default': false },
     },
   },
   {
