@@ -3801,7 +3801,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
     name, and each field of its own is nullable or has a default; else `null`.
   - **How it shows.** A core UI shows the target by its icon and name, which a click opens, and a way to empty it; and
     below it a searchable dropdown: a box to write in, which opens on focus a list of the choices, narrowed as a person
-    writes, each a row to choose. While `@create` is a definition and something is written, its last option is
+    writes, each a row to choose. The list stands over everything, under its box, or over it where there is more room
+    above, so nothing of the layout hides it. While `@create` is a definition and something is written, its last option is
     Create, which makes a neuron of that definition named as written and chooses it, as a row would. A click outside it,
     or Escape, closes it. It shows nothing of the neuron it names but its icon and name.
 
@@ -5204,7 +5205,8 @@ here is about UI alone.
     `core:define-ui-widget-form` (DS-26.21) when it has none; `@aside`, a nullable `core:element`; and
     `@scroll_y`, a `core:boolean`, `true` by default, since a list grows and a note may be long; and `@add_field`, a
     `core:boolean`, `true` by default, whether it offers Add field below its content and the field editor over it
-    (DS-28.7); and `@title`, a nullable `core:element`,
+    (DS-28.7); `@add_field_hidden`, a `core:boolean`, `false` by default, whether Add field is hidden for now; and
+    `@title`, a nullable `core:element`,
     the title input of its name in place of the plain one, such as one `@open` to write in. A content of its own
     has the fields a person added to the widget (DS-28.7) below it, as a form of those only, each taking only the
     height it needs, one after another. A content that is itself a form shows them already.
@@ -5523,6 +5525,8 @@ extend them.
   `false`, **not shaped yet**. Its `core:ui` is `core:define-ui-widget`:
   - **Its title** is its name, open to write in (`@open`) while it is not shaped, `${@shaped.core:not()}`, "Unnamed"
     with the `widget` icon while it has none; its `@enter` sets `@shaped` to `true`, so it stays the empty widget.
+  - **No Add field** while it is not shaped (`@add_field_hidden`, DS-28.7): it may yet become a kind of its own.
+    Shaped, the empty widget offers it, to be built field by field.
   - **Its content**, hidden once it is shaped, is the text "What is?" and a `core:ui-flex` (DS-23.72): `Skip`, a button
     that sets `@shaped` to `true`, and then a `core:ui-grid-list` of the definitions whose chain holds
     `core:widget-preset` but it, by `@name`, the dataset's own too (DS-25.27, DS-25.28), each a `core:ui-button` of its

@@ -79,6 +79,8 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
       'core:ui': {
         '@extends': 'core:define-ui-widget',
         '@title': { '@extends': 'core:ui-title-input', '@neuron': '${core:neuron-id()}', '@open': '${@shaped.core:not()}', '@enter': { '@extends': '@set()', '@values': { '@shaped': true } } },
+        // no fields to add until it is shaped: it may yet become a kind of its own
+        '@add_field_hidden': '${@shaped.core:not()}',
         '@content': {
           '@extends': 'core:ui-grid',
           '@x_slots': 1,

@@ -490,12 +490,14 @@ export const definerDefinitions: readonly StoredNeuron[] = [
       '@content': nullable('core:element'),
       '@aside': nullable('core:element'),
       '@scroll_y': { '@extends': 'core:boolean', '@default': true },
-      // DS-28.7: whether it offers + Field; a list does not, so what it holds is not confused with fields of its own
+      // DS-28.7: whether it offers Add field; a list does not, so what it holds is not confused with fields of its own;
+      // and whether Add field is hidden for now, as while a new widget is not shaped yet (DS-28.9)
       '@add_field': { '@extends': 'core:boolean', '@default': true },
+      '@add_field_hidden': { '@extends': 'core:boolean', '@default': false },
       // DS-26.19: the title input of its name in place of the plain one, such as one open to write in
       '@title': nullable('core:element'),
     },
-    '@to': { 'core:ui': { '@reads': ['@actions', '@content', '@aside', '@scroll_y', '@add_field', '@title'] } },
+    '@to': { 'core:ui': { '@reads': ['@actions', '@content', '@aside', '@scroll_y', '@add_field', '@add_field_hidden', '@title'] } },
   },
   {
     // DS-26.21: the editable fields of a widget, each as the element that fits its type; a field given in inputs as

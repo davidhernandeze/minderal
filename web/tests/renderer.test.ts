@@ -313,14 +313,19 @@ describe('trees (dataset.md DS-23.23)', () => {
     await until(() => host.querySelector('.picker .search') !== null)
     const search = host.querySelector('.picker .search') as HTMLInputElement
     search.focus()
-    const options = (): string[] => [...host.querySelectorAll('.picker .options .option')].map((one) => one.textContent?.trim() ?? '')
+    const options = (): string[] => [...document.querySelectorAll('.picker-options .option')].map((one) => one.textContent?.trim() ?? '')
     await until(() => options().length === 2)
     expect(options()).toEqual(expect.arrayContaining(['Shopping', 'Travel']))
+    // over everything, under its box: nothing of the layout covers it
+    const list = document.querySelector('.picker-options') as HTMLElement
+    const at = list.getBoundingClientRect()
+    expect(list.contains(document.elementFromPoint(at.x + at.width / 2, at.y + 8))).toBe(true)
+    expect(Math.abs(at.top - search.getBoundingClientRect().bottom)).toBeLessThan(10)
     // narrowed as one writes, and Create last
     await userEvent.type(search, 'Groc')
     await until(() => options().length === 0)
-    expect(host.querySelector('.picker .create')?.textContent).toBe('Create “Groc”')
-    ;(host.querySelector('.picker .create') as HTMLElement).click()
+    expect(document.querySelector('.picker-options .create')?.textContent).toBe('Create “Groc”')
+    ;(document.querySelector('.picker-options .create') as HTMLElement).click()
     await until(() => host.querySelector('.picker .target') !== null)
     const named = (await core.dataset.read(card.id))?.stored.link as string
     expect((await core.dataset.read(named))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@name': 'Groc' })
@@ -357,8 +362,8 @@ describe('trees (dataset.md DS-23.23)', () => {
     const search = host.querySelector('[role="dialog"] .picker .search, .modal .picker .search') as HTMLInputElement
     search.focus()
     await userEvent.type(search, 'Books')
-    await until(() => host.querySelector('.picker .create') !== null)
-    ;(host.querySelector('.picker .create') as HTMLElement).click()
+    await until(() => document.querySelector('.picker-options .create') !== null)
+    ;(document.querySelector('.picker-options .create') as HTMLElement).click()
     await until(() => host.querySelector('[role="dialog"] .picker .target, .modal .picker .target') !== null)
     button('Add')!.click()
     await expect.poll(async () => (await core.dataset.read(task.id))?.stored['@fields'], { timeout: 5000 }).toEqual({ shelf: { '@extends': 'core:widget-folder', '@label': 'Shelf' } })

@@ -451,7 +451,8 @@ const widgetCode: Code = (_set, all) => {
         ? given
         : { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': { own: { own: given }, added: { '@order': 1, added: { '@extends': 'core:define-ui-widget-form', own_only: true } } } }
   // DS-28.7: Add field below the fields, last
-  const shown: Json = adds ? { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': { fields: { fields: content }, add_field: { '@order': 1, ...addField.button } } } : content
+  const hidden = all.get('@add_field_hidden') ?? false
+  const shown: Json = adds ? { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': { fields: { fields: content }, add_field: { '@order': 1, ...addField.button, ...(hidden === false ? {} : { '@hidden': hidden }) } } } : content
   return viewLayout({
     // DS-28.10: a click on its icon opens the icon selector
     icon: { 'core:ui-icon': { '@icon': '${@icon}', '@text': 'Change icon', '@click': iconSelector.open } },

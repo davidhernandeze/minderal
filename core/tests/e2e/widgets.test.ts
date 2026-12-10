@@ -58,7 +58,7 @@ describe('dataset.md DS-23.20, DS-28.5: the home', () => {
 })
 
 describe('dataset.md DS-28.5: adding widgets to the home', () => {
-  it('DS-28.5, DS-28.9, DS-25.28: + adds a widget to the home, not shaped yet, and opens it: its name open to write in, What is?, Skip and the ready-made kinds', async () => {
+  it('DS-28.5, DS-28.9, DS-28.7, DS-25.28: + adds a widget to the home, not shaped yet, and opens it: its name open to write in, What is?, Skip and the ready-made kinds', async () => {
     const core = await createTracked()
     const size = { width: 40, height: 46 }
     const router = await workspaceOf(core)
@@ -86,6 +86,8 @@ describe('dataset.md DS-28.5: adding widgets to the home', () => {
     expect(title.attributes).toMatchObject({ '@text': '', '@placeholder': 'Unnamed', '@open': true })
     expect(all(await grid()).find((one) => one.ui === 'core:ui-icon')?.attributes['@icon']).toBe('widget')
     expect(title.edits).toEqual({ neuron: widget, field: '@name' })
+    // no fields to add while it is not shaped
+    expect(all(await grid()).some((one) => one.ui === 'core:ui-text-button' && one.attributes['@text'] === 'Add field')).toBe(false)
     // What is?, then a flex: Skip first, then the ready-made kinds but the empty one, by name, each its icon and name
     expect(all(await grid()).some((one) => one.ui === 'core:ui-text' && one.attributes['@text'] === 'What is?')).toBe(true)
     const whatIs = async () => all(await grid()).find((one) => one.ui === 'core:ui-flex' && one.children.some((child) => child.key === 'skip'))
@@ -106,6 +108,8 @@ describe('dataset.md DS-28.5: adding widgets to the home', () => {
     expect((await core.ui.run(title.attributes['@enter'] as never)).ok).toBe(true)
     expect((await core.dataset.read(widget))?.stored).toMatchObject({ '@extends': 'core:widget-preset', '@name': 'Groceries', '@shaped': true })
     expect((await grid()).thing).toEqual({ kind: 'neuron', id: widget })
+    // shaped empty, it offers Add field, which it did not while it was not shaped (DS-28.7)
+    expect(all(await grid()).some((one) => one.ui === 'core:ui-text-button' && one.attributes['@text'] === 'Add field')).toBe(true)
     expect(await whatIs()).toBeUndefined()
     expect(all(await grid()).find((one) => one.ui === 'core:ui-title-input')?.attributes['@open']).toBe(false)
     // Skip does the same

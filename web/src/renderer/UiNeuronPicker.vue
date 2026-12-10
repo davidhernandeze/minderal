@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Element } from '@minderal/core'
-import { computed, onBeforeUnmount, ref, toRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, toRef, watch } from 'vue'
 import { useRenderer } from './context'
 import Emoji from './Emoji.vue'
 import PickerChoices from './PickerChoices.vue'
@@ -11,7 +11,7 @@ import { useFieldSave } from './useFieldSave'
  * and a searchable dropdown: a box to write in, which shows the neurons it may name, narrowed as a person writes, each
  * a row to choose, that sets the field, or with `@adds` adds it to the list the field names. Where a name alone makes
  * one (`@create`), its last option is Create, which makes one of that name and chooses it. A required one that is
- * empty is marked red (`@invalid`).
+ * empty is marked red (`@invalid`). The list stands over everything, under its box, so no part of the layout hides it.
  */
 const props = defineProps<{ element: Element }>()
 const { core, openNeuron } = useRenderer()
@@ -37,6 +37,37 @@ const { save } = useFieldSave(toRef(props, 'element'))
 const open = ref(false)
 const text = ref('')
 const root = ref<HTMLElement>()
+const box = ref<HTMLInputElement>()
+const list = ref<HTMLElement>()
+/** Where the list stands: under its box, as wide, in the window, kept there as the page scrolls or resizes. */
+const place = ref<Record<string, string>>({})
+function placeList(): void {
+  const rect = box.value?.getBoundingClientRect()
+  if (rect === undefined) return
+  const below = window.innerHeight - rect.bottom - 8
+  const above = rect.top - 8
+  const up = below < 160 && above > below
+  place.value = {
+    left: `${rect.left}px`,
+    width: `${rect.width}px`,
+    maxHeight: `${Math.min(256, up ? above : below)}px`,
+    ...(up ? { bottom: `${window.innerHeight - rect.top + 4}px` } : { top: `${rect.bottom + 4}px` }),
+  }
+}
+/** The app view it stands in, whose theme colors the list too; the page when there is none. */
+const layer = ref<HTMLElement | string>('body')
+watch(open, async (shown) => {
+  if (!shown) return
+  layer.value = root.value?.closest<HTMLElement>('.app-view') ?? 'body'
+  await nextTick()
+  placeList()
+})
+window.addEventListener('resize', placeList)
+window.addEventListener('scroll', placeList, true)
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', placeList)
+  window.removeEventListener('scroll', placeList, true)
+})
 
 function close(): void {
   open.value = false
@@ -49,7 +80,7 @@ watch(
 )
 // a click outside it closes it
 function outside(event: PointerEvent): void {
-  if (open.value && !root.value?.contains(event.target as Node)) close()
+  if (open.value && !root.value?.contains(event.target as Node) && !list.value?.contains(event.target as Node)) close()
 }
 window.addEventListener('pointerdown', outside)
 onBeforeUnmount(() => window.removeEventListener('pointerdown', outside))
@@ -85,8 +116,10 @@ async function clear(): Promise<void> {
     </div>
     <div v-if="editable && choices" class="dropdown">
       <input
+        ref="box"
         v-model="text"
         class="search"
+        autocomplete="off"
         type="search"
         role="combobox"
         :aria-expanded="open"
@@ -96,10 +129,12 @@ async function clear(): Promise<void> {
         @keydown.esc.prevent="close"
         @keydown.enter.prevent="creates && text.trim() !== '' ? create() : undefined"
       />
-      <ul v-if="open" class="options" role="listbox" @click="chosen">
-        <PickerChoices :element="choices" :text="text" />
-        <li v-if="creates && text.trim() !== ''" class="create" role="option" @click.stop="create">Create “{{ text.trim() }}”</li>
-      </ul>
+      <Teleport :to="layer">
+        <ul v-if="open" ref="list" class="picker-options" role="listbox" :style="place" @click="chosen">
+          <PickerChoices :element="choices" :text="text" />
+          <li v-if="creates && text.trim() !== ''" class="create" role="option" @click.stop="create">Create “{{ text.trim() }}”</li>
+        </ul>
+      </Teleport>
     </div>
     <span v-else-if="!target" class="empty">{{ placeholder }}</span>
   </div>
@@ -175,13 +210,10 @@ async function clear(): Promise<void> {
   border-color: var(--danger, #c0392b);
   box-shadow: 0 0 0 1px var(--danger, #c0392b);
 }
-.options {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 0.25rem);
-  left: 0;
-  right: 0;
-  max-height: 16rem;
+.picker-options {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
   overflow-y: auto;
   margin: 0;
   padding: 0.25rem 0;
