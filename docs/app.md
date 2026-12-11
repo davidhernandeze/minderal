@@ -161,6 +161,13 @@ trust and publishing are `cluster.md`; tokens, invitations and the control API a
   rounded corners and a home bar. The window around it, a title bar or a phone's status bar, takes the background of
   the theme shown, and the system's light or dark one until a theme is shown. Pulling past the top of the app neither
   reloads it nor shows what is behind it.
+- **APP-12.3** The app is **kept on the device**: once built, every file of a build is cached the first time it opens,
+  so it opens without a network, at any of its addresses, with the datasets the device holds (DS-3.2). Only its own
+  files are kept: what a dataset reaches, a cluster or an orchestrator, always goes to the network.
+- **APP-12.4** A **new build** is looked for each time the app is shown again, and every hour while it runs. One found
+  is kept beside the running one and waits; the app says `A new version is ready`, with **Reload**, which saves what
+  waits to be saved (`core-ui.md` UI-4.7), then reloads into it, the build before it gone. It never takes over by
+  itself, and a first visit, which has no build before it, says nothing.
 
 ## Examples
 
@@ -185,10 +192,13 @@ The Cluster screen of a dataset, which a reload opens again.
 - **APP-12.1** A dataset is kept on the device it is used on; an app installed there opens like any other, from its
   own icon, without a browser around it.
 - **APP-12.2** A window in the colors of the app reads as part of it.
+- **APP-12.3** A dataset already works offline (DS-3.2); an app that needs a network to open would undo that.
+- **APP-12.4** A build swapped in under a running page would run one build's code with another's, and could lose what a
+  person was writing. Waiting for them keeps both whole.
 
 ## Deferred
 
-- Other runtimes of the app (desktop, mobile), and offline installation.
+- Other runtimes of the app (desktop, mobile).
 - Translations of the shell.
 
 ## Open questions

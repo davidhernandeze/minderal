@@ -9,7 +9,8 @@
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "typecheck": "npm --prefix ../core run build && vue-tsc -b",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:app-cache": "node scripts/check-app-cache.mjs"
   },
   "dependencies": {
     "vue": "3.5.45"

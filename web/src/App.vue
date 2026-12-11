@@ -5,7 +5,10 @@ import InspectorPanel from './inspector/InspectorPanel.vue'
 import AppView from './renderer/AppView.vue'
 import { elementMapKey } from './renderer/inspector'
 import JoinScreen from './JoinScreen.vue'
+import { saveAll } from './renderer/useFieldSave'
+import UpdateNotice from './UpdateNotice.vue'
 import { useDatasets } from './useDatasets'
+import { useUpdates } from './updates'
 
 /**
  * Minderal in this browser: the apps of its open datasets, each its own view, the one in front filling the window
@@ -40,6 +43,8 @@ function joined(): void {
   joining.value = undefined
   history.replaceState(history.state, '', `${location.pathname}${location.search}`)
 }
+/** The app kept on this device, built: a new build reloaded into once what waits to be saved is (app.md APP-12.3, APP-12.4). */
+const updates = useUpdates(import.meta.env.PROD && 'serviceWorker' in navigator ? navigator.serviceWorker : undefined, { save: saveAll, reload: () => location.reload() })
 const attachOf = (one: Core) => (invitation: string, admin: { username: string; password: string }) => datasets.attach(one.datasetId, invitation, admin)
 const inspectable = new URLSearchParams(location.search).get('inspect') === 'true'
 const inspecting = ref(false)
@@ -119,6 +124,7 @@ onBeforeUnmount(stopDrag)
       </button>
     </nav>
     <p v-if="error" class="error">{{ error }}</p>
+    <UpdateNotice :updates="updates" />
     <JoinScreen v-if="joining && cores.length > 0" :link="joining" :datasets="datasets" @done="joined" />
     <div
       v-if="core"
