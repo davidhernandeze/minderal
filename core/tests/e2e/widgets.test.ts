@@ -652,7 +652,8 @@ describe('dataset.md DS-30.12, DS-30.13: a markdown text kept in sections', () =
     expect(first.edits).toBeUndefined()
     expect(first.attributes).toMatchObject({ '@value': '', '@sections': null, '@fold_key': '@sections' })
     const text = 'Packing\n- passport\n# Day 1\nfly\n## Morning\ncoffee'
-    expect((await core.ui.run(first.attributes['@save'] as never, { text })).ok).toBe(true)
+    // written from the text it shows, which is stored still: what it wrote is all there is
+    expect((await core.ui.run(first.attributes['@save'] as never, { text, base: '' })).ok).toBe(true)
     const list = (await core.dataset.read(doc.id))?.values['core:list']?.value as string
     const sections = async () => {
       const page = await core.dataset.children(list)
@@ -663,15 +664,36 @@ describe('dataset.md DS-30.12, DS-30.13: a markdown text kept in sections', () =
     // an edit to one section writes that one; a new heading makes a new one, in its place
     const revs = (await sections()).map((one) => one.rev)
     const second = await editor()
-    expect((await core.ui.run(second.attributes['@save'] as never, { text: 'Packing\n- passport\n# Day 1\nfly at 9\n# Day 2\nrest\n## Morning\ncoffee' })).ok).toBe(true)
+    expect((await core.ui.run(second.attributes['@save'] as never, { text: 'Packing\n- passport\n# Day 1\nfly at 9\n# Day 2\nrest\n## Morning\ncoffee', base: text })).ok).toBe(true)
     const now = await sections()
     expect(now.map((one) => one.stored['core:markdown'])).toEqual(['Packing\n- passport', '# Day 1\nfly at 9', '# Day 2\nrest', '## Morning\ncoffee'])
     expect([now[0]!.rev, now[3]!.rev]).toEqual([revs[0], revs[2]])
     expect(now[1]!.rev).not.toBe(revs[1])
     // a section moved goes with its text; one taken out is deleted
-    expect((await core.ui.run(second.attributes['@save'] as never, { text: '## Morning\ncoffee\n# Day 1\nfly at 9' })).ok).toBe(true)
+    expect((await core.ui.run(second.attributes['@save'] as never, { text: '## Morning\ncoffee\n# Day 1\nfly at 9', base: 'Packing\n- passport\n# Day 1\nfly at 9\n# Day 2\nrest\n## Morning\ncoffee' })).ok).toBe(true)
     expect((await sections()).map((one) => one.stored['core:markdown'])).toEqual(['## Morning\ncoffee', '# Day 1\nfly at 9'])
     expect((await editor()).attributes['@value']).toBe('## Morning\ncoffee\n# Day 1\nfly at 9')
+  })
+
+  it('DS-30.14: a text written from one that is not stored any more merges what changed since, in one section and across them', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const doc = await core.dataset.create('core:widget-markdown', { '@name': 'Trip' })
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': doc.id })
+    const editor = async () => all(await shown(core)).find((one) => one.ui === 'core:ui-markdown')!
+    const save = (await editor()).attributes['@save'] as never
+    const base = '# Day 1\nfly\nhotel\n# Day 2\nrest'
+    expect((await core.ui.run(save, { text: base, base: '' })).ok).toBe(true)
+    // another person changes a line of Day 1 and Day 2 meanwhile
+    expect((await core.ui.run(save, { text: '# Day 1\nfly\nhotel by the sea\n# Day 2\nsleep', base })).ok).toBe(true)
+    // this one, from the text before, changes another line of Day 1 and adds a section
+    expect((await core.ui.run(save, { text: '# Day 1\nfly at 9\nhotel\n# Day 2\nrest\n# Day 3\nhome', base })).ok).toBe(true)
+    expect((await editor()).attributes['@value']).toBe('# Day 1\nfly at 9\nhotel by the sea\n# Day 2\nsleep\n# Day 3\nhome')
+    // one line both changed keeps both, what was stored first
+    const now = (await editor()).attributes['@value'] as string
+    expect((await core.ui.run(save, { text: now.replace('home', 'home by train'), base: now })).ok).toBe(true)
+    expect((await core.ui.run(save, { text: now.replace('home', 'home by bus'), base: now })).ok).toBe(true)
+    expect((await editor()).attributes['@value']).toBe(`${now.replace('home', 'home by train')}\nhome by bus`)
   })
 })
 

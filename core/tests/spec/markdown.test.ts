@@ -288,3 +288,20 @@ describe('dataset.md DS-30.11: folds', () => {
     expect(unfolded(broken.view)).toBe('# A\none\ntwo\n# C\n```js\nx\n```\nend')
   })
 })
+
+describe('dataset.md DS-30.14: two edits of one text merged', () => {
+  const { mergeText } = markdown
+  const base = '# Day 1\nfly\nhotel\n# Day 2\nrest'
+  it('what only one side changed takes its change, both kept; the same change is taken once', () => {
+    expect(mergeText(base, '# Day 1\nfly at 9\nhotel\n# Day 2\nrest', '# Day 1\nfly\nhotel\n# Day 2\nrest\nmuseum')).toBe('# Day 1\nfly at 9\nhotel\n# Day 2\nrest\nmuseum')
+    // within one section: different lines of it
+    expect(mergeText(base, '# Day 1\nfly at 9\nhotel\n# Day 2\nrest', '# Day 1\nfly\nhotel by the sea\n# Day 2\nrest')).toBe('# Day 1\nfly at 9\nhotel by the sea\n# Day 2\nrest')
+    expect(mergeText(base, base.replace('fly', 'train'), base.replace('fly', 'train'))).toBe(base.replace('fly', 'train'))
+    expect(mergeText(base, base, '# Day 2\nrest')).toBe('# Day 2\nrest')
+    expect(mergeText(base, '# Day 1\nfly\n# Day 2\nrest', base.replace('rest', 'sleep'))).toBe('# Day 1\nfly\n# Day 2\nsleep')
+  })
+  it('one line both changed differently keeps both, what is stored first', () => {
+    expect(mergeText(base, base.replace('fly', 'fly at 9'), base.replace('fly', 'fly at 10'))).toBe('# Day 1\nfly at 10\nfly at 9\nhotel\n# Day 2\nrest')
+    expect(mergeText('', 'mine', 'theirs')).toBe('theirs\nmine')
+  })
+})

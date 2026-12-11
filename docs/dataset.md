@@ -4750,7 +4750,7 @@ written, and what running one does.
   | `core:function-add-new` | `@add_new` | `core:list` | `@definition`: `core:def-id`, nullable; `@values`, `{}`; `@own`: `core:boolean`, `false`; `@place` | creates a neuron of `@definition`, or of `@items_extend`, and puts it in the list: as a child when `@own`, else by an entry | the new neuron |
   | `core:function-remove` | `@remove` | `core:list` | `@item`: a neuron | takes it out: deletes its entry, or empties its `@parent` | the neuron |
   | `core:function-move` | `@move` | `core:list` | `@item`: a neuron; `@place`; `@before`, `@after`: a neuron, nullable | moves it there (DS-20.14) | the neuron |
-  | `core:function-set-markdown` | `@set_markdown` | `core:list` | `@text`: `core:markdown`, nullable | writes the text to the list's sections, only what changed (DS-30.12) | the list |
+  | `core:function-set-markdown` | `@set_markdown` | `core:list` | `@text`, `@base`: `core:markdown`, nullable | writes the text to the list's sections, only what changed, merged with what changed since `@base` (DS-30.12, DS-30.14) | the list |
   | `core:function-increment`, `core:function-decrement` | `@increment`, `@decrement` | `core:number` | `@by`: `core:number`, `1` | adds it to, or takes it from, the field | the new value |
   | `core:function-toggle` | `@toggle` | `core:boolean` | | turns the field to the other value | the new value |
   | `core:function-check` | `@check` | anything | `@that`: `core:condition`; `@message`: `core:string`, `@max` 299 | fails with the message unless `@that` holds | `null` |
@@ -6098,6 +6098,7 @@ core UI: `core/src/parsing/markdown` reads it, and exports it.
   the lines before the first one, in its `core:markdown`. The sections of a text are the own children of a
   `core:list` (DS-22.3), in order. `core:function-set-markdown`, named `@set_markdown`, runs on that list and writes a
   text to it in one run, so it is saved whole or not at all (DS-24.19):
+  - given `@base`, the text written is merged with what the list holds now first (DS-30.14);
   - the text is split into sections (DS-30.8), none for an empty one, and each is matched to a section the list had;
   - one matched whose text changed is written, and one that did not is left as it is;
   - one matched that comes before a section it came after is moved after the one before it now;
@@ -6111,12 +6112,28 @@ core UI: `core/src/parsing/markdown` reads it, and exports it.
   ```
 - **DS-30.13** `core:widget-markdown` extends `core:widget-preset` and is named "Markdown", its icon `pencil`. Its
   `core:list` is the list of its sections, made the first time its text is written. Its function `set_markdown`,
-  given `text`, makes that list when it has none, then runs `@set_markdown` on it. Its `core:ui` is a
-  `core:ui-markdown` with `@sections` its list and `@save` that function (DS-23.78), and no + Field.
+  given `text` and `base`, makes that list when it has none, then runs `@set_markdown` on it with both. Its
+  `core:ui` is a `core:ui-markdown` with `@sections` its list and `@save` that function (DS-23.78), and no + Field.
 
   ```json
   { "_id": "data:…md", "@extends": "core:widget-markdown", "@name": "Trip plan", "core:list": "data:…list" }
   ```
+- **DS-30.14** A text written from `@base`, the text it was written from, is **merged** with what is stored now, line
+  by line, each an edit of `@base`:
+  - lines only one of them changed take its change, so two people who change different lines keep both changes, in one
+    section or in several;
+  - lines both changed the same way are taken once;
+  - lines both changed differently, or lines both added at the same place, are kept twice: what is stored first, then
+    what is written. No one's words are lost.
+
+  Lines changed next to each other merge, as long as no line is changed by both. With no `@base`, the text written is
+  the text.
+
+  ```json
+  { "@extends": "core:list.@set_markdown()", "@text": "# Day 1\nfly at 9\n# Day 2\nrest", "@base": "# Day 1\nfly\n# Day 2\nrest" }
+  ```
+
+  With `"# Day 1\nfly\n# Day 2\nsleep"` stored, the list holds `"# Day 1\nfly at 9"` and `"# Day 2\nsleep"`.
 
 ### Editing
 
@@ -6152,4 +6169,7 @@ core UI: `core/src/parsing/markdown` reads it, and exports it.
   conflict and never travel. Kept by the line, as written, they survive the text changing around them.
 - **DS-30.12** Only the sections that changed are written, so a person who writes under one heading never conflicts
   with one who writes under another; one run keeps a text from being saved half.
+- **DS-30.14** An editor saves the whole text it shows. Without its base, a section another person changed meanwhile
+  would read as changed by this one, and be written back as it was. Merging by lines keeps both people's work, and
+  keeping both of two lines that clash, rather than picking one, leaves the choice to a person who can read them.
 

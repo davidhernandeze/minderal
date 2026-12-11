@@ -22,7 +22,8 @@ import { insertMark } from './mentions.js'
 import { Budget, Reading, type NeuronThing, type Scope, type Thing } from './represent.js'
 import { applyLayer, chainOf, type Field } from './resolve.js'
 import { Writer } from './write.js'
-import { matchSections, splitSections } from '../parsing/markdown/sections.js'
+import { mergeText } from '../parsing/markdown/merge.js'
+import { joinSections, matchSections, splitSections } from '../parsing/markdown/sections.js'
 import { AskFailed, type RunOptions } from './asking.js'
 
 /**
@@ -772,7 +773,8 @@ export class Runner {
           const list = neuronId(target)
           const thing = await reading.neuron(list)
           if (thing === undefined || reading.lists === undefined) throw new Failed([refusal('nothing_there', 'DS-30.12', [], { list })], label)
-          const text = (await string('@text')) ?? ''
+          const written = (await string('@text')) ?? ''
+          const base = await string('@base')
           const ids: string[] = []
           const before: string[] = []
           let after_: string | undefined
@@ -788,6 +790,8 @@ export class Runner {
             if (page.next === null) break
             after_ = page.next
           }
+          // DS-30.14: written from a text that is not what is stored now, what changed since is merged in
+          const text = base === null ? written : mergeText(base, written, joinSections(before))
           const sections = text === '' ? [] : splitSections(text)
           const matched = matchSections(before, sections)
           let previous: string | null = null

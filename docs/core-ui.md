@@ -333,7 +333,9 @@ How a core UI edits a markdown text (`dataset.md` §30, DS-23.78).
   keyboard stays open. It stays at the bottom of the editor while the editor is in view, and above an on-screen
   keyboard while one is open.
 - **UI-8.10** A text kept in sections (`dataset.md` DS-30.13) saves as a text input does, by running its `@save`
-  given `text`, the whole text, and reads what is saved as one text, so a person sees no seam between sections.
+  given `text`, the whole text, and `base`, the text it was written from: what was stored when they began writing,
+  then what it saved last. It reads what is saved as one text, so a person sees no seam between sections, and takes
+  in what is stored, what others wrote merged in (`dataset.md` DS-30.14), whenever nothing waits to be saved.
 
 ### Rationale
 

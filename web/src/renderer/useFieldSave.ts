@@ -23,7 +23,8 @@ export async function saveAll(): Promise<void> {
  * What is stored comes in whenever nothing they wrote waits to be saved, `pending` false, also while the input is in
  * focus, so what another person saves shows; a refused value leaves the field as it was, and says why. An input with no
  * field to edit but a `@save` event, such as a markdown text kept in sections (DS-30.13), saves by running it, given
- * `text`.
+ * `text` and `base`, the text it was written from: what was stored when writing began, then what it saved last, for
+ * what others saved meanwhile to be merged in (DS-30.14).
  */
 export function useFieldSave(element: Ref<Element>): {
   readonly editable: Ref<boolean>
@@ -52,8 +53,17 @@ export function useFieldSave(element: Ref<Element>): {
   const held = ref(false)
   const saves = ref(0)
   const pending = computed(() => held.value || saves.value > 0)
+  /** The text what waits to be saved was written from. */
+  let base = ''
+  /** Writing begins: what is stored is what it is written from. */
+  function begin(): void {
+    if (pending.value) return
+    const stored = element.value.attributes['@value']
+    base = typeof stored === 'string' ? stored : ''
+  }
 
   async function save(value: unknown): Promise<void> {
+    begin()
     if (timer !== undefined) clearTimeout(timer)
     timer = undefined
     waiting = undefined
@@ -64,9 +74,11 @@ export function useFieldSave(element: Ref<Element>): {
     if (!editable.value || edits === undefined) return
     saves.value += 1
     const next = value === '' ? null : value
+    const from = base
+    base = typeof value === 'string' ? value : ''
     const saving = (queues.get(edits.neuron) ?? Promise.resolve()).then(async () => {
       if ('run' in edits) {
-        const report = await core.ui.run(edits.run, { text: next as never }).catch((error: unknown) => error)
+        const report = await core.ui.run(edits.run, { text: next as never, base: from }).catch((error: unknown) => error)
         refused.value = report instanceof Error ? report.message : !(report as RunReport).ok ? describeRun(report as RunReport) ?? 'not saved' : undefined
         return
       }
@@ -106,6 +118,7 @@ export function useFieldSave(element: Ref<Element>): {
       void save(value)
       return
     }
+    begin()
     waiting = { value }
     held.value = true
     if (timer !== undefined) clearTimeout(timer)

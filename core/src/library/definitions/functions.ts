@@ -132,7 +132,7 @@ export const functionDefinitions: readonly StoredNeuron[] = [
     },
   },
   // DS-30.12: a markdown text written to the sections of a list, only what changed
-  { _id: 'core:function-set-markdown', '@extends': 'core:function', '@runs_on': 'core:list', '@fields': { '@text': nullable('core:markdown') } },
+  { _id: 'core:function-set-markdown', '@extends': 'core:function', '@runs_on': 'core:list', '@fields': { '@text': nullable('core:markdown'), '@base': nullable('core:markdown') } },
   {
     // DS-24.32: a new neuron of a definition, which a field of the neuron then names
     _id: 'core:function-set-new',

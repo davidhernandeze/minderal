@@ -179,4 +179,27 @@ describe('core-ui.md §8, dataset.md DS-23.78, DS-30.5, DS-30.9: the markdown ed
     app.app = again
     await until(() => host.querySelector<HTMLTextAreaElement>('.markdown textarea')?.value === 'Packing\n# Day 1')
   })
+
+  it('UI-8.10: what another person saves while one writes is merged in, and comes in once nothing waits (DS-30.14)', async () => {
+    const { core, host, note } = await noteOpen({}, 'core:widget-markdown')
+    const box = host.querySelector<HTMLTextAreaElement>('.markdown textarea')!
+    const text = async (): Promise<string> => {
+      const list = (await core.dataset.read(note))?.values['core:list']?.value
+      if (typeof list !== 'string') return ''
+      const page = await core.dataset.children(list)
+      return (await Promise.all(page.items.map(async (item) => (await core.dataset.read(item.id))?.stored['core:markdown']))).join('\n')
+    }
+    await userEvent.click(box)
+    await userEvent.keyboard('# Day 1{Enter}fly{Enter}# Day 2{Enter}rest')
+    await expect.poll(text, { timeout: 5000 }).toBe('# Day 1\nfly\n# Day 2\nrest')
+    // the list made by the first save, the editor is drawn again
+    const editor = (): HTMLTextAreaElement => host.querySelector<HTMLTextAreaElement>('.markdown textarea')!
+    await until(() => editor().value === '# Day 1\nfly\n# Day 2\nrest')
+    // this person writes in Day 1; before it is saved, another changes Day 2
+    await userEvent.click(editor())
+    await userEvent.keyboard('{Control>}{End}{/Control}{ArrowUp}{ArrowUp}{End} at 9')
+    expect((await core.dataset.runStep(note, { '@extends': 'set_markdown()', text: '# Day 1\nfly\n# Day 2\nsleep', base: '# Day 1\nfly\n# Day 2\nrest' })).ok).toBe(true)
+    await expect.poll(text, { timeout: 5000 }).toBe('# Day 1\nfly at 9\n# Day 2\nsleep')
+    await until(() => editor().value === '# Day 1\nfly at 9\n# Day 2\nsleep', 5000)
+  })
 })

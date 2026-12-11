@@ -192,11 +192,11 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
     '@fields': { '@icon': { '@default': 'pencil' }, 'core:list': { '@nullable': true } },
     '@functions': {
       set_markdown: {
-        '@fields': { text: { '@extends': 'core:markdown', '@nullable': true } },
+        '@fields': { text: { '@extends': 'core:markdown', '@nullable': true }, base: { '@extends': 'core:markdown', '@nullable': true } },
         '@steps': [
           { '@if': { 'core:list': null }, '@extends': '@create()', '@definition': 'core:list', '@values': { '@items_extend': 'core:markdown-section' }, '@result': 'made' },
           { '@if': { 'core:list': null }, '@extends': '@set()', '@values': { 'core:list': '${made}' } },
-          { '@extends': 'core:list.@set_markdown()', '@text': '${text}' },
+          { '@extends': 'core:list.@set_markdown()', '@text': '${text}', '@base': '${base}' },
         ],
       },
     },
