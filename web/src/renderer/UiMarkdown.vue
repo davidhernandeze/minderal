@@ -308,14 +308,11 @@ function setText(next: string): void {
 watch(stored, (next) => {
   if (!pending.value) setText(next)
 })
-// nothing waits to be saved any more: what is stored, what others saved merged in (DS-30.14), comes in
-watch(pending, (now) => {
-  if (!now) setText(stored.value)
-})
-// a mark's name, icon or value that changed: every line is drawn again
-watch(marks, () => {
-  view.value?.replaceChildren()
-  drawn = []
+// a mark's name, icon or value that changed: every line is drawn again, in place of the old ones at once, so the text
+// never stands empty for a frame and nothing scrolled moves; the same marks, given again with each save, draw nothing
+watch(marks, (now, before) => {
+  if (JSON.stringify([...now]) === JSON.stringify([...before])) return
+  drawn = drawn.map(() => '')
   queue()
 })
 onMounted(() => {

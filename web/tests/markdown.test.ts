@@ -180,6 +180,38 @@ describe('core-ui.md §8, dataset.md DS-23.78, DS-30.5, DS-30.9: the markdown ed
     await until(() => host.querySelector<HTMLTextAreaElement>('.markdown textarea')?.value === 'Packing\n# Day 1')
   })
 
+  it('UI-8.10: a save never shows the text from before it, and the scroll stays where it is', async () => {
+    const { core, host, note } = await noteOpen({}, 'core:widget-markdown')
+    const long = Array.from({ length: 80 }, (_, index) => `line ${index}`).join('\n')
+    expect((await core.dataset.runStep(note, { '@extends': 'set_markdown()', text: long, base: '' })).ok).toBe(true)
+    const editor = (): HTMLTextAreaElement => host.querySelector<HTMLTextAreaElement>('.markdown textarea')!
+    await until(() => editor()?.value === long)
+    await userEvent.click(editor())
+    await userEvent.keyboard('{Control>}{End}{/Control}')
+    // what scrolls, scrolled to the end
+    const scrolling: HTMLElement[] = []
+    for (let at: HTMLElement | null = editor(); at !== null; at = at.parentElement) if (at.scrollHeight > at.clientHeight + 1) scrolling.push(at)
+    expect(scrolling.length).toBeGreaterThan(0)
+    for (const one of scrolling) one.scrollTop = one.scrollHeight
+    const before = scrolling.map((one) => one.scrollTop)
+    await userEvent.keyboard(' at 9')
+    // every frame until the save is long done: what the box shows, and where it is scrolled
+    const seen = new Set<string>()
+    const scrolled = new Set<string>()
+    const end = performance.now() + 2500
+    await new Promise<void>((resolve) => {
+      const look = (): void => {
+        seen.add(editor().value)
+        scrolled.add(JSON.stringify(scrolling.map((one) => one.scrollTop)))
+        if (performance.now() < end) requestAnimationFrame(look)
+        else resolve()
+      }
+      look()
+    })
+    expect([...seen]).toEqual([`${long} at 9`])
+    expect([...scrolled]).toEqual([JSON.stringify(before)])
+  })
+
   it('UI-8.10: what another person saves while one writes is merged in, and comes in once nothing waits (DS-30.14)', async () => {
     const { core, host, note } = await noteOpen({}, 'core:widget-markdown')
     const box = host.querySelector<HTMLTextAreaElement>('.markdown textarea')!
