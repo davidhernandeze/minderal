@@ -27,6 +27,8 @@ export const queryDefinitions: readonly StoredNeuron[] = [
   },
   { _id: 'core:query-list', '@extends': 'core:query', '@fields': { '@from': 'core:source' } },
   { _id: 'core:query-table', '@extends': 'core:query', '@fields': { '@from': 'core:def-id' } },
+  // DS-25.29: the neurons of a definition, the newest first, its @from set where it is used: "all notes"
+  { _id: 'core:query-of-kind', '@extends': 'core:query-table', '@description': 'Every neuron of a definition, the newest first.', '@order_by': [{ '@path': '@created_at', '@descending': true }] },
   // DS-25.15: the first neuron, or row, a query gives
   { _id: 'core:function-find', '@extends': 'core:function', '@fields': { '@query': 'core:source' } },
   // DS-25.16: a list whose items are the result of its query

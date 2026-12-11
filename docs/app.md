@@ -170,7 +170,7 @@ trust and publishing are `cluster.md`; tokens, invitations and the control API a
   itself, and a first visit, which has no build before it, says nothing.
 - **APP-12.5** The app asks the browser to keep what it stores **for good**, never clearing it to make room: once, at
   the first click or key in it, so a browser that asks the person asks while they are there. What the browser answers
-  is what the sidebar shows (`core-ui.md` UI-9.1), where a click asks again.
+  is what the sidebar shows (`core-ui.md` UI-9.1). Installing the app (APP-12.7) is what makes most browsers keep it.
 - **APP-12.6** The app has two **routes**, which it runs once on its app neuron when opened at them, the address then
   going back to `/`:
   - `/new?preset=<def id>` runs `new_of_preset` (DS-28.16). The manifest's shortcut **New note**, held on the app's
@@ -183,6 +183,12 @@ trust and publishing are `cluster.md`; tokens, invitations and the control API a
   "shortcuts": [{ "name": "New note", "url": "/new?preset=core:widget-note" }],
   "share_target": { "action": "/share", "method": "GET", "params": { "title": "title", "text": "text", "url": "url" } }
   ```
+- **APP-12.7** The app offers to be **installed** from within it, by the sidebar's install button (`core-ui.md` UI-9.2),
+  where the browser can install it and it is not installed yet: where the browser has a prompt to install, as
+  Chromium does, the button shows it, the browser's own way of offering it kept back until then; Safari has none, and
+  the button says how by hand: on iOS and iPadOS `Tap Share, then Add to Home Screen.`, on macOS `In the menu bar,
+  choose File, then Add to Dock.` Running installed, once installed, or in a browser that cannot install it, there is
+  no button.
 
 ## Examples
 
@@ -214,11 +220,23 @@ The Cluster screen of a dataset, which a reload opens again.
   to make room could take a person's work without a word.
 - **APP-12.6** What a person meets in another app is caught where they will look for it, in one step, and a note is
   the kind that holds anything. The home is where they look first.
+- **APP-12.7** A browser hides installing in a menu few people open; the app that warns its storage may be cleared
+  (UI-9.1) offers the way to keep it.
 
 ## Deferred
 
 - Other runtimes of the app (desktop, mobile).
 - Translations of the shell.
+- More of the installed app (§12), each where its browsers support it:
+  - join links opening the installed app (`handle_links`, or a `web+minderal:` protocol), Chromium only;
+  - opening `.md` files with the app (`file_handlers`), each into a `core:widget-markdown`, desktop Chromium only;
+  - sharing a note out to other apps (`navigator.share`);
+  - screenshots and a description in the manifest, for the richer install dialog of Chromium;
+  - an app badge (`setAppBadge`), once there is something to count;
+  - push notifications, which wait for a push service and its capability (`capabilities.md`);
+  - syncing in the background, while the app is closed (Background Sync), Chromium only and limited; a copy syncs
+    while the app is open (`cluster.md` CL-4.5);
+  - files and pictures shared in, which wait for `storage@1` (DS-4.5).
 
 ## Open questions
 

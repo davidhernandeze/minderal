@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import type { Element } from '@minderal/core'
+import type { Element, Json } from '@minderal/core'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRenderer } from './context'
 import Emoji from './Emoji.vue'
 
 /**
  * Where a router has been (dataset.md DS-29.10): its default first, then each neuron this device went through, the
- * one shown last. Each but the last goes back to its neuron, which cuts the breadcrumb there. A long name is cut
+ * one shown last. Each but the last goes back to its neuron, or its query, which cuts the breadcrumb there. A long name is cut
  * to the width of a crumb. The whole is one line never narrower than its crumbs: on a narrow window the grid
  * that holds it scrolls across (DS-23.46), and the crumb shown is kept in view.
  */
 const props = defineProps<{ element: Element }>()
-const { openNeuron } = useRenderer()
+const { core, openNeuron } = useRenderer()
 /** The router whose breadcrumb it is: a crumb goes back in that router (dataset.md DS-29.10). */
 const router = computed(() => (typeof props.element.attributes['@router'] === 'string' ? props.element.attributes['@router'] : undefined))
 /** The largest width of a crumb in rem (dataset.md DS-29.10), only as a number the core allows. */
@@ -22,9 +22,20 @@ const sizes = computed(() => {
 const crumbs = computed(() => {
   const value = props.element.attributes['@crumbs']
   return Array.isArray(value)
-    ? value.flatMap((one) => (one !== null && typeof one === 'object' && !Array.isArray(one) && typeof one.id === 'string' ? [{ id: one.id, name: typeof one.name === 'string' ? one.name : one.id, icon: typeof one.icon === 'string' ? one.icon : undefined }] : []))
+    ? value.flatMap((one) => {
+        if (one === null || typeof one !== 'object' || Array.isArray(one)) return []
+        const name = typeof one.name === 'string' ? one.name : ''
+        // a query's crumb goes back to the query (dataset.md DS-29.10)
+        if (one.query !== null && typeof one.query === 'object' && !Array.isArray(one.query)) return [{ id: `query:${JSON.stringify(one.query)}`, name, icon: undefined, query: one.query as Json }]
+        return typeof one.id === 'string' ? [{ id: one.id, name: name === '' ? one.id : name, icon: typeof one.icon === 'string' ? one.icon : undefined, query: undefined }] : []
+      })
     : []
 })
+/** Goes back to a crumb, in this breadcrumb's router: its neuron, or its query. */
+function open(crumb: { id: string; query: Json | undefined }): void {
+  if (crumb.query === undefined) openNeuron(crumb.id, router.value)
+  else if (router.value !== undefined) void core.dataset.runStep(router.value, { '@extends': '@navigate()', '@router': router.value, '@query': crumb.query })
+}
 
 /** The crumb shown is kept in view when the breadcrumb scrolls, and when the box that scrolls it changes width. */
 const nav = ref<HTMLElement>()
@@ -57,7 +68,7 @@ watch(crumbs, () => nextTick(showLast), { immediate: true, flush: 'post' })
         <span v-if="index === crumbs.length - 1" class="crumb current" aria-current="page" :title="crumb.name || crumb.icon">
           <Emoji :name="crumb.icon" :label="crumb.name === '' ? crumb.icon : undefined" /><span v-if="crumb.name !== ''" class="text">{{ crumb.name }}</span>
         </span>
-        <button v-else type="button" class="crumb" :title="crumb.name || crumb.icon" :aria-label="crumb.name || crumb.icon" @click="openNeuron(crumb.id, router)">
+        <button v-else type="button" class="crumb" :title="crumb.name || crumb.icon" :aria-label="crumb.name || crumb.icon" @click="open(crumb)">
           <Emoji :name="crumb.icon" /><span v-if="crumb.name !== ''" class="text">{{ crumb.name }}</span>
         </button>
       </li>

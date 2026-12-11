@@ -33,7 +33,8 @@ const ROUTER_PANEL: JsonObject = {
         end: { '@order': 2, '@width': 1 },
       },
     },
-    content: { '@order': 1, '@y_size': 0, 'core:ui-router': { '@of': '${core:data-neuron-id}', '@ui': '${core:ui-id}' } },
+    // the neuron it shows, or what the query it shows gives (DS-23.32, DS-26.23)
+    content: { '@order': 1, '@y_size': 0, content: { '@extends': 'core:define-ui-router', 'core:data-neuron-id': '${core:data-neuron-id}', 'core:ui-id': '${core:ui-id}', '@query': '${@query}' } },
   },
 }
 
@@ -153,6 +154,11 @@ export const appDefinitions: readonly StoredNeuron[] = [
           { '@extends': '@navigate()', '@router': '${core:workspace-id}', '@neuron': '${neuron}', '@trace': true },
         ],
       },
+      // DS-26.23: every neuron of a kind, as a table the workspace in focus shows, no neuron holding it
+      open_kind: {
+        '@fields': { kind: 'core:def-id' },
+        '@steps': [{ '@extends': '@navigate()', '@router': '${core:workspace-id}', '@query': { '@extends': 'core:query-of-kind', '@from': '${kind}' } }],
+      },
       // DS-28.16: a preset opened in its editor, over the workspace in focus
       edit_preset: {
         '@fields': { preset: 'core:def-id' },
@@ -216,6 +222,8 @@ export const appDefinitions: readonly StoredNeuron[] = [
     '@fields': {
       // what it shows; with none, or one no longer there, the app's home (DS-23.32)
       'core:data-neuron-id': { '@nullable': true },
+      // DS-23.32: or a query it shows the result of, in place of a neuron, kept as its values were bound (DS-29.7)
+      '@query': { '@extends': 'core:source', '@nullable': true },
       'core:ui-id': { '@default': 'core:ui' },
       // DS-29.10: the neurons it went through after the home, in order, the one shown last
       'core:breadcrumb': {},

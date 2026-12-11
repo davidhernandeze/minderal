@@ -36,6 +36,7 @@ import UiThemeSwitch from './UiThemeSwitch.vue'
 import UiZoom from './UiZoom.vue'
 import UiClusterSwitch from './UiClusterSwitch.vue'
 import UiStorage from './UiStorage.vue'
+import UiInstall from './UiInstall.vue'
 import UiInvite from './UiInvite.vue'
 import UiGraph from './UiGraph.vue'
 import UiReadonly from './UiReadonly.vue'
@@ -86,6 +87,8 @@ const component = computed(() => {
       return UiClusterSwitch
     case 'core:ui-storage':
       return UiStorage
+    case 'core:ui-install':
+      return UiInstall
     case 'core:ui-node-status':
       return UiNodeStatus
     case 'core:ui-invite':

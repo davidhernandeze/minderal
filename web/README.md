@@ -25,7 +25,8 @@ node scripts/icons.mjs   # draws the app's icons again, into public/icons/
   it opens offline; a new build waits until **Reload**, which saves first. At the first click or key it asks the
   browser to keep its storage for good, and the sidebar shows the space it takes here, and `may be cleared` while the
   browser may still clear it. Installed, its icon holds **New note**, and what other apps share opens it on a new
-  note under the home (`docs/app.md` §12). The dev server keeps nothing.
+  note under the home. The sidebar's install button installs it where the browser can, or says how on Safari
+  (`docs/app.md` §12). The dev server keeps nothing.
 - **For development.** `?inspect=true` in the address adds a bar on top: **Inspect** shows each neuron as stored,
   beside the app, with **Pick an element** to see what an element is made of; **Start over** makes a new, empty
   dataset.
@@ -44,6 +45,7 @@ web/
   src/updates.ts          registers it, and says when a new build waits
   src/storage.ts          what the app keeps here, and the ask to keep it for good
   src/routes.ts           /new and /share: what the app does when opened at them
+  src/install.ts          the browser's prompt to install, kept from the start, and Safari's way by hand
   scripts/icons.mjs       draws the icons from the mark
   scripts/check-app-cache.mjs  the offline and update check, on a real build
   tests/                  the renderer's tests and the grid cases drawn, in Chromium
@@ -55,3 +57,10 @@ cluster harness and watch the page change.
 
 How to build widgets and features: `../docs/widgets-and-features.md`. What comes next, the cluster features of the
 app and its end-to-end tests: `../docs/README.md`.
+
+## Deploying
+
+`npm run build` writes a static site to `dist/`. Serve it over HTTPS (browsers install and keep only a secure
+origin, `localhost` aside), and answer any path the site has no file for with `index.html`, so `/new`, `/share` and
+`?neuron=…` open on a first visit, before the service worker answers for them. Serve `sw.js` uncached, or briefly
+cached, so a new build is found. What remains to check on real devices is in `../docs/README.md` (Next).

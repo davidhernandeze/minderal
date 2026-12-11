@@ -438,7 +438,7 @@ const widgetCode: Code = (_set, all) => {
       ? { '@extends': 'core:define-ui-widget-form' }
       : form
         ? given
-        : { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': { own: { own: given }, added: { '@order': 1, added: { '@extends': 'core:define-ui-widget-form', own_only: true } } } }
+        : { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': { own: { own: given }, added: { '@order': 1, added: { '@extends': 'core:define-ui-widget-form', added_only: true } } } }
   // DS-28.7: Add field below the fields, last
   const shown: Json = adds ? { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': { fields: { fields: content }, add_field: { '@order': 1, ...addField.button, ...(hidden === false ? {} : { '@hidden': hidden }) } } } : content
   return viewLayout({
@@ -452,6 +452,41 @@ const widgetCode: Code = (_set, all) => {
     // the consolidation editor under the field editor, which Add field opens over it
     fixed: { icons: iconSelector.cell, ...(consolidates ? { consolidation: consolidation.cell(adds) } : {}), ...(adds ? { fields: addField.cell } : {}) },
     chips: true,
+  })
+}
+
+/**
+ * DS-26.23: what a table query gives, as a view laid out as a widget's (DS-26.19): the icon of the definition it reads,
+ * its title, "Table", that definition's name and how many, and a row for each, its icon and name, which opens it.
+ */
+const queryCode: Code = (_set, all, context) => {
+  const query = all.get('@query') ?? null
+  if (!isObject(query)) return { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@children': {} }
+  const from = typeof query['@from'] === 'string' ? context.resolve(query['@from']) : undefined
+  const icon = from?.fields.get('@icon')?.declaration['@default']
+  return viewLayout({
+    icon: { 'core:ui-icon': { '@icon': typeof icon === 'string' ? icon : 'list', '@text': '' } },
+    title: { '@extends': 'core:ui-query-title', '@query': query },
+    actions: [],
+    content: {
+      '@extends': 'core:ui-grid',
+      '@x_slots': 1,
+      '@y_slots': 0,
+      '@children': {
+        items: {
+          'core:ui-grid-list': {
+            '@of': query,
+            'core:ui-grid-row': {
+              '@click': { '@open': '${@}' },
+              'core:ui-icon': { '@icon': '${core:icon()}', '@text': '' },
+              'core:ui-title-input': { '@order': 1, '@neuron': '${core:neuron-id()}', '@font_size': 1, '@font_weight': 'normal', '@disabled': true },
+            },
+          },
+        },
+      },
+    },
+    aside: null,
+    scroll: true,
   })
 }
 
@@ -555,8 +590,10 @@ const widgetFormCode: Code = (_set, all, context) => {
   const overrides = isObject(given) ? given : {}
   const children: Record<string, Json> = {}
   let order = 0
-  // the fields its definition declares, then those it declares of its own (DS-24.30)
-  const fields: Field[] = all.get('own_only') === true ? [] : [...(resolved?.fields.values() ?? [])]
+  // the fields its definition declares, then those it declares of its own (DS-24.30); only those a person added, below
+  // a content of its own: those of the dataset's definitions it is, which consolidating made (DS-24.34), and its own
+  const declared = [...(resolved?.fields.values() ?? [])]
+  const fields: Field[] = all.get('added_only') === true ? declared.filter((field) => !field.declaredBy.startsWith('core:')) : declared
   const own = all.get('own_fields')
   for (const [name, declaration] of Object.entries(isObject(own) ? own : {})) {
     if (fields.some((field) => field.name === name)) continue
@@ -582,8 +619,11 @@ const widgetFormCode: Code = (_set, all, context) => {
   return { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': children }
 }
 
-/** DS-26.17: the router element, given the neuron it shows and the UI it asks it for; both read where it stands. */
-const routerCode: Code = (_set, all) => ({
+/**
+ * DS-26.17: the router element, given the neuron it shows and the UI it asks it for; both read where it stands. Given a
+ * query, what it gives in its place (DS-26.23).
+ */
+const routerCode: Code = (set, all, context) => isObject(all.get('@query') ?? null) ? queryCode(set, all, context) : ({
   '@extends': 'core:ui-router',
   '@ui': text(all.get('core:ui-id') ?? null) ?? 'core:ui',
   ...(text(all.get('core:data-neuron-id') ?? null) === null ? {} : { '@of': text(all.get('core:data-neuron-id') ?? null) as string }),
@@ -615,7 +655,7 @@ const panesCode: Code = (_set, all) => {
       '@y_slots': 0,
       '@gap': 0.75,
       '@children': {
-        // the settings of this device (core-ui.md UI-2.2, UI-5.2), and the button that closes the sidebar at the end
+        // the settings of this device (core-ui.md UI-2.2, UI-5.2, UI-9.2), and the button that closes the sidebar at the end
         head: {
           '@height': 1.75,
           '@x_slots': 0,
@@ -626,8 +666,10 @@ const panesCode: Code = (_set, all) => {
             zoom_out: { 'core:ui-zoom': { '@direction': 'out' } },
             zoom_in: { '@order': 1, 'core:ui-zoom': { '@direction': 'in' } },
             theme: { '@order': 2, 'core:ui-theme-switch': {} },
-            space: { '@order': 3, '@x_size': 0 },
-            close: { '@order': 4, 'core:ui-icon-button': { '@icon': 'times', '@label': 'Close', '@click': sidebarHidden(true) } },
+            // the way to install the app, where it can be (core-ui.md UI-9.2)
+            install: { '@order': 3, 'core:ui-install': {} },
+            space: { '@order': 4, '@x_size': 0 },
+            close: { '@order': 5, 'core:ui-icon-button': { '@icon': 'times', '@label': 'Close', '@click': sidebarHidden(true) } },
           },
         },
         // DS-23.31: its sections one after another, each its name, small and in capitals, then its items, as tall as they
@@ -664,8 +706,8 @@ const panesCode: Code = (_set, all) => {
                 },
               },
             },
-            // DS-28.16: every ready-made kind, the empty one too, by name: a click opens it in the preset editor, and its
-            // button adds a widget of it under the home
+            // DS-28.16: every ready-made kind, the empty one too, by name: a click shows its widgets as a table, its pencil
+            // opens it in the preset editor, and its + adds a widget of it under the home
             presets_label: sectionLabel('PRESETS', 2),
             presets: {
               '@order': 3,
@@ -673,13 +715,15 @@ const panesCode: Code = (_set, all) => {
                 '@of': { '@extends': 'core:query-table', '@from': 'core:def', '@where': { 'core:chain()': { '@contains': 'core:widget-preset' } }, '@order_by': ['@name'] },
                 '@each': 'preset',
                 'core:ui-grid-row': {
-                  '@click': { '@extends': 'edit_preset()', preset: '${preset.core:neuron-id()}' },
+                  // its widgets, every one, as a table the workspace in focus shows (DS-26.23)
+                  '@click': { '@extends': 'open_kind()', kind: '${preset.core:neuron-id()}' },
                   'core:ui-icon': { '@icon': '${preset.core:icon()}', '@text': '' },
                   'core:ui-text': { '@order': 1, '@grow': true, '@text': '${preset.@name}', '@font_size': 0.75 },
                   options: {
                     '@extends': 'core:ui-row-options',
                     '@order': 2,
-                    new: { '@extends': 'core:ui-icon-button', '@icon': 'widget', '@text': '+', '@label': 'New widget of it, under the home', '@click': { '@extends': 'new_of_preset()', preset: '${preset.core:neuron-id()}' } },
+                    edit: { '@extends': 'core:ui-icon-button', '@icon': 'edit', '@label': 'Edit the kind', '@click': { '@extends': 'edit_preset()', preset: '${preset.core:neuron-id()}' } },
+                    new: { '@extends': 'core:ui-icon-button', '@order': 1, '@text': '+', '@label': 'New widget of it, under the home', '@click': { '@extends': 'new_of_preset()', preset: '${preset.core:neuron-id()}' } },
                   },
                 },
               },
@@ -765,4 +809,5 @@ const CODE: ReadonlyMap<string, Code> = new Map<string, Code>([
   ['core:define-ui-widget', widgetCode],
   ['core:define-ui-view', viewCode],
   ['core:define-ui-widget-form', widgetFormCode],
+  ['core:define-ui-query', queryCode],
 ])

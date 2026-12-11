@@ -43,6 +43,11 @@ The web app works on one device. What comes next takes it across devices:
   `app.md` from a person's first click to what every copy holds.
 - **Agents, Phase B's benchmark** (`agents.md` §6): fifteen requests with deterministic acceptance checks, run
   through `../agents/mcp`, to set the numbers Phases C to E improve on.
+- **The installed app on real devices** (`app.md` §12): install it on Android, iOS and a desktop, and check the safe
+  areas around a notch and a home bar, the New note shortcut, sharing from another app, the install button and its
+  hints, and that the browser keeps storage for good once installed. Then host it: HTTPS, and `index.html` for any
+  path, `/new` and `/share` included, on a first visit before the service worker holds them. What comes after is in
+  `app.md`'s Deferred.
 - **The control routes of CLI-3.3 the orchestrator does not have yet**: `POST /invitations`, `POST /sessions/renew`,
   `GET /clusters/<id>`, `GET` and `DELETE /clusters/<id>/invitations`, and `POST /logout`, which needs an `acl@2`
   contract with a logout operation, since contracts do not change.

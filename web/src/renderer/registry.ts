@@ -41,6 +41,7 @@ export const SUPPORTED = [
   'core:ui-theme-switch',
   'core:ui-cluster-switch',
   'core:ui-storage',
+  'core:ui-install',
   'core:ui-node-status',
   'core:ui-invite',
   'core:ui-readonly',

@@ -68,6 +68,18 @@ describe('§25 examples', () => {
     expect(await names(core, children.ids)).toEqual(['David', 'Eve'])
   })
 
+  it('DS-25.29: core:query-of-kind gives every neuron of the definition its @from names, set where it is used, the newest first', async () => {
+    const { data, person } = await people()
+    const all = await data.query({ '@extends': 'core:query-of-kind', '@from': person.id })
+    const created = await Promise.all(all.ids.map(async (id) => (await data.read(id))?.stored['@created_at'] as string))
+    expect(all.ids).toHaveLength(5)
+    expect(created).toEqual([...created].sort().reverse())
+    // set where it is used, a parameter is the use's: the oldest first
+    const oldest = await data.query({ '@extends': 'core:query-of-kind', '@from': person.id, '@order_by': ['@created_at'] })
+    const times = await Promise.all(oldest.ids.map(async (id) => (await data.read(id))?.stored['@created_at'] as string))
+    expect(times).toEqual([...times].sort())
+  })
+
   it('DS-25.6, DS-25.8: the case table, and the order of nulls and of other types', async () => {
     const { core, data, person } = await people()
     const q = async (where: object, order?: unknown[]) => names(core, (await data.query({ '@extends': 'core:query-table', '@from': person.id, '@where': where, ...(order === undefined ? {} : { '@order_by': order }) } as never)).ids)

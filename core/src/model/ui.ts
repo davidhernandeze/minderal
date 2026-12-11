@@ -847,6 +847,7 @@ export class Elements {
     }
     // DS-23.68, DS-23.69: a value read, and a graph of neurons, which the core works out
     if (uiChain.includes('core:ui-readonly')) attributes['@value'] = await this.readonlyValue(attributes, context)
+    if (uiChain.includes('core:ui-query-title')) attributes['@text'] = await this.queryTitle(attributes['@query'] ?? null, context)
     if (uiChain.includes('core:ui-graph')) attributes['@graph'] = await this.graphOf(attributes, context)
     // DS-23.67: the emojis an icon selector offers, each with its category
     if (uiChain.includes('core:ui-icon-selector')) attributes['@icons'] = EMOJI_ICONS.map(([name, category]) => ({ name, category }))
@@ -972,7 +973,19 @@ export class Elements {
     if (first !== undefined) crumbs.push(await crumbOf(first))
     const kept = router.judged.values.get('core:breadcrumb')?.value
     for (const crumb of Array.isArray(kept) ? kept : []) {
-      if (crumb === null || typeof crumb !== 'object' || Array.isArray(crumb) || typeof crumb.id !== 'string') continue
+      if (crumb === null || typeof crumb !== 'object' || Array.isArray(crumb)) continue
+      // a query's crumb: the query, which opening it navigates to again, and the name it was given (DS-29.10)
+      if (typeof crumb.query === 'string') {
+        let query: Json = null
+        try {
+          query = JSON.parse(crumb.query) as Json
+        } catch {
+          continue
+        }
+        crumbs.push({ query, name: typeof crumb.name === 'string' ? crumb.name : '' })
+        continue
+      }
+      if (typeof crumb.id !== 'string') continue
       const thing = await this.ui.neuron(crumb.id)
       if (thing !== undefined) crumbs.push(await crumbOf(thing))
     }
@@ -1187,6 +1200,23 @@ export class Elements {
     if (!neuron.judged.fields.has(field)) return null
     const read = await this.ui.template(neuron, `\${${field}}`, context.budget)
     return read.ok && read.value !== null && read.value !== '' ? read.value : null
+  }
+
+  /**
+   * DS-23.79: the title of a table query's result: "Table", the name of the definition it reads, and how many neurons
+   * it gives, `1000+` past a thousand, as DS-23.68 counts; "Table" alone for a query it cannot read.
+   */
+  private async queryTitle(query: Json, context: Context): Promise<string> {
+    const app = await this.ui.neuron(singletonId('core:app'))
+    if (app === undefined) return 'Table'
+    const bound = await bindQuery(this.ui, query, app, new Map(), context.budget)
+    if (!bound.ok || bound.value.kind !== 'table' || bound.value.from === null) return 'Table'
+    if (bound.value.from.startsWith('core:')) this.ui.includeCoreDefinitions()
+    const from = await this.ui.neuron(bound.value.from)
+    const name = from === undefined ? bound.value.from : await this.ui.label(from, context.budget)
+    const page = await runQuery(this.ui, this.ui.lookups, bound.value, { offset: 0, limit: 1001 })
+    const count = !page.ok ? '?' : page.value.ids.length > 1000 ? '1000+' : String(page.value.ids.length)
+    return `Table · ${name} · ${count} total`
   }
 
   /**
@@ -1561,7 +1591,10 @@ export class Elements {
       if (name === '@of' || !wanted(name)) continue
       const layer = layers.find((one) => Object.hasOwn(one.attributes, name))
       let value: Json
-      if (layer !== undefined) {
+      if (layer !== undefined && declaration['@extends'] === 'core:source' && isQueryValue(layer.attributes[name] as Json)) {
+        // a query a source holds is the query, never a conversion (DS-25.14, DS-23.79)
+        value = layer.attributes[name] as Json
+      } else if (layer !== undefined) {
         this.ui.count(context.budget)
         const evaluated = await this.attribute(layer.attributes[name] as Json, declaration, layer, context.budget, thing)
         // a refused value, or an error in one attribute, shows the generic element in place of this one (DS-23.12)

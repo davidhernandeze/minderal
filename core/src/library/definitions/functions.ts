@@ -143,7 +143,7 @@ export const functionDefinitions: readonly StoredNeuron[] = [
   {
     _id: 'core:function-navigate',
     '@extends': 'core:function',
-    '@fields': { '@router': nullable('core:neuron-id'), '@neuron': { '@extends': 'core:data-neuron-id', '@nullable': true }, '@ui': { '@extends': 'core:ui-id', '@default': 'core:ui' }, '@trace': { '@extends': 'core:boolean', '@default': false } },
+    '@fields': { '@router': nullable('core:neuron-id'), '@neuron': { '@extends': 'core:data-neuron-id', '@nullable': true }, '@query': nullable('core:source'), '@ui': { '@extends': 'core:ui-id', '@default': 'core:ui' }, '@trace': { '@extends': 'core:boolean', '@default': false } },
   },
 ]
 

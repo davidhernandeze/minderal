@@ -350,12 +350,17 @@ How a core UI edits a markdown text (`dataset.md` §30, DS-23.78).
 ## §9 This device
 
 - **UI-9.1** Where the app places a `core:ui-storage` (`dataset.md` DS-23.31), a core UI shows what the app keeps on
-  this device: the space it takes, in B, KB, MB or GB, and, while the browser may clear it to make room, `may be
-  cleared` in the warning color beside it; a click on it then asks the browser to keep it for good (`app.md`
-  APP-12.5). A core UI whose platform says neither shows nothing there.
+  this device: the space it takes, in B, KB, MB or GB, smaller than the text around it, and, while the browser may
+  clear it to make room, `may be cleared` in the warning color beside it (`app.md` APP-12.5). It is read, never
+  clicked: the browser decides by itself whether to keep it. A core UI whose platform says neither shows nothing
+  there.
+- **UI-9.2** Where the app places a `core:ui-install` (`dataset.md` DS-23.31), a core UI whose platform can install the
+  app, and where it is not installed yet, shows an icon button with the `install` UI icon that installs it, as
+  `app.md` APP-12.7 says; where it cannot, or the app is installed, nothing.
 
 ### Rationale
 
 - **UI-9.1** A person whose work lives on one device should see that it does, and that it is safe there, without
   looking for it.
+- **UI-9.2** A button that can do nothing would only be a question; shown only where it installs, it is an answer.
 

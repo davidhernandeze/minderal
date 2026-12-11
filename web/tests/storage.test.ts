@@ -71,7 +71,7 @@ describe('app.md APP-12.5: the datasets kept for good', () => {
 })
 
 describe('core-ui.md UI-9.1: what this device keeps, in the sidebar', () => {
-  it('at the end of the line of the cloud: the space the app takes here, and a warning while the browser may clear it', async () => {
+  it('at the end of the line of the cloud: the space the app takes here, smaller, and a warning while the browser may clear it', async () => {
     const core = await createDataset({ home: `minderal-app-test-${crypto.randomUUID()}` })
     cores.push(core)
     await core.ui.app({ width: 80, height: 40 })
@@ -83,15 +83,16 @@ describe('core-ui.md UI-9.1: what this device keeps, in the sidebar', () => {
     await until(() => host.querySelector('button[aria-label="Menu"]') !== null)
     ;(host.querySelector('button[aria-label="Menu"]') as HTMLButtonElement).click()
     await until(() => host.querySelector('.storage') !== null)
-    const shown = host.querySelector<HTMLButtonElement>('.storage')!
+    const shown = host.querySelector<HTMLElement>('.storage')!
     expect(shown.querySelector('.size')!.textContent).toMatch(/^\d+(\.\d)? (B|KB|MB|GB)$/)
     // in the line of the cloud, after it
     const switcher = host.querySelector('.cluster-switch')!
     expect(switcher.compareDocumentPosition(shown) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(Math.abs(switcher.getBoundingClientRect().top - shown.getBoundingClientRect().top)).toBeLessThan(16)
-    // the warning, and its click, follow what the browser says
+    // read, never clicked; smaller than the text around it; the warning follows what the browser says
+    expect(shown.tagName).toBe('SPAN')
+    expect(parseFloat(getComputedStyle(shown).fontSize)).toBeLessThan(parseFloat(getComputedStyle(switcher).fontSize))
     await storage.refresh()
     expect(shown.querySelector('.warning') !== null).toBe(storage.persisted.value === false)
-    expect(shown.disabled).toBe(storage.persisted.value === true)
   })
 })

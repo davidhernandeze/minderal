@@ -161,7 +161,7 @@ export const EMOJI_ICONS: readonly (readonly [string, string])[] = [
   ['chart', 'office'],
 ]
 
-export const ICONS = ['check', 'times', 'plus', 'minus', 'menu', ...EMOJI_ICONS.map(([name]) => name), 'zoom-in', 'zoom-out', 'sun', 'moon', 'tab', 'pane', 'cloud', 'favorite'] as const
+export const ICONS = ['check', 'times', 'plus', 'minus', 'menu', ...EMOJI_ICONS.map(([name]) => name), 'zoom-in', 'zoom-out', 'sun', 'moon', 'tab', 'pane', 'cloud', 'favorite', 'install', 'edit'] as const
 
 const nullable = (type: string, settings: JsonObject = {}): JsonObject => ({ '@extends': type, '@nullable': true, ...settings })
 /** Every `@text` is multiline, up to 100,000 characters, and has no default: an element's text is required (DS-23.26). */
@@ -338,6 +338,7 @@ export const uiDefinitions: readonly StoredNeuron[] = [
   // core-ui.md UI-7.1: the cloud and a switch, on while the dataset is in a cluster; the core UI starts one when it is off
   { _id: 'core:ui-cluster-switch', '@extends': 'core:ui', '@description': 'Whether this dataset is in a cluster, and the way to start one.' },
   { _id: 'core:ui-storage', '@extends': 'core:ui', '@description': 'What this device keeps, and whether the browser may clear it.' },
+  { _id: 'core:ui-install', '@extends': 'core:ui', '@description': 'The way to install the app, where the browser can and it is not installed yet.' },
   // core-ui.md UI-7.2: whether a node is online, since when, and whether it publishes, as the orchestrator tells over the
   // channel; none of it is in the dataset
   {
@@ -353,6 +354,14 @@ export const uiDefinitions: readonly StoredNeuron[] = [
     '@description': 'One value of the dataset, read, never edited.',
     // what it is, shown small above it
     '@fields': { '@label': nullable('core:string', { '@max': 200 }), '@neuron': nullable('core:data-neuron-id'), '@field': nullable('core:string', { '@max': 100 }), '@count_of': nullable('core:def-id'), '@value': nullable('core:primitive') },
+  },
+  // DS-23.79: the title of a query's result: "Table", the name of the definition it reads, and how many it gives
+  {
+    _id: 'core:ui-query-title',
+    '@extends': 'core:ui-title',
+    '@description': 'The title of what a table query gives: its definition and how many.',
+    // a title whose text the core sets
+    '@fields': { '@query': 'core:source', '@text': nullable('core:string', { '@max': 1000 }) },
   },
   // DS-23.69: neurons as a graph around a center, each a node linked to it; with @presence, each node's status as the
   // channel tells it (core-ui.md UI-7.2)
@@ -706,23 +715,33 @@ export const definerDefinitions: readonly StoredNeuron[] = [
     '@extends': 'core:define-reading',
     '@description': 'The fields of a widget, each as an input that fits it, with no box around it.',
     // own_fields: the fields the widget declares of its own (DS-24.30), shown after its definition's
-    // own_only: only the fields it declares of its own, as below a widget's own content (DS-26.19)
+    // added_only: only the fields a person added, those of the dataset's definitions it is and its own, as below a
+    // widget's own content (DS-26.19)
     '@fields': {
       'core:def-id': nullable('core:def-id'),
       own_fields: nullable('core:field-dictionary'),
-      own_only: { '@extends': 'core:boolean', '@default': false },
+      added_only: { '@extends': 'core:boolean', '@default': false },
       inputs: nullable('core:cell-dictionary'),
     },
-    '@to': { 'core:ui': { '@reads': ['core:def-id', 'own_fields', 'own_only', 'inputs'] } },
+    '@to': { 'core:ui': { '@reads': ['core:def-id', 'own_fields', 'added_only', 'inputs'] } },
+  },
+  {
+    // DS-26.23: what a table query gives, as a view: its title and count, then a row for each, which opens it; no
+    // neuron holds it
+    _id: 'core:define-ui-query',
+    '@extends': 'core:define-reading',
+    '@description': 'What a query gives, as a list to open each from, with its title and how many.',
+    '@fields': { '@query': nullable('core:source') },
+    '@to': { 'core:ui': { '@reads': ['@query'] } },
   },
   {
     // DS-26.17: the element that shows a neuron as a UI: what a router shows (DS-23.32)
     _id: 'core:define-ui-router',
-    '@extends': 'core:define',
-    '@description': 'Shows a neuron as a UI.',
-    // keyed by their types (DS-14.8); each MAY be one ${path}, read where the output stands (DS-26.4)
-    '@fields': { 'core:data-neuron-id': { '@nullable': true }, 'core:ui-id': { '@default': 'core:ui' } },
-    '@to': { 'core:ui': { '@reads': ['core:data-neuron-id', 'core:ui-id'] } },
+    '@extends': 'core:define-reading',
+    '@description': 'Shows a neuron as a UI, or what a query gives.',
+    // keyed by their types (DS-14.8), read where it stands (DS-26.18); @query, given, in place of the neuron (DS-26.23)
+    '@fields': { 'core:data-neuron-id': { '@nullable': true }, 'core:ui-id': { '@default': 'core:ui' }, '@query': nullable('core:source') },
+    '@to': { 'core:ui': { '@reads': ['core:data-neuron-id', 'core:ui-id', '@query'] } },
   },
   {
     // DS-26.18: a definer whose parameters set to one ${path} are read where it stands, before its output is made

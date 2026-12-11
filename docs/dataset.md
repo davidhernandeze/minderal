@@ -3748,7 +3748,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
     `heart`, `thumbs-up`, `smile`, `sad` and `fire`, of `reactions`; and `briefcase`, `calendar`, `pencil`, `paperclip`
     and `chart`, of `office`. A core UI draws them as emojis: minimalist colored pictures of an object or a concept, in their own
     colors, the same in every theme.
-  - **UI icons:** `zoom-in`, `zoom-out`, `sun`, `moon`, `tab`, `pane`, `cloud` and `favorite`, a solid star, pictures of what a person does to
+  - **UI icons:** `zoom-in`, `zoom-out`, `sun`, `moon`, `tab`, `pane`, `cloud`, `install`, `edit` and `favorite`, a solid star, pictures of what a person does to
     the UI. A core UI draws them solid, in tones of one color, so they merge with the UI: the theme's `@icon` (DS-7.9),
     `@icon_hover` while the pointer is over the button that holds one, and `@icon_on` while that button is on
     (DS-23.66). Being under the pointer is UI state a core UI shows, never an event that runs a step or a value that
@@ -4014,6 +4014,15 @@ it out, and a core UI draws it (`core-ui.md` §4).
   required, `require`, the event that runs `@set_field_required` with `false` (DS-24.35): a field is made optional,
   never required, as DS-14.17 says. A definition of the library's is locked too, its fields with neither. A core UI
   draws it as DS-23.75 says.
+- **DS-23.79** `core:ui-query-title` extends `core:ui-title` and titles what a table query gives, `@query`, a
+  `core:source`. The core sets `@text`: `Table`, the name of the definition the query reads, and how many neurons it
+  gives, `1000+` past a thousand, as DS-23.68 counts, joined by ` · ` and ending in `total`; `Table` alone for a query
+  it cannot read.
+
+  ```json
+  { "core:ui-query-title": { "@query": { "@extends": "core:query-of-kind", "@from": "core:widget-note" } } }   →  "@text": "Table · Note · 12 total"
+  ```
+
 ### Events
 
 - **DS-23.24** An event is something a person does to an element. Its attribute, such as `@click`, holds one of:
@@ -4068,7 +4077,9 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-theme-switch` | `core:ui` | none | no | a button that switches this device between light and dark (`core-ui.md` UI-2.2) |
   | `core:ui-cluster-switch` | `core:ui` | none | no | the cloud and a switch, on while the dataset is in a cluster; off, the way to start one (`core-ui.md` UI-7.1) |
   | `core:ui-storage` | `core:ui` | none | no | what this device keeps, and whether the browser may clear it (`core-ui.md` UI-9.1) |
+  | `core:ui-install` | `core:ui` | none | no | the way to install the app, where it can be and is not yet (`core-ui.md` UI-9.2) |
   | `core:ui-node-status` | `core:ui` | `@node`: `core:data-neuron-id`?, a `core:node` | no | whether that node is online, since when, and whether it publishes, from the channel (`core-ui.md` UI-7.2) |
+  | `core:ui-query-title` | `core:ui-title` | `@query`: `core:source`; `@text`, which the core sets | no | the title of what a table query gives: its definition and how many (DS-23.79) |
   | `core:ui-readonly` | `core:ui` | `@label`, `@field`: `core:string`?; `@neuron`: `core:data-neuron-id`?; `@count_of`: `core:def-id`?; `@value`, which the core sets | no | one value, read, never edited (DS-23.68) |
   | `core:ui-graph` | `core:ui` | `@center`: `core:data-neuron-id`?; `@nodes_of`: `core:def-id`?; `@presence`: `core:boolean`, `false`; `@graph`, which the core sets | no | neurons as a graph around a center (DS-23.69) |
   | `core:ui-invite` | `core:ui` | `@target`: `user`, `admin`, `dataset` or `node`, `user`; `@text`: `core:string`? | no | an invitation made through the orchestrator's API with the password of this node's user (`core-ui.md` UI-7.3) |
@@ -4169,8 +4180,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
 
     With more than one, `panes` is `@resizable` (DS-23.59).
   - **The sidebar.** `@hidden` while `@sidebar_hidden`, with the background `@surface` and the standard padding: from
-    `md` the first column of the frame, below `md` a fixed child over all of it (DS-23.47). On top, the settings of this device, a `core:ui-zoom` out and one in and a `core:ui-theme-switch`
-    (`core-ui.md` UI-2.2, UI-5.2), and at the end an icon button (`core:ui-icon-button`) of the `times` icon, labelled `Close`, that sets `@sidebar_hidden` to `true`.
+    `md` the first column of the frame, below `md` a fixed child over all of it (DS-23.47). On top, the settings of this device, a `core:ui-zoom` out and one in, a `core:ui-theme-switch`
+    and a `core:ui-install` (`core-ui.md` UI-2.2, UI-5.2, UI-9.2), and at the end an icon button (`core:ui-icon-button`) of the `times` icon, labelled `Close`, that sets `@sidebar_hidden` to `true`.
     Below, one list that scrolls down as a whole, its sections one after another, each as tall as its items take and
     under its name, small (`@font_size` 0.5), bold and muted. First "FAVORITES" and the favorites, the
     items of `${core:widget-favorites.core:list}` with `@each` (DS-23.22), so their steps run on the app: each a row of
@@ -4180,8 +4191,10 @@ it out, and a core UI draws it (`core-ui.md` §4).
     which takes it out of the favorites, the home's never. Where the sidebar lies over the whole frame, as below `md`, a core UI closes it once a favorite is
     opened from it (`core-ui.md` UI-4.11); beside the main column it stays open. Then "PRESETS" and every ready-made
     kind (DS-28.9), the empty one too, by name (DS-28.16): each a row of its icon and its name, which grows, a click on
-    which runs `edit_preset`, and at its end a `core:ui-row-options` of one icon button, `+` and the `widget` icon,
-    which runs `new_of_preset`. At the bottom, a line of 1.75 rem holds a `core:ui-cluster-switch` (`core-ui.md`
+    which runs `open_kind`, and at its end a `core:ui-row-options` of two icon buttons: the `edit` icon, labelled
+    `Edit the kind`, which runs `edit_preset`, and `+` alone, which runs `new_of_preset`. `open_kind`, a function of
+    the app given `kind`, a `core:def-id`, shows `core:query-of-kind` of it (DS-25.29) in the workspace in focus
+    (DS-29.7): every widget of that kind, as a table (DS-26.23). At the bottom, a line of 1.75 rem holds a `core:ui-cluster-switch` (`core-ui.md`
     UI-7.1) and, at its end, a `core:ui-storage` (`core-ui.md` UI-9.1).
 
   ```json
@@ -4200,9 +4213,11 @@ it out, and a core UI draws it (`core-ui.md` §4).
   ```
 - **DS-23.32** A **router** is a neuron of `core:router` that shows one neuron at a time, kept by a device as a local
   neuron (DS-29.12): a workspace is one (DS-29.14). It
-  declares `core:data-neuron-id`, nullable, the neuron it shows; `core:ui-id`, `core:ui` by default, the UI it asks it
-  for; and `core:breadcrumb`, where it went (DS-29.10). All of them are primitives, so it holds no home of its own:
-  - **What it shows.** When `core:data-neuron-id` is null, or names a neuron no longer there, it reads as the app's
+  declares `core:data-neuron-id`, nullable, the neuron it shows; `@query`, a nullable `core:source`, a table query it
+  shows the result of in its place, kept as its values were bound (DS-29.7); `core:ui-id`, `core:ui` by default, the
+  UI it asks it for; and `core:breadcrumb`, where it went (DS-29.10). All of them are primitives, so it holds no home of its own:
+  - **What it shows.** What its query gives, while it has one (DS-26.23). Else, when `core:data-neuron-id` is null, or
+    names a neuron no longer there, it reads as the app's
     home, with an empty breadcrumb.
   - **Changing it.** A device changes what it shows with `@navigate` (DS-29.7), and `null` goes back to the home. A
     core UI MAY open a neuron from its address in the workspace the pane in focus shows, with `@trace` (DS-29.11).
@@ -4992,7 +5007,7 @@ as one.
 
   | parameter | type | default | what it does |
   | --- | --- | --- | --- |
-  | `@from` | in a list query a `core:source` that gives a list, in a table query a `core:def-id` | required | where candidates come from |
+  | `@from` | in a list query a `core:source` that gives a list, in a table query a `core:def-id`, or one `${path}` that gives one, read as its inputs and where it is written are | required | where candidates come from |
   | `@where` | `core:condition`, nullable | `null` | what each neuron must meet |
   | `@order_by` | `core:order-list`, nullable | `null` | their order (DS-25.7) |
   | `@limit` | `core:integer`, 1 to 10,000, nullable | `null` | how many it gives at most |
@@ -5069,10 +5084,17 @@ as one.
 - **DS-25.13** An outdated value emits what it reads (DS-14.19), unless reading it reads another neuron (DS-14.20).
   Such a value emits nothing for that path, and a core MUST report on reading a query that it may have missed it.
 
+- **DS-25.29** `core:query-of-kind` is a custom query of the library: a table query of every neuron of the definition
+  its `@from` names, set where it is used, the newest first, by `@created_at` (DS-25.11).
+
+  ```json
+  { "@extends": "core:query-of-kind", "@from": "core:widget-note" }   →  every note, the newest first
+  ```
 ### Using queries
 
 - **DS-25.14** `core:source` (DS-23.25) also takes a query, so a query MAY go wherever a list does: the `@of` of a list,
-  a table, a tree, a step (DS-24.2) or `core:to-total`. Its result is read in pages (DS-22.15). A core UI MUST show when
+  a table, a tree, a step (DS-24.2) or `core:to-total`. An attribute of type `core:source` keeps a query as written,
+  never read as a conversion (DS-16.2). Its result is read in pages (DS-22.15). A core UI MUST show when
   a query says it may have missed neurons (DS-25.13) or be behind (DS-25.24).
 - **DS-25.15** `core:function-find`, named `@find` and called on anything, has the parameter `@query`. Its result is
   the first neuron, or row, that the query gives. With none, it fails with `nothing_there`.
@@ -5295,10 +5317,12 @@ here is about UI alone.
   grid of its own (DS-23.34), and with `end` the direction inverted along the axis (DS-23.45). Across, with
   `@item_width`, each item is that wide, and the grid folds behind a chevron (`@fold` and `@fold_toggle`, DS-23.70):
   a row of buttons shows them all one under another in the narrowest space, mobile first, once a person opens them.
-- **DS-26.17** `core:define-ui-router` defines `core:ui`: the element that shows a neuron as a UI. Its parameters are
-  `core:data-neuron-id`, nullable, and `core:ui-id`, `core:ui` by default. Its output is a `core:ui-router` that shows
-  that neuron, asked for that UI, filling where it stands; with none, or a neuron that is not there, it shows nothing,
-  and keeps its space.
+- **DS-26.17** `core:define-ui-router` defines `core:ui`: the element that shows a neuron as a UI, or what a query
+  gives. It implements `core:define-reading` (DS-26.18). Its parameters are `core:data-neuron-id`, nullable;
+  `core:ui-id`, `core:ui` by default; and `@query`, a nullable `core:source`. Given a query, its output is what
+  `core:define-ui-query` makes of it (DS-26.23). Else it is a `core:ui-router` that shows that neuron, asked for that
+  UI, filling where it stands; with none, or a neuron that is not there, it shows nothing, and keeps its space. A
+  router's panel shows what it shows through it (DS-23.32).
 - **DS-26.18** A definer that implements `core:define-reading` reads where it stands. Each of its parameters set to
   exactly one `${path}` is read from the thing whose `@to` holds it, a neuron as its id, before its output is made, so
   its output depends on what it read. A part that shows it is asked for again when what it read changes (DS-29.5).
@@ -5315,8 +5339,9 @@ here is about UI alone.
     `@consolidate`, a `core:boolean`, `false` by default, whether it offers Consolidate (DS-28.15); and
     `@title`, a nullable `core:element`,
     the title input of its name in place of the plain one, such as one `@open` to write in. A content of its own
-    has the fields a person added to the widget (DS-28.7) below it, as a form of those only, each taking only the
-    height it needs, one after another. A content that is itself a form shows them already.
+    has the fields a person added below it, as a form of those only, each taking only the height it needs, one after
+    another: those the dataset's definitions it is declare, which consolidating made of fields added (DS-24.34), and
+    those it declares of its own (DS-28.7). A content that is itself a form shows them already.
   - **On top.** Its `@icon` as a `core:ui-icon` (DS-23.58), read as "Change icon", whose click opens its icon
     selector (DS-28.10), then its name as a `core:ui-title-input` (DS-23.57), or `@title`, of `@font_size` 1.75, larger
     than any field so it stands apart from them,
@@ -5345,8 +5370,9 @@ here is about UI alone.
 - **DS-26.21** `core:define-ui-widget-form` defines `core:ui`: the form of a widget, the content `core:define-ui-widget`
   gives by default (DS-26.19). It implements `core:define-reading` (DS-26.18). Its parameters are `core:def-id`, the
   widget's definition (what it stands on when not given); `own_fields`, the `@fields` the widget declares of its own
-  (DS-24.30), read where it stands when not given; `own_only`, a `core:boolean`, `false` by default, to show those
-  only; and `inputs`, a `core:cell-dictionary` of the cells to show some fields in instead, 1 to 4.
+  (DS-24.30), read where it stands when not given; `added_only`, a `core:boolean`, `false` by default, to show only
+  the fields a person added: those that definitions of the dataset declare, not the library's, and its own; and
+  `inputs`, a `core:cell-dictionary` of the cells to show some fields in instead, 1 to 4.
   - **Which fields.** Each field the widget's author declared, in the order declared, then those it declares of its
     own. Core-reserved and local fields
     are not shown (DS-20.3, §29).
@@ -5384,6 +5410,15 @@ here is about UI alone.
       "@content": { "@default": "…its roles, and the nodes it owns…" } } }
   ```
 
+- **DS-26.23** `core:define-ui-query` defines `core:ui`: what a table query gives, as a view, with no neuron to hold
+  it. It implements `core:define-reading`; its parameter is `@query`, a nullable `core:source`. It is laid out as
+  DS-26.22 lays out a view: the icon of the definition the query reads, or `list`, and its title, a
+  `core:ui-query-title` (DS-23.79); below, a `core:ui-grid-list` of the query, each row its icon and its name, a click
+  on which opens it (DS-23.24). With no query, an empty grid.
+
+  ```json
+  { "@extends": "core:define-ui-query", "@query": { "@extends": "core:query-of-kind", "@from": "core:widget-note" } }
+  ```
 ### Examples
 
 ```json
@@ -5439,6 +5474,9 @@ when it was created (DS-26.7), it is stored as:
 - **DS-26.2** `${@params.…}` keeps what the definer reads apart from what its output reads where it stands, so
   `${description}` needs no escaping.
 - **DS-26.3** A layout written once is used in one line, by people and by AI agents alike.
+- **DS-26.23** A list of everything of a kind is asked for often and kept by no one: a stored widget for each would
+  be written, synced and cleaned up for nothing. Shown from a query the device holds, it costs nothing until it is
+  looked at, and any query can be shown the same way.
 - **DS-26.8** A kept definer in a field declaration would change the type of stored values on a library update,
   or on an edit to the definer, past the checks of DS-14.17.
 - **DS-26.6, DS-26.7** Keeping a definer follows its improvements. Copying one makes the result the neuron's own
@@ -5828,8 +5866,16 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
   `@router`, a nullable `core:neuron-id`, a router a device keeps, such as a workspace (DS-23.32), by default the
   workspace the run was started in (DS-29.14), and with neither nothing is navigated; `@neuron`, a nullable `core:data-neuron-id`, `null` for the
   app's home;
-  `@ui`, a `core:ui-id`, `core:ui` by default; and `@trace`, a `core:boolean`, `false` by default. It sets the
-  router's breadcrumb too (DS-29.10), traced with `@trace` (DS-29.11).
+  `@query`, a nullable `core:source`, a table query to show in place of a neuron (DS-26.23), its `@from`, its inputs
+  and the values of its `@where` bound where the step stands (DS-25.7), so the router reads it the same later, a list
+  query refused; `@ui`, a `core:ui-id`, `core:ui` by default; and `@trace`, a `core:boolean`, `false` by default.
+  Given a query, the router shows it and no neuron; given a neuron or none, no query. It sets the router's breadcrumb
+  too (DS-29.10), traced with `@trace` (DS-29.11).
+
+  ```json
+  { "@extends": "@navigate()", "@query": { "@extends": "core:query-of-kind", "@from": "${kind}" } }
+  local:…w1  →  { "@query": { "@extends": "core:query-of-kind", "@from": "core:widget-note" }, "core:data-neuron-id": null }
+  ```
 - **DS-29.8** They are fault tolerant: a neuron that is not there, a key that is no local field of it, or a value
   that is not valid for one, is left as it was and reported among what the run skipped (DS-24.21). They never fail a
   run.
@@ -5843,7 +5889,9 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
   - to the home, or `null`: `[]`;
   - to a neuron it holds: cut after that neuron, which is last again;
   - to any other: that neuron added last, called by its `@name`, else the name of its kind (DS-16.11), else its text;
-    past 64, the oldest gives way.
+    past 64, the oldest gives way;
+  - to a query: cut after it when it holds it, else added last, a crumb of `query`, the query as its JSON text, and
+    `name`, the name of the definition it reads. A router that shows a query keeps its breadcrumb.
 
   The device keeps the workspace, so an app opened again resumes at its page and its breadcrumb. When the neuron a
   router shows is no longer there, it shows the home, with no breadcrumb (DS-23.32). `core:ui-breadcrumb` shows the

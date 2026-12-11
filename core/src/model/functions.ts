@@ -16,7 +16,7 @@ import { conditionHolds } from './conditions.js'
 import type { NeuronInstance } from './instance.js'
 import { Lists, type Place } from './lists.js'
 import { Draft } from './parse.js'
-import { bindQuery, definedAs, runQuery } from './queries.js'
+import { bindQuery, bindQueryValue, definedAs, runQuery } from './queries.js'
 import { parseTemplate } from './paths.js'
 import { insertMark } from './mentions.js'
 import { Budget, Reading, type NeuronThing, type Scope, type Thing } from './represent.js'
@@ -896,10 +896,22 @@ export class Runner {
           // DS-29.7: what a router shows, and the UI it asks it for
           // with none given, the workspace the run was started in (DS-29.7, DS-29.14)
           const router = (await string('@router')) ?? this.options.workspace ?? ''
+          // or a query, its values bound where the step stands, so the router reads it the same later (DS-29.7)
+          const asked = entries.get('@query')
+          if (asked !== undefined && asked.raw !== null && asked.raw !== undefined) {
+            const start = await this.start(reading, asked.frame)
+            const bound = await this.guard(label, async () => bindQueryValue(reading, asked.raw as Json, start, await this.scope(reading, asked.frame), this.budget))
+            if (!bound.ok) throw new Failed(bound.refusals, label)
+            const query = bound.value
+            const raw: Record<string, Json> = { 'core:data-neuron-id': null, '@query': query, 'core:ui-id': 'core:ui' }
+            const crumbs = await this.queryCrumbs(reading, router, query)
+            if (crumbs !== undefined) raw['core:breadcrumb'] = crumbs
+            return this.setLocal(reading, router, { raw, frame: { on: target, names: new Map(), fn: callerFn, literal: true } }, label)
+          }
           const neuron = await string('@neuron')
           const shown = neuron === null ? undefined : await reading.neuron(neuron)
           if (neuron !== null && shown === undefined) return this.skipLocal(label, 'DS-29.8', { id: neuron, reason: 'no such neuron' })
-          const raw: Record<string, Json> = { 'core:data-neuron-id': neuron, 'core:ui-id': (await string('@ui')) ?? 'core:ui' }
+          const raw: Record<string, Json> = { 'core:data-neuron-id': neuron, '@query': null, 'core:ui-id': (await string('@ui')) ?? 'core:ui' }
           const traced = await param('@trace')
           const crumbs = await this.crumbs(reading, router, shown, traced?.kind === 'value' && traced.value === true)
           if (crumbs !== undefined) raw['core:breadcrumb'] = crumbs
@@ -1025,8 +1037,7 @@ export class Runner {
     // the home every router starts from is the app's (DS-23.31)
     const home = (await reading.neuron(singletonId('core:app')))?.judged.values.get('core:neuron')?.value
     if (shown === undefined || shown.id === home) return []
-    const kept = thing.judged.values.get('core:breadcrumb')?.value
-    const crumbs = Array.isArray(kept) ? kept.filter((one): one is JsonObject => isObject(one) && typeof one.id === 'string') : []
+    const crumbs = this.keptCrumbs(thing)
     const at = crumbs.findIndex((one) => one.id === shown.id)
     if (at >= 0) return crumbs.slice(0, at + 1)
     const crumb = async (one: NeuronThing): Promise<Json> => ({ id: one.id, name: (await reading.label(one)).slice(0, 299) })
@@ -1038,6 +1049,30 @@ export class Runner {
       if (one !== undefined) way.push(await crumb(one))
     }
     return way.slice(-64)
+  }
+
+  /** DS-29.10: the crumbs a router keeps, each of a neuron or of a query. */
+  private keptCrumbs(router: NeuronThing): JsonObject[] {
+    const kept = router.judged.values.get('core:breadcrumb')?.value
+    return Array.isArray(kept) ? kept.filter((one): one is JsonObject => isObject(one) && (typeof one.id === 'string' || typeof one.query === 'string')) : []
+  }
+
+  /**
+   * DS-29.10: a router's breadcrumb going to a query: cut after it when it holds that query, else the query added last,
+   * as its JSON text, called by the name of the definition it reads.
+   */
+  private async queryCrumbs(reading: Reading, router: string, query: JsonObject): Promise<Json[] | undefined> {
+    const thing = await reading.neuron(router)
+    if (thing === undefined || !thing.judged.fields.has('core:breadcrumb')) return undefined
+    const text = canonicalJson(query)
+    const crumbs = this.keptCrumbs(thing)
+    const at = crumbs.findIndex((one) => one.query === text)
+    if (at >= 0) return crumbs.slice(0, at + 1)
+    // a definition of the library's is read as a neuron like the dataset's own (DS-25.26)
+    if (typeof query['@from'] === 'string' && query['@from'].startsWith('core:')) reading.includeCoreDefinitions()
+    const from = typeof query['@from'] === 'string' ? await reading.neuron(query['@from']) : undefined
+    const name = from === undefined ? '' : (await reading.label(from)).slice(0, 299)
+    return [...crumbs, { query: text, name }].slice(-64)
   }
 
   /**

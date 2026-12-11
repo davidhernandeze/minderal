@@ -314,6 +314,14 @@ onBeforeUnmount(() => observer?.disconnect())
 .stage :deep([data-fixed='sidebar']) {
   font-size: 0.75rem;
 }
+/* its lists, the favorites and the presets, closer together than elsewhere: their rows and the icon buttons in them
+   with little room above and below */
+.stage :deep(:is([data-cell='sidebar'], [data-fixed='sidebar']) .items li) {
+  padding-block: 0.0625rem;
+}
+.stage :deep(:is([data-cell='sidebar'], [data-fixed='sidebar']) .items .icon-button) {
+  padding-block: 0.0625rem;
+}
 .stage.fixed {
   flex: none;
   outline: 1px dashed var(--border);

@@ -465,7 +465,7 @@ describe('dataset.md DS-16.22, DS-23.57, DS-29.9: the title follows the router',
 
 describe('dataset.md DS-29.10: the breadcrumb', () => {
   const size = { width: 80, height: 50 }
-  const crumbsOf = async (core: Core) => all((await core.ui.app(size)).element).find((one) => one.ui === 'core:ui-breadcrumb')?.attributes['@crumbs'] as { id: string; name: string }[] | undefined
+  const crumbsOf = async (core: Core) => all((await core.ui.app(size)).element).find((one) => one.ui === 'core:ui-breadcrumb')?.attributes['@crumbs'] as { id: string; name: string; query?: Json }[] | undefined
   const names = async (core: Core) => (await crumbsOf(core))?.map((one) => one.name)
   const setUp = async (options: Parameters<typeof createTracked>[0] = {}) => {
     const core = await createTracked(options)
@@ -477,6 +477,60 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     const widget = async (name: string | null, definition = 'core:widget-folder') => (await core.dataset.create(definition, name === null ? {} : { '@name': name })).id
     return { core, router, go, widget }
   }
+
+  it('DS-29.7, DS-23.32: a router shows a query, its values bound where the step stands; its crumb leads back to it from a neuron opened from it', async () => {
+    const { core, router, go } = await setUp()
+    const note = (await core.dataset.create('core:widget-note', { '@name': 'Milk' })).id
+    // a step that names the definition by a path, as the sidebar's does: bound where it stands
+    const asked = await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@query': { '@extends': 'core:query-of-kind', '@from': '${kind}' } } as never, new Map([['kind', { kind: 'value', value: 'core:widget-note', type: 'core:def-id' }]]) as never)
+    expect([asked.ok, asked.skipped], JSON.stringify(asked.skipped)).toEqual([true, []])
+    const query = { '@extends': 'core:query-of-kind', '@from': 'core:widget-note' }
+    const values = (await core.dataset.read(router))?.values
+    // the neuron it shows reads as the home while it shows a query (DS-23.32)
+    expect(values?.['@query']?.value).toEqual(query)
+    expect(values?.['core:breadcrumb']?.value).toEqual([{ query: JSON.stringify(query), name: 'Note' }])
+    expect(await crumbsOf(core)).toEqual([expect.objectContaining({ name: 'mind.' }), { query, name: 'Note' }])
+    // a neuron opened from it: after its crumb; the query no longer shown
+    await go(note)
+    expect(await names(core)).toEqual(['mind.', 'Note', 'Milk'])
+    expect((await core.dataset.read(router))?.values['@query']?.value ?? null).toBeNull()
+    // the query again, from its crumb: cut there
+    const back = await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@query': (await crumbsOf(core))![1]!.query } as never)
+    expect(back.ok).toBe(true)
+    expect(await names(core)).toEqual(['mind.', 'Note'])
+    // a list query is not one a router shows
+    const list = await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@query': { '@extends': 'core:query-list', '@from': '${core:neuron-id()}' } } as never)
+    expect(list.ok).toBe(false)
+  })
+
+  it('DS-26.23, DS-23.79: a router that shows a query draws it as a view: "Table", the kind and how many, then a row for each, the newest first, which opens it', async () => {
+    const { core, router } = await setUp()
+    const milk = (await core.dataset.create('core:widget-note', { '@name': 'Milk' })).id
+    const eggs = (await core.dataset.create('core:widget-note', { '@name': 'Eggs' })).id
+    await core.dataset.create('core:widget-folder', { '@name': 'Not a note' })
+    expect((await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@query': { '@extends': 'core:query-of-kind', '@from': 'core:widget-note' } } as never)).ok).toBe(true)
+    // the frame and the parts it holds
+    const frame = (await core.ui.app(size)).element
+    const parts = [frame]
+    for (const one of all(frame).filter((element) => element.content !== undefined)) parts.push((await core.ui.content(one.content!, null, { width: 80, height: 46 })).element)
+    const app = { ...frame, children: parts } as typeof frame
+    expect(all(app).find((one) => one.ui === 'core:ui-query-title')?.attributes['@text']).toBe('Table · Note · 2 total')
+    // no router element: the query's view is drawn in its place, its rows read a page at a time
+    const pages: { items: { element: { thing?: unknown; attributes: Record<string, unknown> } }[] }[] = []
+    for (const list of all(app).filter((one) => one.ui === 'core:ui-grid-list' && one.items !== undefined)) {
+      const read = await core.ui.items(list.items!.address, {}, { width: 80, height: 46 })
+      if ('items' in read) pages.push(read as never)
+    }
+    const ids = pages.map((one) => one.items.map((item) => (item.element.thing as { id: string }).id))
+    const page = pages[ids.findIndex((one) => one.includes(milk))]!
+    expect(ids.find((one) => one.includes(milk))).toEqual([eggs, milk])
+    // a row opens its neuron, after the query's crumb
+    const row = page.items[0]!.element
+    expect(row.attributes['@click']).toEqual({ '@open': eggs })
+    // opened as a core UI opens it (DS-23.24)
+    expect((await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': eggs })).ok).toBe(true)
+    expect(await names(core)).toEqual(['mind.', 'Note', 'Eggs'])
+  })
 
   it('is hidden at the default, and shows from the second neuron on, the default first, each by what it is called', async () => {
     const { core, router, go, widget } = await setUp()

@@ -53,6 +53,9 @@ export const MAX_RESULT = 10_000
 /** The most candidates a table query examines that the index did not rule out (DS-25.12). */
 export const MAX_EXAMINED = 100_000
 
+/** The query kinds and what they extend, which set no parameters of their own. */
+const QUERY_KINDS = new Set(['core:neuron', 'core:inline', 'core:query', 'core:query-list', 'core:query-table'])
+
 const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value)
 const failed = (...refusals: Refusal[]): { ok: false; refusals: readonly Refusal[] } => ({ ok: false, refusals })
 
@@ -76,11 +79,11 @@ export async function bindQuery(reading: Reading, given: Json, start: Thing, sco
   if (!chain.ok) return failed(refusal('missing_definition', 'DS-25.1', ['@extends'], { id: kindId }))
   const kind = chain.chain.includes('core:query-list') ? 'list' : chain.chain.includes('core:query-table') ? 'table' : undefined
   if (kind === undefined) return failed(refusal('not_valid', 'DS-25.1', ['@extends'], { id: kindId, reason: 'a query kind' }))
-  // a custom query sets parameters at its root, nearest last (DS-25.1)
+  // a custom query, of the dataset's or of the library's, sets parameters at its root, nearest last (DS-25.1)
   const parameters = new Map<string, Json>()
   for (const member of [...chain.chain].reverse()) {
     const stored = reading.snapshot.storedForm(member)
-    if (stored === undefined || idForm(member) !== 'def') continue
+    if (stored === undefined || QUERY_KINDS.has(member)) continue
     for (const [key, one] of Object.entries(stored)) if (key.startsWith('@') && !['@extends', '@fields', '@name', '@description', '@created_at'].includes(key)) parameters.set(key, one as Json)
   }
   for (const [key, one] of Object.entries(object)) if (key.startsWith('@') && key !== '@extends') parameters.set(key, one as Json)
@@ -104,8 +107,12 @@ export async function bindQuery(reading: Reading, given: Json, start: Thing, sco
     if (!reached.ok) return failed(...reached.refusals)
     from = reached.value?.kind === 'neuron' ? reached.value.id : null
   } else {
-    if (typeof source !== 'string' || (idForm(source) !== 'def' && idForm(source) !== 'core')) return failed(refusal('not_valid', 'DS-25.2', ['@from'], { type: 'core:def-id' }))
-    from = source
+    // one ${path}, as an input or where the query is written, gives the definition (DS-25.2)
+    const resolved = typeof source === 'string' && source.includes('${') ? await bindValue(reading, source, start, names, budget) : { ok: true as const, value: source ?? null }
+    if (!resolved.ok) return resolved
+    const id = resolved.value
+    if (typeof id !== 'string' || (idForm(id) !== 'def' && idForm(id) !== 'core')) return failed(refusal('not_valid', 'DS-25.2', ['@from'], { type: 'core:def-id' }))
+    from = id
   }
   const where = parameters.get('@where') ?? null
   const bound = where === null ? { ok: true as const, value: null } : await bindCondition(reading, where, start, names, budget)
@@ -124,6 +131,25 @@ export async function bindQuery(reading: Reading, given: Json, start: Thing, sco
   const maxOffset = kind === 'list' ? MAX_LIST_ITEMS : MAX_EXAMINED
   if (offset !== undefined && offset !== null && (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0 || offset > maxOffset)) return failed(refusal('out_of_range', 'DS-25.2', ['@offset'], { min: 0, max: maxOffset }))
   return { ok: true, value: { kind, from, where: bound.value, order, limit: typeof limit === 'number' ? limit : null, offset: typeof offset === 'number' ? offset : 0 } }
+}
+
+/**
+ * A table query as JSON, its values bound where it is written (DS-25.7), so it reads the same wherever it is kept and
+ * run later, as a router keeps one (DS-29.7): its `@from` and its inputs each a value, the values of `@where` bound and
+ * its paths kept; the rest as given.
+ */
+export async function bindQueryValue(reading: Reading, given: Json, start: Thing, scope: Scope = new Map(), budget: Budget = new Budget()): Promise<Queried<JsonObject>> {
+  // checked as a query first: its kind, its parameters and its inputs
+  const checked = await bindQuery(reading, given, start, scope, budget)
+  if (!checked.ok) return checked
+  if (checked.value.kind !== 'table') return failed(refusal('not_valid', 'DS-29.7', ['@query'], { reason: 'a table query' }))
+  const out: Record<string, Json> = {}
+  for (const [key, value] of Object.entries(given as JsonObject)) {
+    const bound = key === '@where' ? await bindCondition(reading, value as Json, start, scope, budget) : key === '@extends' || key === '@order_by' ? { ok: true as const, value: value as Json } : await bindValue(reading, value as Json, start, scope, budget)
+    if (!bound.ok) return bound
+    out[key] = bound.value
+  }
+  return { ok: true, value: out }
 }
 
 /** The values of a condition bound where it is written (DS-25.7): each a template, a path or JSON; its paths stay. */

@@ -293,6 +293,10 @@ export const UI_ICONS: Readonly<Record<string, readonly Shape[]>> = {
   ],
   // a favorite: a solid star, which an icon button that is on draws in its on color (DS-23.76)
   favorite: [solid('path', { d: 'M16 3.5l3.8 7.7 8.5 1.2-6.2 6 1.5 8.4L16 22.8l-7.6 4 1.5-8.4-6.2-6 8.5-1.2z' })],
+  // edit: a pencil across, its body solid and its tip of the lighter tone
+  edit: [solid('path', { d: 'M21.2 5.2a2.5 2.5 0 0 1 3.5 0l2.1 2.1a2.5 2.5 0 0 1 0 3.5L12.6 25 7 25l0-5.6z' }), solid('path', { d: 'M7 19.4L12.6 25 5 27z' }, true)],
+  // install: an arrow down into a tray of the lighter tone, the app coming to this device
+  install: [solid('path', { d: 'M4 18h5.5l2 4h9l2-4H28v6.5a2.5 2.5 0 0 1-2.5 2.5h-19A2.5 2.5 0 0 1 4 24.5z' }, true), line('M16 4.5v12.5', '3.2'), line('M10.5 11.5L16 17l5.5-5.5', '3.2')],
   // a widget: four tiles, two solid and two of the lighter tone, one round
   widget: [solid('rect', { x: '5', y: '5', width: '10', height: '10', rx: '2.5' }), solid('rect', { x: '17', y: '5', width: '10', height: '10', rx: '2.5' }, true), solid('rect', { x: '5', y: '17', width: '10', height: '10', rx: '2.5' }, true), solid('circle', { cx: '22', cy: '22', r: '5' })],
 }

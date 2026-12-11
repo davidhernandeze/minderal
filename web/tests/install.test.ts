@@ -1,6 +1,7 @@
 import { createDataset, type Core } from '@minderal/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, type App } from 'vue'
+import { install, manualWay, watchInstall } from '../src/install'
 import AppView from '../src/renderer/AppView.vue'
 
 /** Installing the app (app.md §12): what a browser reads to install it, and the window it draws in. */
@@ -65,3 +66,76 @@ describe('app.md §12: installing', () => {
     await until(() => metas.every((meta) => meta.content === shown))
   })
 })
+
+/** A prompt to install, as Chromium offers it, whose person answers `outcome`. */
+function offer(outcome: 'accepted' | 'dismissed'): Event & { shown: number } {
+  const event = new Event('beforeinstallprompt', { cancelable: true }) as Event & { shown: number; prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+  event.shown = 0
+  event.prompt = async () => {
+    event.shown += 1
+  }
+  event.userChoice = Promise.resolve({ outcome })
+  return event
+}
+
+const CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+
+describe('app.md APP-12.7: installing from within the app', () => {
+  it('Safari, which has no prompt, is told how by hand, on iOS and iPadOS and on macOS; other browsers there, or the app installed, are not', () => {
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
+    const ipad = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15'
+    const chromeOnIos = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1'
+    const firefox = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0'
+    const way = (userAgent: string, maxTouchPoints = 0, standalone = false) => manualWay({ userAgent, maxTouchPoints, standalone })
+    expect([way(iphone, 5), way(ipad, 5), way(ipad, 0), way(chromeOnIos, 5), way(CHROME), way(firefox), way(iphone, 5, true)]).toEqual(['ios', 'ios', 'mac-safari', undefined, undefined, undefined, undefined])
+  })
+
+  it('a browser with a prompt shows it when asked, once; installed, nothing more is offered', async () => {
+    const target = new EventTarget() as unknown as Window
+    const one = watchInstall(target, { userAgent: CHROME, maxTouchPoints: 0, standalone: false })
+    expect(one.way.value).toBeUndefined()
+    const dismissed = offer('dismissed')
+    target.dispatchEvent(dismissed)
+    // kept for the person to ask, not shown by the browser
+    expect([dismissed.defaultPrevented, one.way.value]).toEqual([true, 'prompt'])
+    expect(await one.prompt()).toBe(false)
+    expect([dismissed.shown, one.way.value]).toEqual([1, undefined])
+    const accepted = offer('accepted')
+    target.dispatchEvent(accepted)
+    expect(await one.prompt()).toBe(true)
+    target.dispatchEvent(offer('accepted'))
+    expect(one.way.value).toBeUndefined()
+    // installed another way, from the browser's own menu
+    const other = watchInstall(target, { userAgent: CHROME, maxTouchPoints: 0, standalone: false })
+    target.dispatchEvent(offer('accepted'))
+    target.dispatchEvent(new Event('appinstalled'))
+    expect(other.way.value).toBeUndefined()
+  })
+})
+
+describe('core-ui.md UI-9.2: the install button, in the sidebar', () => {
+  it('none until the browser offers to install; then an icon button beside the theme, whose click shows its prompt, gone once installed', async () => {
+    const core = await createDataset({ home: `minderal-app-test-${crypto.randomUUID()}` })
+    cores.push(core)
+    await core.ui.app({ width: 80, height: 40 })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp(AppView, { core })
+    app.mount(host)
+    mounted.push({ app, host })
+    await until(() => host.querySelector('button[aria-label="Menu"]') !== null)
+    ;(host.querySelector('button[aria-label="Menu"]') as HTMLButtonElement).click()
+    await until(() => host.querySelector('.zoom-in') !== null)
+    const button = (): HTMLButtonElement | null => host.querySelector('button[aria-label="Install the app"]')
+    expect(button()).toBeNull()
+    const offered = offer('accepted')
+    window.dispatchEvent(offered)
+    await until(() => button() !== null)
+    expect(button()!.querySelector('svg')?.getAttribute('data-icon')).toBe('install')
+    button()!.click()
+    await until(() => button() === null)
+    expect(offered.shown).toBe(1)
+    expect(install.way.value).toBeUndefined()
+  })
+})
+
