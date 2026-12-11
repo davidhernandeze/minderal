@@ -686,8 +686,21 @@ const panesCode: Code = (_set, all) => {
             },
           },
         },
-        // at the bottom, the cloud and its switch: on while the dataset is in a cluster; off, it starts one (core-ui.md UI-7.1)
-        cloud: { '@order': 2, '@height': 1.75, '@align_y': 'center', 'core:ui-cluster-switch': {} },
+        // at the bottom, the cloud and its switch: on while the dataset is in a cluster; off, it starts one (core-ui.md UI-7.1);
+        // at its end, what this device keeps (core-ui.md UI-9.1)
+        cloud: {
+          '@order': 2,
+          '@height': 1.75,
+          '@x_slots': 0,
+          '@y_slots': 1,
+          '@gap': 0.5,
+          '@align_y': 'center',
+          '@children': {
+            switch: { 'core:ui-cluster-switch': {} },
+            space: { '@order': 1, '@x_size': 0 },
+            storage: { '@order': 2, 'core:ui-storage': {} },
+          },
+        },
       },
     }
   }

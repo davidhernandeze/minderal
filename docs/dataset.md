@@ -4067,6 +4067,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-zoom` | `core:ui` | `@direction`: `core:string`, `in` or `out`, `in` | no | a button that makes the base size of this device a step larger or smaller (`core-ui.md` UI-5.2) |
   | `core:ui-theme-switch` | `core:ui` | none | no | a button that switches this device between light and dark (`core-ui.md` UI-2.2) |
   | `core:ui-cluster-switch` | `core:ui` | none | no | the cloud and a switch, on while the dataset is in a cluster; off, the way to start one (`core-ui.md` UI-7.1) |
+  | `core:ui-storage` | `core:ui` | none | no | what this device keeps, and whether the browser may clear it (`core-ui.md` UI-9.1) |
   | `core:ui-node-status` | `core:ui` | `@node`: `core:data-neuron-id`?, a `core:node` | no | whether that node is online, since when, and whether it publishes, from the channel (`core-ui.md` UI-7.2) |
   | `core:ui-readonly` | `core:ui` | `@label`, `@field`: `core:string`?; `@neuron`: `core:data-neuron-id`?; `@count_of`: `core:def-id`?; `@value`, which the core sets | no | one value, read, never edited (DS-23.68) |
   | `core:ui-graph` | `core:ui` | `@center`: `core:data-neuron-id`?; `@nodes_of`: `core:def-id`?; `@presence`: `core:boolean`, `false`; `@graph`, which the core sets | no | neurons as a graph around a center (DS-23.69) |
@@ -4181,7 +4182,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
     kind (DS-28.9), the empty one too, by name (DS-28.16): each a row of its icon and its name, which grows, a click on
     which runs `edit_preset`, and at its end a `core:ui-row-options` of one icon button, `+` and the `widget` icon,
     which runs `new_of_preset`. At the bottom, a line of 1.75 rem holds a `core:ui-cluster-switch` (`core-ui.md`
-    UI-7.1).
+    UI-7.1) and, at its end, a `core:ui-storage` (`core-ui.md` UI-9.1).
 
   ```json
   { "_id": "data:…app", "@extends": "core:app", "core:neuron": "data:…home", "core:widget-favorites": "data:…favorites" }

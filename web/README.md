@@ -22,8 +22,9 @@ node scripts/icons.mjs   # draws the app's icons again, into public/icons/
   a blank widget and opens it, to name and give a kind, a note by Enter, and a widget that is no list has `+ Field` (DS-28.5, DS-28.7, DS-28.8).
 - **Installable, and kept here.** A manifest and icons let a browser install it as an app of its own, drawn to
   the edges of the screen, its window in the colors of the theme. Built, a service worker keeps it on the device, so
-  it opens offline; a new build waits until **Reload**, which saves first (`docs/app.md` §12). The dev server keeps
-  nothing.
+  it opens offline; a new build waits until **Reload**, which saves first. At the first click or key it asks the
+  browser to keep its storage for good, and the sidebar shows the space it takes here, and `may be cleared` while the
+  browser may still clear it (`docs/app.md` §12). The dev server keeps nothing.
 - **For development.** `?inspect=true` in the address adds a bar on top: **Inspect** shows each neuron as stored,
   beside the app, with **Pick an element** to see what an element is made of; **Start over** makes a new, empty
   dataset.
@@ -40,6 +41,7 @@ web/
   public/                 the manifest and the icons that install the app (docs/app.md §12)
   sw/sw.js                the service worker, given each build's files by vite.config.ts
   src/updates.ts          registers it, and says when a new build waits
+  src/storage.ts          what the app keeps here, and the ask to keep it for good
   scripts/icons.mjs       draws the icons from the mark
   scripts/check-app-cache.mjs  the offline and update check, on a real build
   tests/                  the renderer's tests and the grid cases drawn, in Chromium

@@ -7,6 +7,7 @@ import { elementMapKey } from './renderer/inspector'
 import JoinScreen from './JoinScreen.vue'
 import { saveAll } from './renderer/useFieldSave'
 import UpdateNotice from './UpdateNotice.vue'
+import { askToKeepOnFirstUse } from './storage'
 import { useDatasets } from './useDatasets'
 import { useUpdates } from './updates'
 
@@ -45,6 +46,8 @@ function joined(): void {
 }
 /** The app kept on this device, built: a new build reloaded into once what waits to be saved is (app.md APP-12.3, APP-12.4). */
 const updates = useUpdates(import.meta.env.PROD && 'serviceWorker' in navigator ? navigator.serviceWorker : undefined, { save: saveAll, reload: () => location.reload() })
+/** The datasets kept here, kept for good: asked of the browser at the first click or key (app.md APP-12.5). */
+onBeforeUnmount(askToKeepOnFirstUse(window))
 const attachOf = (one: Core) => (invitation: string, admin: { username: string; password: string }) => datasets.attach(one.datasetId, invitation, admin)
 const inspectable = new URLSearchParams(location.search).get('inspect') === 'true'
 const inspecting = ref(false)

@@ -347,3 +347,15 @@ How a core UI edits a markdown text (`dataset.md` §30, DS-23.78).
   walk through them. Taking them out of it makes a folded text edit as short as it looks.
 - **UI-8.9** On a phone there is no Tab or Alt. The bar gives the edits that need them a button, where a thumb is.
 
+## §9 This device
+
+- **UI-9.1** Where the app places a `core:ui-storage` (`dataset.md` DS-23.31), a core UI shows what the app keeps on
+  this device: the space it takes, in B, KB, MB or GB, and, while the browser may clear it to make room, `may be
+  cleared` in the warning color beside it; a click on it then asks the browser to keep it for good (`app.md`
+  APP-12.5). A core UI whose platform says neither shows nothing there.
+
+### Rationale
+
+- **UI-9.1** A person whose work lives on one device should see that it does, and that it is safe there, without
+  looking for it.
+

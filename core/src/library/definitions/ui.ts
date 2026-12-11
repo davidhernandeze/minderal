@@ -337,6 +337,7 @@ export const uiDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:ui-theme-switch', '@extends': 'core:ui', '@description': 'Switches this device between light and dark.' },
   // core-ui.md UI-7.1: the cloud and a switch, on while the dataset is in a cluster; the core UI starts one when it is off
   { _id: 'core:ui-cluster-switch', '@extends': 'core:ui', '@description': 'Whether this dataset is in a cluster, and the way to start one.' },
+  { _id: 'core:ui-storage', '@extends': 'core:ui', '@description': 'What this device keeps, and whether the browser may clear it.' },
   // core-ui.md UI-7.2: whether a node is online, since when, and whether it publishes, as the orchestrator tells over the
   // channel; none of it is in the dataset
   {

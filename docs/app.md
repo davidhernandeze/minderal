@@ -168,6 +168,9 @@ trust and publishing are `cluster.md`; tokens, invitations and the control API a
   is kept beside the running one and waits; the app says `A new version is ready`, with **Reload**, which saves what
   waits to be saved (`core-ui.md` UI-4.7), then reloads into it, the build before it gone. It never takes over by
   itself, and a first visit, which has no build before it, says nothing.
+- **APP-12.5** The app asks the browser to keep what it stores **for good**, never clearing it to make room: once, at
+  the first click or key in it, so a browser that asks the person asks while they are there. What the browser answers
+  is what the sidebar shows (`core-ui.md` UI-9.1), where a click asks again.
 
 ## Examples
 
@@ -195,6 +198,8 @@ The Cluster screen of a dataset, which a reload opens again.
 - **APP-12.3** A dataset already works offline (DS-3.2); an app that needs a network to open would undo that.
 - **APP-12.4** A build swapped in under a running page would run one build's code with another's, and could lose what a
   person was writing. Waiting for them keeps both whole.
+- **APP-12.5** Until a dataset is in a cluster, the browser's storage is its only copy. Storage the browser may clear
+  to make room could take a person's work without a word.
 
 ## Deferred
 
