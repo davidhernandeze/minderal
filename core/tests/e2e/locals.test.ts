@@ -488,16 +488,16 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     const values = (await core.dataset.read(router))?.values
     // the neuron it shows reads as the home while it shows a query (DS-23.32)
     expect(values?.['@query']?.value).toEqual(query)
-    expect(values?.['core:breadcrumb']?.value).toEqual([{ query: JSON.stringify(query), name: 'Note' }])
-    expect(await crumbsOf(core)).toEqual([expect.objectContaining({ name: 'mind.' }), { query, name: 'Note' }])
+    expect(values?.['core:breadcrumb']?.value).toEqual([{ query: JSON.stringify(query), name: 'Note Table' }])
+    expect(await crumbsOf(core)).toEqual([expect.objectContaining({ name: 'mind.' }), { query, name: 'Note Table' }])
     // a neuron opened from it: after its crumb; the query no longer shown
     await go(note)
-    expect(await names(core)).toEqual(['mind.', 'Note', 'Milk'])
+    expect(await names(core)).toEqual(['mind.', 'Note Table', 'Milk'])
     expect((await core.dataset.read(router))?.values['@query']?.value ?? null).toBeNull()
     // the query again, from its crumb: cut there
     const back = await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@query': (await crumbsOf(core))![1]!.query } as never)
     expect(back.ok).toBe(true)
-    expect(await names(core)).toEqual(['mind.', 'Note'])
+    expect(await names(core)).toEqual(['mind.', 'Note Table'])
     // a list query is not one a router shows
     const list = await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@query': { '@extends': 'core:query-list', '@from': '${core:neuron-id()}' } } as never)
     expect(list.ok).toBe(false)
@@ -532,7 +532,7 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     expect(row.attributes['@click']).toEqual({ '@open': eggs })
     // opened as a core UI opens it (DS-23.24)
     expect((await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': eggs })).ok).toBe(true)
-    expect(await names(core)).toEqual(['mind.', 'Note', 'Eggs'])
+    expect(await names(core)).toEqual(['mind.', 'Note Table', 'Eggs'])
     expect((await core.ui.run(newNote.attributes['@click'] as never)).ok).toBe(true)
     const made = (await core.dataset.read(router))?.values['core:data-neuron-id']?.value as string
     expect((await core.dataset.read(made))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@shaped': true })
@@ -555,6 +555,23 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     await open()
     expect((await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@query': { '@extends': 'core:query-of-kind', '@from': 'core:widget-note' } } as never)).ok).toBe(true)
     expect(await hidden()).toEqual([true, true])
+  })
+
+  it('DS-29.10: opened as a root, what is shown starts the breadcrumb, no home before it, shown alone too; a neuron opened from it goes after it', async () => {
+    const { core, router, go } = await setUp()
+    const milk = (await core.dataset.create('core:widget-note', { '@name': 'Milk' })).id
+    // as a preset's name in the sidebar opens its table
+    expect((await core.dataset.runStep(core.ui.appId, { '@extends': 'open_kind()', kind: 'core:widget-note' })).ok).toBe(true)
+    expect(await names(core)).toEqual(['Note Table'])
+    await go(milk)
+    expect(await names(core)).toEqual(['Note Table', 'Milk'])
+    // back to it, from its crumb: the root again, alone
+    const root = (await crumbsOf(core))![0]!.query
+    expect((await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@query': root } as never)).ok).toBe(true)
+    expect(await names(core)).toEqual(['Note Table'])
+    // the home: no breadcrumb
+    await go(null)
+    expect(await crumbsOf(core)).toBeUndefined()
   })
 
   it('is hidden at the default, and shows from the second neuron on, the default first, each by what it is called', async () => {

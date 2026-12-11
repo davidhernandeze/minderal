@@ -883,8 +883,9 @@ export class Elements {
     }
     if (uiChain.includes('core:ui-breadcrumb')) {
       // DS-29.10: a breadcrumb shows from its second crumb on
-      const crumbs = await this.breadcrumb(attributes['@router'] ?? null, context)
-      if (crumbs.length < 2) return leftOut(null)
+      const { crumbs, rooted } = await this.breadcrumb(attributes['@router'] ?? null, context)
+      // the home alone says nothing; a root alone says where it is
+      if (crumbs.length < (rooted ? 1 : 2)) return leftOut(null)
       attributes['@crumbs'] = crumbs
     }
 
@@ -958,9 +959,9 @@ export class Elements {
    * The crumbs of a router (DS-29.10): the app's home first, then each neuron of its breadcrumb that is still there,
    * each with what it is called now (DS-29.10), or the name it was kept with.
    */
-  private async breadcrumb(id: Json, context: Context): Promise<Json[]> {
+  private async breadcrumb(id: Json, context: Context): Promise<{ crumbs: Json[]; rooted: boolean }> {
     const router = typeof id === 'string' ? await this.ui.neuron(id) : undefined
-    if (router === undefined) return []
+    if (router === undefined) return { crumbs: [], rooted: false }
     const crumbs: Json[] = []
     // the home every router starts from is the app's (DS-23.31)
     const home = (await this.ui.neuron(singletonId('core:app')))?.judged.values.get('core:neuron')?.value
@@ -970,8 +971,11 @@ export class Elements {
       const icon = thing.judged.values.get('@icon')?.value
       return { id: thing.id, name: await this.ui.label(thing, context.budget), ...(typeof icon === 'string' ? { icon } : {}) }
     }
-    if (first !== undefined) crumbs.push(await crumbOf(first))
     const kept = router.judged.values.get('core:breadcrumb')?.value
+    // a breadcrumb whose first crumb is a root starts there, with no home before it (DS-29.10)
+    const head = Array.isArray(kept) ? kept[0] : undefined
+    const rooted = head !== null && typeof head === 'object' && !Array.isArray(head) && head.root === 'true'
+    if (first !== undefined && !rooted) crumbs.push(await crumbOf(first))
     for (const crumb of Array.isArray(kept) ? kept : []) {
       if (crumb === null || typeof crumb !== 'object' || Array.isArray(crumb)) continue
       // a query's crumb: the query, which opening it navigates to again, and the name it was given (DS-29.10)
@@ -989,7 +993,7 @@ export class Elements {
       const thing = await this.ui.neuron(crumb.id)
       if (thing !== undefined) crumbs.push(await crumbOf(thing))
     }
-    return crumbs
+    return { crumbs, rooted }
   }
 
   /**

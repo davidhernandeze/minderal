@@ -322,6 +322,10 @@ onBeforeUnmount(() => observer?.disconnect())
 .stage :deep(:is([data-cell='sidebar'], [data-fixed='sidebar']) .items .icon-button) {
   padding-block: 0.0625rem;
 }
+/* its text buttons, as Create preset, a step smaller than elsewhere, as the rest of it is */
+.stage :deep(:is([data-cell='sidebar'], [data-fixed='sidebar']) .ui-button.text-button) {
+  font-size: 0.6875rem;
+}
 .stage.fixed {
   flex: none;
   outline: 1px dashed var(--border);

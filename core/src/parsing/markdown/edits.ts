@@ -120,27 +120,29 @@ export function typed(text: string, start: number, end: number, character: strin
 }
 
 /**
- * Indent or outdent (DS-30.9): each list item the selection touches goes `delta` levels, never deeper than one below the
- * line above it, nor past 8, nor above 0. Null when none moves.
+ * Indent or outdent the lines the selection touches one step, two spaces (DS-30.9): each gains two in front, or loses
+ * as many as it has up to two. A list item goes no deeper than `MAX_LEVEL`; of several lines, an empty one is left as
+ * it is. Null when no line changes.
  */
 export function indent(text: string, start: number, end: number, delta: number): Edit | null {
   const from = lineAt(text, start).start
   const to = lineAt(text, end).end
   const rows = text.slice(from, to).split('\n')
-  let previous = from > 0 ? lineAt(text, from - 1).text : null
   let first = 0
   let total = 0
   const moved = rows.map((row, index) => {
-    const item = listItem(row)
     let next = row
-    if (item !== null) {
-      const level = Math.max(0, Math.min(deepestLevel(previous), item.level + delta))
-      if ((delta > 0 && level > item.level) || (delta < 0 && level < item.level)) next = ' '.repeat(level * INDENT_STEP) + row.slice(item.indent.length)
+    if (delta > 0) {
+      const item = listItem(row)
+      const deepest = item !== null && item.level >= MAX_LEVEL
+      if (!deepest && (row.trim() !== '' || rows.length === 1)) next = ' '.repeat(INDENT_STEP) + row
+    } else {
+      const spaces = row.length - row.trimStart().length
+      next = row.slice(Math.min(spaces, INDENT_STEP))
     }
     const change = next.length - row.length
     if (index === 0) first = change
     total += change
-    previous = next
     return next
   })
   if (moved.every((row, index) => row === rows[index])) return null
@@ -148,11 +150,9 @@ export function indent(text: string, start: number, end: number, delta: number):
   return edit(from, to, moved.join('\n'), caret, start === end ? caret : Math.max(caret, end + total))
 }
 
-/** Tab and Shift+Tab (DS-30.9): indent or outdent the list items; Tab elsewhere writes two spaces. */
+/** Tab and Shift+Tab (DS-30.9): indent or outdent the lines the selection touches. */
 export function tab(text: string, start: number, end: number, outdent: boolean): Edit | null {
-  const moved = indent(text, start, end, outdent ? -1 : 1)
-  if (moved !== null || outdent || listItem(lineAt(text, start).text) !== null) return moved
-  return edit(start, end, '  ', start + 2)
+  return indent(text, start, end, outdent ? -1 : 1)
 }
 
 /** Lines from `lo` to `hi` written again as `moved`, the caret at `caret`. */
@@ -270,11 +270,9 @@ export function homeEnd(text: string, selection: Selection, toEnd: boolean, exte
   return { start: Math.min(anchor, target), end: Math.max(anchor, target), backward: target < anchor }
 }
 
-/** Whether the bar's outdent and indent apply to the caret's line (DS-30.9): a list item that may go up, or down. */
+/** Whether the bar's outdent and indent apply to the caret's line (DS-30.9): one indented, and one not at the deepest list level. */
 export function canIndent(text: string, at: number): { readonly outdent: boolean; readonly indent: boolean } {
-  const line = lineAt(text, at)
-  const item = listItem(line.text)
-  if (item === null) return { outdent: false, indent: false }
-  const previous = line.start > 0 ? lineAt(text, line.start - 1).text : null
-  return { outdent: item.level > 0, indent: item.level < Math.min(MAX_LEVEL, deepestLevel(previous)) }
+  const line = lineAt(text, at).text
+  const item = listItem(line)
+  return { outdent: line.startsWith(' '), indent: item === null || item.level < MAX_LEVEL }
 }

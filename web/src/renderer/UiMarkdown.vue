@@ -324,14 +324,10 @@ onMounted(() => {
   hidden = [...folded.hidden]
   if (ed.value) ed.value.value = shown.join('\n')
   draw()
-  window.visualViewport?.addEventListener('resize', placeBar)
-  window.visualViewport?.addEventListener('scroll', placeBar)
 })
 onBeforeUnmount(() => {
   if (frame !== 0) cancelAnimationFrame(frame)
   clearTimeout(timer)
-  window.visualViewport?.removeEventListener('resize', placeBar)
-  window.visualViewport?.removeEventListener('scroll', placeBar)
 })
 // the size changes where every character is: the lists placed by them follow
 watch(size, () => nextTick(caretMoved))
@@ -503,7 +499,6 @@ function viewClick(event: MouseEvent): void {
 function focus(): void {
   focused.value = true
   caretMoved()
-  placeBar()
 }
 
 // ---- the bar: what it does acts on the caret's line, and never takes the caret from the text
@@ -532,17 +527,10 @@ function act(what: 'outdent' | 'indent' | 'up' | 'down'): void {
   else apply(markdown.move(text, start, what === 'up' ? -1 : 1))
   caretMoved()
 }
-/** Above an on-screen keyboard while it is open: as high as the keyboard takes from the window. */
-const lift = ref(0)
-function placeBar(): void {
-  const viewport = window.visualViewport
-  lift.value = focused.value && viewport ? Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)) : 0
-}
 function blur(): void {
   focused.value = false
   close()
   caretMoved()
-  placeBar()
   void flush()
   if (!pending.value) setText(stored.value)
 }
@@ -726,6 +714,30 @@ watch([open, active], async ([now]) => {
 
 <template>
   <div class="markdown" :style="{ '--size': size }">
+    <nav ref="bar" class="bar" aria-label="Markdown" @pointerdown.prevent @mousedown.prevent>
+      <button type="button" tabindex="-1" aria-label="Outdent" title="Outdent" :disabled="!barState.outdent" @click="act('outdent')">⇤</button>
+      <button type="button" tabindex="-1" aria-label="Indent" title="Indent" :disabled="!barState.indent" @click="act('indent')">⇥</button>
+      <button type="button" tabindex="-1" aria-label="Move line up" title="Move line up" :disabled="!barState.up" @click="act('up')">↑</button>
+      <button type="button" tabindex="-1" aria-label="Move line down" title="Move line down" :disabled="!barState.down" @click="act('down')">↓</button>
+      <span class="gap" />
+      <button type="button" tabindex="-1" class="size" aria-label="Smaller text" title="Smaller text" :disabled="!event('@smaller')" @click="change('@smaller')">A−</button>
+      <button type="button" tabindex="-1" class="size" aria-label="Larger text" title="Larger text" :disabled="!event('@larger')" @click="change('@larger')">A+</button>
+      <button
+        type="button"
+        tabindex="-1"
+        class="numbers"
+        :class="{ on: lineNumbersOn }"
+        aria-label="Line numbers"
+        title="Line numbers"
+        :aria-pressed="lineNumbersOn"
+        :disabled="!event('@toggle_line_numbers')"
+        @click="change('@toggle_line_numbers')"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 6h1.5M4 12h1.5M4 18h1.5M9 6h11M9 12h11M9 18h11" />
+        </svg>
+      </button>
+    </nav>
     <div class="body">
       <div class="gutter" :class="{ numbers: lineNumbersOn }" :style="{ '--digits': String(gutter.at(-1)?.number ?? 1).length }">
         <div v-for="(row, index) in gutter" :key="index" class="row" :class="{ cur: focused && index === caretRow }">
@@ -821,30 +833,6 @@ watch([open, active], async ([now]) => {
       </div>
     </div>
     <span v-if="refused" class="refused">{{ refused }}</span>
-    <nav ref="bar" class="bar" :class="{ lifted: lift > 0 }" :style="lift > 0 ? { transform: `translateY(${-lift}px)` } : undefined" aria-label="Markdown" @pointerdown.prevent @mousedown.prevent>
-      <button type="button" tabindex="-1" aria-label="Outdent" title="Outdent" :disabled="!barState.outdent" @click="act('outdent')">⇤</button>
-      <button type="button" tabindex="-1" aria-label="Indent" title="Indent" :disabled="!barState.indent" @click="act('indent')">⇥</button>
-      <button type="button" tabindex="-1" aria-label="Move line up" title="Move line up" :disabled="!barState.up" @click="act('up')">↑</button>
-      <button type="button" tabindex="-1" aria-label="Move line down" title="Move line down" :disabled="!barState.down" @click="act('down')">↓</button>
-      <span class="gap" />
-      <button type="button" tabindex="-1" class="size" aria-label="Smaller text" title="Smaller text" :disabled="!event('@smaller')" @click="change('@smaller')">A−</button>
-      <button type="button" tabindex="-1" class="size" aria-label="Larger text" title="Larger text" :disabled="!event('@larger')" @click="change('@larger')">A+</button>
-      <button
-        type="button"
-        tabindex="-1"
-        class="numbers"
-        :class="{ on: lineNumbersOn }"
-        aria-label="Line numbers"
-        title="Line numbers"
-        :aria-pressed="lineNumbersOn"
-        :disabled="!event('@toggle_line_numbers')"
-        @click="change('@toggle_line_numbers')"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 6h1.5M4 12h1.5M4 18h1.5M9 6h11M9 12h11M9 18h11" />
-        </svg>
-      </button>
-    </nav>
   </div>
 </template>
 
@@ -858,9 +846,13 @@ watch([open, active], async ([now]) => {
   font-size: calc(0.875rem * var(--size, 1));
   line-height: var(--row);
 }
+/* the text, on a shade of its own that tells where it is written, under the bar */
 .body {
   display: flex;
   align-items: flex-start;
+  padding-bottom: 0.25rem;
+  background: color-mix(in srgb, var(--text) 3%, var(--bg));
+  border-radius: 0 0 0.5rem 0.5rem;
 }
 /* the gutter: as tall as each line, a toggle on each that folds and its number while they are on */
 .gutter {
@@ -1155,42 +1147,31 @@ textarea::selection {
   font-weight: 400;
   font-style: normal;
 }
-/* the bar: under the text while it is in view, above an on-screen keyboard while one is open */
+/* the bar: on top of the text, staying in view as it scrolls, a shade off the page and nothing around it */
 .bar {
   position: sticky;
-  bottom: 0;
+  top: 0;
   z-index: 4;
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 0.125rem;
-  padding: 0.25rem 0.5rem;
-  margin-top: 0.25rem;
+  padding: 0.125rem 0.375rem;
   font-family: system-ui, sans-serif;
-  font-size: 1rem;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  border-top: 1px solid var(--border);
-}
-.bar.lifted {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 30;
+  font-size: 0.875rem;
+  background: color-mix(in srgb, var(--text) 7%, var(--bg));
+  border-radius: 0.5rem 0.5rem 0 0;
 }
 .bar button {
-  flex: 0 1 2.5rem;
-  min-width: 2rem;
-  height: 2.25rem;
+  flex: 0 1 2rem;
+  min-width: 1.625rem;
+  height: 1.75rem;
   padding: 0;
   border: 0;
   border-radius: 0.5rem;
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 1.125rem;
+  font-size: 0.9375rem;
   line-height: 1;
   cursor: pointer;
   touch-action: manipulation;
@@ -1203,12 +1184,12 @@ textarea::selection {
   cursor: default;
 }
 .bar button.size {
-  font-size: 0.875rem;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 .bar button svg {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1rem;
+  height: 1rem;
   vertical-align: middle;
   fill: none;
   stroke: currentColor;

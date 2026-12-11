@@ -779,7 +779,7 @@ const panesCode: Code = (_set, all) => {
               },
             },
             // DS-28.18: a new preset from scratch, below them
-            create_preset: { '@order': 4, '@height': 1.5, '@align_x': 'start', '@align_y': 'center', 'core:ui-text-button': { '@text': 'Create preset', '@click': { '@extends': 'create_preset()' } } },
+            create_preset: { '@order': 4, '@height': 1.5, '@align_x': 'start', '@align_y': 'center', 'core:ui-text-button': { '@icon': 'plus', '@text': 'Create preset', '@click': { '@extends': 'create_preset()' } } },
           },
         },
         // at the bottom, the cloud and its switch: on while the dataset is in a cluster; off, it starts one (core-ui.md UI-7.1);

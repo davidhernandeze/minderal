@@ -305,7 +305,7 @@ How a core UI edits a markdown text (`dataset.md` §30, DS-23.78).
   | keys | what they do |
   | --- | --- |
   | Enter, Backspace, a character that opens a pair | DS-30.9 |
-  | Tab, Shift+Tab | indent and outdent list items, or two spaces |
+  | Tab, Shift+Tab | indent and outdent the lines the selection touches, two spaces |
   | Alt+↑, Alt+↓ | move the line, past deeper ones |
   | Ctrl+Shift+↑, Ctrl+Shift+↓ | move the line into the block beside it |
   | Ctrl+D, Alt+Shift+↓, Alt+Shift+↑ | copy the lines below, or above |
@@ -329,12 +329,13 @@ How a core UI edits a markdown text (`dataset.md` §30, DS-23.78).
 - **UI-8.8** Folding takes the lines out of the text box, and a caret inside goes to the end of the line that folds
   them. What it saves is the text with every fold put back. The editor keeps its folds through the core's `@fold` and
   `@unfold`, so the same lines show folded the next time it is drawn on this device.
-- **UI-8.9** A bar under the text holds outdent, indent, move up and move down, which act on the caret's line as
+- **UI-8.9** A bar on top of the text holds outdent, indent, move up and move down, which act on the caret's line as
   their keys do and are disabled where they do nothing. It also holds A− and A+, which run `@smaller` and `@larger`,
   and line numbers, a two-state icon button (`dataset.md` DS-23.66) that runs `@toggle_line_numbers`. Line numbers
   show in the gutter, the caret's in the accent colour. The bar never takes the caret from the text, so an on-screen
-  keyboard stays open. It stays at the bottom of the editor while the editor is in view, and above an on-screen
-  keyboard while one is open.
+  keyboard stays open. It stays at the top of the editor while the editor scrolls, its buttons small, with no border
+  or shadow, on a background a shade off the page's; the text under it is on a lighter shade of its own, which tells
+  where it is written.
 - **UI-8.10** A text kept in sections (`dataset.md` DS-30.13) saves as a text input does, by running its `@save`
   given `text`, the whole text, and `base`, the text it was written from: what was stored when they began writing,
   then what it saved last. It reads what is saved as one text, so a person sees no seam between sections, and takes

@@ -216,13 +216,21 @@ describe('dataset.md DS-30.9: editing', () => {
     expect(run('*|*', type(' '))).toBe('* |')
   })
 
-  it('Tab and Shift+Tab indent list items, one level below the line above at most; Tab elsewhere writes two spaces', () => {
+  it('Tab and Shift+Tab indent and outdent the lines the selection touches one step, any line, a list item no deeper than the deepest level', () => {
     const shift = (outdent: boolean) => (text: string, start: number, end: number) => tab(text, start, end, outdent)
     expect(run('- a\n- b|', shift(false))).toBe('- a\n  - b|')
-    expect(run('- a\n  - b|', shift(false))).toBeNull()
-    expect(run('- |a', shift(false))).toBeNull()
+    expect(run('- a\n  - b|', shift(false))).toBe('- a\n    - b|')
+    expect(run('- |a', shift(false))).toBe('  - |a')
     expect(run('- a\n  - b|', shift(true))).toBe('- a\n- b|')
-    expect(run('x|', shift(false))).toBe('x  |')
+    // any line: two spaces in front, or as many as it has up to two taken away
+    expect(run('x|', shift(false))).toBe('  x|')
+    expect(run('  x|', shift(true))).toBe('x|')
+    expect(run(' x|', shift(true))).toBe('x|')
+    expect(run('x|', shift(true))).toBeNull()
+    // of several lines, an empty one stays empty
+    expect(run('[a\n\nb]', shift(false))).toBe('  [a\n\n  b]')
+    expect(run('[  a\n  b]', shift(true))).toBe('[a\nb]')
+    expect(run(`${'  '.repeat(8)}- |a`, shift(false))).toBeNull()
     expect(run('- a\n[- b\n- c]', (text, start, end) => indent(text, start, end, 1))).toBe('- a\n  [- b\n  - c]')
   })
 

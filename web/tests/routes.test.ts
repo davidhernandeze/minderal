@@ -71,13 +71,18 @@ describe('app.md APP-12.6: routes', () => {
     expect(location.pathname + location.search).toBe('/')
   })
 
-  it('opened from the New note shortcut, an empty note is made under the home and opened', async () => {
+  it('opened from the New note shortcut, an empty note is made, of no folder, and opened', async () => {
     const { core, shown, home } = await openedAt('/new?preset=core:widget-note')
     // the workspace shows the home until the note opens
-    await until(async () => (await home()).includes((await shown()) ?? ''))
+    const isNote = async (): Promise<boolean> => {
+      const id = await shown()
+      return id !== undefined && (await core.dataset.read(id))?.stored['@extends'] === 'core:widget-note'
+    }
+    await until(isNote)
     const note = (await shown())!
     expect((await core.dataset.read(note))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@shaped': true })
-    expect(await home()).toContain(note)
+    // a widget of no folder: its kind's table lists it, the home does not (DS-28.16)
+    expect(await home()).not.toContain(note)
     expect(location.pathname).toBe('/')
   })
 })

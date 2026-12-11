@@ -130,10 +130,26 @@ describe('core-ui.md §8, dataset.md DS-23.78, DS-30.5, DS-30.9: the markdown ed
     await until(() => host.querySelector<HTMLTextAreaElement>('.markdown textarea')?.value === `${text}!`)
   })
 
-  it('UI-8.9: the bar indents and moves the caret\'s line, sizes the text, and switches line numbers, the caret kept in the text', async () => {
+  it('DS-30.9: Tab and Shift+Tab indent and outdent any line, the caret kept in the text', async () => {
+    const { host } = await noteOpen({ text: 'plain' })
+    const box = host.querySelector<HTMLTextAreaElement>('.markdown textarea')!
+    await userEvent.click(box)
+    box.setSelectionRange(2, 2)
+    await userEvent.keyboard('{Tab}')
+    await until(() => box.value === '  plain')
+    expect([document.activeElement === box, box.selectionStart]).toEqual([true, 4])
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}')
+    await until(() => box.value === 'plain')
+    expect(document.activeElement).toBe(box)
+  })
+
+  it('UI-8.9: the bar, on top, indents and moves the caret\'s line, sizes the text, and switches line numbers, the caret kept in the text', async () => {
     const { host } = await noteOpen({ text: '- a\n- b' })
     const box = host.querySelector<HTMLTextAreaElement>('.markdown textarea')!
     const button = (label: string): HTMLButtonElement => host.querySelector<HTMLButtonElement>(`.markdown .bar [aria-label="${label}"]`)!
+    // on top of the text
+    const bar = host.querySelector('.markdown .bar')!
+    expect(bar.compareDocumentPosition(host.querySelector('.markdown .body')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     await userEvent.click(box)
     box.setSelectionRange(box.value.length, box.value.length)
     await userEvent.keyboard('{ArrowLeft}{ArrowRight}')

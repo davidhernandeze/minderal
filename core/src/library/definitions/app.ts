@@ -157,7 +157,8 @@ export const appDefinitions: readonly StoredNeuron[] = [
       // DS-26.23: every neuron of a kind, as a table the workspace in focus shows, no neuron holding it
       open_kind: {
         '@fields': { kind: 'core:def-id' },
-        '@steps': [{ '@extends': '@navigate()', '@router': '${core:workspace-id}', '@query': { '@extends': 'core:query-of-kind', '@from': '${kind}' } }],
+        // the root of the breadcrumb: no home before it
+        '@steps': [{ '@extends': '@navigate()', '@router': '${core:workspace-id}', '@query': { '@extends': 'core:query-of-kind', '@from': '${kind}' }, '@root': true }],
       },
       // DS-28.18: a new preset from scratch: a draft of the empty widget, opened in the workspace in focus with its
       // consolidation editor open

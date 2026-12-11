@@ -4192,7 +4192,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
     which takes it out of the favorites, the home's never. Where the sidebar lies over the whole frame, as below `md`, a core UI closes it once a favorite is
     opened from it (`core-ui.md` UI-4.11); beside the main column it stays open. Then "PRESETS" and every ready-made
     kind (DS-28.9), the empty one too, by name (DS-28.16): each a row of its icon and its name, which grows, a click on
-    which runs `open_kind`, and at its end a `core:ui-row-options` of two icon buttons: the `edit` icon, labelled
+    which runs `open_kind`, its table the root of the breadcrumb (DS-29.10), and at its end a `core:ui-row-options` of two icon buttons: the `edit` icon, labelled
     `Edit the kind`, which runs `edit_preset`, hidden for a preset of the library's (`core:library`), and `+` alone,
     labelled `New widget of it`, which runs `new_of_preset`: a widget of that preset, of no folder, shaped, opened in
     the workspace in focus, which its kind's table lists. Below them, Create preset (DS-28.18). `open_kind`, a function of
@@ -5788,7 +5788,7 @@ extend them.
   that `core:widget-preset` declares, `false` by default, is `true`, made to be consolidated (DS-28.15) and then
   gone. Its consolidation editor is open from the start, and closing it, by Cancel or once it consolidated, deletes
   it.
-  - **Create preset**, a text button below the sidebar's presets (DS-23.31), runs the app's `create_preset`: a draft
+  - **Create preset**, a text button with the `plus` icon below the sidebar's presets (DS-23.31), runs the app's `create_preset`: a draft
     of `core:widget-preset`, opened in the workspace in focus, so the new preset extends the empty widget.
   - **Create subpreset**, an option of a kind's table (DS-26.23) for a kind that is `@consolidable`, runs the
     workspace's `create_subpreset`, given `kind`: a draft of that kind, opened there, so the new preset extends it.
@@ -5895,7 +5895,8 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
   app's home;
   `@query`, a nullable `core:source`, a table query to show in place of a neuron (DS-26.23), its `@from`, its inputs
   and the values of its `@where` bound where the step stands (DS-25.7), so the router reads it the same later, a list
-  query refused; `@ui`, a `core:ui-id`, `core:ui` by default; and `@trace`, a `core:boolean`, `false` by default.
+  query refused; `@ui`, a `core:ui-id`, `core:ui` by default; `@trace`, a `core:boolean`, `false` by default; and
+  `@root`, a `core:boolean`, `false` by default, which makes what it shows the root of the breadcrumb (DS-29.10).
   Given a query, the router shows it and no neuron; given a neuron or none, no query. It sets each field the router
   names in `@navigate_hides` to `true`, hiding what stood over what it showed (DS-23.32), and the router's breadcrumb
   too (DS-29.10), traced with `@trace` (DS-29.11).
@@ -5919,7 +5920,10 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
   - to any other: that neuron added last, called by its `@name`, else the name of its kind (DS-16.11), else its text;
     past 64, the oldest gives way;
   - to a query: cut after it when it holds it, else added last, a crumb of `query`, the query as its JSON text, and
-    `name`, the name of the definition it reads. A router that shows a query keeps its breadcrumb.
+    `name`, the name of the definition it reads and `Table`, as `Note Table`. A router that shows a query keeps
+    its breadcrumb;
+  - with `@root`: that neuron or query alone, its crumb marked `root`, `"true"`. A breadcrumb whose first crumb is a
+    root starts there, with no home before it, and shows even with that crumb alone.
 
   The device keeps the workspace, so an app opened again resumes at its page and its breadcrumb. When the neuron a
   router shows is no longer there, it shows the home, with no breadcrumb (DS-23.32). `core:ui-breadcrumb` shows the
@@ -6237,8 +6241,9 @@ core UI: `core/src/parsing/markdown` reads it, and exports it.
     `"`, `*`, `_` and a backtick not right after one. A closer typed in front of the same one steps over it; inside an
     empty `*|*`, `_|_` or pair of backticks, another nests. The third backtick at the start of a line opens a code
     block, its closing fence on the line below;
-  - **Tab** and **Shift+Tab** take the list items the selection touches one level down or up (DS-30.2); Tab on any
-    other line writes two spaces;
+  - **Tab** and **Shift+Tab** indent and outdent the lines the selection touches one step, two spaces (DS-30.2): each
+    gains two in front, or loses as many as it has up to two; a list item goes no deeper than the deepest level, and
+    of several lines an empty one stays as it is;
   - **moving a line** up or down goes past the lines that are deeper than it, to the last place at its own level of
     the block it reaches; **moving it into** the line beside it swaps them, and a list item takes the level of the item
     it meets;
