@@ -3721,7 +3721,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
   choose by it (DS-23.41). A null one sets no limit.
 - **DS-23.56** Text has a size, `@font_size` in rem, 1 by default, and a weight, `@font_weight`: `normal`, the
   default, `medium` or `bold`. `core:ui-title` is text that is larger and bold: it sets them to 1.25 and `bold`, and
-  an element of it MAY set either. A core UI draws a weight as 400, 500 or 700.
+  an element of it MAY set either. A core UI draws a weight as 400, 500 or 700. Text MAY have `@tooltip`, a nullable
+  `core:string`, which a core UI shows as plain text while the pointer is over it.
 - **DS-23.57** `core:ui-title-input` is a title a person clicks to edit. It extends `core:ui-title`, and declares
   `@neuron`, a nullable `core:data-neuron-id`; `@field`, the key of a field, a `core:string`, `@name` by default;
   `@placeholder`, a nullable `core:string`; `@disabled`, a `core:boolean`, `false` by default; `@open`, a
@@ -3748,7 +3749,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
     `heart`, `thumbs-up`, `smile`, `sad` and `fire`, of `reactions`; and `briefcase`, `calendar`, `pencil`, `paperclip`
     and `chart`, of `office`. A core UI draws them as emojis: minimalist colored pictures of an object or a concept, in their own
     colors, the same in every theme.
-  - **UI icons:** `zoom-in`, `zoom-out`, `sun`, `moon`, `tab`, `pane`, `cloud`, `install`, `edit` and `favorite`, a solid star, pictures of what a person does to
+  - **UI icons:** `zoom-in`, `zoom-out`, `sun`, `moon`, `tab`, `pane`, `cloud`, `edit` and `favorite`, a solid star, pictures of what a person does to
     the UI. A core UI draws them solid, in tones of one color, so they merge with the UI: the theme's `@icon` (DS-7.9),
     `@icon_hover` while the pointer is over the button that holds one, and `@icon_on` while that button is on
     (DS-23.66). Being under the pointer is UI state a core UI shows, never an event that runs a step or a value that
@@ -4192,7 +4193,9 @@ it out, and a core UI draws it (`core-ui.md` §4).
     opened from it (`core-ui.md` UI-4.11); beside the main column it stays open. Then "PRESETS" and every ready-made
     kind (DS-28.9), the empty one too, by name (DS-28.16): each a row of its icon and its name, which grows, a click on
     which runs `open_kind`, and at its end a `core:ui-row-options` of two icon buttons: the `edit` icon, labelled
-    `Edit the kind`, which runs `edit_preset`, and `+` alone, which runs `new_of_preset`. `open_kind`, a function of
+    `Edit the kind`, which runs `edit_preset`, hidden for a preset of the library's (`core:library`), and `+` alone,
+    labelled `New widget of it`, which runs `new_of_preset`: a widget of that preset, of no folder, shaped, opened in
+    the workspace in focus, which its kind's table lists. Below them, Create preset (DS-28.18). `open_kind`, a function of
     the app given `kind`, a `core:def-id`, shows `core:query-of-kind` of it (DS-25.29) in the workspace in focus
     (DS-29.7): every widget of that kind, as a table (DS-26.23). At the bottom, a line of 1.75 rem holds a `core:ui-cluster-switch` (`core-ui.md`
     UI-7.1) and, at its end, a `core:ui-storage` (`core-ui.md` UI-9.1).
@@ -4215,7 +4218,9 @@ it out, and a core UI draws it (`core-ui.md` §4).
   neuron (DS-29.12): a workspace is one (DS-29.14). It
   declares `core:data-neuron-id`, nullable, the neuron it shows; `@query`, a nullable `core:source`, a table query it
   shows the result of in its place, kept as its values were bound (DS-29.7); `core:ui-id`, `core:ui` by default, the
-  UI it asks it for; and `core:breadcrumb`, where it went (DS-29.10). All of them are primitives, so it holds no home of its own:
+  UI it asks it for; `core:breadcrumb`, where it went (DS-29.10); and `@navigate_hides`, an inline list of names of its
+  boolean local fields, `[]` by default, each set to `true` by every `@navigate` (DS-29.7). A workspace names
+  `@preset_hidden` and `@preset_field_hidden`, so showing something else hides the preset editor over it (DS-28.16). All of them are primitives, so it holds no home of its own:
   - **What it shows.** What its query gives, while it has one (DS-26.23). Else, when `core:data-neuron-id` is null, or
     names a neuron no longer there, it reads as the app's
     home, with an empty breadcrumb.
@@ -4881,6 +4886,7 @@ written, and what running one does.
     `@icon` defaults to `@icon`, and its fields are the widget's fields of its own but those removed, and the fields of
     the kinds left out; one in `@required` is not nullable.
   - **The widget** then extends it, keeping its id and its values; the fields removed stay its own.
+  - **Its result** is the new definition.
   - **Refused:** no name, and a required field the widget has no value for.
 
   ```json
@@ -5346,10 +5352,11 @@ here is about UI alone.
     selector (DS-28.10), then its name as a `core:ui-title-input` (DS-23.57), or `@title`, of `@font_size` 1.75, larger
     than any field so it stands apart from them,
     with the theme's standard padding on both axes (DS-23.54), and its actions, its options, a `core:ui-flex` (DS-23.72)
-    of `@item_max_width` 7 aligned at its `end`, each its own width, its text cut past 7 rem: first a
+    of `@item_max_width` 10 aligned at its `end`, each its own width, its text cut past 10 rem: first a
     `core:ui-favorite` of it (DS-23.76), then `@actions`, then Consolidate when it offers it (DS-28.15). The line is
     3.5 rem at least and folds (DS-23.70): the title, 10 rem at least, its name cut past what it gets, and the options
-    at its end while the title and the options, 2.5 rem for one that is an icon alone and 7 rem for any other, with
+    at its end while the title and the options, 2.5 rem for one that is an icon alone and for any other 0.55 rem a
+    character and 1.5 more, rounded up, 10 at most, with
     their gaps, fit; else the options on a line of their own under the
     title, where the flex wraps them on as many lines as they take. So the narrowest space shows every option, mobile
     first.
@@ -5377,7 +5384,9 @@ here is about UI alone.
     own. Core-reserved and local fields
     are not shown (DS-20.3, §29).
   - **Each field under its label.** Each field's cell holds its label above the element that fits it, small and
-    bold, and beside the label, for a field a definition declares, that definition as a chip (DS-28.14): the field's `@label`, else its name in words, `due_date` reading "Due date". A checkbox has it beside it,
+    bold: the field's `@label`, else its name in words, `due_date` reading "Due date". Its `@tooltip` (DS-23.56) is
+    its type, as DS-28.7 reads it, and where it is defined: `Text - defined on Person`, and for one the widget
+    declares of its own `defined on this widget`. A checkbox has its label beside it,
     as its `@placeholder`, instead. The element's paths start at the widget.
 
     | field | element |
@@ -5414,7 +5423,9 @@ here is about UI alone.
   it. It implements `core:define-reading`; its parameter is `@query`, a nullable `core:source`. It is laid out as
   DS-26.22 lays out a view: the icon of the definition the query reads, or `list`, and its title, a
   `core:ui-query-title` (DS-23.79); below, a `core:ui-grid-list` of the query, each row its icon and its name, a click
-  on which opens it (DS-23.24). With no query, an empty grid.
+  on which opens it (DS-23.24). With no query, an empty grid. For a query of a kind of widget, its options are `New`
+  and the kind's name, which runs the workspace's `new_of_kind`, given `kind`: a widget of it, of no folder, shaped,
+  opened there; and, for a kind that is `@consolidable`, Create subpreset (DS-28.18).
 
   ```json
   { "@extends": "core:define-ui-query", "@query": { "@extends": "core:query-of-kind", "@from": "core:widget-note" } }
@@ -5719,16 +5730,16 @@ extend them.
 - **DS-28.14** A widget shows the kinds it is as small chips below its name (DS-26.19, DS-23.74): its chain but
   `core:neuron`, `core:widget` and `core:widget-preset`, which every one is, nearest first, under `core:kinds`; a note
   shows [Note], a person of the dataset's own [Person] [Note]. One of no kind but those shows none, and takes no room.
-  In its form, each field beside its label shows the definition that declares it as a chip, `@definitions` (DS-26.21);
-  one of its own shows none.
+  In its form, each field's label says on hover the definition that declares it (DS-26.21).
 - **DS-28.15** A ready-made widget (DS-28.9) is **consolidated** as a definition of its own: **Consolidate**, an option
   `core:define-ui-widget` gives it with `@consolidate`, hidden while Add field is (DS-28.7) and while it is not
   `@consolidable`, opens the consolidation editor over its workspace, a `core:ui-modal`. `core:widget-preset` declares
   `@consolidable`, a `core:boolean`, `true` by default; a kind may set it, and `core:widget-folder` sets it to `false`,
   what it holds being its own, so a folder offers no Consolidate (`@consolidate` `false`). A ready-made widget offers it
   with no fields of its own too: a kind of note with no field more is still a note, wherever notes are picked.
-  - **Its local fields** (§29), declared by `core:widget-preset`: `@consolidation_hidden`, `true` by default;
-    `@consolidation_name`, a nullable `core:string`; `@consolidation_icon`, a nullable `core:icon`;
+  - **Its local fields** (§29), declared by `core:widget-preset`: `@consolidation_open`, a nullable `core:boolean`,
+    `${@draft}` by default (DS-29.9), so a draft opens with it open (DS-28.18); `@consolidation_name`, a nullable
+    `core:string`; `@consolidation_icon`, a nullable `core:icon`, `${@icon}` by default;
     `@consolidation_off`, a `core:integer`, `0`; `@consolidation_removed` and `@consolidation_required`, inline lists of
     field keys, `[]`; and `@consolidation_invalid`, a `core:boolean`, `false`.
   - **The editor.** Its title is the name of the new definition, "Definition name" while empty, open to write in, and
@@ -5737,9 +5748,10 @@ extend them.
     the field editor (DS-28.7), which opens it over the consolidation editor, the field added the widget's own, so the
     new definition's; and Cancel and Consolidate.
   - **`open_consolidation`** opens it afresh, its icon the widget's; **`close_consolidation`**, which Cancel, the close
-    button and Escape run, hides it.
+    button and Escape run, hides it, and deletes a draft (DS-28.18).
   - **`consolidate`**: with no name, it sets `@consolidation_invalid` and makes nothing; else it runs `@consolidate`
-    (DS-24.34) with what the editor holds, then closes it. The new definition is a ready-made kind at once (DS-28.9).
+    (DS-24.34) with what the editor holds, a draft's showing the new definition's table where the draft stood
+    (DS-26.23), then closes it. The new definition is a ready-made kind at once (DS-28.9).
 - **DS-28.16** Every ready-made kind (DS-28.9) is a **preset**, listed in the sidebar (DS-23.31), and edited in the
   **preset editor**, a `core:ui-modal` over the workspace in focus, which the workspace's panel holds as a fixed child
   (DS-23.32). A preset of the library's, `core:…` (`core:library`), is shown as it is, never written.
@@ -5771,6 +5783,19 @@ extend them.
   ```json
   { "@extends": "share()", "title": "Trip ideas", "text": "Lima in May\nhttps://example.com/lima" }
   { "_id": "data:…", "@extends": "core:widget-note", "@shaped": true, "@name": "Trip ideas", "text": "Lima in May\nhttps://example.com/lima" }
+  ```
+- **DS-28.18** A preset is also made **from scratch**, through a **draft**: a widget whose `@draft`, a `core:boolean`
+  that `core:widget-preset` declares, `false` by default, is `true`, made to be consolidated (DS-28.15) and then
+  gone. Its consolidation editor is open from the start, and closing it, by Cancel or once it consolidated, deletes
+  it.
+  - **Create preset**, a text button below the sidebar's presets (DS-23.31), runs the app's `create_preset`: a draft
+    of `core:widget-preset`, opened in the workspace in focus, so the new preset extends the empty widget.
+  - **Create subpreset**, an option of a kind's table (DS-26.23) for a kind that is `@consolidable`, runs the
+    workspace's `create_subpreset`, given `kind`: a draft of that kind, opened there, so the new preset extends it.
+
+  ```json
+  { "_id": "data:…", "@extends": "core:widget-note", "@shaped": true, "@draft": true }   →  Consolidate as Recipe
+  { "_id": "def:…recipe", "@extends": "core:widget-note", "@name": "Recipe" }   and the draft deleted
   ```
 
 ### The recommended template
@@ -5825,6 +5850,8 @@ A shortened `core:ui` of `core:widget-folder`: the definer of every widget, give
 - **DS-28.5** The widget list, not each widget, says how its widgets show: what shapes a neuron is what holds it.
   The list neuron is apart from the widget so that it pages and searches like any list.
 - **DS-28.6** A dataset that opens on an empty home with something to add is one a person can use at once.
+- **DS-28.18** A preset is a definition, but people think of one by what its widgets hold: making it through a
+  widget-shaped draft gives the consolidation editor's fields, parents and required ones with nothing to learn.
 
 ### Deferred
 
@@ -5869,7 +5896,8 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
   `@query`, a nullable `core:source`, a table query to show in place of a neuron (DS-26.23), its `@from`, its inputs
   and the values of its `@where` bound where the step stands (DS-25.7), so the router reads it the same later, a list
   query refused; `@ui`, a `core:ui-id`, `core:ui` by default; and `@trace`, a `core:boolean`, `false` by default.
-  Given a query, the router shows it and no neuron; given a neuron or none, no query. It sets the router's breadcrumb
+  Given a query, the router shows it and no neuron; given a neuron or none, no query. It sets each field the router
+  names in `@navigate_hides` to `true`, hiding what stood over what it showed (DS-23.32), and the router's breadcrumb
   too (DS-29.10), traced with `@trace` (DS-29.11).
 
   ```json
@@ -6042,6 +6070,8 @@ A button that shows an item in a router that its neuron names in a field `router
 - **DS-29.1** What a device shows is UI state (DS-4.6), but some of it belongs to one neuron, such as a router's
   route or a panel left open. A local field says so in the definition, where every core reads it the same way.
 - **DS-29.6** A navigation is no change to the dataset: undoing it with a failed run would lose where a person went.
+- **DS-29.7** An editor left open over a workspace would hide what a person just opened in it, and their click would
+  seem to do nothing.
 - **DS-29.8** A link to something deleted on another device should not stop a person.
 - **DS-29.12** Some device state is a whole neuron, not a value of one: a workspace per panel, which each device
   opens and closes on its own.

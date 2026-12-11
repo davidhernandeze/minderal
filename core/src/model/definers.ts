@@ -243,7 +243,7 @@ const stackCode: Code = (_set, all) => {
 }
 
 /** DS-26.19: how wide an option is in a widget's top line at most, its text cut past it; and the least of its title there. */
-const ACTION_WIDTH = 7
+const ACTION_WIDTH = 10
 /** DS-26.19: how wide an option that is an icon alone is in a widget's top line. */
 const ICON_WIDTH = 2.5
 const TITLE_WIDTH = 10
@@ -289,7 +289,7 @@ const consolidation = {
     '@y': 0,
     '@x_size': 0,
     '@y_size': 0,
-    '@hidden': '${@consolidation_hidden}',
+    '@hidden': '${@consolidation_open.core:not()}',
     'core:ui-modal': {
       '@title': 'Consolidate',
       '@close': { '@extends': 'close_consolidation()' },
@@ -298,7 +298,7 @@ const consolidation = {
         '@neuron': '${core:neuron-id()}',
         '@field': '@consolidation_name',
         '@placeholder': 'Definition name',
-        '@open': '${@consolidation_hidden.core:not()}',
+        '@open': '${@consolidation_open}',
         '@invalid': '${@consolidation_invalid}',
         '@enter': { '@extends': 'consolidate()' },
       },
@@ -375,8 +375,12 @@ function viewLayout(parts: { readonly icon: Json; readonly title: Json; readonly
     '@align': 'end',
     ...Object.fromEntries(actions.map((action, index) => [`option_${String(index).padStart(2, '0')}`, { ...(isObject(action) ? action : {}), '@order': index }])),
   }
-  // an option that is an icon alone takes the width of one, any other 7 rem at most (DS-26.19)
-  const widthOf = (action: Json): number => (isObject(action) && ['core:ui-favorite', 'core:ui-icon-button'].includes(String(action['@extends'])) ? ICON_WIDTH : ACTION_WIDTH)
+  // an option that is an icon alone takes the width of one; a text, about as wide as it reads, 10 rem at most (DS-26.19)
+  const widthOf = (action: Json): number => {
+    if (isObject(action) && ['core:ui-favorite', 'core:ui-icon-button'].includes(String(action['@extends']))) return ICON_WIDTH
+    const text = isObject(action) && typeof action['@text'] === 'string' ? action['@text'] : ''
+    return text === '' ? ACTION_WIDTH : Math.min(ACTION_WIDTH, Math.ceil(text.length * 0.55 + 1.5))
+  }
   const width = actions.reduce<number>((sum, action) => sum + widthOf(action), 0) + Math.max(actions.length - 1, 0) * 0.5
   const row: JsonObject = actions.length === 0 ? {} : { actions: { '@order': 1, '@align_y': 'center', '@width': width, actions: options } }
   // 3.5 rem at least, which a core UI draws taller when it folds (core-ui.md UI-6.2)
@@ -462,12 +466,26 @@ const widgetCode: Code = (_set, all) => {
 const queryCode: Code = (_set, all, context) => {
   const query = all.get('@query') ?? null
   if (!isObject(query)) return { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@children': {} }
-  const from = typeof query['@from'] === 'string' ? context.resolve(query['@from']) : undefined
+  const kind = typeof query['@from'] === 'string' ? query['@from'] : undefined
+  const from = kind === undefined ? undefined : context.resolve(kind)
   const icon = from?.fields.get('@icon')?.declaration['@default']
+  // a kind of widget: New and its name, which makes one, of no folder, and opens it
+  const chain = kind === undefined ? undefined : chainOf(context.snapshot, kind)
+  const widgets = chain?.ok === true && chain.chain.includes('core:widget-preset')
+  const name = kind === undefined ? undefined : context.snapshot.storedForm(kind)?.['@name']
+  // and, for a kind that may be consolidated, Create subpreset, a new preset that extends it (DS-28.18)
+  const consolidable = from?.fields.get('@consolidable')?.declaration['@default'] !== false
+  const actions: Json[] =
+    widgets && kind !== undefined && typeof name === 'string'
+      ? [
+          { '@extends': 'core:ui-text-button', '@text': `New ${name}`, '@click': { '@extends': 'new_of_kind()', kind } },
+          ...(consolidable ? [{ '@extends': 'core:ui-text-button', '@text': 'Create subpreset', '@click': { '@extends': 'create_subpreset()', kind } }] : []),
+        ]
+      : []
   return viewLayout({
     icon: { 'core:ui-icon': { '@icon': typeof icon === 'string' ? icon : 'list', '@text': '' } },
     title: { '@extends': 'core:ui-query-title', '@query': query },
-    actions: [],
+    actions,
     content: {
       '@extends': 'core:ui-grid',
       '@x_slots': 1,
@@ -502,6 +520,42 @@ export function fieldLabel(field: Field): string {
  * DS-26.21: the cell of one editable field of a widget's form, its element the one that fits its type, its paths starting
  * at the widget; undefined for a field the form does not show.
  */
+/** DS-26.21: a field's type and where it is defined, as `Text - defined on Person`; one of its own, on this widget. */
+function fieldTooltip(field: Field, snapshot: Snapshot): string {
+  const nameOf = (id: string): string => {
+    const name = snapshot.storedForm(id)?.['@name']
+    return typeof name === 'string' && name !== '' ? name : id
+  }
+  const target = fieldTarget(field, snapshot)
+  const type = fieldTypeText(field, snapshot, target === undefined ? 'anything' : nameOf(target))
+  return `${type} - defined on ${KIND.test(field.declaredBy) ? nameOf(field.declaredBy) : 'this widget'}`
+}
+
+/**
+ * What a person reads for the type of a field (DS-28.7): its kind, and for a relation or a list, `named`, the name of
+ * what it names.
+ */
+export function fieldTypeText(field: Field, snapshot: Snapshot, named: string): string {
+  const chain = chainOf(snapshot, field.type)
+  const has = (id: string): boolean => chain.ok && chain.chain.includes(id)
+  if (field.kind === 'relation') return has('core:list') ? `List of ${named}` : `Relation to ${named}`
+  if (has('core:boolean')) return 'Yes / no'
+  if (has('core:number')) return 'Number'
+  if (has('core:date')) return 'Date'
+  if (has('core:data-neuron-id')) return 'Relation'
+  if (has('core:string')) return field.declaration['@multiline'] === true ? 'Long text' : 'Text'
+  return named
+}
+
+/** What a field names, for its type's text (DS-28.7): what a list holds, or a relation's type; undefined for anything. */
+export function fieldTarget(field: Field, snapshot: Snapshot): string | undefined {
+  if (field.kind !== 'relation') return field.type
+  const chain = chainOf(snapshot, field.type)
+  if (!chain.ok || !chain.chain.includes('core:list')) return field.type
+  const holds = field.declaration['@items_extend']
+  return typeof holds === 'string' ? holds : undefined
+}
+
 function fieldCell(field: Field, order: number, context: DefinerContext): JsonObject | undefined {
   const content = fieldElement(field, context.snapshot)
   if (content === undefined) return undefined
@@ -513,13 +567,8 @@ function fieldCell(field: Field, order: number, context: DefinerContext): JsonOb
     '@y_slots': 0,
     '@gap': 0.25,
     '@children': {
-      // its label, and beside it the definition that declares it, a small chip (DS-28.14), none for one of its own
-      label: {
-        'core:ui-grid-row': {
-          text: { '@extends': 'core:ui-text', '@text': fieldLabel(field), '@font_size': 0.75, '@font_weight': 'bold' },
-          ...(KIND.test(field.declaredBy) && !['core:neuron', 'core:widget', 'core:widget-preset'].includes(field.declaredBy) ? { kind: { '@extends': 'core:ui-chips', '@order': 1, '@definitions': [field.declaredBy] } } : {}),
-        },
-      },
+      // its label, which says on hover its type and where it is defined (DS-26.21)
+      label: { 'core:ui-text': { '@text': fieldLabel(field), '@font_size': 0.75, '@font_weight': 'bold', '@tooltip': fieldTooltip(field, context.snapshot) } },
       field: { '@order': 1, ...content },
     },
   }
@@ -707,7 +756,7 @@ const panesCode: Code = (_set, all) => {
               },
             },
             // DS-28.16: every ready-made kind, the empty one too, by name: a click shows its widgets as a table, its pencil
-            // opens it in the preset editor, and its + adds a widget of it under the home
+            // opens the dataset's own in the preset editor, and its + makes a widget of it, of no folder
             presets_label: sectionLabel('PRESETS', 2),
             presets: {
               '@order': 3,
@@ -722,12 +771,15 @@ const panesCode: Code = (_set, all) => {
                   options: {
                     '@extends': 'core:ui-row-options',
                     '@order': 2,
-                    edit: { '@extends': 'core:ui-icon-button', '@icon': 'edit', '@label': 'Edit the kind', '@click': { '@extends': 'edit_preset()', preset: '${preset.core:neuron-id()}' } },
-                    new: { '@extends': 'core:ui-icon-button', '@order': 1, '@text': '+', '@label': 'New widget of it, under the home', '@click': { '@extends': 'new_of_preset()', preset: '${preset.core:neuron-id()}' } },
+                    // none for a preset of the library's, which is never written (DS-28.16)
+                    edit: { '@extends': 'core:ui-icon-button', '@hidden': '${preset.core:neuron-id().core:library()}', '@icon': 'edit', '@label': 'Edit the kind', '@click': { '@extends': 'edit_preset()', preset: '${preset.core:neuron-id()}' } },
+                    new: { '@extends': 'core:ui-icon-button', '@order': 1, '@text': '+', '@label': 'New widget of it', '@click': { '@extends': 'new_of_preset()', preset: '${preset.core:neuron-id()}' } },
                   },
                 },
               },
             },
+            // DS-28.18: a new preset from scratch, below them
+            create_preset: { '@order': 4, '@height': 1.5, '@align_x': 'start', '@align_y': 'center', 'core:ui-text-button': { '@text': 'Create preset', '@click': { '@extends': 'create_preset()' } } },
           },
         },
         // at the bottom, the cloud and its switch: on while the dataset is in a cluster; off, it starts one (core-ui.md UI-7.1);

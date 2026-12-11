@@ -660,7 +660,9 @@ export class Runner {
           const icon = await string('@icon')
           const made = await this.writer.create(parent, { '@name': name, '@fields': { ...(icon === null ? {} : { '@icon': { '@default': icon } }), ...fields } }, { as: 'definition' })
           const now = await this.stored(widget._id, label)
-          return ref(await this.writer.update(now._id, now._rev, { '@extends': made.id, '@fields': stays }))
+          await this.writer.update(now._id, now._rev, { '@extends': made.id, '@fields': stays })
+          // the result is the definition made (DS-24.34)
+          return { kind: 'neuron', id: made.id }
         }
         case 'core:function-add-item': {
           // DS-24.33: the list the field names, made the first time of what the field's list holds, then the item in it
@@ -896,6 +898,9 @@ export class Runner {
           // DS-29.7: what a router shows, and the UI it asks it for
           // with none given, the workspace the run was started in (DS-29.7, DS-29.14)
           const router = (await string('@router')) ?? this.options.workspace ?? ''
+          // what the router hides as it shows something else (DS-29.7)
+          const hides = (await reading.neuron(router))?.judged.values.get('@navigate_hides')?.value
+          const reset: Record<string, Json> = Object.fromEntries((Array.isArray(hides) ? hides : []).filter((one): one is string => typeof one === 'string').map((one) => [one, true]))
           // or a query, its values bound where the step stands, so the router reads it the same later (DS-29.7)
           const asked = entries.get('@query')
           if (asked !== undefined && asked.raw !== null && asked.raw !== undefined) {
@@ -903,7 +908,7 @@ export class Runner {
             const bound = await this.guard(label, async () => bindQueryValue(reading, asked.raw as Json, start, await this.scope(reading, asked.frame), this.budget))
             if (!bound.ok) throw new Failed(bound.refusals, label)
             const query = bound.value
-            const raw: Record<string, Json> = { 'core:data-neuron-id': null, '@query': query, 'core:ui-id': 'core:ui' }
+            const raw: Record<string, Json> = { ...reset, 'core:data-neuron-id': null, '@query': query, 'core:ui-id': 'core:ui' }
             const crumbs = await this.queryCrumbs(reading, router, query)
             if (crumbs !== undefined) raw['core:breadcrumb'] = crumbs
             return this.setLocal(reading, router, { raw, frame: { on: target, names: new Map(), fn: callerFn, literal: true } }, label)
@@ -911,7 +916,7 @@ export class Runner {
           const neuron = await string('@neuron')
           const shown = neuron === null ? undefined : await reading.neuron(neuron)
           if (neuron !== null && shown === undefined) return this.skipLocal(label, 'DS-29.8', { id: neuron, reason: 'no such neuron' })
-          const raw: Record<string, Json> = { 'core:data-neuron-id': neuron, '@query': null, 'core:ui-id': (await string('@ui')) ?? 'core:ui' }
+          const raw: Record<string, Json> = { ...reset, 'core:data-neuron-id': neuron, '@query': null, 'core:ui-id': (await string('@ui')) ?? 'core:ui' }
           const traced = await param('@trace')
           const crumbs = await this.crumbs(reading, router, shown, traced?.kind === 'value' && traced.value === true)
           if (crumbs !== undefined) raw['core:breadcrumb'] = crumbs

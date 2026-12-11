@@ -18,6 +18,8 @@ const style = computed(() => {
     fontWeight: typeof weight === 'string' ? WEIGHTS[weight] : undefined,
   }
 })
+/** What it shows on hover (dataset.md DS-23.56), as plain text. */
+const tooltip = computed(() => (typeof props.element.attributes['@tooltip'] === 'string' ? props.element.attributes['@tooltip'] : undefined))
 const href = computed(() => {
   const thing = props.element.thing
   if (thing?.kind !== 'value' || !core.library.chain(thing.type).includes('core:url')) return undefined
@@ -26,13 +28,16 @@ const href = computed(() => {
 </script>
 
 <template>
-  <a v-if="href" class="text" :style="style" :href="href" target="_blank" rel="noopener noreferrer">{{ text }}</a>
-  <span v-else class="text" :style="style">{{ text }}</span>
+  <a v-if="href" class="text" :style="style" :title="tooltip" :href="href" target="_blank" rel="noopener noreferrer">{{ text }}</a>
+  <span v-else class="text" :class="{ hint: tooltip !== undefined }" :style="style" :title="tooltip">{{ text }}</span>
 </template>
 
 <style scoped>
 .text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.hint {
+  cursor: help;
 }
 </style>

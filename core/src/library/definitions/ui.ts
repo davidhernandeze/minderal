@@ -161,7 +161,7 @@ export const EMOJI_ICONS: readonly (readonly [string, string])[] = [
   ['chart', 'office'],
 ]
 
-export const ICONS = ['check', 'times', 'plus', 'minus', 'menu', ...EMOJI_ICONS.map(([name]) => name), 'zoom-in', 'zoom-out', 'sun', 'moon', 'tab', 'pane', 'cloud', 'favorite', 'install', 'edit'] as const
+export const ICONS = ['check', 'times', 'plus', 'minus', 'menu', ...EMOJI_ICONS.map(([name]) => name), 'zoom-in', 'zoom-out', 'sun', 'moon', 'tab', 'pane', 'cloud', 'favorite', 'edit'] as const
 
 const nullable = (type: string, settings: JsonObject = {}): JsonObject => ({ '@extends': type, '@nullable': true, ...settings })
 /** Every `@text` is multiline, up to 100,000 characters, and has no default: an element's text is required (DS-23.26). */
@@ -233,6 +233,8 @@ export const uiDefinitions: readonly StoredNeuron[] = [
       '@text': text,
       '@font_size': { '@extends': 'core:size', '@min': 0.5, '@max': 4, '@default': 1 },
       '@font_weight': { '@extends': 'core:string', '@options': ['normal', 'medium', 'bold'], '@default': 'normal' },
+      // DS-23.56: what a core UI shows on hover, as text alone
+      '@tooltip': nullable('core:string', { '@max': 1000 }),
     },
   },
   {

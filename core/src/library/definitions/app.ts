@@ -159,16 +159,22 @@ export const appDefinitions: readonly StoredNeuron[] = [
         '@fields': { kind: 'core:def-id' },
         '@steps': [{ '@extends': '@navigate()', '@router': '${core:workspace-id}', '@query': { '@extends': 'core:query-of-kind', '@from': '${kind}' } }],
       },
+      // DS-28.18: a new preset from scratch: a draft of the empty widget, opened in the workspace in focus with its
+      // consolidation editor open
+      create_preset: [
+        { '@extends': '@create()', '@definition': 'core:widget-preset', '@values': { '@shaped': true, '@draft': true }, '@result': 'draft' },
+        { '@extends': 'open()', neuron: '${draft}' },
+      ],
       // DS-28.16: a preset opened in its editor, over the workspace in focus
       edit_preset: {
         '@fields': { preset: 'core:def-id' },
         '@steps': [{ '@extends': 'core:workspace-id.open_preset()', preset: '${preset}' }],
       },
-      // DS-28.16: a new widget of a preset, under the home, opened in the workspace in focus
+      // DS-28.16: a new widget of a preset, of no folder, shaped, opened in the workspace in focus; its kind's table lists it
       new_of_preset: {
         '@fields': { preset: 'core:def-id' },
         '@steps': [
-          { '@extends': 'core:neuron.add_of()', preset: '${preset}', '@result': 'added' },
+          { '@extends': '@create()', '@definition': '${preset}', '@values': { '@shaped': true }, '@result': 'added' },
           { '@extends': 'open()', neuron: '${added}' },
         ],
       },
@@ -227,6 +233,9 @@ export const appDefinitions: readonly StoredNeuron[] = [
       'core:ui-id': { '@default': 'core:ui' },
       // DS-29.10: the neurons it went through after the home, in order, the one shown last
       'core:breadcrumb': {},
+      // DS-29.7: the local flags each @navigate sets to true, as the overlays over what it shows that it hides; a kind of
+      // router names its own
+      '@navigate_hides': { '@extends': 'core:inline-list', '@items_extend': 'core:string', '@max_items': 32, '@default': [] },
     },
     // DS-23.32: its panel
     '@to': { 'core:ui': ROUTER_PANEL },
@@ -276,6 +285,8 @@ export const appDefinitions: readonly StoredNeuron[] = [
     '@description': 'A place of the app on this device: what it shows, where it went, and its own local values.',
     // DS-28.16: the preset editor, over it, kept by this device as the rest of it is (DS-29.12): the preset it edits, and the field editor over it
     '@fields': {
+      // DS-29.7: showing something else hides the preset editor and its field editor, which stand over what it shows
+      '@navigate_hides': { '@default': ['@preset_hidden', '@preset_field_hidden'] },
       '@preset': { '@extends': 'core:def-id', '@nullable': true },
       '@preset_hidden': { '@extends': 'core:boolean', '@default': true },
       '@preset_field_hidden': { '@extends': 'core:boolean', '@default': true },
@@ -285,6 +296,22 @@ export const appDefinitions: readonly StoredNeuron[] = [
       '@preset_field_invalid': { '@extends': 'core:boolean', '@default': false },
     },
     '@functions': {
+      // DS-26.23: a new widget of a kind, of no folder, shaped, opened here; its kind's table lists it
+      new_of_kind: {
+        '@fields': { kind: 'core:def-id' },
+        '@steps': [
+          { '@extends': '@create()', '@definition': '${kind}', '@values': { '@shaped': true }, '@result': 'added' },
+          { '@extends': '@navigate()', '@router': '${core:neuron-id()}', '@neuron': '${added}' },
+        ],
+      },
+      // DS-28.18: a new preset of a kind: a draft of it, opened here with its consolidation editor open
+      create_subpreset: {
+        '@fields': { kind: 'core:def-id' },
+        '@steps': [
+          { '@extends': '@create()', '@definition': '${kind}', '@values': { '@shaped': true, '@draft': true }, '@result': 'draft' },
+          { '@extends': '@navigate()', '@router': '${core:neuron-id()}', '@neuron': '${draft}' },
+        ],
+      },
       // DS-28.16: the preset editor opens on a preset, its field editor closed
       open_preset: {
         '@fields': { preset: 'core:def-id' },

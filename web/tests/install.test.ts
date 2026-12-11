@@ -114,7 +114,7 @@ describe('app.md APP-12.7: installing from within the app', () => {
 })
 
 describe('core-ui.md UI-9.2: the install button, in the sidebar', () => {
-  it('none until the browser offers to install; then an icon button beside the theme, whose click shows its prompt, gone once installed', async () => {
+  it('none until the browser offers to install; then a small Install button beside the theme, whose click shows its prompt, gone once installed', async () => {
     const core = await createDataset({ home: `minderal-app-test-${crypto.randomUUID()}` })
     cores.push(core)
     await core.ui.app({ width: 80, height: 40 })
@@ -126,12 +126,12 @@ describe('core-ui.md UI-9.2: the install button, in the sidebar', () => {
     await until(() => host.querySelector('button[aria-label="Menu"]') !== null)
     ;(host.querySelector('button[aria-label="Menu"]') as HTMLButtonElement).click()
     await until(() => host.querySelector('.zoom-in') !== null)
-    const button = (): HTMLButtonElement | null => host.querySelector('button[aria-label="Install the app"]')
+    const button = (): HTMLButtonElement | null => host.querySelector('button.install-button')
     expect(button()).toBeNull()
     const offered = offer('accepted')
     window.dispatchEvent(offered)
     await until(() => button() !== null)
-    expect(button()!.querySelector('svg')?.getAttribute('data-icon')).toBe('install')
+    expect(button()!.textContent?.trim()).toBe('Install')
     button()!.click()
     await until(() => button() === null)
     expect(offered.shown).toBe(1)

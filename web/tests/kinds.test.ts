@@ -39,10 +39,14 @@ describe('dataset.md DS-26.23: a kind as a table', () => {
     const sidebar = (): HTMLElement | null => host.querySelector('[data-fixed="sidebar"], [data-cell="sidebar"]')
     const preset = (name: string): HTMLElement | undefined => [...(sidebar()?.querySelectorAll<HTMLElement>('.items .row.clickable') ?? [])].find((row) => row.textContent?.trim().startsWith(name))
     await until(() => preset('Note') !== undefined)
-    // each preset with its pencil, which edits the kind, and its +
-    expect(preset('Note')!.querySelector('button[aria-label="Edit the kind"] svg')?.getAttribute('data-icon')).toBe('edit')
+    // a preset of the library's has no pencil, never written; its + is there
+    expect(preset('Note')!.querySelector('button[aria-label="Edit the kind"]')).toBeNull()
+    expect(preset('Note')!.querySelector('button[aria-label="New widget of it"]')).not.toBeNull()
     preset('Note')!.click()
     await until(() => host.textContent?.includes('Table · Note · 2 total') === true)
+    // New Note and Create subpreset among its options
+    const options = [...host.querySelectorAll('button')].map((button) => button.textContent?.trim())
+    expect(options).toEqual(expect.arrayContaining(['New Note', 'Create subpreset']))
     const rows = (): HTMLElement[] => [...host.querySelectorAll<HTMLElement>('.row.clickable')].filter((row) => sidebar()?.contains(row) !== true)
     await until(() => rows().length === 2)
     expect(rows().map((row) => row.textContent?.trim())).toEqual(['Eggs', 'Milk'])

@@ -537,10 +537,11 @@ describe('dataset.md DS-28.14, DS-28.15, DS-24.34, DS-23.74, DS-23.75: kinds as 
     expect((await run((await chipsOpening())[0]!.open)).ok).toBe(true)
     expect((await core.dataset.read(router))?.values['@preset']?.value).toBe(person)
     expect((await core.dataset.read(router))?.values['@preset_hidden']?.value).toBe(false)
-    // each field beside its label says the definition that declares it, as a chip; one of its own says none, nor
-    // a note's text, which shows with no label
-    const fieldChips = async () => all(await view()).filter((one) => one.ui === 'core:ui-chips' && Array.isArray(one.attributes['@definitions'])).map((one) => (one.attributes['@chips'] as { name: string }[]).map((chip) => chip.name).join())
-    expect((await fieldChips()).sort()).toEqual(['Person', 'Person'])
+    // each field's label says on hover its type and the definition that declares it, one of its own this widget; no
+    // chip beside it, and a note's text shows with no label
+    const tooltips = async () => all(await view()).filter((one) => one.ui === 'core:ui-text' && typeof one.attributes['@tooltip'] === 'string').map((one) => `${one.attributes['@text']}: ${one.attributes['@tooltip']}`)
+    expect((await tooltips()).sort()).toEqual(['Email: Text - defined on Person', 'Nickname: Text - defined on this widget', 'Phone: Text - defined on Person'])
+    expect(all(await view()).some((one) => one.ui === 'core:ui-chips' && Array.isArray(one.attributes['@definitions']))).toBe(false)
     // a widget that is not consolidable offers no Consolidate
     const plain = await core.dataset.create('core:widget-note', { '@name': 'Plain', '@consolidable': false })
     await go(plain.id)
@@ -895,12 +896,12 @@ describe('dataset.md DS-23.70, DS-26.12: mobile first, what folds', () => {
       const top = (await shown(core, { width, height: 40 })).children.find((one) => one.key === 'top')!
       return { top, options: all(top).find((one) => one.ui === 'core:ui-flex')! }
     }
-    // the options: a flex of text buttons, 7 rem each at most, at its end, wrapping, in their order
+    // the options: a flex of text buttons, 10 rem each at most, at its end, wrapping, in their order
     const wide = await at(44)
-    expect(wide.options.attributes).toMatchObject({ '@item_max_width': 7, '@gap': 0.5, '@align': 'end', '@wrap': true })
+    expect(wide.options.attributes).toMatchObject({ '@item_max_width': 10, '@gap': 0.5, '@align': 'end', '@wrap': true })
     expect(wide.options.children.map((one) => one.attributes['@text'])).toEqual(['+ User', '+ Admin', '+ Dataset', '+ Node'])
-    // 42 rem and wider, the title 10 at least: on the title line, the title taking what they leave
-    expect(wide.top.layout?.x_tracks).toEqual(['fill', 29.5])
+    // each as wide as its text reads (+ User 5, + Admin 6, + Dataset 7, + Node 5) and the gaps: on the title line, the title taking what they leave
+    expect(wide.top.layout?.x_tracks).toEqual(['fill', 24.5])
     // narrower, as a phone with twice the text: under the title, where the flex wraps them
     const phone = await at(9)
     expect(phone.top.layout?.x_tracks).toEqual(1)
@@ -910,7 +911,7 @@ describe('dataset.md DS-23.70, DS-26.12: mobile first, what folds', () => {
 
 
 describe('dataset.md DS-28.16, DS-23.77, DS-24.35, DS-24.36: presets', () => {
-  it('the sidebar lists every preset; a click shows its widgets as a table, its pencil opens it in its editor over the workspace in focus, the dataset’s own to change; + adds a widget of it under the home', async () => {
+  it('the sidebar lists every preset; a click shows its widgets as a table, its pencil opens the dataset’s own in its editor over the workspace in focus; + makes a widget of it, of no folder', async () => {
     const core = await createTracked()
     const router = await workspaceOf(core)
     const person = await core.dataset.create('core:widget-note', { '@name': 'Person', '@fields': { email: { '@extends': 'core:string', '@max': 1000, '@label': 'Email' }, nickname: { '@extends': 'core:string', '@nullable': true } } }, { as: 'definition' })
@@ -922,7 +923,7 @@ describe('dataset.md DS-28.16, DS-23.77, DS-24.35, DS-24.36: presets', () => {
     // one list that scrolls down as a whole: FAVORITES, its items, then PRESETS and its items, each as tall as it takes,
     // the names of the sections small
     const lists = sidebar.children.find((one) => one.key === 'lists')!
-    expect([lists.attributes['@scroll_y'], lists.children.map((one) => one.key)]).toEqual([true, ['favorites_label', 'favorites', 'presets_label', 'presets']])
+    expect([lists.attributes['@scroll_y'], lists.children.map((one) => one.key)]).toEqual([true, ['favorites_label', 'favorites', 'presets_label', 'presets', 'create_preset']])
     expect(all(lists).filter((one) => one.ui === 'core:ui-text' && ['FAVORITES', 'PRESETS'].includes(String(one.attributes['@text']))).map((one) => one.attributes['@font_size'])).toEqual([0.5, 0.5])
     const list = all(sidebar).filter((one) => one.items !== undefined).at(-1)!
     const rows = (await core.ui.items(list.items!.address, {}, { width: 20, height: 40 })).items.map((one) => one.element)
@@ -931,9 +932,12 @@ describe('dataset.md DS-28.16, DS-23.77, DS-24.35, DS-24.36: presets', () => {
     expect((await run(rows[3]!.attributes['@click'])).ok).toBe(true)
     expect((await core.dataset.read(router))?.values['@query']?.value).toEqual({ '@extends': 'core:query-of-kind', '@from': 'core:widget-note' })
     const pencil = (row: Element) => iconButtonOf(row, 'Edit the kind').attributes['@click']
-    expect(iconButtonOf(rows[3]!, 'Edit the kind').attributes['@icon']).toBe('edit')
-    // the pencil on Note opens it in the editor, as it is: no Required to switch, no Remove, no Add field
-    expect((await run(pencil(rows[3]!))).ok).toBe(true)
+    // a pencil on the dataset's own preset alone: one of the library's is never written (DS-28.16)
+    const hasPencil = (row: Element) => all(row).some((one) => one.ui === 'core:ui-icon-button' && one.attributes['@label'] === 'Edit the kind')
+    expect(rows.map(hasPencil)).toEqual([false, false, false, false, true])
+    expect(iconButtonOf(rows[4]!, 'Edit the kind').attributes['@icon']).toBe('edit')
+    // Note, opened in the editor as its chip opens it (DS-23.74), as it is: no Required to switch, no Remove, no Add field
+    expect((await core.dataset.runStep(core.ui.appId, { '@extends': 'edit_preset()', preset: 'core:widget-note' })).ok).toBe(true)
     const editor = async () => all(await app()).find((one) => one.ui === 'core:ui-modal' && one.attributes['@title'] === 'Preset')
     const groups = async () => all((await editor())!).find((one) => one.ui === 'core:ui-definition-fields')!.attributes['@groups'] as { id: string; locked: boolean; fields: { key: string; required: boolean; remove: unknown; require: unknown }[] }[]
     expect((await groups()).map((one) => [one.id, one.locked, one.fields.map((field) => [field.key, field.remove ?? null, field.require ?? null])])).toEqual([['core:widget-note', true, [['text', null, null]]]])
@@ -957,12 +961,69 @@ describe('dataset.md DS-28.16, DS-23.77, DS-24.35, DS-24.36: presets', () => {
     expect(Object.keys((await core.dataset.read(person.id))?.stored['@fields'] as object)).toEqual(['email', 'nickname', 'phone'])
     expect((await run((await groups())[0]!.fields[0]!.remove)).ok).toBe(true)
     expect(Object.keys((await core.dataset.read(person.id))?.stored['@fields'] as object)).toEqual(['nickname', 'phone'])
-    // + adds a Person to the home, shaped, and opens it
-    expect((await run(iconButtonOf(rows[4]!, 'New widget of it, under the home').attributes['@click'])).ok).toBe(true)
+    // + makes a Person of no folder, shaped, and opens it: Person's table lists it, the home does not
+    expect((await run(iconButtonOf(rows[4]!, 'New widget of it').attributes['@click'])).ok).toBe(true)
     const opened = (await core.dataset.read(router))?.values['core:data-neuron-id']?.value as string
     expect((await core.dataset.read(opened))?.stored).toMatchObject({ '@extends': person.id, '@shaped': true })
-    const home = (await core.dataset.read(await homeOf(core)))!.stored['core:list'] as string
-    expect((await core.dataset.items(home, { limit: 1000 })).items.map((one) => one.id)).toContain(opened)
+    const home = (await core.dataset.read(await homeOf(core)))!.stored['core:list']
+    const inHome = typeof home === 'string' ? (await core.dataset.items(home, { limit: 1000 })).items.map((one) => one.id) : []
+    expect(inHome).not.toContain(opened)
+    expect((await core.dataset.query({ '@extends': 'core:query-of-kind', '@from': person.id })).ids).toContain(opened)
+  })
+})
+
+describe('dataset.md DS-28.18: presets made from scratch', () => {
+  it('Create preset opens a draft with its consolidation editor open; consolidated, the preset is made, the draft goes, and its table shows; cancelled, the draft goes', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const app = async () => (await core.ui.app({ width: 80, height: 40 })).element
+    await core.dataset.runStep(core.ui.appId, { '@extends': '@set_local()', '@neuron': core.ui.appId, '@values': { '@sidebar_hidden': false } })
+    const sidebar = all(await app()).find((one) => one.key === 'sidebar')!
+    const create = all(sidebar).find((one) => one.ui === 'core:ui-text-button' && one.attributes['@text'] === 'Create preset')!
+    const started = await core.ui.run(create.attributes['@click'] as never)
+    expect(started.ok, JSON.stringify(started)).toBe(true)
+    const draft = (await core.dataset.read(router))?.values['core:data-neuron-id']?.value as string
+    expect((await core.dataset.read(draft))?.stored).toMatchObject({ '@extends': 'core:widget-preset', '@draft': true, '@shaped': true })
+    // its editor open in the workspace that shows it, with no step to open it
+    const editor = async () => all(await shown(core)).find((one) => one.ui === 'core:ui-modal' && one.attributes['@title'] === 'Consolidate')
+    expect(await editor()).toBeDefined()
+    // a field added, a name given, consolidated
+    expect((await core.dataset.runStep(draft, { '@extends': '@add_field()', '@name': 'Breed', '@kind': 'text' })).ok).toBe(true)
+    const within = { workspace: router }
+    await core.dataset.runStep(draft, { '@extends': '@set_local()', '@neuron': draft, '@values': { '@consolidation_name': 'Pet', '@consolidation_icon': 'dog' } }, new Map(), within)
+    const done = await core.dataset.runStep(draft, { '@extends': 'consolidate()' }, new Map(), within)
+    expect(done.ok, JSON.stringify(done.failed)).toBe(true)
+    const kind = (await core.dataset.query({ '@extends': 'core:query-table', '@from': 'core:def', '@where': { '@name': 'Pet' } })).ids[0] as string
+    expect((await core.dataset.read(kind))?.stored).toMatchObject({ '@extends': 'core:widget-preset', '@name': 'Pet', '@fields': { '@icon': { '@default': 'dog' }, breed: { '@extends': 'core:string' } } })
+    expect((await core.dataset.read(draft))?.stored['@deleted_at']).toBeDefined()
+    expect((await core.dataset.read(router))?.values['@query']?.value).toEqual({ '@extends': 'core:query-of-kind', '@from': kind })
+    // another, cancelled: the draft goes, and no preset is made
+    expect((await core.ui.run(create.attributes['@click'] as never)).ok).toBe(true)
+    const other = (await core.dataset.read(router))?.values['core:data-neuron-id']?.value as string
+    expect((await core.dataset.runStep(other, { '@extends': 'close_consolidation()' }, new Map(), within)).ok).toBe(true)
+    expect((await core.dataset.read(other))?.stored['@deleted_at']).toBeDefined()
+  })
+
+  it('Create subpreset, in a kind’s table, makes a draft of that kind: consolidated, the new preset extends it', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    expect((await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@query': { '@extends': 'core:query-of-kind', '@from': 'core:widget-note' } } as never)).ok).toBe(true)
+    const frame = (await core.ui.app({ width: 80, height: 40 })).element
+    const subpreset = all(frame).find((one) => one.ui === 'core:ui-text-button' && one.attributes['@text'] === 'Create subpreset')!
+    expect((await core.ui.run(subpreset.attributes['@click'] as never)).ok).toBe(true)
+    const draft = (await core.dataset.read(router))?.values['core:data-neuron-id']?.value as string
+    expect((await core.dataset.read(draft))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@draft': true })
+    const within = { workspace: router }
+    await core.dataset.runStep(draft, { '@extends': '@set_local()', '@neuron': draft, '@values': { '@consolidation_name': 'Recipe' } }, new Map(), within)
+    expect((await core.dataset.runStep(draft, { '@extends': 'consolidate()' }, new Map(), within)).ok).toBe(true)
+    const recipe = (await core.dataset.query({ '@extends': 'core:query-table', '@from': 'core:def', '@where': { '@name': 'Recipe' } })).ids[0] as string
+    expect((await core.dataset.read(recipe))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@name': 'Recipe' })
+    expect((await core.dataset.read(draft))?.stored['@deleted_at']).toBeDefined()
+    // a folder may not be consolidated: its table offers no Create subpreset
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@query': { '@extends': 'core:query-of-kind', '@from': 'core:widget-folder' } } as never)
+    const folders = (await core.ui.app({ width: 80, height: 40 })).element
+    expect(all(folders).some((one) => one.attributes['@text'] === 'Create subpreset')).toBe(false)
+    expect(all(folders).some((one) => one.attributes['@text'] === 'New Folder')).toBe(true)
   })
 })
 

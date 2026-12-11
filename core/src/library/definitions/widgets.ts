@@ -83,10 +83,12 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
       '@shaped': { '@extends': 'core:boolean', '@default': true },
       // DS-28.15: whether it may be consolidated as a definition of its own; a kind sets it, a folder never
       '@consolidable': { '@extends': 'core:boolean', '@default': true },
+      // DS-28.18: a draft, made to be consolidated into a new preset: its consolidation editor open until it is, or deleted
+      '@draft': { '@extends': 'core:boolean', '@default': false },
       // DS-28.15: Consolidate opens the consolidation editor on this device, over its workspace: the definition being made
-      '@consolidation_hidden': { '@extends': 'core:boolean', '@local': true, '@default': true },
+      '@consolidation_open': { '@extends': 'core:boolean', '@local': true, '@nullable': true, '@default': '${@draft}' },
       '@consolidation_name': { '@extends': 'core:string', '@max': 299, '@local': true, '@nullable': true },
-      '@consolidation_icon': { '@extends': 'core:icon', '@local': true, '@nullable': true },
+      '@consolidation_icon': { '@extends': 'core:icon', '@local': true, '@nullable': true, '@default': '${@icon}' },
       '@consolidation_off': { '@extends': 'core:integer', '@min': 0, '@max': 64, '@local': true, '@default': 0 },
       '@consolidation_removed': { '@extends': 'core:inline-list', '@items_extend': 'core:string', '@max_items': 256, '@local': true, '@default': [] },
       '@consolidation_required': { '@extends': 'core:inline-list', '@items_extend': 'core:string', '@max_items': 256, '@local': true, '@default': [] },
@@ -98,15 +100,22 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
         {
           '@extends': '@set_local()',
           '@neuron': '${@}',
-          '@values': { '@consolidation_hidden': false, '@consolidation_name': null, '@consolidation_icon': '${@icon}', '@consolidation_off': 0, '@consolidation_removed': [], '@consolidation_required': [], '@consolidation_invalid': false },
+          '@values': { '@consolidation_open': true, '@consolidation_name': null, '@consolidation_icon': '${@icon}', '@consolidation_off': 0, '@consolidation_removed': [], '@consolidation_required': [], '@consolidation_invalid': false },
         },
       ],
-      close_consolidation: [{ '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@consolidation_hidden': true, '@consolidation_invalid': false } }],
+      // a draft closed is a preset not made: it goes (DS-28.18)
+      close_consolidation: [
+        { '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@consolidation_open': false, '@consolidation_invalid': false } },
+        { '@if': { '@draft': true }, '@extends': '@delete()' },
+      ],
       // DS-28.15: with no name, the name is marked and nothing made; else the definition, and the editor closes
       consolidate: [
         { '@if': { '@consolidation_name': null }, '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@consolidation_invalid': true } },
         { '@if': { '@consolidation_name': null }, '@extends': '@return()' },
+        // a draft: the preset made and its table shown where the draft stood; closing the editor, the draft goes (DS-28.18)
+        { '@if': { '@draft': true }, '@extends': 'consolidate_draft()' },
         {
+          '@if': { '@draft': false },
           '@extends': '@consolidate()',
           '@name': '${@consolidation_name}',
           '@icon': '${@consolidation_icon}',
@@ -115,6 +124,18 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
           '@required': '${@consolidation_required}',
         },
         { '@extends': 'close_consolidation()' },
+      ],
+      consolidate_draft: [
+        {
+          '@extends': '@consolidate()',
+          '@name': '${@consolidation_name}',
+          '@icon': '${@consolidation_icon}',
+          '@off': '${@consolidation_off}',
+          '@removed': '${@consolidation_removed}',
+          '@required': '${@consolidation_required}',
+          '@result': 'made',
+        },
+        { '@extends': '@navigate()', '@query': { '@extends': 'core:query-of-kind', '@from': '${made}' } },
       ],
     },
     '@to': {

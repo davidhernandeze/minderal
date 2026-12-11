@@ -15,7 +15,7 @@ import { Budget, Reading, type NeuronThing, type Scope, type Thing } from './rep
 import { calculate, type FixedChildInput, type GridChildInput, type GridOutput, type Track } from './grid.js'
 import { bestFit, dictionaryKeys, steadyRange, type SpaceValue } from './area.js'
 import { chainOf, type Field, type Missing } from './resolve.js'
-import { fieldElement, fieldLabel, output } from './definers.js'
+import { fieldElement, fieldLabel, fieldTarget, fieldTypeText, output } from './definers.js'
 import { entryProblems } from './uiCheck.js'
 import type { Snapshot } from './Snapshot.js'
 
@@ -1346,22 +1346,9 @@ export class Elements {
 
   /** What a person reads for the type of a field (DS-28.7): its kind, and for a relation or a list, what it names. */
   private async typeLabel(field: Field, context: Context): Promise<string> {
-    const chain = chainOf(this.ui.snapshot, field.type)
-    const has = (id: string): boolean => chain.ok && chain.chain.includes(id)
-    const named = async (id: string): Promise<string> => String((await this.kindOf(id, context))['name'])
-    if (field.kind === 'relation') {
-      if (has('core:list')) {
-        const holds = field.declaration['@items_extend']
-        return `List of ${typeof holds === 'string' ? await named(holds) : 'anything'}`
-      }
-      return `Relation to ${await named(field.type)}`
-    }
-    if (has('core:boolean')) return 'Yes / no'
-    if (has('core:number')) return 'Number'
-    if (has('core:date')) return 'Date'
-    if (has('core:data-neuron-id')) return 'Relation'
-    if (has('core:string')) return field.declaration['@multiline'] === true ? 'Long text' : 'Text'
-    return await named(field.type)
+    const target = fieldTarget(field, this.ui.snapshot)
+    const named = field.kind !== 'relation' ? '' : target === undefined ? 'anything' : String((await this.kindOf(target, context))['name'])
+    return fieldTypeText(field, this.ui.snapshot, field.kind !== 'relation' && target !== undefined ? String((await this.kindOf(target, context))['name']) : named)
   }
 
   /**

@@ -139,10 +139,13 @@ The core works out elements (`dataset.md` §23). A core UI draws them.
 - **UI-4.12** A part asked for again at an address that leads to nothing now (`dataset.md` DS-23.30) is one whose
   holder changed since it was drawn, as when a person switches tabs quickly, and that holder is being drawn again
   without it: a core UI keeps showing what it showed until then, and shows no error for it.
+- **UI-4.13** Of the modals over one workspace (`dataset.md` DS-23.63), the one opened last stands over the others,
+  wherever each is written.
 
 ### Rationale
 
 - **UI-4.1** Layers, paths and limits are the same on every runtime when one place works them out.
+- **UI-4.13** A modal opened under one already open would look like a click that did nothing.
 - **UI-4.10** A neuron held in less room than its UI needs still shows, as the smallest form it has, and opens.
 - **UI-4.2** A core UI for a screen reader, a terminal or a phone each need another abstraction. What an
   element means is fixed, and how it is drawn is theirs.
@@ -355,8 +358,8 @@ How a core UI edits a markdown text (`dataset.md` §30, DS-23.78).
   clicked: the browser decides by itself whether to keep it. A core UI whose platform says neither shows nothing
   there.
 - **UI-9.2** Where the app places a `core:ui-install` (`dataset.md` DS-23.31), a core UI whose platform can install the
-  app, and where it is not installed yet, shows an icon button with the `install` UI icon that installs it, as
-  `app.md` APP-12.7 says; where it cannot, or the app is installed, nothing.
+  app, and where it is not installed yet, shows a small button reading `Install` that installs it, as `app.md`
+  APP-12.7 says; where it cannot, or the app is installed, nothing.
 
 ### Rationale
 

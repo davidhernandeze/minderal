@@ -2,11 +2,10 @@
 import type { Element } from '@minderal/core'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { HINTS, install } from '../install'
-import UiGlyph from './UiGlyph.vue'
 
 /**
- * Installing the app (core-ui.md UI-9.2, app.md APP-12.7): an icon button where this browser can install it and it is
- * not installed yet. It opens the browser's prompt, or, where the browser has none, says how to install it by hand.
+ * Installing the app (core-ui.md UI-9.2, app.md APP-12.7): a small Install button where this browser can install it and
+ * it is not installed yet. It opens the browser's prompt, or, where the browser has none, says how to install it by hand.
  * Nothing elsewhere.
  */
 defineProps<{ element: Element }>()
@@ -31,9 +30,7 @@ onBeforeUnmount(() => {
 
 <template>
   <span v-if="install.way.value" ref="root" class="install">
-    <button type="button" class="icon-button" title="Install the app" aria-label="Install the app" :aria-expanded="install.way.value === 'prompt' ? undefined : hint" @click.stop="click">
-      <UiGlyph name="install" />
-    </button>
+    <button type="button" class="install-button" title="Install the app" :aria-expanded="install.way.value === 'prompt' ? undefined : hint" @click.stop="click">Install</button>
     <span v-if="hint" class="hint" role="dialog" aria-label="How to install the app">{{ text }}</span>
   </span>
 </template>
@@ -42,6 +39,22 @@ onBeforeUnmount(() => {
 .install {
   position: relative;
   display: inline-flex;
+}
+/* small, its text a step below the sidebar's, an outline in the accent color */
+.install-button {
+  padding: 0.125rem 0.5rem;
+  font-size: 0.75em;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--accent);
+  background: none;
+  border: 1px solid var(--accent);
+  border-radius: 0.375rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.install-button:hover {
+  background: var(--surface);
 }
 .hint {
   position: absolute;

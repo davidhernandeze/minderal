@@ -1,3 +1,12 @@
+<script lang="ts">
+/** How many modals have opened on this page: each one later stands higher. */
+let opened = 0
+function nextLayer(): number {
+  opened += 1
+  return opened
+}
+</script>
+
 <script setup lang="ts">
 import type { Element } from '@minderal/core'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -22,6 +31,8 @@ const title = computed(() => (typeof props.element.attributes['@title'] === 'str
 const heading = computed(() => props.element.children.find((child) => child.ui === 'core:ui-title-input'))
 const rest = computed(() => props.element.children.filter((child) => child !== heading.value))
 const closable = computed(() => props.element.attributes['@close'] !== null && props.element.attributes['@close'] !== undefined)
+/** The one opened last stands over the others in its panel, wherever it is written (core-ui.md UI-4.13). */
+const layer = 20 + nextLayer()
 
 function close(): void {
   if (closable.value) void runs?.run(props.element.attributes['@close'] ?? null)
@@ -43,7 +54,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', escape))
 
 <template>
   <Teleport :to="target ?? 'body'" :disabled="target === undefined" defer>
-    <div ref="panel" class="modal" role="dialog" aria-modal="true" :aria-label="title">
+    <div ref="panel" class="modal" role="dialog" aria-modal="true" :aria-label="title" :style="{ zIndex: layer }">
       <header class="head">
         <span class="title"><ElementView v-if="heading" :element="heading" /><template v-else>{{ title }}</template></span>
         <button v-if="closable" type="button" class="close" aria-label="Close" title="Close (Esc)" @click="close">×</button>

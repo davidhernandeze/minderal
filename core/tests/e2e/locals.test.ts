@@ -515,6 +515,9 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     for (const one of all(frame).filter((element) => element.content !== undefined)) parts.push((await core.ui.content(one.content!, null, { width: 80, height: 46 })).element)
     const app = { ...frame, children: parts } as typeof frame
     expect(all(app).find((one) => one.ui === 'core:ui-query-title')?.attributes['@text']).toBe('Table · Note · 2 total')
+    // New and the kind's name: a note of no folder, opened here, which the table then lists
+    const newNote = all(app).find((one) => one.ui === 'core:ui-text-button' && one.attributes['@text'] === 'New Note')!
+    expect(newNote).toBeDefined()
     // no router element: the query's view is drawn in its place, its rows read a page at a time
     const pages: { items: { element: { thing?: unknown; attributes: Record<string, unknown> } }[] }[] = []
     for (const list of all(app).filter((one) => one.ui === 'core:ui-grid-list' && one.items !== undefined)) {
@@ -530,6 +533,28 @@ describe('dataset.md DS-29.10: the breadcrumb', () => {
     // opened as a core UI opens it (DS-23.24)
     expect((await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': eggs })).ok).toBe(true)
     expect(await names(core)).toEqual(['mind.', 'Note', 'Eggs'])
+    expect((await core.ui.run(newNote.attributes['@click'] as never)).ok).toBe(true)
+    const made = (await core.dataset.read(router))?.values['core:data-neuron-id']?.value as string
+    expect((await core.dataset.read(made))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@shaped': true })
+    expect((await core.dataset.query({ '@extends': 'core:query-of-kind', '@from': 'core:widget-note' })).ids).toEqual([made, eggs, milk])
+  })
+
+  it('DS-29.7: showing something else hides what the router names in @navigate_hides: the preset editor over a workspace', async () => {
+    const { core, router, go, widget } = await setUp()
+    const hidden = async () => {
+      const values = (await core.dataset.read(router))?.values
+      return [values?.['@preset_hidden']?.value, values?.['@preset_field_hidden']?.value]
+    }
+    const open = async () => core.dataset.runStep(router, { '@extends': '@set_local()', '@neuron': router, '@values': { '@preset': 'core:widget-note', '@preset_hidden': false, '@preset_field_hidden': false } })
+    await open()
+    expect(await hidden()).toEqual([false, false])
+    // to a neuron
+    await go(await widget('Groceries'))
+    expect(await hidden()).toEqual([true, true])
+    // to a query
+    await open()
+    expect((await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@query': { '@extends': 'core:query-of-kind', '@from': 'core:widget-note' } } as never)).ok).toBe(true)
+    expect(await hidden()).toEqual([true, true])
   })
 
   it('is hidden at the default, and shows from the second neuron on, the default first, each by what it is called', async () => {
