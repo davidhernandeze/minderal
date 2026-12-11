@@ -4980,6 +4980,15 @@ export const RULES: readonly RuleEntry[] = [
   "rationale": null
  },
  {
+  "id": "DS-28.17",
+  "prefix": "DS",
+  "section": 28,
+  "heading": "§28 Widgets",
+  "subheading": "Widgets and the widget list",
+  "text": "What **another app shares** becomes a note. `core:widget-folder` declares `add_note`, given `title`, a\nnullable `core:string`, and `text`, a nullable `core:markdown`: it adds a `core:widget-note` to its list, made the\nfirst time, shaped already, its `@name` the title and its `text` the text, each left unset when not given or empty,\nits result the note. The app neuron declares `share`, given the same, which runs `add_note` on the home and opens\nthe note in the workspace in focus (`app.md` APP-12.6).\n\n```json\n{ \"@extends\": \"share()\", \"title\": \"Trip ideas\", \"text\": \"Lima in May\\nhttps://example.com/lima\" }\n{ \"_id\": \"data:…\", \"@extends\": \"core:widget-note\", \"@shaped\": true, \"@name\": \"Trip ideas\", \"text\": \"Lima in May\\nhttps://example.com/lima\" }\n```",
+  "rationale": null
+ },
+ {
   "id": "DS-28.6",
   "prefix": "DS",
   "section": 28,

@@ -25,12 +25,15 @@ async function until(check: () => boolean, timeout = 15_000): Promise<void> {
 }
 
 describe('app.md §12: installing', () => {
-  it('APP-12.1: the manifest names the app, opens it in a window of its own, and gives icons of every kind, each there', async () => {
+  it('APP-12.1, APP-12.6: the manifest names the app, opens it in a window of its own, and gives icons of every kind, each there', async () => {
     const response = await fetch('/manifest.webmanifest')
     expect(response.ok).toBe(true)
     const manifest = (await response.json()) as { name: string; start_url: string; scope: string; display: string; icons: { src: string; sizes: string; type: string; purpose?: string }[] }
     expect(manifest).toMatchObject({ name: 'Minderal', short_name: 'Minderal', start_url: '/', scope: '/', display: 'standalone' })
     expect(manifest.icons.map((icon) => `${icon.sizes} ${icon.purpose ?? 'any'}`)).toEqual(['any any', '192x192 any', '512x512 any', '512x512 maskable'])
+    // APP-12.6: a shortcut that makes a note, and the target of what other apps share, at the app's routes
+    expect((manifest as unknown as { shortcuts: unknown }).shortcuts).toEqual([expect.objectContaining({ name: 'New note', url: '/new?preset=core:widget-note' })])
+    expect((manifest as unknown as { share_target: unknown }).share_target).toEqual({ action: '/share', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } })
     for (const src of [...manifest.icons.map((icon) => icon.src), 'icons/apple-touch-icon.png']) {
       const icon = await fetch(`/${src}`)
       expect(icon.ok, src).toBe(true)

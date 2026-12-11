@@ -166,6 +166,14 @@ export const appDefinitions: readonly StoredNeuron[] = [
           { '@extends': 'open()', neuron: '${added}' },
         ],
       },
+      // DS-28.17: what another app shares, a note under the home, its name the title and its text the text, opened
+      share: {
+        '@fields': { title: { '@extends': 'core:string', '@nullable': true }, text: { '@extends': 'core:markdown', '@nullable': true } },
+        '@steps': [
+          { '@extends': 'core:neuron.add_note()', title: '${title}', text: '${text}', '@result': 'added' },
+          { '@extends': 'open()', neuron: '${added}' },
+        ],
+      },
       // DS-29.16: one more pane, with one tab on the home, in focus; up to 4
       add_pane: [
         {

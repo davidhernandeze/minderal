@@ -935,3 +935,24 @@ describe('dataset.md DS-28.16, DS-23.77, DS-24.35, DS-24.36: presets', () => {
     expect((await core.dataset.items(home, { limit: 1000 })).items.map((one) => one.id)).toContain(opened)
   })
 })
+
+describe('dataset.md DS-28.17: what another app shares', () => {
+  it('a note under the home, its name the title and its text the text, opened in the workspace in focus; with neither, an empty one', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const home = async (): Promise<string[]> => {
+      const list = (await core.dataset.read(await homeOf(core)))!.stored['core:list'] as string
+      return (await core.dataset.items(list, { limit: 1000 })).items.map((one) => one.id)
+    }
+    const shared = await core.dataset.runStep(core.ui.appId, { '@extends': 'share()', title: 'Trip ideas', text: 'Lima in May\nhttps://example.com/lima' })
+    expect(shared.ok, JSON.stringify(shared)).toBe(true)
+    const opened = (await core.dataset.read(router))?.values['core:data-neuron-id']?.value as string
+    expect((await core.dataset.read(opened))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@name': 'Trip ideas', text: 'Lima in May\nhttps://example.com/lima', '@shaped': true })
+    expect(await home()).toContain(opened)
+    expect((await core.dataset.runStep(core.ui.appId, { '@extends': 'share()', title: null, text: null })).ok).toBe(true)
+    const empty = (await core.dataset.read(router))?.values['core:data-neuron-id']?.value as string
+    expect(empty).not.toBe(opened)
+    expect((await core.dataset.read(empty))?.stored).toMatchObject({ '@extends': 'core:widget-note' })
+    expect((await core.dataset.read(empty))?.stored.text ?? null).toBeNull()
+  })
+})

@@ -171,6 +171,18 @@ trust and publishing are `cluster.md`; tokens, invitations and the control API a
 - **APP-12.5** The app asks the browser to keep what it stores **for good**, never clearing it to make room: once, at
   the first click or key in it, so a browser that asks the person asks while they are there. What the browser answers
   is what the sidebar shows (`core-ui.md` UI-9.1), where a click asks again.
+- **APP-12.6** The app has two **routes**, which it runs once on its app neuron when opened at them, the address then
+  going back to `/`:
+  - `/new?preset=<def id>` runs `new_of_preset` (DS-28.16). The manifest's shortcut **New note**, held on the app's
+    icon, opens `/new?preset=core:widget-note`;
+  - `/share?title&text&url` runs `share` (DS-28.17): the manifest makes the app a target of what other apps share,
+    which opens it there. The title is the note's name; its text is the text, with the address on a line below unless
+    the text holds it already. What is empty is not given.
+
+  ```json
+  "shortcuts": [{ "name": "New note", "url": "/new?preset=core:widget-note" }],
+  "share_target": { "action": "/share", "method": "GET", "params": { "title": "title", "text": "text", "url": "url" } }
+  ```
 
 ## Examples
 
@@ -200,6 +212,8 @@ The Cluster screen of a dataset, which a reload opens again.
   person was writing. Waiting for them keeps both whole.
 - **APP-12.5** Until a dataset is in a cluster, the browser's storage is its only copy. Storage the browser may clear
   to make room could take a person's work without a word.
+- **APP-12.6** What a person meets in another app is caught where they will look for it, in one step, and a note is
+  the kind that holds anything. The home is where they look first.
 
 ## Deferred
 

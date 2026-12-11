@@ -8,6 +8,7 @@ import { themeKey, themeStyle, themeValue } from './theme'
 import { createRuns, describeRun, runsKey } from './runs'
 import ClusterForm from './ClusterForm.vue'
 import { attachAlone, inCluster, type Attach } from '../cluster'
+import { routeOf, stepOf } from '../routes'
 
 /**
  * The App tab: the app neuron drawn from the elements its core works out (dataset.md §23, core-ui.md §4).
@@ -81,6 +82,16 @@ if (addressed !== null && addressed !== '') {
     url.searchParams.delete('neuron')
     history.replaceState(history.state, '', url)
   })
+}
+
+/**
+ * The app opened at a route (app.md APP-12.6), from a shortcut of its icon or another app's share: its step runs once on
+ * the app neuron, and the address goes back to the app's own, `/`, so a reload does not run it again.
+ */
+const routed = props.active ? routeOf(new URL(location.href)) : undefined
+if (routed !== undefined) {
+  history.replaceState(history.state, '', '/')
+  void props.core.dataset.runStep(props.core.ui.appId, stepOf(routed))
 }
 
 provide(rendererKey, { core: props.core, openNeuron: (id: string, router?: string) => void openNeuron(id, false, router) })

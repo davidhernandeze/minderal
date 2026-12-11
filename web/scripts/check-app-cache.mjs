@@ -61,6 +61,11 @@ try {
   await page.goto(`${url}?inspect=true`)
   await page.waitForSelector('.app-view', { timeout: 15_000 })
   check((await page.locator('.bar').count()) === 1, 'offline, an address of the app opens it too')
+  // offline, what another app shares makes a note (APP-12.6): the route opens the app, and goes back to /
+  await page.goto(`${url}share?title=Offline%20idea&text=written%20on%20a%20plane`)
+  await page.waitForSelector('.app-view', { timeout: 15_000 })
+  await page.waitForFunction(() => location.pathname === '/' && document.body.textContent?.includes('Offline idea'), null, { timeout: 15_000 })
+  check(true, 'offline, a share opens the app on a note of it')
   await context.setOffline(false)
 
   // a new build: it waits, is said, and the notice reloads into it

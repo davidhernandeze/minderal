@@ -271,6 +271,19 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
           { '@extends': '@return()', '@value': '${added}' },
         ],
       },
+      // DS-28.17: adds a note to its list, made the first time, given its name and its text, its result the note
+      add_note: {
+        '@fields': { title: { '@extends': 'core:string', '@nullable': true }, text: { '@extends': 'core:markdown', '@nullable': true } },
+        '@steps': [
+          { '@if': { 'core:list': null }, '@extends': '@create()', '@definition': 'core:list', '@values': { '@items_extend': 'core:widget' }, '@result': 'made' },
+          { '@if': { 'core:list': null }, '@extends': '@set()', '@values': { 'core:list': '${made}' } },
+          { '@extends': 'core:list.@add_new()', '@definition': 'core:widget-note', '@values': { '@shaped': true }, '@result': 'added' },
+          // what is not given, or given empty, is left unset
+          { '@if': { '@none': [{ title: null }, { title: '' }] }, '@extends': 'added.@set()', '@values': { '@name': '${title}' } },
+          { '@if': { '@none': [{ text: null }, { text: '' }] }, '@extends': 'added.@set()', '@values': { text: '${text}' } },
+          { '@extends': '@return()', '@value': '${added.core:neuron-id()}' },
+        ],
+      },
       // adds a new widget to its list, made the first time, not shaped yet (DS-28.9), and opens it
       add_widget: {
         '@steps': [
