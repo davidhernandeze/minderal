@@ -47,6 +47,8 @@
 }
 body {
   margin: 0;
+  /* the app scrolls inside itself: pulling past its top neither reloads it nor shows what is behind it */
+  overscroll-behavior: none;
   background: var(--bg);
   color: var(--text);
   font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;

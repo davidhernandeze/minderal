@@ -89,7 +89,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', escape))
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
+  /* clear of a notch and the home bar (app.md APP-12.2) */
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
   background: rgb(0 0 0 / 0.35);
 }
 .cluster-form {

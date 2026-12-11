@@ -7,6 +7,7 @@ npm install
 npm run dev     # http://localhost:5180
 npm test        # the renderer's tests, in Chromium
 npm run build   # typecheck, then a static build in dist/
+node scripts/icons.mjs   # draws the app's icons again, into public/icons/
 ```
 
 ## What it does
@@ -18,6 +19,8 @@ npm run build   # typecheck, then a static build in dist/
   breadcrumb (DS-23.31, §29). The menu, at the bottom left from `md` and on top below it, opens the sidebar: zoom and light or dark for this device,
   and the favorites, each opened in the workspace in focus, on a new tab or on a new pane. On the home, `+` adds
   a blank widget and opens it, to name and give a kind, a note by Enter, and a widget that is no list has `+ Field` (DS-28.5, DS-28.7, DS-28.8).
+- **Installable.** A manifest and icons let a browser install it as an app of its own, drawn to the edges of
+  the screen, its window in the colors of the theme (`docs/app.md` §12).
 - **For development.** `?inspect=true` in the address adds a bar on top: **Inspect** shows each neuron as stored,
   beside the app, with **Pick an element** to see what an element is made of; **Start over** makes a new, empty
   dataset.
@@ -31,6 +34,8 @@ web/
   src/useDataset.ts       the dataset of this browser: made once, reopened after
   src/renderer/           the web renderer: one component for each UI definition the core gives, grids too
   src/inspector/          the inspector: a neuron as stored, its local values, and a picked element
+  public/                 the manifest and the icons that install the app (docs/app.md §12)
+  scripts/icons.mjs       draws the icons from the mark
   tests/                  the renderer's tests and the grid cases drawn, in Chromium
 ```
 

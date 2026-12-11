@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } f
 import { rendererKey, settingsKey, spaceKey, useWatchedReads } from './context'
 import ElementView from './ElementView.vue'
 import { baseSize, doesNotFit, measure, sameSize, windowSetting, within } from './sizes'
-import { themeKey, themeStyle } from './theme'
+import { themeKey, themeStyle, themeValue } from './theme'
 import { createRuns, describeRun, runsKey } from './runs'
 import ClusterForm from './ClusterForm.vue'
 import { attachAlone, inCluster, type Attach } from '../cluster'
@@ -198,6 +198,16 @@ provide(settingsKey, {
 })
 /** The theme colors the whole view, its bar of controls and the window below it (UI-2.2, UI-2.3). */
 const themed = computed(() => (theme.value === undefined ? {} : themeStyle(theme.value)))
+/** The window around the app, its title bar or the phone's status bar, in the background of the theme shown (app.md APP-12.2). */
+watch(
+  [theme, () => props.active],
+  ([shown, active]) => {
+    if (!active || shown === undefined) return
+    const background = themeValue(shown, '@background')
+    for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) meta.content = background
+  },
+  { immediate: true },
+)
 const stageStyle = computed(() => (fixedWindow ? { width: `${fixedWindow.width}px`, height: `${fixedWindow.height}px` } : {}))
 
 /** A window size given at start draws as for that size, whatever the device (UI-5.6). */
@@ -275,6 +285,8 @@ onBeforeUnmount(() => observer?.disconnect())
   height: 100dvh;
   max-height: 100%;
   box-sizing: border-box;
+  /* drawn to the edges of the screen, clear of a notch, rounded corners and the home bar (app.md APP-12.2) */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 /* the window: it scrolls down as a grid with @scroll_y does (dataset.md DS-23.46) */
 .stage {

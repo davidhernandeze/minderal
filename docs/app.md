@@ -18,6 +18,7 @@ trust and publishing are `cluster.md`; tokens, invitations and the control API a
 | device datasets | the datasets this browser holds or reaches | §3 |
 | orchestrator entry | an orchestrator the app knows: its URL, and the operator token when given | §5 |
 | join link | an invitation URL built to point at the app (`cli.md` CLI-5.1) | §7 |
+| installed app | the app opened from its own icon, in a window of its own | §12 |
 
 ## §1 The app
 
@@ -145,6 +146,22 @@ trust and publishing are `cluster.md`; tokens, invitations and the control API a
   states, paths, conversions, parsing and runs, and the cluster as this node sees it. It is reached from the shell's
   menu, and changes nothing the shell or the renderer does.
 
+## §12 Installing
+
+- **APP-12.1** The app can be **installed**: its manifest names it Minderal, opens it at its start in a window of its
+  own, and gives its icon, the nodes of its mark in its green, as SVG for any size, as PNG at 192 and 512 px, as a
+  512 px one a launcher may cut to its own shape, the mark inside the circle that always shows, and at 180 px on an
+  opaque background for iOS.
+
+  ```json
+  { "id": "/", "name": "Minderal", "start_url": "/", "scope": "/", "display": "standalone",
+    "icons": [{ "src": "icons/icon.svg", "sizes": "any" }, { "src": "icons/maskable-512.png", "sizes": "512x512", "purpose": "maskable" }] }
+  ```
+- **APP-12.2** Installed or not, the app is drawn to the edges of the screen, and keeps what it shows clear of a notch,
+  rounded corners and a home bar. The window around it, a title bar or a phone's status bar, takes the background of
+  the theme shown, and the system's light or dark one until a theme is shown. Pulling past the top of the app neither
+  reloads it nor shows what is behind it.
+
 ## Examples
 
 ```
@@ -165,6 +182,9 @@ The Cluster screen of a dataset, which a reload opens again.
 - **APP-2.1** One kit keeps the shell and the dataset alike, and each component is written once.
 - **APP-7.2** A person invited to a dataset wants to be in it, not to learn that an account and a device are two
   steps.
+- **APP-12.1** A dataset is kept on the device it is used on; an app installed there opens like any other, from its
+  own icon, without a browser around it.
+- **APP-12.2** A window in the colors of the app reads as part of it.
 
 ## Deferred
 

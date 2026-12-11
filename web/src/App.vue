@@ -146,7 +146,8 @@ onBeforeUnmount(stopDrag)
 .web {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  /* the window as it is, an on-screen keyboard or a phone's bars taken out */
+  height: 100dvh;
 }
 .bar {
   display: flex;
