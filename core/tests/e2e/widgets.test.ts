@@ -316,6 +316,69 @@ describe('dataset.md DS-26.21, DS-26.18, DS-23.61, DS-23.62: the form of a widge
 })
 
 describe('dataset.md DS-24.30, DS-28.7: adding fields to a widget', () => {
+  it('DS-21.28, DS-24.30: a Location field: set from a pasted link, shown as its numbers with a link that opens it, converted, and found by equality', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const cafe = await core.dataset.create('core:widget-preset', { '@name': 'Café', '@shaped': true })
+    expect((await core.dataset.runStep(cafe.id, { '@extends': '@add_field()', '@kind': 'location' })).ok).toBe(true)
+    expect((await core.dataset.read(cafe.id))?.stored['@fields']).toEqual({ 'core:location': { '@nullable': true } })
+    // empty, its form shows it with nothing to open
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': cafe.id })
+    expect(all(await shown(core)).find((element) => element.ui === 'core:ui-location')?.attributes).toMatchObject({ '@value': null, '@href': null, '@placeholder': 'No value yet' })
+    const one = await core.dataset.edit(cafe.id)
+    expect((await one!.set('core:location', 'https://www.google.com/maps/place/Plaza+Mayor/@-12.04,-77.03,17z/data=!3d-12.046374!4d-77.042793')).ok).toBe(true)
+    await one!.save()
+    expect((await core.dataset.read(cafe.id))?.stored['core:location']).toEqual({ lat: -12.046374, lng: -77.042793 })
+    // a short link is refused, saying why
+    const again = await core.dataset.edit(cafe.id)
+    const refused = await again!.set('core:location', 'https://maps.app.goo.gl/abc')
+    expect(refused.ok ? undefined : refused.refusals[0]?.values?.['reason']).toBe('short_link')
+    again!.discard()
+    // its form: a place to write or paste, bare, and the link that opens it in Google Maps
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': cafe.id })
+    const input = all(await shown(core)).find((element) => element.ui === 'core:ui-location')!
+    expect(input.attributes).toMatchObject({ '@value': { lat: -12.046374, lng: -77.042793 }, '@href': 'https://www.google.com/maps/search/?api=1&query=-12.046374,-77.042793', '@bare': true })
+    expect(fieldOf(await shown(core), 'Location')).toBeDefined()
+    // found by being the same place
+    const found = await core.dataset.query({ '@extends': 'core:query-table', '@from': 'core:widget-preset', '@where': { 'core:location': { '@is': { lat: -12.046374, lng: -77.042793 } } } })
+    expect(found.ids).toEqual([cafe.id])
+  })
+
+  it('DS-24.30, DS-14.8: with no name, a field keyed by its type; refused where the widget or a kind it is declares that key already', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const pet = await core.dataset.create('core:widget-preset', { '@name': 'Rex', '@shaped': true })
+    const add = async (values: Record<string, unknown>) => core.dataset.runStep(pet.id, { '@extends': '@add_field()', ...values } as never)
+    expect((await add({ '@kind': 'text' })).ok).toBe(true)
+    expect((await add({ '@name': '', '@kind': 'number' })).ok).toBe(true)
+    expect((await add({ '@kind': 'relation', '@target': 'core:widget-note' })).ok).toBe(true)
+    expect((await add({ '@kind': 'list', '@target': 'core:widget-note' })).ok).toBe(true)
+    // the key gives the type: no @extends beside it, nor what a list holds
+    expect((await core.dataset.read(pet.id))?.stored['@fields']).toEqual({
+      'core:string': { '@max': 1000, '@nullable': true },
+      'core:number': { '@nullable': true },
+      'core:widget-note': { '@nullable': true },
+      'core:widget-note[]': { '@nullable': true },
+    })
+    expect((await core.dataset.read(pet.id))?.state).toBe('valid')
+    // one of that type already, of its own: refused; a long text is a string too
+    const again = await add({ '@kind': 'long_text' })
+    expect([again.ok, again.failed?.refusals[0]?.values]).toEqual([false, { reason: 'a field of that type', key: 'core:string' }])
+    // its form reads each by its type, a value set by its key
+    await core.dataset.update(pet.id, (await core.dataset.read(pet.id))!.rev, { 'core:string': 'Collie' })
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': pet.id })
+    expect(fieldOf(await shown(core), 'Text')?.attributes['@value']).toBe('Collie')
+    expect(fieldOf(await shown(core), 'Number')).toBeDefined()
+    expect(fieldOf(await shown(core), 'Relation to Note')).toBeDefined()
+    // consolidated, the kind declares them: a widget of it adds none of those types again
+    expect((await core.dataset.runStep(pet.id, { '@extends': '@consolidate()', '@name': 'Pet' })).ok).toBe(true)
+    const kind = (await core.dataset.read(pet.id))!.stored['@extends'] as string
+    const other = await core.dataset.create(kind, { '@shaped': true })
+    const refused = await core.dataset.runStep(other.id, { '@extends': '@add_field()', '@kind': 'text' })
+    expect([refused.ok, refused.failed?.refusals[0]?.values]).toEqual([false, { reason: 'a field of that type', key: 'core:string' }])
+    expect((await core.dataset.runStep(other.id, { '@extends': '@add_field()', '@kind': 'date' })).ok).toBe(true)
+  })
+
   it('DS-28.7, DS-24.30, DS-24.33, DS-23.73: Add field opens the field editor over the workspace: its name, its kind, what a relation or a list names, whether it is required and its value; Add adds it', async () => {
     const core = await createTracked()
     const router = await workspaceOf(core)
@@ -339,13 +402,9 @@ describe('dataset.md DS-24.30, DS-28.7: adding fields to a widget', () => {
     expect(name.edits).toEqual({ neuron: task.id, field: '@new_field_name', local: true, workspace: router })
     // its kinds, as buttons, Text chosen; nothing to name for a value of a kind, nor a value while it is not required
     const kind = all(modal).find((one) => one.ui === 'core:ui-choice' && one.attributes['@labels'] !== null && Array.isArray(one.attributes['@options']) && (one.attributes['@options'] as string[]).includes('list'))!
-    expect(kind.attributes).toMatchObject({ '@value': 'text', '@buttons': true, '@labels': ['Text', 'Long text', 'Number', 'Yes / no', 'Date', 'Relation to', 'List'] })
+    expect(kind.attributes).toMatchObject({ '@value': 'text', '@buttons': true, '@labels': ['Text', 'Long text', 'Number', 'Yes / no', 'Date', 'Location', 'Relation to', 'List'] })
     expect(all(modal).some((one) => one.attributes['@kinds_of'] === 'core:widget-preset')).toBe(false)
     expect(all(modal).some((one) => one.ui === 'core:ui-value-input')).toBe(false)
-    // Add with no name: nothing added, the name marked
-    expect((await add()).ok).toBe(true)
-    expect((await core.dataset.read(task.id))?.stored['@fields']).toBeUndefined()
-    expect(all((await editor())!).find((one) => one.ui === 'core:ui-title-input')?.attributes['@invalid']).toBe(true)
     // a name and a kind: a field of its own, keyed by its name in words, labelled as written; the editor closes, forgotten
     await local({ '@new_field_name': 'Due date', '@new_field_kind': 'date' })
     // the name as written shows as the editor's title
@@ -386,12 +445,14 @@ describe('dataset.md DS-24.30, DS-28.7: adding fields to a widget', () => {
     expect((await add()).ok).toBe(true)
     expect(((await core.dataset.read(task.id))!.stored['@fields'] as Record<string, unknown>)['readings']).toEqual({ '@extends': 'core:list', '@items_extend': 'core:widget-note', '@nullable': true, '@label': 'Readings' })
     const adder = all(await view()).find((one) => one.ui === 'core:ui-neuron-picker' && one.edits?.field === 'readings')!
-    expect(adder.attributes).toMatchObject({ '@adds': true, '@implements': 'core:widget-note', '@create': 'core:widget-note' })
+    expect(adder.attributes).toMatchObject({ '@adds': true, '@compact': true, '@implements': 'core:widget-note', '@create': 'core:widget-note' })
     const note = await core.dataset.create('core:widget-note', { '@name': 'Dune' })
     expect((await core.dataset.runStep(task.id, { '@extends': '@add_item()', '@field': 'readings', '@item': note.id })).ok).toBe(true)
     const list = (await core.dataset.read(task.id))!.stored['readings'] as string
     expect((await core.dataset.read(list))?.stored['@items_extend']).toBe('core:widget-note')
     expect(await Promise.all((await core.dataset.children(list, {})).items.map(async (entry) => (await core.dataset.read(entry.id))?.stored['@item']))).toEqual([note.id])
+    // its items close together (DS-23.20)
+    expect(all(await view()).some((one) => one.ui === 'core:ui-grid-list' && one.attributes['@dense'] === true)).toBe(true)
     // once a field names a kind, every ready-made kind is still offered for the next (DS-25.26); and Anything names any
     // ready-made widget, not any neuron
     await core.ui.run(open.attributes['@click'] as never)
@@ -459,6 +520,8 @@ describe('dataset.md DS-28.14, DS-28.15, DS-24.34, DS-23.74, DS-23.75: kinds as 
     await core.dataset.update(pet.id, (await core.dataset.read(pet.id))!.rev, { breed: 'Collie' })
     await go(pet.id)
     expect(fieldOf(await shown(core), 'Breed')?.attributes['@value']).toBe('Collie')
+    // its value alone, edited in place, No value yet while empty (DS-26.21, DS-23.61)
+    expect(fieldOf(await shown(core), 'Breed')?.attributes).toMatchObject({ '@bare': true, '@placeholder': 'No value yet' })
     expect((await core.dataset.runStep(pet.id, { '@extends': '@consolidate()', '@name': 'Pet' })).ok).toBe(true)
     const kind = (await core.dataset.read(pet.id))!.stored['@extends'] as string
     expect(kind).toMatch(/^def:/)

@@ -442,7 +442,7 @@ const widgetCode: Code = (_set, all) => {
       ? { '@extends': 'core:define-ui-widget-form' }
       : form
         ? given
-        : { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': { own: { own: given }, added: { '@order': 1, added: { '@extends': 'core:define-ui-widget-form', added_only: true } } } }
+        : { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 1, '@children': { own: { own: given }, added: { '@order': 1, added: { '@extends': 'core:define-ui-widget-form', added_only: true } } } }
   // DS-28.7: Add field below the fields, last
   const shown: Json = adds ? { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': { fields: { fields: content }, add_field: { '@order': 1, ...addField.button, ...(hidden === false ? {} : { '@hidden': hidden }) } } } : content
   return viewLayout({
@@ -520,6 +520,15 @@ export function fieldLabel(field: Field): string {
  * DS-26.21: the cell of one editable field of a widget's form, its element the one that fits its type, its paths starting
  * at the widget; undefined for a field the form does not show.
  */
+/** DS-26.21: what a form reads for a field: its label, or for one keyed by its type, that type as a person reads it. */
+function formLabel(field: Field, snapshot: Snapshot): string {
+  if (typeof field.declaration['@label'] === 'string' && field.declaration['@label'] !== '') return field.declaration['@label']
+  if (!/^(core|def):/.test(field.name)) return fieldLabel(field)
+  const target = fieldTarget(field, snapshot)
+  const named = target === undefined ? 'anything' : String(snapshot.storedForm(target)?.['@name'] ?? target)
+  return fieldTypeText(field, snapshot, named)
+}
+
 /** DS-26.21: a field's type and where it is defined, as `Text - defined on Person`; one of its own, on this widget. */
 function fieldTooltip(field: Field, snapshot: Snapshot): string {
   const nameOf = (id: string): string => {
@@ -542,6 +551,7 @@ export function fieldTypeText(field: Field, snapshot: Snapshot, named: string): 
   if (has('core:boolean')) return 'Yes / no'
   if (has('core:number')) return 'Number'
   if (has('core:date')) return 'Date'
+  if (has('core:location')) return 'Location'
   if (has('core:data-neuron-id')) return 'Relation'
   if (has('core:string')) return field.declaration['@multiline'] === true ? 'Long text' : 'Text'
   return named
@@ -568,7 +578,8 @@ function fieldCell(field: Field, order: number, context: DefinerContext): JsonOb
     '@gap': 0.25,
     '@children': {
       // its label, which says on hover its type and where it is defined (DS-26.21)
-      label: { 'core:ui-text': { '@text': fieldLabel(field), '@font_size': 0.75, '@font_weight': 'bold', '@tooltip': fieldTooltip(field, context.snapshot) } },
+      // a step less visible than the value under it: in the theme's neutral color
+      label: { 'core:ui-text': { '@text': formLabel(field, context.snapshot), '@font_size': 0.75, '@font_weight': 'bold', '@color': '@neutral', '@tooltip': fieldTooltip(field, context.snapshot) } },
       field: { '@order': 1, ...content },
     },
   }
@@ -579,12 +590,16 @@ function fieldCell(field: Field, order: number, context: DefinerContext): JsonOb
  * inline field, a picker for a relation, a list's items, a widget nested below its picker. A form and a widget's form
  * show each field so.
  */
+/** What an empty field of a widget's form shows (DS-26.21). */
+const EMPTY_VALUE = 'No value yet'
+
 export function fieldElement(field: Field, snapshot: Snapshot): JsonObject | undefined {
   const path = `\${${field.name}}`
   const chainOfType = chainOf(snapshot, field.type)
   const chain = chainOfType.ok ? chainOfType.chain : []
   if (field.kind === 'relation') {
-    const picker = { 'core:ui-neuron-picker': { '@neuron': '${core:neuron-id()}', '@field': field.name, '@implements': field.type } }
+    // in a form, each picker a small button that opens its choices (DS-26.21)
+    const picker = { 'core:ui-neuron-picker': { '@neuron': '${core:neuron-id()}', '@field': field.name, '@implements': field.type, '@compact': true } }
     // a list: its items, nested, each a row of its icon and name that opens it, as a folder shows its own (DS-28.5);
     // below them, a picker of what it holds, which adds one, the list made the first time (DS-24.33)
     if (chain.includes('core:list')) {
@@ -597,6 +612,7 @@ export function fieldElement(field: Field, snapshot: Snapshot): JsonObject | und
           items: {
             'core:ui-grid-list': {
               '@of': path,
+              '@dense': true,
               'core:ui-grid-row': {
                 '@click': { '@open': '${@}' },
                 'core:ui-icon': { '@icon': '${core:icon()}', '@text': '' },
@@ -604,7 +620,7 @@ export function fieldElement(field: Field, snapshot: Snapshot): JsonObject | und
               },
             },
           },
-          add: { '@order': 1, 'core:ui-neuron-picker': { '@neuron': '${core:neuron-id()}', '@field': field.name, '@implements': typeof holds === 'string' ? holds : 'core:neuron', '@adds': true, '@placeholder': 'Add…' } },
+          add: { '@order': 1, 'core:ui-neuron-picker': { '@neuron': '${core:neuron-id()}', '@field': field.name, '@implements': typeof holds === 'string' ? holds : 'core:neuron', '@adds': true, '@compact': true, '@placeholder': 'Add…' } },
         },
       }
     }
@@ -613,17 +629,21 @@ export function fieldElement(field: Field, snapshot: Snapshot): JsonObject | und
   }
   if (field.kind !== 'inline') return undefined
   // an id of a data neuron is a neuron to pick, of any definition
-  if (chain.includes('core:data-neuron-id')) return { 'core:ui-neuron-picker': { '@neuron': '${core:neuron-id()}', '@field': field.name } }
-  if (chain.includes('core:boolean')) return { 'core:ui-checkbox': { '@value': path, '@placeholder': fieldLabel(field) } }
-  if (chain.includes('core:number')) return { 'core:ui-number-input': { '@value': path } }
-  if (chain.includes('core:date')) return { 'core:ui-date-input': { '@value': path } }
+  if (chain.includes('core:data-neuron-id')) return { 'core:ui-neuron-picker': { '@neuron': '${core:neuron-id()}', '@field': field.name, '@compact': true } }
+  if (chain.includes('core:boolean')) return { 'core:ui-checkbox': { '@value': path, '@placeholder': formLabel(field, snapshot) } }
+  // DS-26.21: each drawn as its value alone, edited in place, No value yet while empty
+  const bare = { '@bare': true, '@placeholder': EMPTY_VALUE }
+  if (chain.includes('core:number')) return { 'core:ui-number-input': { '@value': path, ...bare } }
+  if (chain.includes('core:date')) return { 'core:ui-date-input': { '@value': path, ...bare } }
+  // DS-21.28: a place, written or pasted, which opens in a map
+  if (chain.includes('core:location')) return { 'core:ui-location': { '@value': path, '@href': `\${${field.name}.core:url()}`, ...bare } }
   const options = field.declaration['@options']
-  if (Array.isArray(options)) return { 'core:ui-choice': { '@value': path, '@options': options } }
+  if (Array.isArray(options)) return { 'core:ui-choice': { '@value': path, '@options': options, ...bare } }
   // DS-23.65: a text that names neurons, each mark a link
   // DS-30.10: markdown is written in its editor
   if (chain.includes('core:markdown')) return { 'core:ui-markdown': { '@value': path } }
   if (chain.includes('core:neuron-string')) return { 'core:ui-neuron-text': { '@value': path } }
-  if (chain.includes('core:string')) return { [field.declaration['@multiline'] === true ? 'core:ui-text-area' : 'core:ui-text-input']: { '@value': path } }
+  if (chain.includes('core:string')) return { [field.declaration['@multiline'] === true ? 'core:ui-text-area' : 'core:ui-text-input']: { '@value': path, ...bare } }
   // any other inline value: what it is, as text, not edited here
   return { 'core:ui-text': { '@text': path } }
 }
@@ -646,7 +666,10 @@ const widgetFormCode: Code = (_set, all, context) => {
   const own = all.get('own_fields')
   for (const [name, declaration] of Object.entries(isObject(own) ? own : {})) {
     if (fields.some((field) => field.name === name)) continue
-    const written: JsonObject = typeof declaration === 'string' ? { '@extends': declaration } : isObject(declaration) ? declaration : {}
+    const given: JsonObject = typeof declaration === 'string' ? { '@extends': declaration } : isObject(declaration) ? declaration : {}
+    // keyed by its type, the key gives it (DS-14.8): a list of a definition as T[]
+    const keyed = typeof given['@extends'] !== 'string' && /^(core|def):/.test(name)
+    const written: JsonObject = !keyed ? given : name.endsWith('[]') ? { ...given, '@extends': 'core:list', '@items_extend': name.slice(0, -2) } : { ...given, '@extends': name }
     const type = typeof written['@extends'] === 'string' ? written['@extends'] : 'core:primitive'
     const typeChain = chainOf(context.snapshot, type)
     const inline = !typeChain.ok || typeChain.chain.includes('core:primitive') || typeChain.chain.includes('core:inline')
@@ -665,7 +688,7 @@ const widgetFormCode: Code = (_set, all, context) => {
     const cell = fieldCell(field, order, context)
     if (cell !== undefined) children[field.name] = cell
   }
-  return { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 0.75, '@children': children }
+  return { '@extends': 'core:ui-grid', '@x_slots': 1, '@y_slots': 0, '@gap': 1, '@children': children }
 }
 
 /**

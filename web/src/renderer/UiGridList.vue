@@ -14,7 +14,7 @@ const { page, failure, turn, search } = useItems(toRef(props, 'element'))
   <div class="list">
     <input v-if="element.attributes['@search'] === true" v-model="search" class="search" type="search" placeholder="Search" aria-label="Search" />
     <GenericElement v-if="page?.error" :element="page.error" />
-    <ul v-else-if="page && page.items.length > 0" class="items">
+    <ul v-else-if="page && page.items.length > 0" class="items" :class="{ dense: element.attributes['@dense'] === true }">
       <li v-for="item in page.items" :key="JSON.stringify(item.address.steps.at(-1))">
         <ElementView :element="item.element" />
       </li>
@@ -57,6 +57,10 @@ const { page, failure, turn, search } = useItems(toRef(props, 'element'))
 }
 .items li {
   padding: 0.375rem 0.125rem;
+}
+/* dense: close together, little room around each (dataset.md DS-23.20) */
+.items.dense li {
+  padding-block: 0.0625rem;
 }
 .empty {
   color: var(--muted);

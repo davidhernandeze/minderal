@@ -47,6 +47,8 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:markdown', '@extends': 'core:neuron-string', '@max': null },
   { _id: 'core:color', '@extends': 'core:string', '@trim': true, '@default': '#808080' },
   { _id: 'core:theme-color', '@extends': 'core:string' },
+  // DS-21.28: a place on Earth, in degrees: { "lat": …, "lng": … }
+  { _id: 'core:location', '@extends': 'core:primitive', '@description': 'A place on Earth, its latitude and longitude in degrees.' },
 
   // Booleans and numbers (DS-21.15–21.18, DS-21.22)
   { _id: 'core:boolean', '@extends': 'core:primitive', '@default': false },
@@ -65,7 +67,7 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:empty', '@extends': 'core:boolean' },
   { _id: 'core:not', '@extends': 'core:boolean' },
   // DS-24.30: what a field a person adds is: a value of a kind, a relation to a neuron, or a list of them
-  { _id: 'core:field-kind', '@extends': 'core:string', '@max': 20, '@options': ['text', 'long_text', 'number', 'yes_no', 'date', 'relation', 'list'] },
+  { _id: 'core:field-kind', '@extends': 'core:string', '@max': 20, '@options': ['text', 'long_text', 'number', 'yes_no', 'date', 'location', 'relation', 'list'] },
   { _id: 'core:field-takes-target', '@extends': 'core:boolean' },
   { _id: 'core:library', '@extends': 'core:boolean' },
   { _id: 'core:field-takes-value', '@extends': 'core:boolean' },

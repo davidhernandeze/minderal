@@ -357,3 +357,36 @@ describe('DS-20.9, DS-20.16, DS-22.18 ids, positions and events', () => {
     expect(code('!!!', 'core:def-name')).toBe('not_valid')
   })
 })
+
+describe('DS-21.28 location', () => {
+  const at = { lat: -12.046374, lng: -77.042793 }
+  const reason = (input: unknown): unknown => {
+    const result = parse(input, 'core:location')
+    return result.ok ? undefined : result.refusals[0]?.values?.['reason']
+  }
+
+  it('takes two numbers, degrees, minutes and seconds, or a Google Maps link, and stores { lat, lng }, 6 decimals', () => {
+    for (const input of ['-12.046374, -77.042793', '-12.046374 -77.042793', ' -12.0463740 ; -77.0427931234 ']) expect(value(input, 'core:location'), input).toEqual(at)
+    expect(value(`12°02'46.9"S 77°02'34.1"W`, 'core:location')).toEqual({ lat: -12.046361, lng: -77.042806 })
+    // the map's centre; a place's own point before it; what the address asks for
+    expect(value('https://www.google.com/maps/@-12.0463,-77.0427,17z', 'core:location')).toEqual({ lat: -12.0463, lng: -77.0427 })
+    expect(value('https://www.google.com/maps/place/Plaza+Mayor/@-12.04,-77.03,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d-12.046374!4d-77.042793', 'core:location')).toEqual(at)
+    expect(value('https://www.google.com/maps/search/?api=1&query=-12.04,-77.03', 'core:location')).toEqual({ lat: -12.04, lng: -77.03 })
+    expect(value('https://maps.google.com/?q=-12.04,-77.03', 'core:location')).toEqual({ lat: -12.04, lng: -77.03 })
+    expect(value('https://www.google.com.pe/maps/@-12.1,-77.2,15z', 'core:location')).toEqual({ lat: -12.1, lng: -77.2 })
+    // stored as it is, checked: latitude first, nothing more
+    expect(value({ lng: -77.0427931, lat: -12.0463741 }, 'core:location')).toEqual(at)
+    expect(JSON.stringify(value({ lng: 1, lat: 2 }, 'core:location'))).toBe('{"lat":2,"lng":1}')
+  })
+
+  it('refuses a short link, a link with no coordinates, a point out of range, and anything else, saying why', () => {
+    expect(reason('https://maps.app.goo.gl/abc123')).toBe('short_link')
+    expect(reason('https://goo.gl/maps/xyz')).toBe('short_link')
+    expect(reason('https://www.google.com/maps?q=Lima')).toBe('no_coordinates')
+    expect(reason('95, 10')).toBe('out_of_range')
+    expect(reason({ lat: 0, lng: 181 })).toBe('out_of_range')
+    for (const input of ['https://example.com/@-12,-77', 'hello', '']) expect(reason(input), input).toBe('not_a_location')
+    expect(code({ lat: 1, lng: 2, name: 'x' }, 'core:location')).toBe('not_valid')
+    expect(code({ lat: '1', lng: 2 }, 'core:location')).toBe('not_valid')
+  })
+})

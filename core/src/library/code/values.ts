@@ -2,7 +2,8 @@ import { checkJson, type Json } from '../../neurons/format.js'
 import { refusal, type Refusal } from '../../neurons/refusals.js'
 import type { Args, PrimitiveCode } from '../../parsing/code.js'
 import { trim } from '../../util/unicode.js'
-import { conversion, depth, isNumber, isString, notAllowed, parser, utf8Bytes } from './helpers.js'
+import { locationOf, parseLocation } from '../../parsing/location.js'
+import { conversion, depth, isNumber, isPlainObject, isString, notAllowed, parser, utf8Bytes } from './helpers.js'
 
 /** The most bytes and levels of a value of `core:primitive` itself (DS-21.5). */
 export const PRIMITIVE_MAX_BYTES = 100_000
@@ -173,6 +174,31 @@ const decimalCode: PrimitiveCode = {
   checkArgs: checkBounds('DS-21.3', (a, b) => compareDecimals(a as string, b as string)),
 }
 
+// a place on Earth (DS-21.28)
+
+const locationCode: PrimitiveCode = {
+  form: isPlainObject,
+  parsers: [
+    // two numbers in degrees, in range, rounded to 6 decimals, latitude first; nothing more
+    parser('@location', [], 'DS-21.28', ({ input, next, reject }) => {
+      const value = input as Readonly<Record<string, Json>>
+      const keys = Object.keys(value)
+      if (keys.length !== 2 || typeof value['lat'] !== 'number' || typeof value['lng'] !== 'number') return reject('not_valid', { type: 'core:location' })
+      const location = locationOf(value['lat'], value['lng'])
+      if (!location.ok) return reject('not_valid', { type: 'core:location', reason: location.reason })
+      next({ lat: location.value.lat, lng: location.value.lng })
+    }),
+  ],
+  // what a person writes or pastes: two numbers, degrees, minutes and seconds, or a Google Maps link
+  conversions: [
+    conversion('core:string', [], 'DS-21.28', ({ input, next, reject }) => {
+      const parsed = parseLocation(input as string)
+      if (parsed.ok) next({ lat: parsed.value.lat, lng: parsed.value.lng })
+      else reject('not_valid', { type: 'core:location', reason: parsed.reason })
+    }),
+  ],
+}
+
 export const valueCode: ReadonlyMap<string, PrimitiveCode> = new Map([
   ['core:primitive', primitiveCode],
   ['core:null', nullCode],
@@ -180,6 +206,7 @@ export const valueCode: ReadonlyMap<string, PrimitiveCode> = new Map([
   ['core:number', numberCode],
   ['core:integer', integerCode],
   ['core:decimal', decimalCode],
+  ['core:location', locationCode],
 ])
 
 export { checkBounds, rangeParsers }

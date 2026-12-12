@@ -10,11 +10,18 @@ import { useFieldSave } from './useFieldSave'
 const props = defineProps<{ element: Element }>()
 const stored = computed(() => (typeof props.element.attributes['@value'] === 'string' ? props.element.attributes['@value'] : ''))
 const placeholder = computed(() => (typeof props.element.attributes['@placeholder'] === 'string' ? props.element.attributes['@placeholder'] : undefined))
+/** Its text alone, no box around it, still edited in place (dataset.md DS-23.61). */
+const bare = computed(() => props.element.attributes['@bare'] === true)
 const { editable, refused, focused, pending, later, flush } = useFieldSave(toRef(props, 'element'))
 const typed = ref(stored.value)
-// what is stored comes in whenever nothing written here waits to be saved, in focus too, so another's save shows
-watch([stored, pending], ([next, waits]) => {
-  if (!waits && typed.value !== next) typed.value = next
+// what is stored comes in as it changes, whenever nothing written here waits to be saved, in focus too, so another's
+// save shows; never when a save ends, when what is stored is still what was before it, which would flash; a refused
+// save leaves the field as it was, its stored value back
+watch(stored, (next) => {
+  if (!pending.value && typed.value !== next) typed.value = next
+})
+watch(pending, (waits) => {
+  if (!waits && refused.value !== undefined) typed.value = stored.value
 })
 function leave(): void {
   focused.value = false
@@ -27,6 +34,7 @@ function leave(): void {
     <textarea
       v-model="typed"
       class="area"
+      :class="{ bare }"
       :placeholder="placeholder"
       :readonly="!editable"
       :aria-label="element.label ?? placeholder"
@@ -72,6 +80,25 @@ function leave(): void {
 }
 .area::placeholder {
   color: var(--muted);
+}
+/* bare: its text alone; a shade under the pointer and a line under it while written in tell it is edited */
+.area.bare {
+  min-height: 2.25rem;
+  padding-inline: 0.25rem;
+  border-color: transparent;
+  background: transparent;
+}
+.area.bare:hover:not(:read-only) {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.area.bare:focus {
+  border-color: transparent;
+  border-radius: 0.375rem 0.375rem 0 0;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.area.bare::placeholder {
+  font-style: italic;
 }
 .refused {
   color: var(--danger);

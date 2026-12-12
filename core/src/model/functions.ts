@@ -565,16 +565,12 @@ export class Runner {
           return ref(await this.writer.create(definition, values))
         }
         case 'core:function-add-field': {
-          // DS-24.30: its key the name in lower case words joined by _, its label the name as written; a key it has, or
-          // no key at all, is refused
+          // DS-24.30: its key the name in lower case words joined by _, its label the name as written; with no name, its
+          // type (DS-14.8); a key the neuron or its chain declares already is refused
           const name = ((await string('@name')) ?? '').trim()
-          const key = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(?=[0-9])/, 'f_')
           // on a definition given, never on the neuron it runs on, and never required there: it has no value to give
           const into = await string('@definition')
           const neuron = await this.stored(into ?? neuronId(target), label)
-          if (key === '' || !isMemberName(key)) throw new Failed([refusal('not_valid', 'DS-24.30', ['@name'], { type: 'core:member-name', name })], label)
-          const thing = await reading.neuron(neuron._id)
-          if (thing?.judged.fields.has(key) === true) throw new Failed([refusal('not_valid', 'DS-24.30', ['@name'], { reason: 'a field of that name', key })], label)
           // any ready-made widget when it names no kind of one (DS-28.9)
           const holds = (await string('@target')) ?? 'core:widget-preset'
           const kinds: Record<string, JsonObject> = {
@@ -583,11 +579,22 @@ export class Runner {
             number: { '@extends': 'core:number' },
             yes_no: { '@extends': 'core:boolean' },
             date: { '@extends': 'core:date' },
+            location: { '@extends': 'core:location' },
             relation: { '@extends': holds },
             list: { '@extends': 'core:list', '@items_extend': holds },
           }
           const kindName = (await string('@kind')) ?? 'text'
           const kind = kinds[kindName] ?? kinds['text']!
+          // with no name, keyed by its type, which the key gives: a list of what it holds as T[] (DS-14.8)
+          const typed = name === ''
+          const key = typed
+            ? kindName === 'list'
+              ? `${holds}[]`
+              : String(kind['@extends'])
+            : name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(?=[0-9])/, 'f_')
+          if (!typed && (key === '' || !isMemberName(key))) throw new Failed([refusal('not_valid', 'DS-24.30', ['@name'], { type: 'core:member-name', name })], label)
+          const thing = await reading.neuron(neuron._id)
+          if (thing?.judged.fields.has(key) === true) throw new Failed([refusal('not_valid', 'DS-24.30', ['@name'], { reason: typed ? 'a field of that type' : 'a field of that name', key })], label)
           // a required field has its value at once; a list is never required, it starts empty
           const required = into === null && kindName !== 'list' && (await param('@required'))?.kind === 'value' && ((await param('@required')) as { value: Json }).value === true
           const given = await param('@value')
@@ -595,7 +602,9 @@ export class Runner {
           if (required && kindName === 'yes_no' && value === null) value = false
           if (required && (value === null || value === '')) throw new Failed([refusal('required', 'DS-24.30', ['@value'], { field: key })], label)
           const own = isObject(neuron['@fields']) ? (neuron['@fields'] as JsonObject) : {}
-          const declaration: JsonObject = { ...kind, ...(required ? {} : { '@nullable': true }), ...(name !== key ? { '@label': name } : {}) }
+          // keyed by its type, the key gives it: no @extends, nor what a list holds, beside it
+          const { '@extends': _type, '@items_extend': _holds, ...settings } = kind
+          const declaration: JsonObject = { ...(typed ? settings : kind), ...(required ? {} : { '@nullable': true }), ...(!typed && name !== key ? { '@label': name } : {}) }
           return ref(await this.writer.update(neuron._id, neuron._rev, { '@fields': { ...own, [key]: declaration }, ...(required ? { [key]: value } : {}) }))
         }
         case 'core:function-set-field-required':

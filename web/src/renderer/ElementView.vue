@@ -108,6 +108,7 @@ const component = computed(() => {
       return UiConsolidation
     case 'core:ui-number-input':
     case 'core:ui-date-input':
+    case 'core:ui-location':
     case 'core:ui-choice':
     case 'core:ui-text-input':
     case 'core:ui-checkbox':

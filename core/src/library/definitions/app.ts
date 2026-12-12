@@ -327,10 +327,8 @@ export const appDefinitions: readonly StoredNeuron[] = [
         },
       ],
       close_preset_field: [{ '@extends': '@set_local()', '@neuron': '${core:neuron-id()}', '@values': { '@preset_field_hidden': true, '@preset_field_invalid': false } }],
-      // DS-28.16: the field the editor holds, added to the preset; a name is marked while missing
+      // DS-28.16: the field the editor holds, added to the preset, keyed by its type with no name (DS-24.30)
       add_preset_field: [
-        { '@if': { '@preset_field_name': null }, '@extends': '@set_local()', '@neuron': '${core:neuron-id()}', '@values': { '@preset_field_invalid': true } },
-        { '@if': { '@preset_field_name': null }, '@extends': '@return()' },
         { '@extends': '@add_field()', '@definition': '${@preset}', '@name': '${@preset_field_name}', '@kind': '${@preset_field_kind}', '@target': '${@preset_field_target}' },
         { '@extends': 'close_preset_field()' },
       ],

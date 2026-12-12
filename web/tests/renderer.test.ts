@@ -333,6 +333,78 @@ describe('trees (dataset.md DS-23.23)', () => {
     await settle()
   })
 
+  it('DS-23.61: a saved input never shows the value from before the save', async () => {
+    const core = await fresh()
+    const kind = (await core.dataset.create('core:widget', { '@name': 'Card', '@fields': { email: { '@extends': 'core:string', '@nullable': true }, notes: { '@extends': 'core:string', '@multiline': true, '@nullable': true } } }, definition)).id
+    const card = await core.dataset.create(kind, { '@name': 'Mine', email: 'old@x.org', notes: 'old notes' })
+    await core.ui.app({ width: 80, height: 40 })
+    const workspace = (await core.ui.panes()).workspace!
+    await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': card.id })
+    const host = mount(AppView, { core })
+    const input = (): HTMLInputElement => host.querySelector<HTMLInputElement>('input.box.bare')!
+    const area = (): HTMLTextAreaElement => host.querySelector<HTMLTextAreaElement>('textarea.area.bare')!
+    await until(() => input() !== null && area() !== null)
+    /** What a box shows every frame until its save is long done. */
+    const watched = async (box: () => HTMLInputElement | HTMLTextAreaElement): Promise<string[]> => {
+      const seen = new Set<string>()
+      const end = performance.now() + 2500
+      await new Promise<void>((resolve) => {
+        const look = (): void => {
+          seen.add(box().value)
+          if (performance.now() < end) requestAnimationFrame(look)
+          else resolve()
+        }
+        look()
+      })
+      return [...seen]
+    }
+    await userEvent.click(input())
+    input().select()
+    await userEvent.keyboard('new@x.org')
+    expect(await watched(input)).toEqual(['new@x.org'])
+    expect((await core.dataset.read(card.id))?.stored['email']).toBe('new@x.org')
+    await userEvent.click(area())
+    area().select()
+    await userEvent.keyboard('new notes')
+    expect(await watched(area)).toEqual(['new notes'])
+    expect((await core.dataset.read(card.id))?.stored['notes']).toBe('new notes')
+    await settle()
+  })
+
+  it('UI-9.3: a place is set to where the device is, once the browser allows it; refused, it says so', async () => {
+    const core = await fresh()
+    const kind = (await core.dataset.create('core:widget', { '@name': 'Spot', '@fields': { 'core:location': { '@nullable': true } } }, definition)).id
+    const spot = await core.dataset.create(kind, { '@name': 'Mine' })
+    await core.ui.app({ width: 80, height: 40 })
+    const workspace = (await core.ui.panes()).workspace!
+    await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': spot.id })
+    // the browser's position, as a person who allows it, then refuses it, gives it
+    let allowed = true
+    const original = Object.getOwnPropertyDescriptor(Navigator.prototype, 'geolocation')
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (found: PositionCallback, failed: PositionErrorCallback) =>
+          allowed ? found({ coords: { latitude: -12.0463741234, longitude: -77.0427929876 } } as GeolocationPosition) : failed({ code: 1, PERMISSION_DENIED: 1 } as GeolocationPositionError),
+      },
+    })
+    try {
+      const host = mount(AppView, { core })
+      const button = (): HTMLButtonElement | null => host.querySelector('button[aria-label="Use current location"]')
+      await until(() => button() !== null)
+      button()!.click()
+      await expect.poll(async () => (await core.dataset.read(spot.id))?.stored['core:location'], { timeout: 5000 }).toEqual({ lat: -12.046374, lng: -77.042793 })
+      await until(() => host.querySelector<HTMLInputElement>('.line input')?.value === '-12.046374, -77.042793')
+      allowed = false
+      button()!.click()
+      await until(() => host.querySelector('.refused')?.textContent?.includes('Location not allowed') === true)
+      await settle()
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>)['geolocation']
+      if (original !== undefined) Object.defineProperty(Navigator.prototype, 'geolocation', original)
+    }
+  })
+
   it('DS-23.62: the picker is a searchable dropdown of what it may name, narrowed as one writes; Create makes one of that name and chooses it', async () => {
     const core = await fresh()
     const kind = (await core.dataset.create('core:widget', { '@name': 'Card', '@fields': { link: { '@extends': 'core:widget-note', '@nullable': true } } }, definition)).id
@@ -343,17 +415,23 @@ describe('trees (dataset.md DS-23.23)', () => {
     const workspace = (await core.ui.panes()).workspace!
     await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': card.id })
     const host = mount(AppView, { core })
-    await until(() => host.querySelector('.picker .search') !== null)
-    const search = host.querySelector('.picker .search') as HTMLInputElement
-    search.focus()
+    // in a widget's form, a small button that opens its choices (DS-26.21), its search box at the top of the list
+    await until(() => host.querySelector('.picker .action') !== null)
+    const action = host.querySelector('.picker .action') as HTMLButtonElement
+    expect(action.textContent?.trim()).toBe('Choose')
+    expect(host.querySelector('.picker > .dropdown .search')).toBeNull()
+    action.click()
+    await until(() => document.querySelector('.picker-options .search') !== null)
+    const search = document.querySelector('.picker-options .search') as HTMLInputElement
+    await until(() => document.activeElement === search)
     const options = (): string[] => [...document.querySelectorAll('.picker-options .option')].map((one) => one.textContent?.trim() ?? '')
     await until(() => options().length === 2)
     expect(options()).toEqual(expect.arrayContaining(['Shopping', 'Travel']))
-    // over everything, under its box: nothing of the layout covers it
+    // over everything, under its button: nothing of the layout covers it
     const list = document.querySelector('.picker-options') as HTMLElement
     const at = list.getBoundingClientRect()
     expect(list.contains(document.elementFromPoint(at.x + at.width / 2, at.y + 8))).toBe(true)
-    expect(Math.abs(at.top - search.getBoundingClientRect().bottom)).toBeLessThan(10)
+    expect(Math.abs(at.top - action.getBoundingClientRect().bottom)).toBeLessThan(10)
     // narrowed as one writes, and Create last
     await userEvent.type(search, 'Groc')
     await until(() => options().length === 0)
@@ -363,10 +441,12 @@ describe('trees (dataset.md DS-23.23)', () => {
     const named = (await core.dataset.read(card.id))?.stored.link as string
     expect((await core.dataset.read(named))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@name': 'Groc' })
     expect(host.querySelector('.picker .target')?.textContent).toContain('Groc')
+    // something named: its button changes it
+    expect((host.querySelector('.picker .action') as HTMLButtonElement).textContent?.trim()).toBe('Change')
     await settle()
   })
 
-  it('DS-28.7: Add field opens the field editor over the workspace, its name in focus; Add with no name marks it; a required relation to a folder, created on the spot, is added', { timeout: 60_000 }, async () => {
+  it('DS-28.7: Add field opens the field editor over the workspace, its name in focus; Add with no name adds a field keyed by its type; a required relation to a folder, created on the spot, is added', { timeout: 60_000 }, async () => {
     const core = await fresh()
     const task = await core.dataset.create('core:widget-task', { title: 'Call' })
     await core.ui.app({ width: 80, height: 40 })
@@ -378,12 +458,14 @@ describe('trees (dataset.md DS-23.23)', () => {
     button('Add field')!.click()
     // over the workspace, its name in focus
     await until(() => host.querySelector('.modal, [role="dialog"]') !== null && document.activeElement?.classList.contains('box') === true)
-    // Add with no name: marked red, nothing added
+    // Add with no name: a text keyed by its type (DS-24.30), which the form reads as Text
     button('Add')!.click()
-    await until(() => host.querySelector('.title-input .invalid') !== null)
-    expect((await core.dataset.read(task.id))?.stored['@fields']).toBeUndefined()
-    // a name, Relation to, Folder, Required
-    ;(host.querySelector('.title-input .invalid') as HTMLElement).click()
+    await expect.poll(async () => (await core.dataset.read(task.id))?.stored['@fields'], { timeout: 5000 }).toEqual({ 'core:string': { '@max': 1000, '@nullable': true } })
+    await until(() => host.querySelector('[role="dialog"], .modal') === null)
+    await until(() => [...host.querySelectorAll('.text')].some((one) => one.textContent?.trim() === 'Text'))
+    // again, its name in focus: a name, Relation to, Folder, Required
+    button('Add field')!.click()
+    await until(() => host.querySelector('.modal, [role="dialog"]') !== null && document.activeElement?.classList.contains('box') === true)
     await userEvent.keyboard('Shelf')
     await until(() => button('Relation to') !== undefined)
     await clickUntil(() => button('Relation to'), () => button('Relation to')?.classList.contains('chosen') === true && button('Folder') !== undefined)
@@ -399,7 +481,7 @@ describe('trees (dataset.md DS-23.23)', () => {
     ;(document.querySelector('.picker-options .create') as HTMLElement).click()
     await until(() => host.querySelector('[role="dialog"] .picker .target, .modal .picker .target') !== null)
     button('Add')!.click()
-    await expect.poll(async () => (await core.dataset.read(task.id))?.stored['@fields'], { timeout: 5000 }).toEqual({ shelf: { '@extends': 'core:widget-folder', '@label': 'Shelf' } })
+    await expect.poll(async () => (await core.dataset.read(task.id))?.stored['@fields'], { timeout: 5000 }).toEqual({ 'core:string': { '@max': 1000, '@nullable': true }, shelf: { '@extends': 'core:widget-folder', '@label': 'Shelf' } })
     const shelf = (await core.dataset.read(task.id))?.stored['shelf'] as string
     expect((await core.dataset.read(shelf))?.stored).toMatchObject({ '@extends': 'core:widget-folder', '@name': 'Books' })
     await until(() => host.querySelector('[role="dialog"], .modal') === null)

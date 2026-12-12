@@ -361,10 +361,16 @@ How a core UI edits a markdown text (`dataset.md` §30, DS-23.78).
 - **UI-9.2** Where the app places a `core:ui-install` (`dataset.md` DS-23.31), a core UI whose platform can install the
   app, and where it is not installed yet, shows a small button reading `Install` that installs it, as `app.md`
   APP-12.7 says; where it cannot, or the app is installed, nothing.
+- **UI-9.3** A `core:ui-location` that edits its field (`dataset.md` DS-21.28), where the core UI's platform can tell
+  where the device is, offers **Use current location**: a button that asks the platform for the device's position,
+  which asks the person first, and sets the field to it as a place written. Refused, or with no position found, it
+  says so under the field, which keeps its value. It asks only when the person presses it.
 
 ### Rationale
 
 - **UI-9.1** A person whose work lives on one device should see that it does, and that it is safe there, without
   looking for it.
 - **UI-9.2** A button that can do nothing would only be a question; shown only where it installs, it is an answer.
+- **UI-9.3** A place is often where one stands. Asking only on a press keeps where a person is theirs until they
+  choose to give it.
 

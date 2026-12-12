@@ -1,4 +1,4 @@
-import { NeuronRefusedError, type Element, type RunReport } from '@minderal/core'
+import { NeuronRefusedError, type Element, type Refusal, type RunReport } from '@minderal/core'
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { useRenderer } from './context'
 import { describeRun } from './runs'
@@ -8,6 +8,21 @@ import { describeRun } from './runs'
  * would open the same revision, and the second would be refused.
  */
 const queues = new Map<string, Promise<void>>()
+/** What a person reads when a place is refused (dataset.md DS-21.28): what to do about it. */
+const LOCATION_REASONS: Readonly<Record<string, string>> = {
+  short_link: 'A short link: open it, then copy the full address from the map',
+  no_coordinates: 'This link names no point on the map: open it, then copy the address once the map shows the place',
+  out_of_range: 'Out of range: latitude goes from -90 to 90, longitude from -180 to 180',
+  not_a_location: 'Not a place: paste a Google Maps link, or write two numbers, as -12.0464, -77.0428',
+}
+
+/** A refusal as a person reads it: what to do, where the rule says, else its code and rule. */
+function refusalText(refusal: Refusal): string {
+  const reason = refusal.values?.['reason']
+  if (refusal.rule === 'DS-21.28') return typeof reason === 'string' && LOCATION_REASONS[reason] !== undefined ? LOCATION_REASONS[reason] : LOCATION_REASONS['not_a_location']!
+  return `${refusal.code} (${refusal.rule})`
+}
+
 /** What each input on the page waits to save, to save it now. */
 const flushers = new Set<() => Promise<void>>()
 
@@ -85,7 +100,7 @@ export function useFieldSave(element: Ref<Element>): {
       // a local field is the device's: set with @set_local, within the workspace it is read in (DS-29.6, DS-29.14)
       if (edits.local === true) {
         const run = await core.dataset.runStep(edits.neuron, { '@extends': '@set_local()', '@neuron': edits.neuron, '@values': { [edits.field]: next as never } }, new Map(), edits.workspace === undefined ? {} : { workspace: edits.workspace })
-        refused.value = run.skipped.length > 0 ? run.skipped.flatMap((one) => one.refusals).map((refusal) => `${refusal.code} (${refusal.rule})`).join(', ') : undefined
+        refused.value = run.skipped.length > 0 ? run.skipped.flatMap((one) => one.refusals).map((refusal) => refusalText(refusal)).join(', ') : undefined
         return
       }
       try {
@@ -93,14 +108,14 @@ export function useFieldSave(element: Ref<Element>): {
         if (one === undefined) throw new Error('nothing_there')
         const set = await one.set(edits.field, next)
         if (!set.ok) {
-          refused.value = set.refusals.map((refusal) => `${refusal.code} (${refusal.rule})`).join(', ')
+          refused.value = set.refusals.map((refusal) => refusalText(refusal)).join(', ')
           one.discard()
           return
         }
         if (one.edited) await one.save()
         refused.value = undefined
       } catch (error) {
-        refused.value = error instanceof NeuronRefusedError ? error.refusals.map((refusal) => `${refusal.code} (${refusal.rule})`).join(', ') : String(error)
+        refused.value = error instanceof NeuronRefusedError ? error.refusals.map((refusal) => refusalText(refusal)).join(', ') : String(error)
       }
     })
     queues.set(edits.neuron, saving)

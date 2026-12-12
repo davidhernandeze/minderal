@@ -16,6 +16,7 @@ export const FIELD_KINDS: readonly (readonly [string, string])[] = [
   ['number', 'Number'],
   ['yes_no', 'Yes / no'],
   ['date', 'Date'],
+  ['location', 'Location'],
   ['relation', 'Relation to'],
   ['list', 'List'],
 ]
@@ -385,12 +386,15 @@ export const uiDefinitions: readonly StoredNeuron[] = [
     '@extends': 'core:ui',
     '@description': 'The context for editing.',
     // DS-23.61: what an empty one shows in place of its value, never written: as a checkbox's name beside it
-    '@fields': { '@value': nullable('core:primitive'), '@disabled': { '@extends': 'core:boolean', '@default': false }, '@placeholder': nullable('core:string') },
+    // DS-23.61: @bare, drawn as its value alone, no box around it, still edited in place
+    '@fields': { '@value': nullable('core:primitive'), '@disabled': { '@extends': 'core:boolean', '@default': false }, '@placeholder': nullable('core:string'), '@bare': { '@extends': 'core:boolean', '@default': false } },
   },
   { _id: 'core:ui-text-input', '@extends': 'core:ui-input', '@description': 'A box to write in.' },
   // DS-23.61: a number to write in, and a date to choose
   { _id: 'core:ui-number-input', '@extends': 'core:ui-input', '@description': 'A number to write in.' },
   { _id: 'core:ui-date-input', '@extends': 'core:ui-input', '@description': 'A date to choose.' },
+  // DS-21.28: a place to write or paste, and a link that opens it
+  { _id: 'core:ui-location', '@extends': 'core:ui-input', '@description': 'A place on Earth to write or paste, which opens in a map.', '@fields': { '@href': nullable('core:url') } },
   {
     // DS-23.61: one of the options of its field
     _id: 'core:ui-choice',
@@ -483,6 +487,8 @@ export const uiDefinitions: readonly StoredNeuron[] = [
       // to the list the field names rather than set
       '@create': nullable('core:primitive'),
       '@adds': { '@extends': 'core:boolean', '@default': false },
+      // DS-23.62: a small button that opens its choices, in place of a box as wide as it is
+      '@compact': { '@extends': 'core:boolean', '@default': false },
     },
   },
   {
@@ -524,7 +530,8 @@ export const uiDefinitions: readonly StoredNeuron[] = [
     '@extends': 'core:ui',
     '@description': 'The items of a list, each drawn by the entry it holds, which reads that item.',
     // DS-23.20: its one child, keyed by its kind, is the entry of each item; DS-23.52: @search shows a box whose text the query of @of reads
-    '@fields': { '@each': nullable('core:member-name'), '@search': flag() },
+    // DS-23.20: @dense, its items close together, little room around each
+    '@fields': { '@each': nullable('core:member-name'), '@search': flag(), '@dense': flag() },
   },
   {
     _id: 'core:ui-table',

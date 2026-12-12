@@ -82,7 +82,8 @@ export const functionDefinitions: readonly StoredNeuron[] = [
     _id: 'core:function-add-field',
     '@extends': 'core:function',
     '@fields': {
-      '@name': { '@extends': 'core:string', '@max': 100 },
+      // DS-24.30: none for a field keyed by its type
+      '@name': { '@extends': 'core:string', '@max': 100, '@nullable': true },
       '@kind': { '@extends': 'core:field-kind', '@default': 'text' },
       // DS-24.30: what a relation names, or a list holds; null for any ready-made widget
       '@target': nullable('core:def-id'),

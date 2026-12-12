@@ -22,6 +22,7 @@ export const SUPPORTED = [
   'core:ui-markdown',
   'core:ui-number-input',
   'core:ui-date-input',
+  'core:ui-location',
   'core:ui-choice',
   'core:ui-neuron-picker',
   'core:ui-text-input',

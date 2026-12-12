@@ -33,6 +33,10 @@ const creates = computed(() => (typeof props.element.attributes['@create'] === '
 const invalid = computed(() => props.element.attributes['@invalid'] === true && target.value === undefined)
 const editable = computed(() => props.element.edits !== undefined)
 const choices = computed(() => props.element.children[0])
+/** A small button that opens its choices, their search box in the list, in place of a box as wide as it is. */
+const compact = computed(() => props.element.attributes['@compact'] === true)
+const action = computed(() => (adds.value ? 'Add' : target.value ? 'Change' : 'Choose'))
+const trigger = ref<HTMLButtonElement>()
 const { save } = useFieldSave(toRef(props, 'element'))
 const open = ref(false)
 const text = ref('')
@@ -42,14 +46,17 @@ const list = ref<HTMLElement>()
 /** Where the list stands: under its box, as wide, in the window, kept there as the page scrolls or resizes. */
 const place = ref<Record<string, string>>({})
 function placeList(): void {
-  const rect = box.value?.getBoundingClientRect()
+  const rect = (compact.value ? trigger.value : box.value)?.getBoundingClientRect()
   if (rect === undefined) return
   const below = window.innerHeight - rect.bottom - 8
   const above = rect.top - 8
   const up = below < 160 && above > below
+  // a compact one's list is wider than its button, kept inside the window
+  const width = compact.value ? Math.min(Math.max(rect.width, 256), window.innerWidth - 16) : rect.width
+  const left = compact.value ? Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) : rect.left
   place.value = {
-    left: `${rect.left}px`,
-    width: `${rect.width}px`,
+    left: `${left}px`,
+    width: `${width}px`,
     maxHeight: `${Math.min(256, up ? above : below)}px`,
     ...(up ? { bottom: `${window.innerHeight - rect.top + 4}px` } : { top: `${rect.bottom + 4}px` }),
   }
@@ -61,7 +68,14 @@ watch(open, async (shown) => {
   layer.value = root.value?.closest<HTMLElement>('.app-view') ?? 'body'
   await nextTick()
   placeList()
+  // a compact one writes in the box at the top of its list
+  if (compact.value) box.value?.focus()
 })
+/** Its button opens the list, or closes it. */
+function toggle(): void {
+  if (open.value) close()
+  else open.value = true
+}
 window.addEventListener('resize', placeList)
 window.addEventListener('scroll', placeList, true)
 onBeforeUnmount(() => {
@@ -114,7 +128,31 @@ async function clear(): Promise<void> {
       </button>
       <button v-if="editable && !adds" type="button" class="quiet" :aria-label="`Empty ${placeholder}`" title="Empty" @click="clear">×</button>
     </div>
-    <div v-if="editable && choices" class="dropdown">
+    <div v-if="editable && choices && compact" class="dropdown compact">
+      <button ref="trigger" type="button" class="action" :aria-expanded="open" :aria-label="`${action} ${element.label ?? ''}`.trim()" @click="toggle">{{ action }}</button>
+      <Teleport :to="layer">
+        <div v-if="open" ref="list" class="picker-options" :style="place">
+          <input
+            ref="box"
+            v-model="text"
+            class="search inside"
+            autocomplete="off"
+            type="search"
+            role="combobox"
+            aria-expanded="true"
+            :placeholder="placeholder"
+            :aria-label="element.label ?? placeholder"
+            @keydown.esc.prevent="close"
+            @keydown.enter.prevent="creates && text.trim() !== '' ? create() : undefined"
+          />
+          <ul class="choices" role="listbox" @click="chosen">
+            <PickerChoices :element="choices" :text="text" />
+            <li v-if="creates && text.trim() !== ''" class="create" role="option" @click.stop="create">Create “{{ text.trim() }}”</li>
+          </ul>
+        </div>
+      </Teleport>
+    </div>
+    <div v-else-if="editable && choices" class="dropdown">
       <input
         ref="box"
         v-model="text"
@@ -209,6 +247,38 @@ async function clear(): Promise<void> {
 .invalid .search {
   border-color: var(--danger, #c0392b);
   box-shadow: 0 0 0 1px var(--danger, #c0392b);
+}
+.compact {
+  align-self: flex-start;
+}
+/* a small button, as a widget's options are */
+.action {
+  padding: 0.125rem 0.5rem;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+.action:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.invalid .action {
+  border-color: var(--danger, #c0392b);
+}
+/* its search box at the top of its list */
+.search.inside {
+  display: block;
+  width: calc(100% - 0.5rem);
+  margin: 0.125rem 0.25rem 0.25rem;
+}
+.choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .picker-options {
   position: fixed;

@@ -1,6 +1,7 @@
 import type { Json, StoredNeuron } from '../../neurons/format.js'
 import type { RepresentationCode, RepresentationInput } from '../../parsing/code.js'
 import { canonicalJson } from '../../util/canonicalJson.js'
+import { locationText, locationUrl, type Location } from '../../parsing/location.js'
 import { booleanIcon } from './ui.js'
 
 /**
@@ -10,6 +11,12 @@ import { booleanIcon } from './ui.js'
 
 const entry = (key: string, give: (input: RepresentationInput) => Json): RepresentationCode => ({ key, reads: [], give })
 const stored = (input: RepresentationInput): StoredNeuron => input.value as StoredNeuron
+/** A place as `core:location` stores it, and none for an empty field (DS-21.28). */
+const isLocation = (value: Json): value is Json & Location => {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+  const place = value as Readonly<Record<string, Json>>
+  return typeof place['lat'] === 'number' && typeof place['lng'] === 'number'
+}
 
 /** The text of a primitive value (DS-16.12): a string as it is, a number as ECMAScript writes it, a list joined by `, `. */
 export function primitiveText(value: Json): string | null {
@@ -140,6 +147,8 @@ export const representationCode: ReadonlyMap<string, readonly RepresentationCode
     ],
   ],
   ['core:email', [entry('core:url', (input) => `mailto:${input.value as string}`)]],
+  // DS-21.28: a place opens in Google Maps, and reads as its two numbers
+  ['core:location', [entry('core:url', (input) => (isLocation(input.value) ? locationUrl(input.value) : null)), entry('core:string', (input) => (isLocation(input.value) ? locationText(input.value) : null))]],
   [
     'core:timestamp',
     [

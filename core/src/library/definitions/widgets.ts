@@ -49,10 +49,9 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
           { '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@icon_selector_hidden': true } },
         ],
       },
-      // DS-28.7: the field the editor holds, added: a name, and a value when it is required, are marked while missing
+      // DS-28.7: the field the editor holds, added, keyed by its type with no name (DS-24.30); a value is marked while
+      // missing when it is required
       add_field: [
-        { '@if': { '@new_field_name': null }, '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@new_field_invalid': true } },
-        { '@if': { '@new_field_name': null }, '@extends': '@return()' },
         { '@if': { '@new_field_required': true, '@new_field_value': null, '@new_field_kind': { '@not': 'yes_no' } }, '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@new_field_invalid': true } },
         { '@if': { '@new_field_required': true, '@new_field_value': null, '@new_field_kind': { '@not': 'yes_no' } }, '@extends': '@return()' },
         { '@extends': '@add_field()', '@name': '${@new_field_name}', '@kind': '${@new_field_kind}', '@target': '${@new_field_target}', '@required': '${@new_field_required}', '@value': '${@new_field_value}' },
