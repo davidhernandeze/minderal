@@ -134,7 +134,7 @@ The core works out elements (`dataset.md` §23). A core UI draws them.
   same thing for its `core:ui-button`, when it has one (`dataset.md` DS-23.27), at the same size.
 - **UI-4.11** Where the app's sidebar lies over the whole frame, a fixed child (`dataset.md` DS-23.31, DS-23.47), a core
   UI closes it once a person opens a favorite from it, in the workspace in focus, on a new tab or on a new pane, or
-  opens a preset or adds a widget of one from it (DS-28.16), by setting `@sidebar_hidden` to `true`. Where it stands beside the main column, it stays open. It is the core UI that
+  opens a preset or adds a widget of one from it (DS-28.16), or opens the cluster from its cloud (UI-7.1), by setting `@sidebar_hidden` to `true`. Where it stands beside the main column, it stays open. It is the core UI that
   knows which: the same favorites, asked for alone, do not say where the sidebar stands.
 - **UI-4.12** A part asked for again at an address that leads to nothing now (`dataset.md` DS-23.30) is one whose
   holder changed since it was drawn, as when a person switches tabs quickly, and that holder is being drawn again
@@ -255,14 +255,15 @@ The first case of `grid-cases.json`, the titled list, in a browser.
 
 - **UI-7.1** Where the app places a `core:ui-cluster-switch` (`dataset.md` DS-23.31), a core UI shows the `cloud` UI
   icon and a switch beside it: on while the dataset is in a cluster, its orchestrator another node than this core's
-  own (`cluster.md` CL-1.2), and then it cannot be turned off for now. While on and this core cannot reach its
+  own (`cluster.md` CL-1.2), and then it cannot be turned off for now; a click on it, on, opens the cluster's
+  `core:cluster` neuron (`cluster.md` CL-1.8) as a favorite opens (`dataset.md` DS-28.13), once the main node has
+  written it. While on and this core cannot reach its
   orchestrator, as its channel tells (`cluster.md` CL-3.1), the switch, still on, is drawn in the danger color and says
   `Offline` beside it, until it can again. Off, a click opens the core UI's own form, over
   the whole app and no part of the dataset: the orchestrator's dataset invitation, `<base>/<orchestrator id>?add=<token>`,
   and the username and password of the first admin. The core UI checks that the invitation is one before it sends
   anything, then attaches the dataset (`cli.md` §6) and draws the member core it gives from then on, the switch on.
-  Once the main node writes the cluster's `core:cluster` neuron (`cluster.md` CL-1.8), the core UI adds it to the
-  app's favorites (`dataset.md` DS-28.8), once. Escape, or Cancel, closes the form while nothing is under way, and a
+  Escape, or Cancel, closes the form while nothing is under way, and a
   refusal shows in it.
 
 - **UI-7.2** Where an element is a `core:ui-node-status` of a `core:node` (`dataset.md` DS-23.26), a core UI shows

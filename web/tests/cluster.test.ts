@@ -18,16 +18,16 @@ afterEach(async () => {
   await Promise.all(cores.splice(0).map(async (core) => (core.isClosed ? undefined : core.close())))
 })
 
-async function until(check: () => boolean, timeout = 8000): Promise<void> {
+async function until(check: () => boolean | Promise<boolean>, timeout = 8000): Promise<void> {
   const started = performance.now()
-  while (!check()) {
+  while (!(await check())) {
     if (performance.now() - started > timeout) throw new Error('timed out')
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
 }
 
 describe('core-ui.md UI-7.1: starting a cluster', () => {
-  it('the switch opens a form; the invitation and the first admin start the cluster, the switch is on, and the cluster is a favorite', { timeout: 120_000 }, async () => {
+  it('the switch opens a form; the invitation and the first admin start the cluster, the switch is on, and a click on it opens the cluster', { timeout: 120_000 }, async () => {
     const home = `minderal-app-test-${crypto.randomUUID()}`
     const first = await createDataset({ home })
     cores.push(first)
@@ -75,25 +75,24 @@ describe('core-ui.md UI-7.1: starting a cluster', () => {
     await userEvent.type(invitation, inject('orchestratorInvitation'))
     ;(document.querySelector('.cluster-form .start') as HTMLButtonElement).click()
     await until(() => document.querySelector('.cluster-form') === null, 90_000)
-    // the member, drawn afresh: the same dataset, in the cluster, the switch on and not to be turned off
+    // the member, drawn afresh: the same dataset, in the cluster, the switch on, not to be turned off
     expect(current.value).not.toBe(first)
     expect(current.value.datasetId).toBe(first.datasetId)
     expect(current.value.cluster.orchestrator?.id).not.toBe(current.value.cluster.self?.id)
     await until(() => toggle()?.getAttribute('aria-checked') === 'true', 15_000)
-    expect(toggle()!.disabled).toBe(true)
-    // the cluster, which its main node set up, among the favorites after Home (DS-28.13)
     const member = current.value
+    await until(async () => (await member.dataset.query({ '@extends': 'core:query-table', '@from': 'core:cluster' })).ids.length === 1, 30_000)
+    // a click on the switch, on, opens the cluster its own view with its options (DS-28.13), and it stays on
+    if (host.querySelector('.cluster-switch') === null) (host.querySelector('button[aria-label="Menu"]') as HTMLButtonElement).click()
+    await until(() => toggle() !== null)
+    toggle()!.click()
+    await until(() => host.textContent?.includes('+ Device') === true, 15_000)
+    expect(toggle()?.getAttribute('aria-checked') ?? 'true').toBe('true')
+    // the favorites hold Home only: the cloud is the way to the cluster
     const favorites = (await member.dataset.read(member.ui.appId))?.stored['core:widget-favorites'] as string
     const list = (await member.dataset.read(favorites))?.stored['core:list'] as string
-    const cluster = (await member.dataset.query({ '@extends': 'core:query-table', '@from': 'core:cluster' })).ids[0]
-    expect(cluster).toBeDefined()
-    const items = await Promise.all((await member.dataset.children(list, {})).items.map(async (entry) => (await member.dataset.read(entry.id))?.stored['@item']))
-    expect(items[1]).toBe(cluster)
-    // which the sidebar lists: Home, and the cluster
-    await until(() => host.querySelectorAll('[data-cell="favorites"] .icon-button[aria-label="Open in a new pane"]').length === 2, 15_000)
-    // its row: the cluster's icon and name, and nothing in the sidebar refused
-    const sidebar = host.querySelector('[data-cell="sidebar"], [data-fixed="sidebar"]')!
-    expect(sidebar.textContent).not.toMatch(/unknown_key|not_an_option|not_valid/)
-    expect(sidebar.querySelector('.left-out, .generic')).toBeNull()
+    expect((await member.dataset.children(list, {})).items).toHaveLength(1)
+    // nothing drawn refused
+    expect(host.textContent).not.toMatch(/unknown_key|not_an_option|not_valid/)
   })
 })

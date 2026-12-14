@@ -175,12 +175,12 @@ watch(
   { immediate: true },
 )
 /**
- * UI-4.11: a favorite opened from the sidebar that lies over the whole frame, its fixed child, closes it once the open has
+ * UI-4.11: a favorite, or the cluster (UI-7.1), opened from the sidebar that lies over the whole frame, its fixed child, closes it once the open has
  * run; the sidebar beside the main column stays open.
  */
 function openedFromSidebar(event: MouseEvent): void {
   const target = event.target instanceof Element ? event.target : null
-  if (target?.closest('[data-fixed="sidebar"] :is([data-cell="favorites"], [data-cell="presets"])') == null) return
+  if (target?.closest('[data-fixed="sidebar"] :is([data-cell="favorites"], [data-cell="presets"], [data-cell="cloud"] [aria-checked="true"])') == null) return
   void (async () => {
     await nextTick()
     while (runs.running.value) await new Promise((resolve) => setTimeout(resolve, 30))
@@ -196,6 +196,18 @@ function started(member: Core): void {
   clustered.value = true
   emit('clustered', member)
 }
+/**
+ * UI-7.1: off, the form that starts a cluster; on, the cluster's own view (DS-28.13), opened as a favorite is, once the
+ * main node has written its `core:cluster` neuron.
+ */
+async function openCluster(): Promise<void> {
+  if (!clustered.value) {
+    clusterForm.value = true
+    return
+  }
+  const [cluster] = (await props.core.dataset.query({ '@extends': 'core:query-table', '@from': 'core:cluster', '@limit': 1 })).ids
+  if (cluster !== undefined) await props.core.dataset.runStep(props.core.ui.appId, { '@extends': 'open()', neuron: cluster } as never)
+}
 /** The settings of this device that the app places in its sidebar (core-ui.md UI-2.2, UI-5.2, UI-7.1). */
 provide(settingsKey, {
   zoom: (direction) => zoom(direction === 'in' ? ZOOM : 1 / ZOOM),
@@ -203,9 +215,7 @@ provide(settingsKey, {
   mode: computed(() => theme.value?.mode ?? 'light'),
   switchTheme: () => void switchTheme(),
   clustered,
-  startCluster: () => {
-    if (!clustered.value) clusterForm.value = true
-  },
+  openCluster: () => void openCluster(),
 })
 /** The theme colors the whole view, its bar of controls and the window below it (UI-2.2, UI-2.3). */
 const themed = computed(() => (theme.value === undefined ? {} : themeStyle(theme.value)))

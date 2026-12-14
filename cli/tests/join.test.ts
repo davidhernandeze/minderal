@@ -91,20 +91,18 @@ describe('app.md APP-8.2, cli.md CLI-2.5: invitations an admin makes through the
   })
 })
 
-describe('dataset.md DS-28.13: the cluster among the favorites, as its main node sets it up', () => {
-  it('the cluster, after the home among the favorites, once, shown as its own view', { timeout: 120_000 }, async () => {
+describe('dataset.md DS-28.13: the cluster, as its main node sets it up', () => {
+  it('one cluster, shown as its own view, and no favorite of it: the favorites keep the home alone', { timeout: 120_000 }, async () => {
     const { ana } = await attached()
     const clusterOf = async () => (await ana.dataset.query({ '@extends': 'core:query-table', '@from': 'core:cluster' })).ids
     await expect.poll(async () => (await clusterOf()).length, { timeout: 30_000 }).toBe(1)
     const [cluster] = await clusterOf()
-    // the favorites: the home, then the cluster
-    const favorites = (await ana.dataset.read(ana.ui.appId))?.stored['core:widget-favorites'] as string
-    const kept = (await ana.dataset.read(favorites))?.stored['core:list'] as string
-    const items = async () => Promise.all((await ana.dataset.children(kept, {})).items.map(async (entry) => (await ana.dataset.read(entry.id))?.stored['@item']))
-    await expect.poll(async () => (await items()).length, { timeout: 30_000 }).toBe(2)
-    expect((await items())[1]).toBe(cluster)
     // its icon, from its definition (DS-27.13), and no widget of it: it is its own view
     expect(await ana.dataset.represent(cluster!, 'core:icon')).toMatchObject({ ok: true, value: { value: 'cluster' } })
+    // the cloud opens it (core-ui.md UI-7.1): the favorites hold the home only
+    const favorites = (await ana.dataset.read(ana.ui.appId))?.stored['core:widget-favorites'] as string
+    const kept = (await ana.dataset.read(favorites))?.stored['core:list'] as string
+    expect((await ana.dataset.children(kept, {})).items).toHaveLength(1)
   })
 })
 

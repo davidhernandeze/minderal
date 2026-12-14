@@ -6,7 +6,7 @@ import UiGlyph from './UiGlyph.vue'
 
 /**
  * The cloud and its switch (core-ui.md UI-7.1): on while the dataset is in a cluster, and then it cannot be turned off
- * yet; off, a click starts one, which the view that draws the app does. While on and its orchestrator cannot be reached,
+ * yet, a click opening the cluster's view; off, a click starts one. The view that draws the app does either. While on and its orchestrator cannot be reached,
  * as the channel tells, it says the cluster is offline. It writes no neuron itself.
  */
 defineProps<{ element: Element }>()
@@ -29,11 +29,11 @@ const offline = computed(() => {
     class="cluster-switch"
     role="switch"
     :aria-checked="settings?.clustered.value === true"
-    :disabled="settings === undefined || settings.clustered.value"
-    :title="offline ? 'In a cluster, offline: its orchestrator cannot be reached' : settings?.clustered.value ? 'In a cluster' : 'Start a cluster'"
+    :disabled="settings === undefined"
+    :title="offline ? 'In a cluster, offline: its orchestrator cannot be reached' : settings?.clustered.value ? 'Open the cluster' : 'Start a cluster'"
     :data-offline="offline"
     aria-label="Cluster"
-    @click.stop="settings?.startCluster()"
+    @click.stop="settings?.openCluster()"
   >
     <span class="icon-button" :class="{ on: settings?.clustered.value }"><UiGlyph name="cloud" /></span>
     <span class="track" :class="{ on: settings?.clustered.value, offline }"><span class="knob" /></span>

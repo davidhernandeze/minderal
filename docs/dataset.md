@@ -5796,8 +5796,8 @@ extend them.
   neurons around it, with `@presence`. Its cards are `core:ui-readonly` values (DS-23.68): `Orchestrator`,
   `Main node` and `Max nodes per user` read the cluster's fields, and `Nodes` and `Users` count the neurons of
   `core:node` and `core:user`. Its users are a `core:ui-grid-list` of the `core:user` neurons by `username`, each a
-  row of its icon, its username, `(You)` where it is this device's user (DS-27.11), small and muted, and its roles. The main node adds the cluster to the app's favorites once, as
-  `system`, after Home (DS-28.6), when it sets the cluster up (`cli.md` CLI-6.2).
+  row of its icon, its username, `(You)` where it is this device's user (DS-27.11), small and muted, and its roles. It is no favorite: the cloud in the sidebar opens it
+  (`core-ui.md` UI-7.1).
 
 - **DS-28.14** A widget shows the kinds it is as small chips below its name (DS-26.19, DS-23.74): its chain but
   `core:neuron`, `core:widget` and `core:widget-preset`, which every one is, nearest first, under `core:kinds`; a note

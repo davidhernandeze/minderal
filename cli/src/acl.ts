@@ -153,7 +153,6 @@ export class Acl {
       return made?.id ?? (orchestrator === undefined ? undefined : (await core.dataset.lookup('core:cluster', 'orchestrator', orchestrator))[0])
     })
     if (cluster !== undefined) await this.database.put({ _id: 'cluster', id: cluster })
-    if (cluster !== undefined) await this.asSystem(core, async () => clusterFavorite(core, cluster))
     const user = await this.createUser(core, admin.username, admin.password, ['admin'])
     return { user, username: admin.username, roles: ['admin'] }
   }
@@ -296,18 +295,5 @@ export class Acl {
       throw error
     }
   }
-}
-
-/**
- * dataset.md DS-28.13: the cluster among the app's favorites, after Home (DS-28.8), as its main node sets it up; its
- * own view shows it (DS-27.10). A dataset that has it there keeps it.
- */
-async function clusterFavorite(core: Core, cluster: string): Promise<void> {
-  const app = await core.dataset.read(core.ui.appId)
-  const favorites = app?.stored['core:widget-favorites']
-  const kept = typeof favorites === 'string' ? (await core.dataset.read(favorites))?.stored['core:list'] : undefined
-  if (typeof kept !== 'string') return
-  if ((await core.dataset.query({ '@extends': 'core:query-table', '@from': 'core:list-entry', '@where': { '@item': cluster }, '@limit': 1 })).ids.length > 0) return
-  await core.dataset.runStep(kept, { '@extends': '@add()', '@item': cluster })
 }
 

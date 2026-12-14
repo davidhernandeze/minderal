@@ -41,7 +41,8 @@ export interface Settings {
   readonly mode: Ref<'light' | 'dark'>
   switchTheme(): void
   readonly clustered: Ref<boolean>
-  startCluster(): void
+  /** UI-7.1: off, starts a cluster; on, opens it. */
+  openCluster(): void
 }
 
 export const settingsKey: InjectionKey<Settings> = Symbol('settings')

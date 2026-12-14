@@ -3,7 +3,7 @@ import { attachDataset, type Core } from '@minderal/core'
 /**
  * Starting a cluster from this browser (core-ui.md UI-7.1, cli.md §6): what the cloud's switch does when it is off. The
  * dataset this browser made is attached to an orchestrator with a dataset invitation and the first admin; the core
- * that comes back is a member of the new cluster, whose main node adds the cluster's widget to the favorites (DS-28.13).
+ * that comes back is a member of the new cluster, whose view the switch then opens (DS-28.13).
  */
 
 /** Whether a core's dataset is in a cluster: its orchestrator is another node than its own. */
