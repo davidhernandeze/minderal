@@ -185,8 +185,12 @@ describe('§21 core primitives', () => {
     expect(library.chain('core:primitive')).toEqual(['core:primitive', 'core:inline', 'core:neuron'])
   })
 
-  it('DS-21.5, DS-29.1: core:primitive has @use_default_on_null and @local, both false', () => {
-    expect(stored('core:primitive')['@fields']).toEqual({ '@use_default_on_null': { '@extends': 'core:boolean', '@default': false }, '@local': { '@extends': 'core:boolean', '@default': false } })
+  it('DS-21.5, DS-29.1: core:primitive has @use_default_on_null, @local and @device_wide, all false', () => {
+    expect(stored('core:primitive')['@fields']).toEqual({
+      '@use_default_on_null': { '@extends': 'core:boolean', '@default': false },
+      '@local': { '@extends': 'core:boolean', '@default': false },
+      '@device_wide': { '@extends': 'core:boolean', '@default': false },
+    })
   })
 
   it('DS-21.6: the parameters of core:string', () => {

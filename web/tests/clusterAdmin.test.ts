@@ -21,6 +21,12 @@ afterEach(async () => {
   await Promise.all(cores.splice(0).map(async (core) => (core.isClosed ? undefined : core.close())))
 })
 
+/** The users whose row says `(You)`, or undefined while none does. */
+function youOf(host: HTMLElement): string[] | undefined {
+  const rows = [...host.querySelectorAll('[data-key="you"]')].filter((one) => one.textContent === '(You)').map((one) => one.parentElement?.querySelector('[data-key="name"]')?.textContent ?? '')
+  return rows.length === 0 ? undefined : rows
+}
+
 async function until(check: () => boolean, timeout = 15_000): Promise<void> {
   const started = performance.now()
   while (!check()) {
@@ -130,13 +136,56 @@ describe('core-ui.md UI-7.2, UI-7.3: a node\'s status, and invitations', () => {
     // the cards, each read: the most nodes a user may own is the cluster's default
     await until(() => [...host.querySelectorAll('.readonly')].some((one) => one.textContent === '5'), 30_000)
     expect(host.textContent).toContain('Max nodes per user')
-    // its users, ana among them, an admin
+    // its users, ana among them, an admin, and the one this node is for (dataset.md DS-27.11)
     await until(() => host.textContent?.includes('ana') === true, 30_000)
     expect(host.textContent).toContain('admin')
-    // the invitations it offers
-    expect([...host.querySelectorAll('.invite .start')].map((one) => one.textContent?.trim()).sort()).toEqual(['+ Admin', '+ Dataset', '+ Node', '+ User'])
+    await until(() => youOf(host) !== undefined, 30_000)
+    expect(youOf(host)).toEqual(['ana'])
+    // the invitations it offers, to an admin
+    await until(() => host.querySelectorAll('.invite .start').length === 5)
+    expect([...host.querySelectorAll('.invite .start')].map((one) => one.textContent?.trim()).sort()).toEqual(['+ Admin', '+ Dataset', '+ Device', '+ Node', '+ User'])
     // nothing in it refused
     expect(host.querySelector('.generic')).toBeNull()
+  })
+
+  it('core-ui.md UI-7.3: a node whose user is no admin shows the cluster with a device link alone, which opens the dataset on another device as theirs', { timeout: 120_000 }, async () => {
+    const link = parseInvitation(inject('memberDeviceLink'))!
+    const core = await joinDataset(`${link.orchestrator}/clusters/${inject('joinCluster')}`, { home: `minderal-app-test-${crypto.randomUUID()}`, token: link.token })
+    cores.push(core)
+    let cluster: string | undefined
+    const deadline = Date.now() + 30_000
+    while (cluster === undefined && Date.now() < deadline) {
+      cluster = (await core.dataset.query({ '@extends': 'core:query-table', '@from': 'core:cluster' })).ids[0]
+      if (cluster === undefined) await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    expect(cluster).toBeDefined()
+    await core.ui.app({ width: 80, height: 40 })
+    const workspace = (await core.ui.panes()).workspace!
+    await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': cluster! })
+    const host = document.createElement('div')
+    host.style.width = '1400px'
+    document.body.append(host)
+    const app = createApp(AppView, { core })
+    app.mount(host)
+    mounted.push({ app, host })
+    // the view, bea among its users, once this node's user is known
+    await until(() => host.textContent?.includes('bea') === true && host.textContent?.includes('Max nodes per user') === true, 30_000)
+    // bea's row says it is hers, and ana's does not (dataset.md DS-27.11)
+    await until(() => youOf(host) !== undefined, 30_000)
+    expect(youOf(host)).toEqual(['bea'])
+    await until(() => host.querySelector('.invite .start') !== null, 30_000)
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect([...host.querySelectorAll('.invite .start')].map((one) => one.textContent?.trim())).toEqual(['+ Device'])
+    // a device link of bea's, made with her password, as a join link and its QR code
+    ;(host.querySelector('.invite .start') as HTMLButtonElement).click()
+    await until(() => host.querySelector('.invite-modal input[name=password]') !== null)
+    expect(host.querySelector('.invite-modal .title')?.textContent).toBe('+ Device')
+    await userEvent.type(host.querySelector('.invite-modal input[name=password]')!, 'bea-password-1{Enter}')
+    await until(() => host.querySelector('.invite-modal .link') !== null, 30_000)
+    const invitation = parseInvitation((host.querySelector('.invite-modal .link') as HTMLInputElement).value)!
+    expect(invitation.kind).toBe('link')
+    expect(await inspectInvitation(invitation)).toMatchObject({ kind: 'link', cluster: inject('joinCluster') })
+    expect(host.querySelector('.invite-modal svg.qr')).not.toBeNull()
   })
 
   it('core-ui.md UI-7.1: the cluster switch says the cluster is offline while its orchestrator cannot be reached, and stops once it can', { timeout: 120_000 }, async () => {

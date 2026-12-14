@@ -271,11 +271,11 @@ export class Reading {
     if (local.length === 0) return thing
     const values = new Map(thing.judged.values)
     const broken = [...thing.judged.broken]
-    // DS-29.14: the app's own are the device's, as one app has them; any other neuron's are its workspace's
-    const scope = thing.id === singletonId('core:app') ? undefined : this.workspace
+    // DS-29.14: the app's own and a device-wide one are the device's, as one app has them; any other its workspace's
+    const app = thing.id === singletonId('core:app')
     for (const field of local) {
       if (Object.hasOwn(thing.stored, field.name)) broken.push(refusal('not_allowed', 'DS-29.2', [field.name], { field: field.name, reason: 'a local value is never stored' }))
-      const kept = this.locals?.get(thing.id, field.name, scope)
+      const kept = this.locals?.get(thing.id, field.name, app || field.declaration['@device_wide'] === true ? undefined : this.workspace)
       if (kept === undefined) {
         // DS-29.9: a local default of exactly one ${field} reads that stored field of the same neuron
         const from = soleField(field.declaration['@default'])

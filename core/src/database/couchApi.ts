@@ -3,6 +3,7 @@ import { purgedIds } from '../dataset/purges.js'
 import { readCurrent, writeRevisions } from '../storage/revisions.js'
 import { noteOwnWrite } from '../dataset/superseded.js'
 import { CouchError } from './CouchError.js'
+import { watchChanges } from './sharedChanges.js'
 
 /**
  * The part of CouchDB's HTTP API that replication uses, over a PouchDB database, in any runtime. A
@@ -116,14 +117,19 @@ async function changes(context: CouchContext, query: Map<string, string>, body: 
   if (options.since === 'now') options.since = (await database.info()).update_seq
   const askedConflicts = options.conflicts === true
   if (options.include_docs === true) options.conflicts = true
-  let result = await database.changes(options)
-  if (query.get('feed') === 'longpoll' && result.results.length === 0) {
+  // a long poll listens before it reads, so a change between the two still wakes it
+  const waiting = query.get('feed') === 'longpoll' ? nextChange(database) : undefined
+  let result = await database.changes(options).catch((error: unknown) => {
+    waiting?.stop()
+    throw error
+  })
+  if (waiting !== undefined && result.results.length === 0) {
     const timeout = Math.min(positiveNumber(query.get('timeout')) ?? DEFAULT_LONGPOLL_TIMEOUT, MAX_LONGPOLL_TIMEOUT)
-    await waitForChange(database, options.since ?? 0, timeout, context.signal)
+    await waiting.wait(timeout, context.signal)
     // the requester left or the endpoint is closing, and with it maybe the database: answer nothing new
     if (context.signal?.aborted === true) return { status: 200, json: { results: [], last_seq: options.since ?? 0 } }
     result = await database.changes(options)
-  }
+  } else waiting?.stop()
   // with documents included, each is its neuron's current revision (CL-6.5), not PouchDB's winner
   if (options.include_docs === true) {
     for (const change of result.results) {
@@ -138,24 +144,29 @@ async function changes(context: CouchContext, query: Map<string, string>, body: 
   return { status: 200, json: result }
 }
 
-async function waitForChange(database: PouchDB.Database, since: number | string, timeout: number, signal: AbortSignal | undefined): Promise<void> {
-  if (signal?.aborted === true) return
-  await new Promise<void>((resolve) => {
-    let done = false
-    const feed = database.changes({ since, live: true })
-    const wake = (): void => {
-      if (done) return
-      done = true
-      clearTimeout(timer)
-      feed.cancel()
-      signal?.removeEventListener('abort', wake)
-      resolve()
-    }
-    const timer = setTimeout(wake, timeout)
-    feed.on('change', wake)
-    feed.on('error', wake)
-    signal?.addEventListener('abort', wake)
-  })
+/** The next change of a database, listened for from now through its one shared feed: waited for, or stopped. */
+function nextChange(database: PouchDB.Database): { wait(timeout: number, signal: AbortSignal | undefined): Promise<void>; stop(): void } {
+  let changed = false
+  let wake = (): void => {
+    changed = true
+  }
+  const stop = watchChanges(database, () => wake())
+  return {
+    stop,
+    async wait(timeout, signal) {
+      if (!changed && signal?.aborted !== true)
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(() => wake(), timeout)
+          wake = () => {
+            clearTimeout(timer)
+            signal?.removeEventListener('abort', wake)
+            resolve()
+          }
+          signal?.addEventListener('abort', wake)
+        })
+      stop()
+    },
+  }
 }
 
 async function bulkGet(database: PouchDB.Database, query: Map<string, string>, body: unknown): Promise<CouchResponse> {

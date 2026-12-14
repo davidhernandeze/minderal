@@ -3,7 +3,7 @@ import { createTracked } from '../support/datasets.js'
 
 /**
  * Watching what a UI read (core-ui.md UI-4.4): however many parts watch one dataset, its copy is followed by one live
- * feed, which tells each of them, and which closes once none watches.
+ * feed, which tells each of them, and which closes a moment after none watches.
  */
 async function warningsWhile(work: () => Promise<void>): Promise<string[]> {
   const warnings: string[] = []
@@ -54,4 +54,5 @@ describe('core-ui.md UI-4.4: watching a dataset', () => {
     stop()
     expect(again).toBe(true)
   })
+
 })

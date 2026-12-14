@@ -46,6 +46,11 @@ export default async function setup(project: TestProject): Promise<() => Promise
   project.provide('joinCluster', cluster)
   project.provide('adminDeviceLink', (await post(`${endpoint}/link`, session))['url'] as string)
   project.provide('adminDeviceLinkTwo', (await post(`${endpoint}/link`, session))['url'] as string)
+  // a user who is no admin, and a device link of theirs
+  const invite = new URL((await post(`${endpoint}/users/invite`, session, { roles: [] }))['url'] as string).searchParams.get('invite')!
+  await post(`${endpoint}/users`, invite, { username: 'bea', password: 'bea-password-1' })
+  const member = ((await post(`${second.url}/login`, undefined, { username: 'bea', password: 'bea-password-1' }))['sessions'] as { token: string }[])[0]!.token
+  project.provide('memberDeviceLink', (await post(`${endpoint}/link`, member))['url'] as string)
   return async () => {
     for (const one of [child, second.child]) {
       const exited = new Promise((resolve) => one.once('exit', resolve))

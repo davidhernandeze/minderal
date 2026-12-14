@@ -374,12 +374,12 @@ export const uiDefinitions: readonly StoredNeuron[] = [
     '@description': 'Neurons as a graph around a center.',
     '@fields': { '@center': nullable('core:data-neuron-id'), '@nodes_of': nullable('core:def-id'), '@presence': { '@extends': 'core:boolean', '@default': false }, '@graph': nullable('core:primitive') },
   },
-  // core-ui.md UI-7.3: an invitation an admin makes through the orchestrator's API, their password asked each time
+  // core-ui.md UI-7.3: an invitation made through the orchestrator's API, the password of this node's user asked each time
   {
     _id: 'core:ui-invite',
     '@extends': 'core:ui',
     '@description': 'Makes an invitation through the orchestrator, asking for the password of the user who owns this node.',
-    '@fields': { '@target': { '@extends': 'core:string', '@options': ['user', 'admin', 'dataset', 'node'], '@default': 'user' }, '@text': nullable('core:string', { '@max': 100 }) },
+    '@fields': { '@target': { '@extends': 'core:string', '@options': ['device', 'user', 'admin', 'dataset', 'node'], '@default': 'user' }, '@text': nullable('core:string', { '@max': 100 }) },
   },
   {
     _id: 'core:ui-input',

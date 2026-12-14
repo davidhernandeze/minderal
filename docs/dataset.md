@@ -4118,7 +4118,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-query-title` | `core:ui-title` | `@query`: `core:source`; `@text`, which the core sets | no | the title of what a table query gives: its definition and how many (DS-23.79) |
   | `core:ui-readonly` | `core:ui` | `@label`, `@field`: `core:string`?; `@neuron`: `core:data-neuron-id`?; `@count_of`: `core:def-id`?; `@value`, which the core sets | no | one value, read, never edited (DS-23.68) |
   | `core:ui-graph` | `core:ui` | `@center`: `core:data-neuron-id`?; `@nodes_of`: `core:def-id`?; `@presence`: `core:boolean`, `false`; `@graph`, which the core sets | no | neurons as a graph around a center (DS-23.69) |
-  | `core:ui-invite` | `core:ui` | `@target`: `user`, `admin`, `dataset` or `node`, `user`; `@text`: `core:string`? | no | an invitation made through the orchestrator's API with the password of this node's user (`core-ui.md` UI-7.3) |
+  | `core:ui-invite` | `core:ui` | `@target`: `device`, `user`, `admin`, `dataset` or `node`, `user`; `@text`: `core:string`? | no | an invitation made through the orchestrator's API with the password of this node's user (`core-ui.md` UI-7.3) |
   | `core:ui-input` | `core:ui` | `@placeholder`: `core:string`, nullable (DS-23.61); `@value`: `core:primitive`?; `@disabled`: `core:boolean`, `false` | no | the context for editing |
   | `core:ui-text-input` | `core:ui-input` | | no | a box to write in |
   | `core:ui-text-area` | `core:ui-input` | | no | text of many lines, in a box, filling where it stands (DS-23.60) |
@@ -5617,6 +5617,9 @@ say which of them may write its neurons. Logging in, passwords and tokens are `c
   - `core:define-ui-capability`: whether it is enabled, and the roles that may use it;
   - `core:define-ui-cluster`: the cluster (DS-28.13).
   Each value is a `core:ui-readonly` (DS-23.68), its label above it.
+- **DS-27.11** `core:user` has `@you`, a local, device-wide `core:boolean` (DS-29.1, DS-29.14), `false`: whether the user is the one who owns
+  this device's node (`cluster.md` CL-1.8). The core keeps it, as soon as it knows who that is and whenever that changes:
+  `true` on that user's neuron, and no longer on the one before. Nothing else writes it, and no other device sees it.
 
 ### Examples
 
@@ -5652,6 +5655,8 @@ A user, written by `system`. Her password is not here (`capabilities.md`).
   write everything else (DS-1.5).
 - **DS-27.7** A core that refuses locally keeps an honest device from making a write that would be refused later; the
   publisher's check is what holds against a device that is not honest.
+- **DS-27.11** Who "you" are differs on each device of a dataset, so it cannot be written to a neuron, which would
+  replicate it to all of them; a local value says it for this device alone, and a UI reads it as it reads any field.
 
 ### Deferred
 
@@ -5780,14 +5785,15 @@ extend them.
   `nodes_of`, a nullable `core:def-id`, and `presence`, a `core:boolean`, `false`, are those of its `core:ui-graph`
   (DS-23.69), which fills its content.
 - **DS-28.13** The cluster of the dataset shows as its `core:cluster` neuron's own view (DS-27.10), with no widget of
-  it: `core:define-ui-cluster`, its title `Cluster` and its icon `cluster`. Its options are four `core:ui-invite`s,
-  `+ User`, `+ Admin`, `+ Dataset` and `+ Node` (`core-ui.md` UI-7.3). Its content, below `md`, is its graph, 16 rem
+  it: `core:define-ui-cluster`, its title `Cluster` and its icon `cluster`. Its options are five `core:ui-invite`s:
+  `+ Device`, shown to any user who owns this node, and `+ User`, `+ Admin`, `+ Dataset` and `+ Node`, shown only where
+  that user is an admin (`core-ui.md` UI-7.3). Its content, below `md`, is its graph, 16 rem
   tall, then its cards and then its users, one under another; from `md`, its cards, its graph, twice as wide, and its
   users side by side. Its graph is a `core:ui-graph` (DS-23.69) with the cluster at its center and the `core:node`
   neurons around it, with `@presence`. Its cards are `core:ui-readonly` values (DS-23.68): `Orchestrator`,
   `Main node` and `Max nodes per user` read the cluster's fields, and `Nodes` and `Users` count the neurons of
   `core:node` and `core:user`. Its users are a `core:ui-grid-list` of the `core:user` neurons by `username`, each a
-  row of its icon, its username and its roles. The main node adds the cluster to the app's favorites once, as
+  row of its icon, its username, `(You)` where it is this device's user (DS-27.11), small and muted, and its roles. The main node adds the cluster to the app's favorites once, as
   `system`, after Home (DS-28.6), when it sets the cluster up (`cli.md` CLI-6.2).
 
 - **DS-28.14** A widget shows the kinds it is as small chips below its name (DS-26.19, DS-23.74): its chain but
@@ -5931,7 +5937,8 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
 ### Local fields
 
 - **DS-29.1** `core:primitive` declares `@local`, a `core:boolean`, `false` by default. A **local field** is an inline
-  field whose declaration sets it to `true`. A relation is never local.
+  field whose declaration sets it to `true`. A relation is never local. It also declares `@device_wide`, a
+  `core:boolean`, `false`, which makes a local field the device's in every workspace (DS-29.14).
 - **DS-29.2** The value of a local field is a **local value**: kept by the device, never in the neuron. It is never
   replicated, never part of a revision, never judged by the publisher, never indexed, and never seen by a query
   (§25). A core MUST refuse a local write of a neuron that holds a key of a local field, with `not_allowed`.
@@ -6049,6 +6056,8 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
     as a selector left open in one only.
   - **The app's own.** The app is a singleton, so its local values are the device's, under
     `{dataset}/{app id}/{field}` in any workspace, as its panes and the one in focus are.
+  - **Device-wide.** A local field whose declaration sets `@device_wide` is the device's too, under
+    `{dataset}/{neuron id}/{field}`, read and set the same in every workspace, as `@you` is (DS-27.11).
   - **Outside any workspace.** A reading or a run in no workspace reads and writes the values kept outside any.
   - **Runs.** An event made inside a workspace's panel carries it as `@workspace`, and its run reads and writes the
     local values of that workspace; a run MAY be given one too. Each part reads within the workspace it stands in,

@@ -338,6 +338,9 @@ export abstract class Core {
   private readonly secretValues: SecretValues | undefined
   private readonly localValues: LocalStore | undefined
   private stopPublishingWatch: (() => void) | undefined
+  /** Stops following who owns this node, and the user marked as this device's for it (dataset.md DS-27.11). */
+  private stopMarkingYou: (() => void) | undefined
+  private markedYou: string | undefined
   protected readonly trustNodes: ((node: NodeAnnouncement) => boolean) | undefined
 
   // ---- capabilities asked by functions (capabilities.md §1, §2)
@@ -681,6 +684,7 @@ export abstract class Core {
       await this.livePush?.stop()
       this.stopPublisher?.()
       this.stopPublishingWatch?.()
+      this.stopMarkingYou?.()
       this.stopSuperseded?.()
       await this.publisher?.idle()
       await this.supersededWatcher?.idle()
@@ -717,6 +721,8 @@ export abstract class Core {
       this.stopSuperseded = this.supersededWatcher.follow()
     }
     await this.followOwnChanges()
+    this.stopMarkingYou = this.clusterState.subscribe(() => this.markYou())
+    this.markYou()
     this.inBackground(this.writePendingTemplate())
     if (this.writesClusterDocument()) {
       await this.announce()
@@ -1173,6 +1179,24 @@ export abstract class Core {
     })
     feed.on('error', () => undefined)
     this.clusterFeed = feed
+  }
+
+  /**
+   * DS-27.11: the user who owns this node is this device's: their `core:user` neuron holds `@you` as a local value, and
+   * the user who owned it before, if any, no longer does.
+   */
+  private markYou(): void {
+    const owner = this.clusterState.self?.owner ?? undefined
+    const locals = this.localValues
+    if (locals === undefined || owner === this.markedYou) return
+    const before = this.markedYou
+    this.markedYou = owner
+    this.inBackground(
+      (async () => {
+        if (before !== undefined) await locals.set(before, '@you', null)
+        if (owner !== undefined) await locals.set(owner, '@you', true)
+      })(),
+    )
   }
 
   private async reloadClusterDocument(): Promise<void> {

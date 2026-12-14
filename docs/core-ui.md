@@ -270,11 +270,14 @@ The first case of `grid-cases.json`, the titled list, in a browser.
   tells over the channel (`cluster.md` CL-3.1, §11), and shows it again whenever that changes. None of it is written to
   the dataset. A node the cluster no longer has is shown as gone.
 - **UI-7.3** Where an element is a `core:ui-invite`, a core UI shows a text button (`dataset.md` DS-23.71) that makes an invitation of its `@target`:
-  a user, an admin, a dataset, or a trusted node. A click opens a modal over the whole panel of the workspace it stands in, as
+  a device, a user, an admin, a dataset, or a trusted node. A device is shown to any user who owns this node
+  (`cluster.md` CL-1.8), and makes a device link of theirs (`cli.md` CLI-5.3), so they open the same dataset on another
+  device as a node of their own. Every other target is shown only while that user has the role `admin`. Where it may
+  not be shown, or the node has no owner yet, it shows nothing, and shows again once that changes. A click opens a modal over the whole panel of the workspace it stands in, as
   `core:ui-modal` is drawn (`dataset.md` DS-23.63), which asks for the password of the user who owns this node, by their
   username, each time; the core logs in with it (`cli.md` CLI-4.3), makes the invitation through the orchestrator's API,
   and keeps no session. A wrong password, or a refusal, shows in it and makes nothing. What it gives is shown there once,
-  as this app's join link (`app.md` APP-7.1), to copy, and, for a user or an admin invitation, as a QR code of that
+  as this app's join link (`app.md` APP-7.1), to copy, and, for a device, a user or an admin invitation, as a QR code of that
   link, dark on white in every theme, to scan on the new device; it is never written to the dataset, where it would replicate;
   for a trusted node, which only `minderal node` joins with (`cli.md` CLI-5.4), it is the command that starts that node,
   `minderal node '<url>?cluster=<id>&token=<invitation>'` (CLI-7.1), in single quotes for a shell, to copy and run where the node
@@ -287,7 +290,9 @@ The first case of `grid-cases.json`, the titled list, in a browser.
 - **UI-7.2** Presence changes every few seconds: written to the dataset, it would replicate to every copy and stay in
   its history long after it was true. The orchestrator already tells it to every node.
 - **UI-7.3** Managing a cluster is the orchestrator's: a password asked at each action keeps it so, with no session left
-  on a device that anyone may pick up.
+  on a device that anyone may pick up. The orchestrator makes every invitation but a device link for an admin alone, so
+  a button nobody else can use is not shown to them; a device link any user makes for themselves, to reach their
+  dataset from each of their devices.
 
 ## §8 Markdown editor
 

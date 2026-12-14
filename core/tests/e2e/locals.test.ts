@@ -147,6 +147,19 @@ describe('dataset.md DS-29.14: workspaces', () => {
     expect([await count(one!), await count(two!)]).toEqual([2, 2])
   })
 
+  it('a device-wide local field is the device\'s: set within one workspace, read the same in every other', async () => {
+    const core = await createTracked()
+    await core.ui.app(size)
+    await core.dataset.runStep(core.ui.appId, { '@extends': 'add_pane()' })
+    const [one, two] = (await core.ui.panes()).panes.map((pane) => pane.workspace!)
+    const kind = await core.dataset.create('core:widget', { '@name': 'Pinned', '@fields': { pinned: { '@extends': 'core:boolean', '@local': true, '@device_wide': true, '@default': false } } }, { as: 'definition' })
+    const thing = await core.dataset.create(kind.id, {})
+    const pinned = async (workspace: string | undefined) =>
+      (await core.dataset.runStep(thing.id, { '@extends': '@return()', '@value': '${pinned}' }, new Map(), workspace === undefined ? {} : { workspace })).result
+    await core.dataset.runStep(thing.id, { '@extends': '@set_local()', '@neuron': thing.id, '@values': { pinned: true } }, new Map(), { workspace: one! })
+    expect([await pinned(one), await pinned(two), await pinned(undefined)]).toEqual([true, true, true])
+  })
+
   it('closing a tab forgets its workspace and every local value kept within it', async () => {
     const core = await createTracked()
     await core.ui.app(size)

@@ -1026,8 +1026,8 @@ export class Runner {
         this.skipLocal(label, 'DS-29.8', { id, field: name, reason: 'no local field' })
         continue
       }
-      // within the workspace the run was started in, but for the app's own (DS-29.14)
-      const scope = id === singletonId('core:app') ? undefined : this.options.workspace
+      // within the workspace the run was started in, but for the app's own and a device-wide one (DS-29.14)
+      const scope = id === singletonId('core:app') || field.declaration['@device_wide'] === true ? undefined : this.options.workspace
       if (value === null) {
         await locals.set(id, name, null, scope)
         continue

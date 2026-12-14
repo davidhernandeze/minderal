@@ -33,8 +33,9 @@ const section = (label: string, order: number, list: JsonObject): JsonObject => 
   '@gap': 0.5,
   '@children': { label: { 'core:ui-text': { '@text': label, '@font_size': 0.75, '@color': '@neutral' } }, list: { '@order': 1, ...list } },
 })
-/** DS-27.10: the invitations an admin makes, each asking for the password of this node's user (core-ui.md UI-7.3). */
+/** DS-27.10: a device link any user makes, then the invitations an admin makes, each asking for the password of this node's user (core-ui.md UI-7.3). */
 const INVITES: Json[] = [
+  { '@extends': 'core:ui-invite', '@target': 'device', '@text': '+ Device' },
   { '@extends': 'core:ui-invite', '@target': 'user', '@text': '+ User' },
   { '@extends': 'core:ui-invite', '@target': 'admin', '@text': '+ Admin' },
   { '@extends': 'core:ui-invite', '@target': 'dataset', '@text': '+ Dataset' },
@@ -42,7 +43,9 @@ const INVITES: Json[] = [
 ]
 const users = (): JsonObject =>
   rows({ '@extends': 'core:query-table', '@from': 'core:user', '@order_by': ['username'] }, 'user', '${user.username}', {
-    roles: { '@extends': 'core:ui-text', '@order': 2, '@text': '${user.roles}', '@font_size': 0.75, '@color': '@neutral' },
+    // the user of this device's node, marked after their username (DS-27.11)
+    you: { '@extends': 'core:ui-text', '@order': 2, '@text': '(You)', '@font_size': 0.75, '@color': '@neutral', '@hidden': '${user.@you.core:not()}' },
+    roles: { '@extends': 'core:ui-text', '@order': 3, '@text': '${user.roles}', '@font_size': 0.75, '@color': '@neutral' },
   })
 const graph = (): JsonObject => ({ 'core:ui-graph': { '@center': '${core:neuron-id()}', '@nodes_of': 'core:node', '@presence': true } })
 const clusterCards = (): JsonObject =>
@@ -73,7 +76,8 @@ export const identityDefinitions: readonly StoredNeuron[] = [
     '@description': 'Someone who writes the dataset: a person or an AI agent.',
     '@written_by_roles': [],
     '@indexed_by': ['username'],
-    '@fields': { '@icon': icon('person'), username: 'core:member-name', roles: names({ '@default': [] }) },
+    // DS-27.11: @you, whether the user is the one who owns this device's node, kept by the core as a local value
+    '@fields': { '@icon': icon('person'), username: 'core:member-name', roles: names({ '@default': [] }), '@you': { '@extends': 'core:boolean', '@local': true, '@device_wide': true, '@default': false } },
     '@to': { 'core:string': 'username', 'core:ui': { '@extends': 'core:define-ui-user' } },
   },
   {

@@ -4,6 +4,9 @@ export interface Closable {
   close(): Promise<void>
 }
 
+/** How many listeners a database takes before Node.js warns of a leak: its live feeds, and the replications against it. */
+const MAX_FEEDS = 100
+
 interface PoolEntry<Database> {
   readonly database: Database
   references: number
@@ -26,6 +29,9 @@ export class DatabasePool<Database extends Closable = PouchDB.Database> {
     let entry = this.entries.get(key)
     if (entry === undefined) {
       entry = { database: this.open(location), references: 0 }
+      // a copy that serves keeps a few live feeds of its own and one for each replication against it, past PouchDB's
+      // default of ten listeners: the bound stays, only higher
+      ;(entry.database as Partial<{ setMaxListeners(count: number): unknown }>).setMaxListeners?.(MAX_FEEDS)
       this.entries.set(key, entry)
     }
     entry.references += 1

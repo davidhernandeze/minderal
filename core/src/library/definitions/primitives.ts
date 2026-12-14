@@ -12,8 +12,12 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   {
     _id: 'core:primitive',
     '@extends': 'core:inline',
-    // DS-29.1: a local field keeps its value on each device, never in the neuron
-    '@fields': { '@use_default_on_null': { '@extends': 'core:boolean', '@default': false }, '@local': { '@extends': 'core:boolean', '@default': false } },
+    // DS-29.1: a local field keeps its value on each device, never in the neuron; DS-29.14: one in every workspace, if device-wide
+    '@fields': {
+      '@use_default_on_null': { '@extends': 'core:boolean', '@default': false },
+      '@local': { '@extends': 'core:boolean', '@default': false },
+      '@device_wide': { '@extends': 'core:boolean', '@default': false },
+    },
   },
   { _id: 'core:null', '@extends': 'core:primitive' },
 

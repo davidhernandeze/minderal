@@ -11,5 +11,6 @@ declare module 'vitest' {
     joinCluster: string
     adminDeviceLink: string
     adminDeviceLinkTwo: string
+    memberDeviceLink: string
   }
 }

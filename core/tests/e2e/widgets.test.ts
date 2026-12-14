@@ -877,6 +877,7 @@ describe('dataset.md DS-23.68, DS-23.69, DS-28.11, DS-28.12, DS-28.13: values to
     const wide = await shown(core, { width: 80, height: 46 })
     // at the end of the title's line, a flex of them in their order (DS-26.19, DS-23.72)
     expect(all(wide).filter((one) => one.ui === 'core:ui-invite').map((one) => [one.attributes['@target'], one.attributes['@text']])).toEqual([
+      ['device', '+ Device'],
       ['user', '+ User'],
       ['admin', '+ Admin'],
       ['dataset', '+ Dataset'],
@@ -970,13 +971,13 @@ describe('dataset.md DS-23.70, DS-26.12: mobile first, what folds', () => {
     // the options: a flex of text buttons, 10 rem each at most, at its end, wrapping, in their order
     const wide = await at(44)
     expect(wide.options.attributes).toMatchObject({ '@item_max_width': 10, '@gap': 0.5, '@align': 'end', '@wrap': true })
-    expect(wide.options.children.map((one) => one.attributes['@text'])).toEqual(['+ User', '+ Admin', '+ Dataset', '+ Node'])
-    // each as wide as its text reads (+ User 5, + Admin 6, + Dataset 7, + Node 5) and the gaps: on the title line, the title taking what they leave
-    expect(wide.top.layout?.x_tracks).toEqual(['fill', 24.5])
+    expect(wide.options.children.map((one) => one.attributes['@text'])).toEqual(['+ Device', '+ User', '+ Admin', '+ Dataset', '+ Node'])
+    // each as wide as its text reads (+ Device 6, + User 5, + Admin 6, + Dataset 7, + Node 5) and the gaps: on the title line, the title taking what they leave
+    expect(wide.top.layout?.x_tracks).toEqual(['fill', 31])
     // narrower, as a phone with twice the text: under the title, where the flex wraps them
     const phone = await at(9)
     expect(phone.top.layout?.x_tracks).toEqual(1)
-    expect(phone.options.children).toHaveLength(4)
+    expect(phone.options.children).toHaveLength(5)
   })
 })
 
