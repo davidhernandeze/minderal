@@ -178,13 +178,14 @@ describe('dataset.md DS-26.19, DS-26.20: core:define-ui-widget', () => {
     const title = top(wide).children.find((one) => one.key === 'title')!
     expect(title.children.map((one) => one.key)).toEqual(['name', 'kinds'])
     expect(title.children[0]!.children.find((one) => one.key === 'name')?.children[0]?.attributes['@font_size']).toBe(1.75)
-    // its title takes what its actions leave: an icon 2.5 rem, a gap between
-    expect(top(wide).layout?.x_tracks).toEqual(['fill', 5.5])
-    // whether it is a favorite (DS-23.76), and its own action; no Consolidate, a folder never is (DS-28.15); no Add
-    // field: a list offers none (DS-28.7)
+    // its title takes what its actions leave: three icons 2.5 rem each, a gap between
+    expect(top(wide).layout?.x_tracks).toEqual(['fill', 8.5])
+    // whether it is a favorite (DS-23.76), its own action, and Delete last (DS-28.19); no Consolidate, a folder never
+    // is (DS-28.15); no Add field: a list offers none (DS-28.7)
     expect(all(top(wide)).filter((one) => ['core:ui-favorite', 'core:ui-button', 'core:ui-icon-button', 'core:ui-text-button'].includes(one.ui ?? '')).map((one) => [one.attributes['@text'], one.attributes['@icon'], one.attributes['@label'] ?? null])).toEqual([
       ['', 'favorite', 'Remove from favorites'],
       ['+', 'widget', 'New widget'],
+      ['', 'trash', 'Delete'],
     ])
     // 9 rem: the title, 10 at least, and its actions do not fit on one line: the actions under it
     const narrow = await at(core, 9)
@@ -1115,5 +1116,101 @@ describe('dataset.md DS-28.17: what another app shares', () => {
     expect(empty).not.toBe(opened)
     expect((await core.dataset.read(empty))?.stored).toMatchObject({ '@extends': 'core:widget-note' })
     expect((await core.dataset.read(empty))?.stored.text ?? null).toBeNull()
+  })
+})
+
+describe('dataset.md DS-28.19: deleting a widget', () => {
+  /** The ids a kind's table lists (DS-26.23). */
+  const tableOf = async (core: Core, kind: string) => (await core.dataset.query({ '@extends': 'core:query-of-kind', '@from': kind })).ids
+  const run = async (core: Core, event: unknown) => {
+    const report = await core.ui.run(event as never)
+    if (!report.ok) throw new Error(JSON.stringify(report))
+  }
+  const asking = (view: Element) => all(view).some((one) => one.ui === 'core:ui-text' && String(one.attributes['@text']).includes('leaves its folders'))
+
+  it('Delete, its last option, asks first; confirmed, the widget alone goes, out of its folder, the favorites and its table, and the workspace goes back where it was', async () => {
+    const core = await createTracked()
+    const data = core.dataset
+    const router = await workspaceOf(core)
+    const home = await homeOf(core)
+    await go(core, home)
+    const note = await addWidget(core, home, 'core:widget-note')
+    await data.update(note, (await data.read(note))!.rev, { '@name': 'Milk' })
+    // a favorite too, and something that relates to it
+    const favorites = (await data.read((await data.read(core.ui.appId))!.stored['core:widget-favorites'] as string))!.stored['core:list'] as string
+    expect((await data.runStep(favorites, { '@extends': '@add()', '@item': note })).ok).toBe(true)
+    const kind = await data.create('core:widget', { '@name': 'Reminder', '@fields': { about: 'core:widget-note' } }, { as: 'definition' })
+    const reminder = await data.create(kind.id, { about: note })
+    expect(await tableOf(core, 'core:widget-note')).toContain(note)
+    await go(core, note)
+
+    // its options end with Delete, a trash icon, and its confirmation is closed
+    let view = await shown(core)
+    const options = all(view).find((one) => one.ui === 'core:ui-flex' && one.children.some((child) => child.ui === 'core:ui-favorite'))!
+    expect(options.children.at(-1)).toMatchObject({ ui: 'core:ui-icon-button', attributes: { '@icon': 'trash', '@label': 'Delete' } })
+    expect(asking(view)).toBe(false)
+    // it asks first, saying what goes and what stays; Cancel keeps it
+    await run(core, iconButtonOf(view, 'trash').attributes['@click'])
+    view = await shown(core)
+    expect(asking(view)).toBe(true)
+    expect(all(view).find((one) => one.ui === 'core:ui-text' && String(one.attributes['@text']).includes('leaves'))?.attributes['@text']).toBe('Milk leaves its folders and the favorites. What it relates to, and what it holds, stay.')
+    await run(core, buttonOf(view, 'Cancel').attributes['@click'])
+    expect(asking(await shown(core))).toBe(false)
+    expect((await data.read(note))?.deleted).not.toBe(true)
+
+    // confirmed, it goes
+    await run(core, iconButtonOf(await shown(core), 'trash').attributes['@click'])
+    view = await shown(core)
+    const confirm = all(view).find((one) => one.ui === 'core:ui-danger-button' && one.attributes['@text'] === 'Delete')!
+    await run(core, confirm.attributes['@click'])
+    expect(await tableOf(core, 'core:widget-note')).not.toContain(note)
+    expect((await data.items((await data.read(home))!.stored['core:list'] as string)).items.map((one) => one.id)).not.toContain(note)
+    expect((await data.items(favorites)).items.map((one) => one.id)).not.toContain(note)
+    // what relates to it stays, the relation dangling
+    expect((await data.read(reminder.id))?.deleted).not.toBe(true)
+    expect(await tableOf(core, kind.id)).toEqual([reminder.id])
+    // the workspace is back on the folder it was opened from, its breadcrumb cut there
+    const space = (await data.read(router))!
+    expect(space.values['core:data-neuron-id']?.value).toBe(home)
+    expect((space.values['core:breadcrumb']?.value as { id?: string }[]).map((one) => one.id)).toEqual([home])
+  })
+
+  it('opened from its kind\'s table, deleting it goes back to the table', async () => {
+    const core = await createTracked()
+    const data = core.dataset
+    const router = await workspaceOf(core)
+    const note = await data.create('core:widget-note', { '@name': 'Loose' })
+    expect((await data.runStep(router, { '@extends': '@navigate()', '@router': router, '@query': { '@extends': 'core:query-of-kind', '@from': 'core:widget-note' }, '@root': true })).ok).toBe(true)
+    await go(core, note.id)
+    await run(core, iconButtonOf(await shown(core), 'trash').attributes['@click'])
+    await run(core, all(await shown(core)).find((one) => one.ui === 'core:ui-danger-button')!.attributes['@click'])
+    const space = (await data.read(router))!
+    expect([space.values['core:data-neuron-id']?.value, (space.values['@query']?.value as { '@from'?: string } | null)?.['@from']]).toEqual([null, 'core:widget-note'])
+    expect(await tableOf(core, 'core:widget-note')).not.toContain(note.id)
+  })
+
+  it('a folder deleted leaves what it holds, of no folder now, on its kind\'s table; with nothing before it, the start page', async () => {
+    const core = await createTracked()
+    const data = core.dataset
+    const router = await workspaceOf(core)
+    const home = await homeOf(core)
+    await go(core, home)
+    const note = await addWidget(core, home, 'core:widget-note')
+    await go(core, home)
+    expect((await data.read(router))!.values['core:breadcrumb']?.value).toHaveLength(1)
+    await run(core, iconButtonOf(await shown(core), 'trash').attributes['@click'])
+    await run(core, all(await shown(core)).find((one) => one.ui === 'core:ui-danger-button')!.attributes['@click'])
+    expect(await tableOf(core, 'core:widget-folder')).not.toContain(home)
+    expect((await data.read(note))?.deleted).not.toBe(true)
+    expect(await tableOf(core, 'core:widget-note')).toContain(note)
+    const space = (await data.read(router))!
+    expect([space.values['core:data-neuron-id']?.value, space.values['@query']?.value, space.values['core:breadcrumb']?.value]).toEqual([null, null, []])
+  })
+
+  it('the favorites, which the app keeps, offer no Delete', async () => {
+    const core = await createTracked()
+    await workspaceOf(core)
+    await go(core, (await core.dataset.read(core.ui.appId))!.stored['core:widget-favorites'] as string)
+    expect(all(await shown(core)).some((one) => one.ui === 'core:ui-icon-button' && one.attributes['@icon'] === 'trash')).toBe(false)
   })
 })

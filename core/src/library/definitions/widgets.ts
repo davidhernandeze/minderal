@@ -39,8 +39,14 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
       '@markdown_line_numbers': { '@extends': 'core:boolean', '@local': true, '@default': false },
       '@markdown_size': { '@extends': 'core:number', '@min': 0.75, '@max': 2, '@local': true, '@default': 1 },
       '@markdown_folds': { '@extends': 'core:inline-list', '@items_extend': 'core:string', '@max_items': 256, '@local': true, '@default': [] },
+      // DS-28.19: Delete opens its confirmation on this device, over its workspace
+      '@delete_hidden': { '@extends': 'core:boolean', '@local': true, '@default': true },
     },
     '@functions': {
+      // DS-28.19: deleting asks first; confirmed, the widget alone goes, and the workspace goes back to where it was before
+      open_delete: [{ '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@delete_hidden': false } }],
+      close_delete: [{ '@extends': '@set_local()', '@neuron': '${@}', '@values': { '@delete_hidden': true } }],
+      delete_widget: [{ '@extends': 'close_delete()' }, { '@extends': '@delete()' }, { '@extends': '@navigate()', '@back': true, '@optional': true }],
       // DS-28.10: its icon, as the icon selector gives it; then the selector closes
       set_icon: {
         '@fields': { icon: 'core:icon' },
@@ -393,5 +399,7 @@ export const widgetDefinitions: readonly StoredNeuron[] = [
     '@name': 'Favorites',
     '@description': 'The neurons kept at hand, in the sidebar.',
     '@fields': { '@icon': { '@default': 'star' }, 'core:list': { '@nullable': true } },
+    // DS-28.19: the app keeps it, so it offers no Delete
+    '@to': { 'core:ui': { '@extends': 'core:define-ui-widget', '@deletable': false } },
   },
 ]

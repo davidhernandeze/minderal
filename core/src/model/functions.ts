@@ -910,6 +910,29 @@ export class Runner {
           // what the router hides as it shows something else (DS-29.7)
           const hides = (await reading.neuron(router))?.judged.values.get('@navigate_hides')?.value
           const reset: Record<string, Json> = Object.fromEntries((Array.isArray(hides) ? hides : []).filter((one): one is string => typeof one === 'string').map((one) => [one, true]))
+          // DS-29.7: back to the crumb before the one it shows, the last still there, cutting the breadcrumb there; with
+          // none, the start page
+          const back = await param('@back')
+          if (back?.kind === 'value' && back.value === true) {
+            const shown = await reading.neuron(router)
+            // as the router keeps it: one whose page is no longer there reads with none (DS-23.32)
+            const crumbs = shown === undefined ? [] : this.keptCrumbs(shown, true)
+            let raw: Record<string, Json> = { ...reset, 'core:data-neuron-id': null, '@query': null, 'core:ui-id': 'core:ui', 'core:breadcrumb': [] }
+            for (let at = crumbs.length - 2; at >= 0; at -= 1) {
+              const crumb = crumbs[at]!
+              const kept = crumbs.slice(0, at + 1)
+              if (typeof crumb.query === 'string') {
+                raw = { ...raw, '@query': JSON.parse(crumb.query) as Json, 'core:breadcrumb': kept }
+                break
+              }
+              if (typeof crumb.id === 'string' && (await reading.neuron(crumb.id)) !== undefined) {
+                raw = { ...raw, 'core:data-neuron-id': crumb.id, 'core:breadcrumb': kept }
+                break
+              }
+            }
+            if (shown === undefined || !shown.judged.fields.has('core:breadcrumb')) delete raw['core:breadcrumb']
+            return this.setLocal(reading, router, { raw, frame: { on: target, names: new Map(), fn: callerFn, literal: true } }, label)
+          }
           // or a query, its values bound where the step stands, so the router reads it the same later (DS-29.7)
           const asked = entries.get('@query')
           if (asked !== undefined && asked.raw !== null && asked.raw !== undefined) {
@@ -1067,9 +1090,9 @@ export class Runner {
     return way.slice(-64)
   }
 
-  /** DS-29.10: the crumbs a router keeps, each of a neuron or of a query. */
-  private keptCrumbs(router: NeuronThing): JsonObject[] {
-    const kept = router.judged.values.get('core:breadcrumb')?.value
+  /** DS-29.10: the crumbs a router keeps, each of a neuron or of a query; as stored, even where its page is gone. */
+  private keptCrumbs(router: NeuronThing, stored = false): JsonObject[] {
+    const kept = stored ? (router.stored['core:breadcrumb'] as Json | undefined) : router.judged.values.get('core:breadcrumb')?.value
     return Array.isArray(kept) ? kept.filter((one): one is JsonObject => isObject(one) && (typeof one.id === 'string' || typeof one.query === 'string')) : []
   }
 

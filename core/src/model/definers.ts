@@ -336,6 +336,42 @@ const consolidation = {
 }
 
 /**
+ * DS-28.19: Delete, a widget's last option, and the confirmation it opens over the widget's workspace: what goes, and
+ * what stays; Cancel, and Delete, which deletes the widget alone and goes back to where the workspace was before.
+ */
+const deletion = {
+  action: { '@extends': 'core:ui-icon-button', '@icon': 'trash', '@text': '', '@label': 'Delete', '@click': { '@extends': 'open_delete()' } } as JsonObject,
+  cell: {
+    '@x': 0,
+    '@y': 0,
+    '@x_size': 0,
+    '@y_size': 0,
+    '@hidden': '${@delete_hidden}',
+    'core:ui-modal': {
+      '@title': 'Delete',
+      '@close': { '@extends': 'close_delete()' },
+      body: {
+        '@extends': 'core:ui-grid',
+        '@x_slots': 1,
+        '@y_slots': 0,
+        '@gap': 1,
+        '@children': {
+          text: { 'core:ui-text': { '@text': '${core:string()} leaves its folders and the favorites. What it relates to, and what it holds, stay.' } },
+          actions: {
+            '@order': 1,
+            'core:ui-flex': {
+              '@align': 'end',
+              cancel: { '@extends': 'core:ui-button', '@text': 'Cancel', '@click': { '@extends': 'close_delete()' } },
+              delete: { '@extends': 'core:ui-danger-button', '@order': 1, '@text': 'Delete', '@click': { '@extends': 'delete_widget()' } },
+            },
+          },
+        },
+      },
+    },
+  } as JsonObject,
+}
+
+/**
  * DS-28.10: the icon selector of every widget, over its workspace while `@icon_selector_hidden` is false on this
  * device; a click on the widget's icon opens it, choosing one runs `set_icon`, and its close button closes it.
  */
@@ -432,7 +468,9 @@ const widgetCode: Code = (_set, all) => {
   const favorite: Json = { '@extends': 'core:ui-favorite', '@neuron': '${core:neuron-id()}' }
   // Consolidate, hidden while Add field is, and on a widget that is not `@consolidable` (DS-28.15)
   const consolidate: Json = { '@extends': 'core:ui-grid-row', ...(hidden === false ? {} : { '@hidden': hidden }), consolidate: { ...consolidation.action, '@hidden': '${@consolidable.core:not()}' } }
-  const actions = [favorite, ...array(all.get('@actions')), ...(consolidates ? [consolidate] : [])]
+  // DS-28.19: Delete last, unless it is turned off
+  const deletes = all.get('@deletable') !== false
+  const actions = [favorite, ...array(all.get('@actions')), ...(consolidates ? [consolidate] : []), ...(deletes ? [deletion.action] : [])]
   // the form of its editable fields, by default (DS-26.21); a content of its own, with the fields a person added to the
   // widget below it (DS-28.7)
   const given = all.get('@content') ?? null
@@ -455,7 +493,7 @@ const widgetCode: Code = (_set, all) => {
     aside: all.get('@aside') ?? null,
     scroll: all.get('@scroll_y') !== false,
     // the consolidation editor under the field editor, which Add field opens over it
-    fixed: { icons: iconSelector.cell, ...(consolidates ? { consolidation: consolidation.cell(adds) } : {}), ...(adds ? { fields: addField.cell } : {}) },
+    fixed: { icons: iconSelector.cell, ...(consolidates ? { consolidation: consolidation.cell(adds) } : {}), ...(adds ? { fields: addField.cell } : {}), ...(deletes ? { deletion: deletion.cell } : {}) },
     chips: true,
   })
 }

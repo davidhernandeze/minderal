@@ -162,7 +162,7 @@ export const EMOJI_ICONS: readonly (readonly [string, string])[] = [
   ['chart', 'office'],
 ]
 
-export const ICONS = ['check', 'times', 'plus', 'minus', 'menu', ...EMOJI_ICONS.map(([name]) => name), 'zoom-in', 'zoom-out', 'sun', 'moon', 'tab', 'pane', 'cloud', 'favorite', 'edit'] as const
+export const ICONS = ['check', 'times', 'plus', 'minus', 'menu', ...EMOJI_ICONS.map(([name]) => name), 'zoom-in', 'zoom-out', 'sun', 'moon', 'tab', 'pane', 'cloud', 'favorite', 'edit', 'trash'] as const
 
 const nullable = (type: string, settings: JsonObject = {}): JsonObject => ({ '@extends': type, '@nullable': true, ...settings })
 /** Every `@text` is multiline, up to 100,000 characters, and has no default: an element's text is required (DS-23.26). */
@@ -714,10 +714,12 @@ export const definerDefinitions: readonly StoredNeuron[] = [
       '@add_field_hidden': { '@extends': 'core:boolean', '@default': false },
       // DS-28.15: whether it offers Consolidate, as a ready-made widget does, hidden while Add field is
       '@consolidate': { '@extends': 'core:boolean', '@default': false },
+      // DS-28.19: whether it offers Delete, which a widget that is never deleted, as the favorites, turns off
+      '@deletable': { '@extends': 'core:boolean', '@default': true },
       // DS-26.19: the title input of its name in place of the plain one, such as one open to write in
       '@title': nullable('core:element'),
     },
-    '@to': { 'core:ui': { '@reads': ['@actions', '@content', '@aside', '@scroll_y', '@add_field', '@add_field_hidden', '@consolidate', '@title'] } },
+    '@to': { 'core:ui': { '@reads': ['@actions', '@content', '@aside', '@scroll_y', '@add_field', '@add_field_hidden', '@consolidate', '@deletable', '@title'] } },
   },
   {
     // DS-26.21: the editable fields of a widget, each as the element that fits its type; a field given in inputs as

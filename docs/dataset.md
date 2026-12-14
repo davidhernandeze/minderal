@@ -3777,7 +3777,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
     `heart`, `thumbs-up`, `smile`, `sad` and `fire`, of `reactions`; and `briefcase`, `calendar`, `pencil`, `paperclip`
     and `chart`, of `office`. A core UI draws them as emojis: minimalist colored pictures of an object or a concept, in their own
     colors, the same in every theme.
-  - **UI icons:** `zoom-in`, `zoom-out`, `sun`, `moon`, `tab`, `pane`, `cloud`, `edit` and `favorite`, a solid star, pictures of what a person does to
+  - **UI icons:** `zoom-in`, `zoom-out`, `sun`, `moon`, `tab`, `pane`, `cloud`, `edit`, `trash` and `favorite`, a solid star, pictures of what a person does to
     the UI. A core UI draws them solid, in tones of one color, so they merge with the UI: the theme's `@icon` (DS-7.9),
     `@icon_hover` while the pointer is over the button that holds one, and `@icon_on` while that button is on
     (DS-23.66). Being under the pointer is UI state a core UI shows, never an event that runs a step or a value that
@@ -5401,7 +5401,8 @@ here is about UI alone.
     `@scroll_y`, a `core:boolean`, `true` by default, since a list grows and a note may be long; and `@add_field`, a
     `core:boolean`, `true` by default, whether it offers Add field below its content and the field editor over it
     (DS-28.7); `@add_field_hidden`, a `core:boolean`, `false` by default, whether Add field is hidden for now;
-    `@consolidate`, a `core:boolean`, `false` by default, whether it offers Consolidate (DS-28.15); and
+    `@consolidate`, a `core:boolean`, `false` by default, whether it offers Consolidate (DS-28.15); `@deletable`, a
+    `core:boolean`, `true` by default, whether it offers Delete (DS-28.19); and
     `@title`, a nullable `core:element`,
     the title input of its name in place of the plain one, such as one `@open` to write in. A content of its own
     has the fields a person added below it, as a form of those only, each taking only the height it needs, one after
@@ -5412,7 +5413,8 @@ here is about UI alone.
     than any field so it stands apart from them,
     with the theme's standard padding on both axes (DS-23.54), and its actions, its options, a `core:ui-flex` (DS-23.72)
     of `@item_max_width` 10 aligned at its `end`, each its own width, its text cut past 10 rem: first a
-    `core:ui-favorite` of it (DS-23.76), then `@actions`, then Consolidate when it offers it (DS-28.15). The line is
+    `core:ui-favorite` of it (DS-23.76), then `@actions`, then Consolidate when it offers it (DS-28.15), then Delete
+    when it offers it (DS-28.19). The line is
     3.5 rem at least and folds (DS-23.70): the title, 10 rem at least, its name cut past what it gets, and the options
     at its end while the title and the options, 2.5 rem for one that is an icon alone and for any other 0.55 rem a
     character and 1.5 more, rounded up, 10 at most, with
@@ -5746,7 +5748,8 @@ extend them.
 - **DS-28.8** `core:widget-favorites` extends `core:widget`, never a kind a person makes, so it is no ready-made
   widget: the neurons a person keeps at hand, any of them, named `Favorites`, its `@icon` `star`.
   It declares `core:list`, nullable, as a folder does (DS-28.5). Its list is stored, so every copy holds the same
-  favorites, each a reference to a neuron of the dataset (DS-22.3). The app's sidebar shows them (DS-23.31).
+  favorites, each a reference to a neuron of the dataset (DS-22.3). The app's sidebar shows them (DS-23.31). The app
+  keeps it, so its view offers no Delete (DS-28.19).
 - **DS-28.9** `core:widget-preset` extends `core:widget`, named `Empty widget`: a **ready-made** widget. It is the
   empty one, and each kind a person makes from it extends it: `core:widget-note` and `core:widget-folder`, and the
   dataset's own. It declares `@shaped`, a `core:boolean`, `true` by default; only a new widget a folder adds is
@@ -5865,6 +5868,25 @@ extend them.
   { "_id": "data:…", "@extends": "core:widget-note", "@shaped": true, "@draft": true }   →  Consolidate as Recipe
   { "_id": "def:…recipe", "@extends": "core:widget-note", "@name": "Recipe" }   and the draft deleted
   ```
+- **DS-28.19** A widget is **deleted** from its view: **Delete**, its last option, an icon button with the `trash`
+  icon, labelled "Delete" (DS-26.19), unless its view sets `@deletable` to `false`, as the favorites' does (DS-28.8).
+  `core:widget` declares `@delete_hidden`, a local `core:boolean`, `true`, and the functions:
+  - `open_delete`, which Delete runs: `@delete_hidden` to `false`, opening its confirmation over its workspace, a
+    `core:ui-modal` titled "Delete" (DS-23.63): its name, then "leaves its folders and the favorites. What it
+    relates to, and what it holds, stay.", and Cancel and a `core:ui-danger-button` Delete;
+  - `close_delete`, which Cancel and the close button run: `@delete_hidden` to `true`;
+  - `delete_widget`, which Delete in it runs: `close_delete`, then `@delete()` on the widget, then `@navigate()` with
+    `@back` (DS-29.7), optional, so the workspace goes back to where it was before it, or to the start page.
+
+  It deletes the widget alone (DS-20.17): it leaves every folder and the favorites, as its entries go with it (DS-22.8),
+  and its kind's table no longer lists it (DS-20.18, DS-26.23). What it relates to, what relates to it, and what it
+  holds stay: a relation to it dangles (DS-12.10), and what a folder or a checklist held is of no folder, which its
+  kind's table lists (DS-22.10). Another workspace that shows it shows the start page (DS-23.32).
+
+  ```json
+  { "@extends": "delete_widget()" }
+  data:…milk  →  { "@deleted_at": "2026-12-14T10:00:00.000Z" },  its entry in Home deleted too,  local:…w1 back on Home
+  ```
 
 ### The recommended template
 
@@ -5923,6 +5945,9 @@ A shortened `core:ui` of `core:widget-folder`: the definer of every widget, give
   the favorites, or left aside for widgets of no folder.
 - **DS-28.18** A preset is a definition, but people think of one by what its widgets hold: making it through a
   widget-shaped draft gives the consolidation editor's fields, parents and required ones with nothing to learn.
+- **DS-28.19** A deleted widget is kept and could be restored, but nothing shows it yet: asking first keeps a slip from
+  losing it. Deleting only what was chosen keeps what a person organized elsewhere; going back to where they came from
+  leaves them where they were working.
 
 ### Deferred
 
@@ -5968,7 +5993,10 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
   `@query`, a nullable `core:source`, a table query to show in place of a neuron (DS-26.23), its `@from`, its inputs
   and the values of its `@where` bound where the step stands (DS-25.7), so the router reads it the same later, a list
   query refused; `@ui`, a `core:ui-id`, `core:ui` by default; `@trace`, a `core:boolean`, `false` by default; and
-  `@root`, a `core:boolean`, `false` by default, which makes what it shows the root of the breadcrumb (DS-29.10).
+  `@root`, a `core:boolean`, `false` by default, which makes what it shows the root of the breadcrumb (DS-29.10); and
+  `@back`, a `core:boolean`, `false` by default, which goes back to the crumb before the one it shows, the nearest
+  still there, a neuron or a query, cutting the breadcrumb there, or to the start page with none, reading the
+  breadcrumb as the router keeps it, even when what it shows is no longer there (DS-28.19).
   Given a query, the router shows it and no neuron; given a neuron or none, no query. It sets each field the router
   names in `@navigate_hides` to `true`, hiding what stood over what it showed (DS-23.32), and the router's breadcrumb
   too (DS-29.10), traced with `@trace` (DS-29.11).
