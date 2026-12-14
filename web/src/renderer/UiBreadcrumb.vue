@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import type { Element, Json } from '@minderal/core'
+import type { Element, Json, JsonObject } from '@minderal/core'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRenderer } from './context'
 import Emoji from './Emoji.vue'
+
+const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value)
 
 /**
  * Where a router has been (dataset.md DS-29.10): its default first, then each neuron this device went through, the
@@ -23,10 +25,10 @@ const crumbs = computed(() => {
   const value = props.element.attributes['@crumbs']
   return Array.isArray(value)
     ? value.flatMap((one) => {
-        if (one === null || typeof one !== 'object' || Array.isArray(one)) return []
+        if (!isObject(one)) return []
         const name = typeof one.name === 'string' ? one.name : ''
         // a query's crumb goes back to the query (dataset.md DS-29.10)
-        if (one.query !== null && typeof one.query === 'object' && !Array.isArray(one.query)) return [{ id: `query:${JSON.stringify(one.query)}`, name, icon: undefined, query: one.query as Json }]
+        if (isObject(one.query)) return [{ id: `query:${JSON.stringify(one.query)}`, name, icon: undefined as string | undefined, query: one.query as Json | undefined }]
         return typeof one.id === 'string' ? [{ id: one.id, name: name === '' ? one.id : name, icon: typeof one.icon === 'string' ? one.icon : undefined, query: undefined }] : []
       })
     : []

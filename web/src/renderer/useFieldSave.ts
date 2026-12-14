@@ -1,7 +1,9 @@
-import { NeuronRefusedError, type Element, type Refusal, type RunReport } from '@minderal/core'
+import { NeuronRefusedError, type Element, type JsonObject, type Refusal, type RunReport } from '@minderal/core'
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { useRenderer } from './context'
 import { describeRun } from './runs'
+
+const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value)
 
 /**
  * The saves of each neuron, one after another, whichever input makes them: two inputs of one widget that save at once
@@ -58,7 +60,7 @@ export function useFieldSave(element: Ref<Element>): {
   /** The event that saves it, when it has no field to edit. */
   const saver = computed(() => {
     const event = element.value.attributes['@save']
-    return element.value.edits === undefined && event !== null && typeof event === 'object' && !Array.isArray(event) && Object.hasOwn(event, '@run') ? event : undefined
+    return element.value.edits === undefined && isObject(event) && Object.hasOwn(event, '@run') ? event : undefined
   })
   const editable = computed(() => (element.value.edits !== undefined || saver.value !== undefined) && element.value.attributes['@disabled'] !== true)
   const refused = ref<string>()
@@ -85,7 +87,7 @@ export function useFieldSave(element: Ref<Element>): {
     held.value = false
     const event = saver.value
     const on = event?.['@on']
-    const edits = element.value.edits ?? (event !== undefined && on !== null && typeof on === 'object' && !Array.isArray(on) && typeof on['id'] === 'string' ? { neuron: on['id'], field: '', run: event } : undefined)
+    const edits = element.value.edits ?? (event !== undefined && isObject(on) && typeof on['id'] === 'string' ? { neuron: on['id'], field: '', run: event } : undefined)
     if (!editable.value || edits === undefined) return
     saves.value += 1
     const next = value === '' ? null : value
