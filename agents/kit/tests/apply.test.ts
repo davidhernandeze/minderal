@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { applyBundle } from '../src/bundle/apply.js'
-import { homeListOf } from '../src/bundle/run.js'
 import { recipe } from '../src/cookbook.js'
 import { preview } from '../src/preview.js'
 import { closeAll, fresh, named } from './support.js'
@@ -39,7 +38,7 @@ describe('bundle_apply', () => {
   it('undoes a step the core refuses when written without a check', async () => {
     const core = await fresh()
     const ids = new Set((await core.dataset.readAll()).map((neuron) => neuron.id))
-    const report = await applyBundle(core, [{ ref: '$a', create: 'core:widget-note', values: { text: 'kept?' }, in: '$home' }, { create: 'core:widget-note', values: { txt: 'typo' } }], { check: false })
+    const report = await applyBundle(core, [{ ref: '$a', create: 'core:widget-note', values: { text: 'kept?' } }, { create: 'core:widget-note', values: { txt: 'typo' } }], { check: false })
     expect(report.applied).toBe(false)
     expect(report.failure?.refusals.map((refusal) => refusal.at)).toEqual([[1, 'values', 'txt']])
     expect(new Set((await core.dataset.readAll()).map((neuron) => neuron.id))).toEqual(ids)
@@ -53,7 +52,7 @@ describe('agents.md Phase A exit', () => {
       { ref: '$person', create: 'core:widget', as: 'definition', values: { '@name': 'Person', '@fields': { name: 'core:string', mentor: { '@extends': '$person', '@nullable': true } }, '@to': { 'core:string': 'name' }, '@indexed_by': ['name'] } },
       ...others.map((name) => ({ ref: `$${name}`, create: 'core:widget', as: 'definition', values: { '@name': name, '@fields': { title: 'core:string', owner: { '@extends': '$person', '@nullable': true } }, '@to': { 'core:string': 'title' } } })),
       { ref: '$all', create: 'core:list', values: { '@items_extend': 'core:widget' } },
-      { ref: '$shelf', create: 'core:widget-list', values: { '@name': 'Everything', 'core:list': '$all' }, in: '$home' },
+      { ref: '$shelf', create: 'core:widget-folder', values: { '@name': 'Everything', 'core:list': '$all' } },
       { ref: '$ana', create: '$person', values: { name: 'Ana' }, in: '$all' },
       { ref: '$bo', create: '$person', values: { name: 'Bo', mentor: '$ana' }, in: '$all' },
       ...others.map((name) => ({ ref: `$${name}_one`, create: `$${name}`, values: { title: `A ${name}`, owner: '$ana' }, in: '$all' })),
@@ -72,8 +71,7 @@ describe('agents.md Phase A exit', () => {
     byHand.set('$person', person.id)
     for (const name of others) byHand.set(`$${name}`, (await d.create('core:widget', { '@name': name, '@fields': { title: 'core:string', owner: { '@extends': person.id, '@nullable': true } }, '@to': { 'core:string': 'title' } }, { as: 'definition' })).id)
     const all = await d.create('core:list', { '@items_extend': 'core:widget' })
-    const shelf = await d.create('core:widget-list', { '@name': 'Everything', 'core:list': all.id })
-    await d.add((await homeListOf(handmade))!, shelf.id)
+    const shelf = await d.create('core:widget-folder', { '@name': 'Everything', 'core:list': all.id })
     byHand.set('$all', all.id).set('$shelf', shelf.id)
     const ana = await d.create(person.id, { name: 'Ana' })
     await d.add(all.id, ana.id)

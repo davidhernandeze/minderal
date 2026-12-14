@@ -299,7 +299,7 @@ export class Acl {
 }
 
 /**
- * dataset.md DS-28.13: the cluster among the app's favorites, after the home (DS-28.8), as its main node sets it up; its
+ * dataset.md DS-28.13: the cluster among the app's favorites, after Home (DS-28.8), as its main node sets it up; its
  * own view shows it (DS-27.10). A dataset that has it there keeps it.
  */
 async function clusterFavorite(core: Core, cluster: string): Promise<void> {

@@ -2,6 +2,7 @@ import { createDataset, type Core } from '@minderal/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, type App } from 'vue'
 import AppView from '../src/renderer/AppView.vue'
+import { opened } from './opened'
 
 /** Editing in the browser: inputs save as a person goes (dataset.md DS-23.19, DS-23.61, core-ui.md UI-4.4). */
 
@@ -39,8 +40,7 @@ async function setup(): Promise<{ core: Core; host: HTMLElement; ana: string }> 
     definition,
   )
   const ana = await core.dataset.create(person.id, { '@name': 'Ana', first_name: 'Ana' })
-  const app = await core.dataset.readSingleton('core:app')
-  await core.dataset.update(app.id, app.rev, { 'core:neuron': ana.id })
+  await opened(core, ana.id)
   const host = document.createElement('div')
   host.style.width = '900px'
   host.style.height = '700px'

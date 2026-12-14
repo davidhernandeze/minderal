@@ -17,7 +17,8 @@ export interface Lint {
 /**
  * Lints of what a run wrote, read from the core it wrote to:
  * - `no_text`: a definition with fields of its own whose neurons show no text of theirs (DS-16.11);
- * - `unreachable`: a new widget nothing leads to from the app neuron (DS-1.9): allowed, but no one will see it;
+ * - `unreachable`: a new widget nothing leads to from the app neuron, or from a widget of a ready-made kind, which its
+ *   table lists (DS-1.9, DS-28.16): allowed, but no one will see it;
  * - `not_indexed`: a query compares or orders by a path its `@from` does not index (DS-25.11);
  * - `empty_definition`: a definition with no fields, functions or `@to` of its own.
  */
@@ -26,7 +27,8 @@ export async function lintWritten(core: Core, written: readonly Written[]): Prom
   const created = written.filter((one) => one.kind === 'create')
   const all = await core.dataset.readAll()
   const byId = new Map(all.map((neuron) => [neuron.id, neuron]))
-  const reachable = reachableFrom(APP_ID, all)
+  // what people see: what the app leads to, and the widgets of a ready-made kind, which its table lists (DS-28.16)
+  const reachable = reachableFrom([APP_ID, ...all.filter((neuron) => !neuron.deleted && neuron.role === 'data' && neuron.chain.includes('core:widget-preset')).map((neuron) => neuron.id)], all)
 
   for (const one of created) {
     const neuron = byId.get(one.id)
@@ -47,7 +49,7 @@ export async function lintWritten(core: Core, written: readonly Written[]): Prom
         lints.push({ code: 'empty_definition', id: neuron.id, ref, rule: 'DS-8.2', message: 'It declares no fields, functions or @to of its own: its neurons are the same as those of what it extends.' })
       }
     } else if (neuron.chain.includes('core:widget') && !reachable.has(neuron.id) && neuron.extends !== 'core:list-entry') {
-      lints.push({ code: 'unreachable', id: neuron.id, ref, rule: 'DS-1.9', message: 'Nothing leads to it from the app neuron, so no one sees it: add it to a list ("in": "$home", or a widget list), or relate it from a neuron the app shows.' })
+      lints.push({ code: 'unreachable', id: neuron.id, ref, rule: 'DS-1.9', message: 'Nothing leads to it from the app neuron or from a table of a ready-made kind, so no one sees it: make its kind a preset (extend core:widget-preset), add it to a folder\'s list, or relate it from a neuron one of those shows.' })
     }
     for (const query of queriesIn(neuron.stored as JsonObject)) {
       const missing = await unindexedPaths(core, query)
@@ -63,16 +65,16 @@ function isTextual(text: string): boolean {
   return type.startsWith('core:') && library.chain(type).includes('core:string')
 }
 
-/** Every neuron the app neuron leads to: through relations, list entries and children. */
-export function reachableFrom(start: string, all: readonly NeuronInstance[]): Set<string> {
+/** Every neuron the starts lead to, them included: through relations, list entries and children. */
+export function reachableFrom(starts: string | readonly string[], all: readonly NeuronInstance[]): Set<string> {
   const byId = new Map(all.filter((neuron) => !neuron.deleted).map((neuron) => [neuron.id, neuron]))
   const children = new Map<string, string[]>()
   for (const neuron of byId.values()) {
     const parent = neuron.stored['@parent']
     if (typeof parent === 'string') children.set(parent, [...(children.get(parent) ?? []), neuron.id])
   }
-  const seen = new Set<string>([start])
-  const queue = [start]
+  const seen = new Set<string>(typeof starts === 'string' ? [starts] : starts)
+  const queue = [...seen]
   while (queue.length > 0) {
     const id = queue.shift()!
     const neuron = byId.get(id)

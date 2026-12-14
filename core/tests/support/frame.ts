@@ -15,9 +15,11 @@ export async function workspaceOf(core: Core): Promise<string> {
   return (await core.ui.panes()).workspace as string
 }
 
-/** The app's home, where every workspace starts (DS-23.31). */
+/** The folder named Home the recommended template writes, a place to start, the first of the app's favorites (DS-28.6). */
 export async function homeOf(core: Core): Promise<string> {
-  return (await core.dataset.read(core.ui.appId))?.stored['core:neuron'] as string
+  const favorites = (await core.dataset.read(core.ui.appId))?.stored['core:widget-favorites'] as string
+  const kept = (await core.dataset.read(favorites))?.stored['core:list'] as string
+  return (await core.dataset.items(kept, { limit: 1 })).items[0]!.id
 }
 
 /** What each workspace the app shows shows now, as the core UI asks for it, below its 4 rem of tabs and breadcrumb. */

@@ -40,7 +40,7 @@ describe('client mode: a core without a copy of the dataset', () => {
     const first = await rawDocuments(core).put({ _id: 'b', n: 2 })
     await rawDocuments(core).put({ _id: 'a', n: 1 })
     // and what the template wrote (DS-28.6)
-    const template = await templateIds(async (id) => rawDocuments(core).get(id))
+    const template = templateIds(await rawDocuments(core).list())
     expect((await rawDocuments(core).list()).map((document) => document._id).sort()).toEqual(['a', 'b', ...template].sort())
 
     await rawDocuments(core).put({ _id: 'b', _rev: first.rev, n: 3 })

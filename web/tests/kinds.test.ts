@@ -51,7 +51,7 @@ describe('dataset.md DS-26.23: a kind as a table', () => {
     await until(() => rows().length === 2)
     expect(rows().map((row) => row.textContent?.trim())).toEqual(['Eggs', 'Milk'])
     const crumbs = (): string[] => [...host.querySelectorAll('.breadcrumb .crumb')].map((crumb) => crumb.textContent?.trim() ?? '')
-    // the table the root of the breadcrumb, no home before it
+    // the table the root of the breadcrumb
     expect(crumbs()).toEqual(['Note Table'])
     rows()[1]!.click()
     await until(() => crumbs().join() === 'Note Table,Milk')

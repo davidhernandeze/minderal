@@ -98,7 +98,7 @@ export class Ui {
   /**
    * The panes of the app on this device, in order, each with its tabs and the workspace it shows, and the pane in focus
    * (DS-23.31, DS-29.15, DS-29.16). Panes, tabs or workspaces this device no longer keeps are dropped. A pane with no
-   * tab left gets one on a new workspace, which shows the app's home, and with no pane left the app gets one, so there
+   * tab left gets one on a new workspace, which shows its start page, and with no pane left the app gets one, so there
    * is always one of each. A shown workspace that is no tab's is the pane's first tab's; a focus that is no pane's is
    * the first pane. Each pane shows its tab bar, `@tab_bar`, while there is more than one.
    */

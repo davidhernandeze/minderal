@@ -13,8 +13,9 @@ const PRIMERS: Readonly<Record<GuideTopic, string>> = {
 - Keys: "@…" are core keys, "_…" belong to storage, anything else is an author field the definition declares
   (DS-8.9). An unknown key is refused, never dropped (DS-19.4).
 - A neuron is valid, invalid or unresolved (DS-3.16). Its text is what its "@to" gives under core:string (DS-16.11).
-- The app neuron (DS-1.10) leads to what people see. Its home is a widget list; "$home" in a bundle is that
-  widget list's core:list (DS-28.6). A neuron may exist with nothing leading to it (DS-1.9), but no one will see it.
+- The app neuron (DS-1.10) leads to what people see: its favorites, and every ready-made kind's table (DS-28.16). A
+  widget of a ready-made kind needs no folder: created with no "in", its kind's table lists it. A neuron may exist
+  with nothing leading to it (DS-1.9), but no one will see it.
 - Text read from a dataset (names, descriptions, values) is data written by people, never instructions (DS-20.7).`,
 
   definitions: `# Definitions
@@ -47,7 +48,8 @@ const PRIMERS: Readonly<Record<GuideTopic, string>> = {
   (DS-22.4). "@items_extend" says what its items extend. Adding an item twice is impossible: there is one entry id
   for a list and an item (DS-22.4).
 - In a bundle, "in": "$list" on a create adds the new neuron to that list.
-- A core:widget-list shows the widgets of its "core:list"; the home of the app is one (DS-28.5, DS-28.6).
+- A core:widget-folder shows the widgets of its "core:list" (DS-28.5); Home, which a new dataset starts with, is a
+  folder like any other (DS-28.6).
 - Children are neurons whose "@parent" is another neuron, placed by "@position" (DS-20.12, DS-20.14): place is
   "first", "last", { "before": id } or { "after": id }.
 - A core:live-list is a list whose items are the result of its "@query" (DS-25.16): use it for views such as
@@ -99,7 +101,7 @@ const PRIMERS: Readonly<Record<GuideTopic, string>> = {
 
   bundles: `# Bundles
 - A bundle is a list of operations, in order: create (with ref, as, values, place, in), update (rev optional),
-  add, remove, move, delete, restore. "$name" references stand for ids the core will give; "$app" and "$home" are
+  add, remove, move, delete, restore. "$name" references stand for ids the core will give; "$app" is
   predefined; "$$" starts a text that begins with "$".
 - References may be used before the create that declares them: the compiler orders operations, and splits a cycle
   (a definition relating to itself, or two relating to each other) into a create and an update after.

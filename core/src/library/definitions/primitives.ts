@@ -133,6 +133,8 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   // breadcrumb, at most 64 of them
   { _id: 'core:crumb', '@extends': 'core:inline-dictionary', '@values_extend': 'core:string', '@max_items': 3 },
   { _id: 'core:breadcrumb', '@extends': 'core:inline-list', '@items_extend': 'core:crumb', '@max_items': 64 },
+  // DS-29.10: whether a breadcrumb says no more than the title below it: nothing, or one neuron alone, not a root
+  { _id: 'core:breadcrumb-quiet', '@extends': 'core:boolean' },
 
   // Declarations and member paths (DS-20.10, DS-20.11, DS-21.4, DS-24.4)
   { _id: 'core:field-declaration', '@extends': 'core:primitive' },

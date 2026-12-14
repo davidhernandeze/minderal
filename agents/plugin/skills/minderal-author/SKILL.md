@@ -37,7 +37,7 @@ Needs a connection (see **minderal-connect**).
       "@to": { "core:string": "name" },
       "@indexed_by": ["name"] } },
   { "ref": "$people", "create": "core:list", "values": { "@items_extend": "core:widget" } },
-  { "create": "core:widget-list", "values": { "@name": "Members", "@icon": "list", "core:list": "$people" }, "in": "$home" },
+  { "create": "core:widget-folder", "values": { "@name": "Members", "core:list": "$people" } },
   { "create": "$member", "values": { "name": "Ana" }, "in": "$people" }
 ]
 ```
@@ -46,14 +46,16 @@ Needs a connection (see **minderal-connect**).
   optional: the current one is read), `add` (`item` to a list), `remove`, `move`, `delete`, `restore`.
 - `$name` refers to a neuron the bundle creates, anywhere in values, in any order: the compiler orders the
   operations and splits cycles (a definition relating to itself, two definitions relating to each other).
-- `$home` is the home widget list's list, `$app` the app neuron. `$$` escapes a literal `$`. Real ids work too.
+- `$app` is the app neuron. `$$` escapes a literal `$`. Real ids work too.
+- A create with no `in` belongs to no list: a widget of a ready-made kind is then listed by its kind's table, in the
+  sidebar's presets.
 
 ## Design rules that matter
 
 - **Every definition gets a text**: `"@to": { "core:string": "<field>" }` (lint `no_text` otherwise).
 - **Index what you query or sort by**: `@indexed_by` (lint `not_indexed` otherwise).
-- **Widgets must be reachable from the app**: put them in `$home` or in a list a reachable widget shows (lint
-  `unreachable`).
+- **Widgets must be reachable from the app**: of a ready-made kind, whose table lists them, or in a list a reachable
+  widget shows (lint `unreachable`).
 - Fields: `core:string`, `core:integer`, `core:decimal`, `core:count`, `core:boolean`, `core:date`, `core:url`,
   `core:email`, relations by
   definition id (or `$ref`), with `@nullable`, `@default`, `@max`, `@options`. `@icon` belongs on widgets, never on
@@ -88,7 +90,7 @@ Books lent to members, after the members bundle above:
       "@indexed_by": ["title"],
       "@functions": { "finish": { "@extends": "@set()", "@values": { "finished": true } } } } },
   { "ref": "$club", "create": "core:list", "values": { "@items_extend": "core:widget" } },
-  { "create": "core:widget-list", "values": { "@name": "Reading club", "@icon": "list", "core:list": "$club" }, "in": "$home" },
+  { "create": "core:widget-folder", "values": { "@name": "Reading club", "core:list": "$club" } },
   { "ref": "$ana", "create": "$member", "values": { "name": "Ana" }, "in": "$club" },
   { "create": "$book", "values": { "title": "Dune", "lent_to": "$ana" }, "in": "$club" }
 ]

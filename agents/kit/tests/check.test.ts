@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { applyBundle } from '../src/bundle/apply.js'
 import { checkBundle } from '../src/bundle/check.js'
-import { homeListOf } from '../src/bundle/run.js'
 import { closeAll, fresh } from './support.js'
 
 afterEach(closeAll)
@@ -12,7 +11,7 @@ describe('bundle_check', () => {
     core.actAs('system')
     const ana = await core.dataset.create('core:user', { username: 'ana', roles: ['admin'] })
     core.actAs(ana.id)
-    const report = await checkBundle(core, [{ create: 'core:widget-note', values: { text: 'hello' }, in: '$home' }])
+    const report = await checkBundle(core, [{ create: 'core:widget-note', values: { text: 'hello' } }])
     expect(report.failures).toEqual([])
     expect(report.ok).toBe(true)
     // an author without the role is refused in the copy as in the dataset
@@ -66,13 +65,16 @@ describe('bundle_check', () => {
     expect(report.ok).toBe(true)
   })
 
-  it('writes $$ text with one $ less, and $home is the list of the home widget list', async () => {
+  it('writes $$ text with one $ less; a create with no list is of none, which its kind’s table lists', async () => {
     const core = await fresh()
-    const applied = await applyBundle(core, [{ ref: '$note', create: 'core:widget-note', values: { text: '$$5 a month' }, in: '$home' }])
+    const applied = await applyBundle(core, [{ ref: '$note', create: 'core:widget-note', values: { text: '$$5 a month' } }])
     expect(applied.applied).toBe(true)
     expect((await core.dataset.read(applied.ids['$note']!))!.stored['text']).toBe('$5 a month')
-    const home = (await homeListOf(core))!
-    expect((await core.dataset.items(home)).items.map((item) => item.id)).toContain(applied.ids['$note'])
+    expect(await core.dataset.listsOf(applied.ids['$note']!)).toEqual([])
+    expect((await core.dataset.query({ '@extends': 'core:query-of-kind', '@from': 'core:widget-note' })).ids).toContain(applied.ids['$note'])
+    // nothing to warn of: its kind's table shows it
+    const checked = await checkBundle(core, [{ create: 'core:widget-note', values: { text: 'loose' } }])
+    expect(checked.lints.map((lint) => lint.code)).not.toContain('unreachable')
   })
 
   it('stops at compile errors before reading the dataset', async () => {

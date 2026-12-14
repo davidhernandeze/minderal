@@ -31,7 +31,7 @@ describe('references', () => {
       { ref: '$book', create: 'core:widget', as: 'definition', values: { '@fields': { lent_to: { '@extends': '$member' } } } },
       { ref: '$member', create: 'core:widget', as: 'definition', values: { '@fields': { name: 'core:string' } } },
       { ref: '$list', create: 'core:list', values: { '@items_extend': 'core:widget' } },
-      { add: '$home', item: '$list' },
+      { add: '$list', item: '$app' },
       { create: '$book', values: {}, in: '$list' },
     ]
     expect(order(bundle)).toEqual(['1', '0', '2', '3:add', '4'])
@@ -41,10 +41,10 @@ describe('references', () => {
     const { errors } = compileBundle([
       { ref: '$a', create: 'core:list' },
       { ref: '$a', create: 'core:list' },
-      { ref: '$home', create: 'core:list' },
+      { ref: '$app', create: 'core:list' },
       { add: '$nowhere', item: '$a' },
     ])
-    expect(errors.map((error) => error.message)).toEqual(['$a is declared twice (first at operation 0)', '$home is predefined', '$nowhere is used but no create declares it'])
+    expect(errors.map((error) => error.message)).toEqual(['$a is declared twice (first at operation 0)', '$app is predefined', '$nowhere is used but no create declares it'])
   })
 
   it('leaves $$ text alone: it is a $ text, never a reference', () => {

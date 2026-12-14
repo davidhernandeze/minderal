@@ -26,8 +26,8 @@ describe('app.md APP-3.1, APP-3.2: the datasets of a device', () => {
     const [only] = manager.cores
     expect(manager.current).toBe(only)
     expect(await manager.datasets()).toEqual([only!.datasetId])
-    // the template's app and home (DS-28.6)
-    expect((await only!.dataset.read(only!.ui.appId))?.stored['core:neuron']).toBeDefined()
+    // the template's app and its favorites (DS-28.6)
+    expect((await only!.dataset.read(only!.ui.appId))?.stored['core:widget-favorites']).toBeDefined()
   })
 
   it('keeps several open at once, each its own core, and which is in front, across starts', async () => {

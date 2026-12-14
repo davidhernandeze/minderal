@@ -23,12 +23,12 @@
         "@functions": {
           "complete_all": [ { "@extends": "task.complete()", "@of": "${tasks}", "@each": "task", "@optional": true } ] } } },
     { "ref": "$tasks", "create": "core:list", "values": { "@items_extend": "$task" } },
-    { "ref": "$launch", "create": "$project", "values": { "name": "Launch", "tasks": "$tasks" }, "in": "$home" },
+    { "ref": "$launch", "create": "$project", "values": { "name": "Launch", "tasks": "$tasks" } },
     { "create": "$task", "values": { "title": "Write the announcement" }, "in": "$tasks" },
     { "create": "$task", "values": { "title": "Book the venue", "due": "2026-12-20" }, "in": "$tasks" },
     { "ref": "$open", "create": "core:live-list", "values": {
         "@items_extend": "$task",
         "@query": { "@extends": "core:query-table", "@from": "$task", "@where": { "done": false }, "@order_by": ["due"] } } },
-    { "create": "core:widget-list", "values": { "@name": "Open tasks", "@icon": "checklist", "core:list": "$open" }, "in": "$home" }
+    { "create": "core:widget-list", "values": { "@name": "Open tasks", "@icon": "checklist", "core:list": "$open" } }
   ]
 }

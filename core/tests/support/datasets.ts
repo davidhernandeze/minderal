@@ -29,13 +29,14 @@ export async function joinTracked(endpoint: string, options: JoinDatasetOptions 
 export const APP = 'data:497ea57d-5866-5e37-934a-bd1f48a830c4'
 
 /**
- * The ids of what the recommended template writes (DS-1.13, DS-28.6): the app neuron, its home, the empty list of the
- * home's widgets, and the app's favorites, their list and its entry of the home, read from a copy's documents.
+ * The ids of what the recommended template writes (DS-1.13, DS-28.6): the app neuron, the folder named Home, the empty
+ * list of its widgets, and the app's favorites, their list and its entry of Home, read from a copy's documents.
  */
-export async function templateIds(get: (id: string) => Promise<Record<string, unknown> | undefined>): Promise<string[]> {
-  const home = (await get(APP))?.['core:neuron'] as string
-  const items = (await get(home))?.['core:list'] as string
-  const favorites = (await get(APP))?.['core:widget-favorites'] as string
-  const kept = (await get(favorites))?.['core:list'] as string
+export function templateIds(documents: readonly Record<string, unknown>[]): string[] {
+  const get = (id: string) => documents.find((one) => one._id === id)
+  const home = documents.find((one) => one['@extends'] === 'core:widget-folder' && one['@name'] === 'Home')?._id as string
+  const items = get(home)?.['core:list'] as string
+  const favorites = get(APP)?.['core:widget-favorites'] as string
+  const kept = get(favorites)?.['core:list'] as string
   return [APP, home, items, favorites, kept, listEntryId(kept, home)]
 }

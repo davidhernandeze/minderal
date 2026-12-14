@@ -26,7 +26,7 @@ async function until(check: () => boolean | Promise<boolean>, timeout = 15_000):
 }
 
 /** The app drawn at an address; the widget its workspace shows once one opens. */
-async function openedAt(address: string): Promise<{ core: Core; shown: () => Promise<string | undefined>; home: () => Promise<string[]> }> {
+async function openedAt(address: string): Promise<{ core: Core; shown: () => Promise<string | undefined> }> {
   const core = await createDataset({ home: `minderal-app-test-${crypto.randomUUID()}` })
   cores.push(core)
   await core.ui.app({ width: 80, height: 40 })
@@ -41,12 +41,7 @@ async function openedAt(address: string): Promise<{ core: Core; shown: () => Pro
     const value = workspace === null ? undefined : (await core.dataset.read(workspace))?.values['core:data-neuron-id']?.value
     return typeof value === 'string' ? value : undefined
   }
-  const home = async (): Promise<string[]> => {
-    const homeId = (await core.dataset.read(core.ui.appId))?.stored['core:neuron'] as string
-    const list = (await core.dataset.read(homeId))?.stored['core:list']
-    return typeof list === 'string' ? (await core.dataset.items(list, { limit: 1000 })).items.map((one) => one.id) : []
-  }
-  return { core, shown, home }
+  return { core, shown }
 }
 
 describe('app.md APP-12.6: routes', () => {
@@ -61,19 +56,20 @@ describe('app.md APP-12.6: routes', () => {
     expect(stepOf({ kind: 'new', preset: 'core:widget-note' })).toEqual({ '@extends': 'new_of_preset()', preset: 'core:widget-note' })
   })
 
-  it('opened from a share, a note of it is made under the home and opened; the address goes back to the app’s own', async () => {
-    const { core, shown, home } = await openedAt('/share?title=Trip%20ideas&text=Lima%20in%20May&url=https://example.com/lima')
-    // the workspace shows the home until the note opens
-    await until(async () => (await home()).includes((await shown()) ?? ''))
+  it('opened from a share, a note of it is made, of no folder, and opened; the address goes back to the app’s own', async () => {
+    const { core, shown } = await openedAt('/share?title=Trip%20ideas&text=Lima%20in%20May&url=https://example.com/lima')
+    // the workspace shows its start page until the note opens
+    await until(async () => (await shown()) !== undefined)
     const note = (await shown())!
     expect((await core.dataset.read(note))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@name': 'Trip ideas', text: 'Lima in May\nhttps://example.com/lima' })
-    expect(await home()).toContain(note)
+    // its kind's table lists it, no folder does (DS-28.17)
+    expect(await core.dataset.listsOf(note)).toEqual([])
     expect(location.pathname + location.search).toBe('/')
   })
 
   it('opened from the New note shortcut, an empty note is made, of no folder, and opened', async () => {
-    const { core, shown, home } = await openedAt('/new?preset=core:widget-note')
-    // the workspace shows the home until the note opens
+    const { core, shown } = await openedAt('/new?preset=core:widget-note')
+    // the workspace shows its start page until the note opens
     const isNote = async (): Promise<boolean> => {
       const id = await shown()
       return id !== undefined && (await core.dataset.read(id))?.stored['@extends'] === 'core:widget-note'
@@ -81,8 +77,8 @@ describe('app.md APP-12.6: routes', () => {
     await until(isNote)
     const note = (await shown())!
     expect((await core.dataset.read(note))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@shaped': true })
-    // a widget of no folder: its kind's table lists it, the home does not (DS-28.16)
-    expect(await home()).not.toContain(note)
+    // a widget of no folder: its kind's table lists it, no folder does (DS-28.16)
+    expect(await core.dataset.listsOf(note)).toEqual([])
     expect(location.pathname).toBe('/')
   })
 })

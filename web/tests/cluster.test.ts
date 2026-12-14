@@ -81,7 +81,7 @@ describe('core-ui.md UI-7.1: starting a cluster', () => {
     expect(current.value.cluster.orchestrator?.id).not.toBe(current.value.cluster.self?.id)
     await until(() => toggle()?.getAttribute('aria-checked') === 'true', 15_000)
     expect(toggle()!.disabled).toBe(true)
-    // the cluster, which its main node set up, among the favorites after the home (DS-28.13)
+    // the cluster, which its main node set up, among the favorites after Home (DS-28.13)
     const member = current.value
     const favorites = (await member.dataset.read(member.ui.appId))?.stored['core:widget-favorites'] as string
     const list = (await member.dataset.read(favorites))?.stored['core:list'] as string
@@ -89,7 +89,7 @@ describe('core-ui.md UI-7.1: starting a cluster', () => {
     expect(cluster).toBeDefined()
     const items = await Promise.all((await member.dataset.children(list, {})).items.map(async (entry) => (await member.dataset.read(entry.id))?.stored['@item']))
     expect(items[1]).toBe(cluster)
-    // which the sidebar lists: the home, and the cluster
+    // which the sidebar lists: Home, and the cluster
     await until(() => host.querySelectorAll('[data-cell="favorites"] .icon-button[aria-label="Open in a new pane"]').length === 2, 15_000)
     // its row: the cluster's icon and name, and nothing in the sidebar refused
     const sidebar = host.querySelector('[data-cell="sidebar"], [data-fixed="sidebar"]')!

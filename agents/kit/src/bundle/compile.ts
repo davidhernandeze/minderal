@@ -6,7 +6,7 @@ import { kindOf, type Bundle, type BundleOp, type CompileError, type CreateOp, t
 /** A reference: `$` and a lowercase name. `$$…` is escaped text, never a reference. */
 export const REF = /^\$[a-z][a-z0-9_]*$/
 /** References every bundle may use without declaring them. */
-export const PREDEFINED = ['$app', '$home'] as const
+export const PREDEFINED = ['$app'] as const
 
 /** One operation as it will run: in order, with what a cycle left for later split off. */
 export interface Step {

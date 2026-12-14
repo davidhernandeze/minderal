@@ -121,8 +121,7 @@
         "@name": "CRM",
         "@icon": "list",
         "core:list": "$sales"
-      },
-      "in": "$home"
+      }
     },
     {
       "ref": "$acme_contacts",

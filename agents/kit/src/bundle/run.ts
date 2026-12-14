@@ -72,13 +72,7 @@ export async function runSteps(core: Core, steps: readonly Step[], options: RunO
 
   const resolve = async (ref: string): Promise<string | undefined> => {
     const known = ids.get(ref)
-    if (known !== undefined) return known
-    if (ref === '$home') {
-      const home = await homeListOf(core)
-      if (home !== undefined) ids.set('$home', home)
-      return home
-    }
-    return undefined
+    return known
   }
   const substitute = async (value: Json): Promise<Json> => {
     const wanted = new Set<string>()
@@ -195,17 +189,8 @@ export async function runSteps(core: Core, steps: readonly Step[], options: RunO
     }
   }
   const named: Record<string, string> = {}
-  for (const [ref, id] of ids) if (ref !== '$app' && ref !== '$home') named[ref] = id
+  for (const [ref, id] of ids) if (ref !== '$app') named[ref] = id
   return { ok: failures.length === 0, ids: named, written, failures, skipped, undo }
-}
-
-/** The list holding the widgets of the app's home: app neuron → its `core:neuron` → that neuron's `core:list` (DS-28.6). */
-export async function homeListOf(core: Core): Promise<string | undefined> {
-  const app = await core.dataset.read(APP_ID)
-  const home = app?.stored['core:neuron']
-  if (typeof home !== 'string') return undefined
-  const list = (await core.dataset.read(home))?.stored['core:list']
-  return typeof list === 'string' ? list : undefined
 }
 
 /** The core refused to add a new neuron to the list its create names in `in`. */
@@ -217,7 +202,7 @@ class InRefusal extends Error {
 
 class MissingRef extends Error {
   constructor(readonly ref: string) {
-    super(ref === '$home' ? "$home: the app neuron's home holds no list (DS-28.6)" : `${ref} has no id`)
+    super(`${ref} has no id`)
   }
 }
 

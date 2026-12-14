@@ -10,7 +10,7 @@ describe('raw documents (@minderal/core/testing)', () => {
     await rawDocuments(core).put({ _id: 'neuron:2', title: 'Second' })
 
     expect(await rawDocuments(core).get('neuron:1')).toEqual({ _id: 'neuron:1', _rev: rev, title: 'First' })
-    const template = await templateIds(async (id) => rawDocuments(core).get(id))
+    const template = templateIds(await rawDocuments(core).list())
     expect((await rawDocuments(core).list()).map((document) => document._id).sort()).toEqual([...template, 'neuron:1', 'neuron:2'].sort())
 
     await rawDocuments(core).remove('neuron:1', rev)
@@ -20,7 +20,7 @@ describe('raw documents (@minderal/core/testing)', () => {
   it('never lists or exposes the cluster document', async () => {
     const core = await createTracked()
     // what the template wrote, and nothing else (DS-28.6)
-    const template = await templateIds(async (id) => rawDocuments(core).get(id))
+    const template = templateIds(await rawDocuments(core).list())
     expect((await rawDocuments(core).list()).map((document) => document._id).sort()).toEqual(template.sort())
     await expect(rawDocuments(core).get('_design/cluster')).rejects.toThrow(TypeError)
     await expect(rawDocuments(core).put({ _id: '_design/cluster' })).rejects.toThrow(TypeError)

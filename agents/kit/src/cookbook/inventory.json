@@ -12,7 +12,7 @@
           "quantity": { "@extends": "core:integer", "@min": 0, "@default": 0 } },
         "@to": { "core:string": "name" },
         "@indexed_by": ["sku", "name"] } },
-    { "ref": "$warehouse", "create": "core:widget", "as": "definition", "values": {
+    { "ref": "$warehouse", "create": "core:widget-preset", "as": "definition", "values": {
         "@name": "Warehouse",
         "@fields": {
           "location": "core:string",
@@ -21,7 +21,7 @@
           "core:string": "location",
           "core:decimal": { "@extends": "core:to-total", "@of": "${products}", "@path": "price", "@operation": "sum" } } } },
     { "ref": "$stock", "create": "core:list", "values": { "@items_extend": "$product" } },
-    { "ref": "$main", "create": "$warehouse", "values": { "location": "Main warehouse", "products": "$stock" }, "in": "$home" },
+    { "ref": "$main", "create": "$warehouse", "values": { "location": "Main warehouse", "products": "$stock" } },
     { "create": "$product", "values": { "name": "Chair", "sku": "CH-01", "price": "49.90", "quantity": 12 }, "in": "$stock" },
     { "create": "$product", "values": { "name": "Desk", "sku": "DK-02", "price": "189.00", "quantity": 3 }, "in": "$stock" }
   ]

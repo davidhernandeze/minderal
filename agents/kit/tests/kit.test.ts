@@ -84,11 +84,13 @@ describe('refusals and the UI preview', () => {
     expect(explainRefusal(refusal)).toMatchObject({ rule_text: expect.stringMatching(/own form/), rationale: expect.stringMatching(/unknown key is refused/) })
   })
 
-  it('draws the app of the template as text: the home, its title and buttons', async () => {
+  it('draws the app of the template as text: its start page, its title, Home among its favorites and New of each kind', async () => {
     const core = await fresh()
     const drawn = await preview(core)
-    expect(drawn.text).toMatch(/icon "Change icon" \[brain\]/)
-    expect(drawn.text).toMatch(/icon-button "\+" \[widget\] → run add_widget\(\)/)
+    expect(drawn.text).toMatch(/text "Minderal"/)
+    expect(drawn.text).toMatch(/title-input "Home"/)
+    expect(drawn.text).toMatch(/grid-row → run new_of_preset\(\)/)
+    expect(drawn.text).toMatch(/text "New Note"/)
     expect(drawn.problems).toEqual([])
     const cut = await preview(core, undefined, { maxLines: 3 })
     expect(cut.lines).toBe(3)

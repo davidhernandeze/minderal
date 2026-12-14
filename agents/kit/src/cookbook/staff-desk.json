@@ -12,7 +12,7 @@
         "@name": "Notification",
         "@fields": { "text": "core:string", "at": "core:timestamp" },
         "@to": { "core:string": "text" } } },
-    { "ref": "$desk", "create": "core:widget", "as": "definition", "values": {
+    { "ref": "$desk", "create": "core:widget-preset", "as": "definition", "values": {
         "@name": "Staff desk",
         "@fields": {
           "employees": { "@extends": "core:list", "@items_extend": "$employee" },
@@ -29,7 +29,7 @@
           "mark_all": [ { "@extends": "mark()", "@of": "${employees}", "@each": "one", "employee": "${one}", "@optional": true } ] } } },
     { "ref": "$employees", "create": "core:list", "values": { "@items_extend": "$employee" } },
     { "ref": "$notifications", "create": "core:list", "values": { "@items_extend": "$notification" } },
-    { "ref": "$staff", "create": "$desk", "values": { "@name": "Staff desk", "employees": "$employees", "notifications": "$notifications" }, "in": "$home" },
+    { "ref": "$staff", "create": "$desk", "values": { "@name": "Staff desk", "employees": "$employees", "notifications": "$notifications" } },
     { "create": "$employee", "values": { "name": "Eva" }, "in": "$employees" },
     { "create": "$employee", "values": { "name": "Bo" }, "in": "$employees" }
   ]

@@ -40,7 +40,8 @@ async function openAt(width: number): Promise<{ core: Core; host: HTMLElement; n
   const app = createApp(AppView, { core })
   app.mount(host)
   mounted.push({ app, host })
-  await until(() => [...host.querySelectorAll('[data-cell="favorites"]')].some((one) => one.textContent?.includes('Kept')))
+  // the sidebar's, not the start page's behind it
+  await until(() => sidebar(host)?.querySelector('[data-cell="favorites"]')?.textContent?.includes('Kept') === true)
   return { core, host, note }
 }
 
@@ -54,7 +55,7 @@ describe('core-ui.md UI-4.11: opening a favorite from the sidebar', () => {
     // dataset.md DS-23.31, DS-23.66: its close button is an icon button, the times drawn as lines, read as Close
     const close = host.querySelector<HTMLButtonElement>('[data-cell="sidebar"] .icon-button[aria-label="Close"]')!
     expect(close.querySelector('svg.icon-line')).not.toBeNull()
-    const row = [...host.querySelectorAll<HTMLElement>('[data-cell="favorites"] .title-input')].find((one) => one.textContent?.includes('Kept'))!
+    const row = [...sidebar(host)!.querySelectorAll<HTMLElement>('[data-cell="favorites"] .title-input')].find((one) => one.textContent?.includes('Kept'))!
     row.click()
     await expect.poll(async () => shows(core), { timeout: 10_000 }).toBe(note)
     await new Promise((resolve) => setTimeout(resolve, 300))
@@ -64,7 +65,7 @@ describe('core-ui.md UI-4.11: opening a favorite from the sidebar', () => {
   it('on a phone it lies over the whole frame, and closes once the favorite is open', async () => {
     const { core, host, note } = await openAt(390)
     expect(host.querySelector('[data-fixed="sidebar"]')).not.toBeNull()
-    const row = [...host.querySelectorAll<HTMLElement>('[data-cell="favorites"] .title-input')].find((one) => one.textContent?.includes('Kept'))!
+    const row = [...sidebar(host)!.querySelectorAll<HTMLElement>('[data-cell="favorites"] .title-input')].find((one) => one.textContent?.includes('Kept'))!
     row.click()
     await expect.poll(async () => shows(core), { timeout: 10_000 }).toBe(note)
     await until(() => sidebar(host) === null)

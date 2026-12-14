@@ -4025,8 +4025,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
 - **DS-23.76** `core:ui-favorite` says whether a neuron, `@neuron`, a nullable `core:neuron-id`, is among the app's
   favorites (DS-28.8), and adds it or takes it out. The core sets `@on`, whether an entry of the favorites' list names
   it; `@click`, the event of that list that runs `@remove` with it when it is on and `@add` when it is not (DS-22.1);
-  `@label`, "Remove from favorites" or "Add to favorites"; and `@disabled`. The app's home is always a favorite: it is
-  on and disabled, with no event. A core UI draws it as an icon button (DS-23.66) of `@icon`, `favorite` by default,
+  `@label`, "Remove from favorites" or "Add to favorites"; and `@disabled`. Any favorite may be taken out, the folder
+  the recommended template writes too (DS-28.6). A core UI draws it as an icon button (DS-23.66) of `@icon`, `favorite` by default,
   on while `@on`, read as `@label`.
 - **DS-23.78** `core:ui-markdown` extends `core:ui-neuron-text` and edits a markdown text (§30): the core sets its
   `@parts`, `@mention` and `@neuron_fields`, and the neurons a mark may name, as for a neuron text (DS-23.65). A core UI
@@ -4067,7 +4067,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
     thing that the element shows;
   - `{ "@open": source }`: the core UI shows the neuron in a router, as `@navigate` does (DS-29.7). That is the
     workspace whose panel the element is in (DS-29.14), or else the one the pane in focus shows (DS-29.16). It writes no neuron, and opening the app neuron
-    shows the home again.
+    shows the start page again (DS-23.32).
   Only what a person does runs an event. Converting to a UI never runs a function. An event that an element says is
   run with what the person did, such as `@mention` (DS-23.65), takes those inputs too, each one its step does not set.
 
@@ -4138,6 +4138,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-checkbox` | `core:ui-input` | | no | a box to check |
   | `core:ui-form` | `core:ui` | | yes | the fields of a neuron, to edit |
   | `core:ui-table-row` | `core:ui-grid-row` | | yes | a row of a table |
+  | `core:ui-start` | `core:ui-grid` | | yes | the app's start page, what a router shows with nothing open (DS-23.32) |
   | `core:ui-grid-list` | `core:ui` | `@each`: `core:member-name`?; `@search`: `core:boolean`, `false`; one child, its item entry | DS-23.20 | the items of a list, each drawn by its item entry |
   | `core:ui-table` | `core:ui` | `@each`: `core:member-name`?; `@items_ui`: `core:ui-id`, `core:ui-table-row`; `@headers`: dictionary of `core:string`, at most 64?; `@page_size`: `core:integer`, 1 to 1,000, `50`; `@search`: `core:boolean`, `false` | DS-23.21 | the items of a list or a query, in columns |
   | `core:ui-tree` | `core:ui` | `@each`: `core:member-name`?; `@items_ui`: `core:ui-id`, `core:ui-tree-row`; `@branches`: `core:branches`?; `@search`: `core:boolean`, `false` | DS-23.20 | nodes that open |
@@ -4183,8 +4184,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
 ### The app
 
 - **DS-23.31** `core:app` declares `@title`, a `core:string` of at most 100, `"Minderal"` by default, which it gives
-  as its `core:string`; `core:neuron`, keyed by its type (DS-14.8), a nullable relation to its **home**, where every
-  workspace starts; `core:widget-favorites`, keyed by its type, a nullable relation to its **favorites** (DS-28.8);
+  as its `core:string`; `core:widget-favorites`, keyed by its type (DS-14.8), a nullable relation to its **favorites**
+  (DS-28.8);
   four local fields (§29): `core:pane-id[]`, the panes this device shows, in order, 1 to 4, `core:pane-id`, the pane
   in focus (DS-29.16), `core:workspace-id`, the **workspace in focus**, the one the pane in focus shows, else the first
   pane's, which the core keeps as it shows the app, and `@sidebar_hidden`, a `core:boolean`, `true` by default; and
@@ -4193,12 +4194,12 @@ it out, and a core UI draws it (`core-ui.md` §4).
     the workspace in focus to it (DS-29.7); `open_in_tab` runs `add_tab` on the pane in focus (DS-29.15) and navigates
     the new tab's workspace to it; `open_in_pane` runs `add_pane` (DS-29.16) and navigates the new pane's workspace to
     it, or the workspace in focus when there are 4. The workspace each opens it in is then the workspace in focus. Each
-    makes that workspace's breadcrumb anew, traced from the home to the neuron (DS-29.11), whatever way the workspace
-    went before: `open` first navigates it to the home, which empties its breadcrumb, then to the neuron with
-    `@trace`.
+    makes that workspace's breadcrumb anew, traced down to the neuron from the outermost neuron that holds it
+    (DS-29.11), whatever way the workspace went before: `open` first navigates it to `null`, which empties its
+    breadcrumb, then to the neuron with `@trace`.
   - **Presets.** Two functions of the app, each given `preset`, a `core:def-id` (DS-28.16): `edit_preset` runs
-    `open_preset` on the workspace in focus; `new_of_preset` runs `add_of` on the home (DS-28.5), then `open` with the
-    widget it added.
+    `open_preset` on the workspace in focus; `new_of_preset` makes a widget of the preset, of no folder, shaped, then
+    runs `open` with it.
   - **The frame.** Its `core:ui` is `core:define-ui-panes` given `${core:pane-id[]}` (DS-26.18). It fills the
     window. From `md` (DS-23.38) it is a row: the sidebar, a column of 14 rem, and the main column, filling the rest;
     a closed sidebar takes no space (DS-23.35). Below `md` it is the main column alone, the sidebar over it. The main
@@ -4225,7 +4226,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
     its icon and its name, which grows (`@grow`) so the rest keep their own width, a click on which runs `open`; then
     its options together at its end, a `core:ui-row-options`: two icon buttons (DS-23.66), the `tab` icon, which runs
     `open_in_tab`, and `+` and the `pane` icon, which runs `open_in_pane`; and a `core:ui-favorite` (DS-23.76), on,
-    which takes it out of the favorites, the home's never. Where the sidebar lies over the whole frame, as below `md`, a core UI closes it once a favorite is
+    which takes it out of the favorites. Where the sidebar lies over the whole frame, as below `md`, a core UI closes it once a favorite is
     opened from it (`core-ui.md` UI-4.11); beside the main column it stays open. Then "PRESETS" and every ready-made
     kind (DS-28.9), the empty one too, by name (DS-28.16): each a row of its icon and its name, which grows, a click on
     which runs `open_kind`, its table the root of the breadcrumb (DS-29.10), and at its end a `core:ui-row-options` of two icon buttons: the `edit` icon, labelled
@@ -4237,7 +4238,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
     UI-7.1) and, at its end, a `core:ui-storage` (`core-ui.md` UI-9.1).
 
   ```json
-  { "_id": "data:…app", "@extends": "core:app", "core:neuron": "data:…home", "core:widget-favorites": "data:…favorites" }
+  { "_id": "data:…app", "@extends": "core:app", "core:widget-favorites": "data:…favorites" }
   8b0c…/data:…app/core:pane-id[] → ["local:…p1", "local:…p2"]
   8b0c…/data:…app/core:pane-id → "local:…p2"
   8b0c…/data:…app/core:workspace-id → "local:…w2"
@@ -4256,13 +4257,22 @@ it out, and a core UI draws it (`core-ui.md` §4).
   shows the result of in its place, kept as its values were bound (DS-29.7); `core:ui-id`, `core:ui` by default, the
   UI it asks it for; `core:breadcrumb`, where it went (DS-29.10); and `@navigate_hides`, an inline list of names of its
   boolean local fields, `[]` by default, each set to `true` by every `@navigate` (DS-29.7). A workspace names
-  `@preset_hidden` and `@preset_field_hidden`, so showing something else hides the preset editor over it (DS-28.16). All of them are primitives, so it holds no home of its own:
-  - **What it shows.** What its query gives, while it has one (DS-26.23). Else, when `core:data-neuron-id` is null, or
-    names a neuron no longer there, it reads as the app's
-    home, with an empty breadcrumb.
-  - **Changing it.** A device changes what it shows with `@navigate` (DS-29.7), and `null` goes back to the home. A
-    core UI MAY open a neuron from its address in the workspace the pane in focus shows, with `@trace` (DS-29.11).
-  - **Its panel.** Its `core:ui` is a grid. On top, its breadcrumb from the second crumb on (DS-29.10), with the
+  `@preset_hidden` and `@preset_field_hidden`, so showing something else hides the preset editor over it (DS-28.16). All of them are primitives:
+  - **What it shows.** What its query gives, while it has one (DS-26.23). Else the neuron `core:data-neuron-id`
+    names; when that is null, or names a neuron no longer there, it reads as null, with an empty breadcrumb, and
+    shows the **start page**.
+  - **The start page.** The app neuron shown as `core:ui-start`, a UI definition that extends `core:ui-grid`: the
+    app's own, in place of a page no neuron is. It has the standard padding across, and scrolls down. On top, the
+    app's `@title`, 1.75 rem and bold, as tall as a widget's top bar (DS-26.19), so it stands where a widget's title
+    does. Below, two sections, each its name, 0.75 rem, bold and muted, then its items, each a row of its icon and its
+    name, 1 rem. "FAVORITES" lists the favorites (DS-28.8), a click on which runs `open`. "NEW" lists every ready-made
+    kind (DS-28.9), by name, each row "New" and the kind's name, a click on which runs `new_of_preset` (DS-23.31). A
+    tab on it is named by the app's `@title` (DS-29.15).
+  - **Changing it.** A device changes what it shows with `@navigate` (DS-29.7), and `null` goes back to the start
+    page. A core UI MAY open a neuron from its address in the workspace the pane in focus shows, with `@trace`
+    (DS-29.11).
+  - **Its panel.** Its `core:ui` is a grid. On top, its breadcrumb from the second crumb on (DS-29.10), its line
+    hidden while the breadcrumb says no more than the title below it, `core:breadcrumb-quiet`, with the
     theme's standard padding across on each side, so the crumbs stand over the title below them. Below it, what it
     shows, filling the rest. What it shows lays itself out, its title, padding and scrolling included, as a widget does
     (DS-26.19), so the panel adds none. The panel is never wider than 48 rem, centered (DS-23.64), so its breadcrumb
@@ -4272,7 +4282,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   ```json
   { "@extends": "core:ui-grid", "@x_slots": 1, "@y_slots": 0, "@gap": 0,
     "@children": {
-      "crumbs":  { "@height": 1.5, "@hidden": "${core:breadcrumb.core:empty()}", "@x_slots": 0, "@y_slots": 1, "@gap": 0,
+      "crumbs":  { "@height": 1.5, "@hidden": "${core:breadcrumb.core:breadcrumb-quiet()}", "@x_slots": 0, "@y_slots": 1, "@gap": 0,
                    "@align_y": "end",
                    "@children": {
                      "start": { "@width": 1 },
@@ -4286,7 +4296,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   `"crumbs": { "core:ui-breadcrumb": { "@color": "@accent" } }`.
 - **DS-23.33** The frame belongs to `core:app`, so a new library version MAY change it wherever the app neuron
   does not. It is not part of the recommended template (DS-1.13), which MAY give the app neuron a
-  `@title`, a home, themes and an `@to` of its own.
+  `@title`, themes and an `@to` of its own.
 
 ### Grids
 
@@ -5370,8 +5380,14 @@ here is about UI alone.
   gives. It implements `core:define-reading` (DS-26.18). Its parameters are `core:data-neuron-id`, nullable;
   `core:ui-id`, `core:ui` by default; and `@query`, a nullable `core:source`. Given a query, its output is what
   `core:define-ui-query` makes of it (DS-26.23). Else it is a `core:ui-router` that shows that neuron, asked for that
-  UI, filling where it stands; with none, or a neuron that is not there, it shows nothing, and keeps its space. A
-  router's panel shows what it shows through it (DS-23.32).
+  UI, filling where it stands; with none, it shows the app neuron as `core:ui-start`, the start page; a neuron that
+  is not there shows nothing, and keeps its space. A router's panel shows what it shows through it (DS-23.32).
+
+  ```json
+  { "@extends": "core:ui-router", "@of": "data:…note", "@ui": "core:ui" }
+  { "@extends": "core:ui-router", "@of": "data:…app", "@ui": "core:ui-start" }
+  ```
+  A router showing a note, and one with nothing open.
 - **DS-26.18** A definer that implements `core:define-reading` reads where it stands. Each of its parameters set to
   exactly one `${path}` is read from the thing whose `@to` holds it, a neuron as its id, before its output is made, so
   its output depends on what it read. A part that shows it is asked for again when what it read changes (DS-29.5).
@@ -5723,7 +5739,7 @@ extend them.
     "@new_field_required": true, "@new_field_value": "data:01b7…" }
   ```
 - **DS-28.8** `core:widget-favorites` extends `core:widget`, never a kind a person makes, so it is no ready-made
-  widget: the neurons a person keeps at hand, any of them, the home among them, named `Favorites`, its `@icon` `star`.
+  widget: the neurons a person keeps at hand, any of them, named `Favorites`, its `@icon` `star`.
   It declares `core:list`, nullable, as a folder does (DS-28.5). Its list is stored, so every copy holds the same
   favorites, each a reference to a neuron of the dataset (DS-22.3). The app's sidebar shows them (DS-23.31).
 - **DS-28.9** `core:widget-preset` extends `core:widget`, named `Empty widget`: a **ready-made** widget. It is the
@@ -5772,7 +5788,7 @@ extend them.
   `Main node` and `Max nodes per user` read the cluster's fields, and `Nodes` and `Users` count the neurons of
   `core:node` and `core:user`. Its users are a `core:ui-grid-list` of the `core:user` neurons by `username`, each a
   row of its icon, its username and its roles. The main node adds the cluster to the app's favorites once, as
-  `system`, after the home, when it sets the cluster up (`cli.md` CLI-6.2).
+  `system`, after Home (DS-28.6), when it sets the cluster up (`cli.md` CLI-6.2).
 
 - **DS-28.14** A widget shows the kinds it is as small chips below its name (DS-26.19, DS-23.74): its chain but
   `core:neuron`, `core:widget` and `core:widget-preset`, which every one is, nearest first, under `core:kinds`; a note
@@ -5821,11 +5837,10 @@ extend them.
     "@fields": { "email": { "@extends": "core:string", "@max": 1000, "@label": "Email", "@nullable": true } } }
   { "_id": "data:…", "@extends": "def:…person", "@shaped": true }
   ```
-- **DS-28.17** What **another app shares** becomes a note. `core:widget-folder` declares `add_note`, given `title`, a
-  nullable `core:string`, and `text`, a nullable `core:markdown`: it adds a `core:widget-note` to its list, made the
-  first time, shaped already, its `@name` the title and its `text` the text, each left unset when not given or empty,
-  its result the note. The app neuron declares `share`, given the same, which runs `add_note` on the home and opens
-  the note in the workspace in focus (`app.md` APP-12.6).
+- **DS-28.17** What **another app shares** becomes a note. The app neuron declares `share`, given `title`, a nullable
+  `core:string`, and `text`, a nullable `core:markdown`: it makes a `core:widget-note` of no folder, shaped already,
+  its `@name` the title and its `text` the text, each left unset when not given or empty, and opens it in the
+  workspace in focus (`app.md` APP-12.6). Its kind's table lists it (DS-26.23).
 
   ```json
   { "@extends": "share()", "title": "Trip ideas", "text": "Lima in May\nhttps://example.com/lima" }
@@ -5848,29 +5863,30 @@ extend them.
 ### The recommended template
 
 - **DS-28.6** The recommended template (DS-1.13) of this library version writes:
-  - the app neuron, whose `core:neuron` is the home (DS-23.31);
-  - the home, a `core:widget-folder` whose `@name` is `mind.` and whose `@icon` is `brain` (DS-23.58);
-  - the empty `core:list` of widgets the home holds;
-  - the app's favorites, a `core:widget-favorites` (DS-28.8), whose list holds the home, positioned as an entry
-    added to a list is (DS-22.6), so a favorite added later comes after it.
+  - the app neuron (DS-23.31);
+  - **Home**, a `core:widget-folder` whose `@name` is `Home`, with no `@icon` of its own: it shows a folder's
+    (DS-23.58). It is a place to start, a folder like any other: nothing refers to it but the favorites;
+  - the empty `core:list` of widgets Home holds;
+  - the app's favorites, a `core:widget-favorites` (DS-28.8), whose list holds Home, positioned as an entry added to
+    a list is (DS-22.6), so a favorite added later comes after it.
 
   It writes no pane, tab or workspace, since each device makes its own (DS-29.16), and no theme.
 
 ### Examples
 
 ```json
-{ "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e01", "@extends": "core:widget-folder", "@name": "mind.", "@icon": "brain",
+{ "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e01", "@extends": "core:widget-folder", "@name": "Home",
   "core:list": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e02" }
 { "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e02", "@extends": "core:list", "@items_extend": "core:widget" }
 ```
-The home of a new dataset. Its UI shows the brain, `mind.` and `+ New`, and no widget yet; `+ New` opens the selector
+Home in a new dataset. Its UI shows the folder icon, `Home` and `+ New`, and no widget yet; `+ New` opens the selector
 of every widget definition, to search.
 
 ```json
 { "_id": "data:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e04", "@extends": "core:widget-task",
   "@parent": "data:…4e02", "title": "Call the plumber", "done": false }
 ```
-A task its person added to the home with `+ New`, an item of the home's list.
+A task its person added to Home with `+ New`, an item of Home's list.
 
 ```json
 { "_id": "def:01936f2a-7c4e-7b21-9d3f-5a8e2c1b4e03", "@extends": "core:widget-preset", "@name": "Recipe",
@@ -5896,7 +5912,9 @@ A shortened `core:ui` of `core:widget-folder`: the definer of every widget, give
   chain. Holding other neurons is what the definitions that need it say, by a relation.
 - **DS-28.5** The widget list, not each widget, says how its widgets show: what shapes a neuron is what holds it.
   The list neuron is apart from the widget so that it pages and searches like any list.
-- **DS-28.6** A dataset that opens on an empty home with something to add is one a person can use at once.
+- **DS-28.6** A dataset that opens on an empty folder with something to add is one a person can use at once. Home
+  is a folder like any other, not the app's, so nothing a person organizes is special: it may be renamed, taken out of
+  the favorites, or left aside for widgets of no folder.
 - **DS-28.18** A preset is a definition, but people think of one by what its widgets hold: making it through a
   widget-shaped draft gives the consolidation editor's fields, parents and required ones with nothing to learn.
 
@@ -5939,7 +5957,7 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
 - **DS-29.7** `core:function-navigate`, named `@navigate` and called on anything, sets what a router shows (DS-23.32):
   `@router`, a nullable `core:neuron-id`, a router a device keeps, such as a workspace (DS-23.32), by default the
   workspace the run was started in (DS-29.14), and with neither nothing is navigated; `@neuron`, a nullable `core:data-neuron-id`, `null` for the
-  app's home;
+  start page (DS-23.32);
   `@query`, a nullable `core:source`, a table query to show in place of a neuron (DS-26.23), its `@from`, its inputs
   and the values of its `@where` bound where the step stands (DS-25.7), so the router reads it the same later, a list
   query refused; `@ui`, a `core:ui-id`, `core:ui` by default; `@trace`, a `core:boolean`, `false` by default; and
@@ -5960,9 +5978,9 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
 - **DS-29.10** A router's **breadcrumb** is where it went, not where its neurons sit: moving a neuron among relations
   leaves it as it is. `core:breadcrumb` is a field of `core:router` (DS-23.32), of type
   `core:breadcrumb`: an inline list of at most 64 `core:crumb`, each an inline dictionary of `id`, the neuron, and
-  `name`, what it was called then, at most 299 characters. It holds the neurons after the app's home, in order, the
-  one shown last. Each `@navigate` sets it:
-  - to the home, or `null`: `[]`;
+  `name`, what it was called then, at most 299 characters. It holds the neurons it went through, in order, the one
+  shown last. Each `@navigate` sets it:
+  - to `null`: `[]`;
   - to a neuron it holds: cut after that neuron, which is last again;
   - to any other: that neuron added last, called by its `@name`, else the name of its kind (DS-16.11), else its text;
     past 64, the oldest gives way;
@@ -5970,28 +5988,30 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
     `name`, the name of the definition it reads and `Table`, as `Note Table`. A router that shows a query keeps
     its breadcrumb;
   - with `@root`: that neuron or query alone, its crumb marked `root`, `"true"`. A breadcrumb whose first crumb is a
-    root starts there, with no home before it, and shows even with that crumb alone.
+    root shows even with that crumb alone.
 
   The device keeps the workspace, so an app opened again resumes at its page and its breadcrumb. When the neuron a
-  router shows is no longer there, it shows the home, with no breadcrumb (DS-23.32). `core:ui-breadcrumb` shows the
-  breadcrumb of `@router`, a `core:neuron-id`: the core sets `@crumbs`, each also with its neuron's `icon` when it has
-  one (DS-23.58), to the home first, then each neuron of the breadcrumb still there, each with what it is called now, and leaves it
-  out with fewer than two. A core UI shows each crumb's icon before its name, and the icon alone for a name that is
+  router shows is no longer there, it shows the start page, with no breadcrumb (DS-23.32). `core:ui-breadcrumb` shows
+  the breadcrumb of `@router`, a `core:neuron-id`: the core sets `@crumbs`, each also with its neuron's `icon` when it
+  has one (DS-23.58), to each neuron of the breadcrumb still there, each with what it is called now, and leaves it out
+  with fewer than two, unless the first is a root: one crumb alone says what the title says. A core UI shows each crumb's icon before its name, and the icon alone for a name that is
   empty on purpose (DS-28.1). It declares `@crumb_max_width`, a `core:size` from 1 to 32, `10` by default. A core UI
   shows the crumbs on one line, each cut to `@crumb_max_width` rem, every crumb but the last going to its neuron
   with `@navigate`. The line is never narrower than its crumbs: it does not squeeze them, and on a narrow window the
   grid that holds it scrolls across, with no scrollbar shown, keeping the last crumb in view. A workspace's panel shows
   it above the title, from the second crumb on, small, in a line of 1.5 rem, in a cell that sets `@scroll_x` and `@scrollbar_hidden`, hidden by
-  `${core:breadcrumb.core:empty()}` so that it takes no room until then (DS-23.32).
+  `${core:breadcrumb.core:breadcrumb-quiet()}` so that it takes no room until then (DS-23.32): `core:breadcrumb-quiet`,
+  a `core:boolean` that `core:breadcrumb` converts to, is `true` for no crumb, or one crumb that is no root.
 
 - **DS-29.11** A neuron opened with no way there, such as from an address, is opened with `@trace`. When the
   breadcrumb holds it, it is cut there as DS-29.10 says. Otherwise the breadcrumb is **traced**: the neurons from the
-  app's home down to it, the home left out and the neuron last, each named as DS-29.10 says. The trace
-  goes up from the neuron, breadth first, through what holds each one (DS-15.8): a neuron with a relation to it, or
-  to a list it is an item of (DS-22.16), so a widget is reached through the list that holds it and the widget list
-  that holds that list. The first way that reaches the home is taken, so the way is one of the shortest. A list
-  is a way through, never a crumb. When nothing leads to the home within 64 steps and 1,000 neurons, the
-  breadcrumb is the neuron alone: the home, then it. A core UI that opens a neuron from its address, such as
+  outermost that holds it down to it, the neuron last, each named as DS-29.10 says. The trace goes up from the
+  neuron, breadth first, through what holds each one (DS-15.8): a neuron with a relation to it, or to a list it is an
+  item of (DS-22.16), so a widget is reached through the list that holds it and the widget list that holds that list.
+  The app neuron and its favorites (DS-28.8) hold what they hold for the sidebar, never as a place, so the trace does
+  not go through them. The first way that reaches a neuron nothing else holds is taken, so the way is one of the
+  shortest. A list is a way through, never a crumb. When nothing holds the neuron, or no way ends within 64 steps and
+  1,000 neurons, the breadcrumb is the neuron alone. A core UI that opens a neuron from its address, such as
   `?neuron=<id>`, MAY then leave it out of the address, so that opening it again resumes where the person went
   (DS-29.10).
 
@@ -6040,14 +6060,14 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
 - **DS-29.15** A **tab** is a local neuron of `core:tab`, which declares `core:workspace-id`, the workspace it shows.
   A pane holds its tabs, and the workspace it shows (DS-29.16):
   - **Choosing.** Setting the pane's `core:workspace-id` to a tab's workspace shows it.
-  - **`add_tab`**, a function of `core:pane`, opens a tab on a new workspace, which shows the app's home (DS-23.32),
+  - **`add_tab`**, a function of `core:pane`, opens a tab on a new workspace, which shows the start page (DS-23.32),
     adds it last and shows it, up to 32. **`close_tab`**, given `tab`, a `core:tab-id`, takes it out and forgets it
     and its workspace, with the local values kept within it (DS-29.14), down to 1. When it was the one shown, the
     first tab is. Both are steps with `@create()`, `@push_local()`, `@remove_local()`, `@set_local()` and `@delete()`
     (DS-29.12, DS-29.13), so a core UI only runs them.
   - **The tab bar.** `core:ui-tabs` shows the tabs of `@pane`, a `core:neuron-id`. The core sets its `@tabs`: for each
     tab, in order, its id, its workspace, the name and the `icon` of what that workspace shows (DS-29.10, DS-23.58),
-    and whether it is the one shown. It declares `@tab_max_width`, a `core:size` from 1 to 32, `10` by default. A core UI shows the tabs on one
+    the app's `@title` for the start page, and whether it is the one shown. It declares `@tab_max_width`, a `core:size` from 1 to 32, `10` by default. A core UI shows the tabs on one
     line, each name cut to `@tab_max_width` rem, the one shown marked. A click on one shows it; each has a close button
     that runs `close_tab`, and on a pane's only tab, which shows only while the app has more than one pane, runs the
     app's `close_pane` for the pane instead; a `+` at the end runs `add_tab`. Each puts the pane in focus. The line is never
@@ -6058,14 +6078,14 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
   app holds its panes in its local `core:pane-id[]`,
   and the one in focus in its local `core:pane-id` (DS-23.31):
   - **Something to show.** When the core shows the app, it drops the panes, tabs and workspaces this device no
-    longer keeps. A pane with no tab left gets one on a new workspace, which shows the home, and with no pane left the
+    longer keeps. A pane with no tab left gets one on a new workspace, which shows the start page, and with no pane left the
     app gets one, so there is always one of each. A shown workspace that is no tab's is the pane's first tab's, and a
     focus that is no pane's is the first pane. Each pane's `@tab_bar` is `true` while the app has more than one pane.
   - **Its UI.** Its `core:ui` is `core:define-ui-tabbed` given `${core:workspace-id}`, `${core:tab-id[]}`
     and `${@tab_bar}` (DS-26.18): its tab bar on top, 2 rem, when it has more than one tab or `@tab_bar` is `true`,
     and below it the workspace it shows, asked for its `core:ui` (DS-23.17), filling the rest. So every pane shows its
     tabs while there are several, and the one pane of an app, with one tab, shows none.
-  - **`add_pane`**, a function of the app, makes a pane with a tab on the home, adds it last and puts it in focus, up
+  - **`add_pane`**, a function of the app, makes a pane with a tab on the start page, adds it last and puts it in focus, up
     to 4. **`close_pane`**, given `pane`, a `core:pane-id`, takes it away and forgets it, with its tabs and their
     workspaces, down to 1; when it was in focus, the first pane is. **`remove_pane`** does so to the last.
   - **Focus.** Opening a neuron from outside any panel, as from an address, goes to the workspace the pane in focus
@@ -6097,10 +6117,10 @@ The router: primitives only, so a device may keep one as a local neuron.
 8b0c…/local:01a23d11-…/@document → { "_id": "local:01a23d11-…", "@extends": "core:tab", "core:workspace-id": "local:01a23d10-…" }
 8b0c…/local:01a23d10-…/@document → { "_id": "local:01a23d10-…", "@extends": "core:workspace",
   "core:data-neuron-id": "data:…notes", "core:breadcrumb": [{ "id": "data:…notes", "name": "Notes" }] }
-8b0c…/local:01a23d10-…/data:…home/@field_form_hidden → false
+8b0c…/local:01a23d10-…/data:…notes/@field_form_hidden → false
 ```
-One device's app: its one pane, with one tab and the workspace it shows, which went to Notes, and a local value of the
-home kept within that workspace.
+One device's app: its one pane, with one tab and the workspace it shows, which went to Notes, and a local value of
+Notes kept within that workspace.
 
 ```json
 "close_tab": { "@fields": { "tab": "core:tab-id" }, "@steps": [

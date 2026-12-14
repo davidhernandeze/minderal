@@ -7,6 +7,7 @@ import { rendererKey } from '../src/renderer/context'
 import AppView from '../src/renderer/AppView.vue'
 import ElementView from '../src/renderer/ElementView.vue'
 import { drawnAs } from '../src/renderer/registry'
+import { homeOf, opened } from './opened'
 
 /**
  * The renderer draws what the core works out (core-ui.md §1, §3, §4), in Chromium. Each test mounts its
@@ -172,13 +173,14 @@ describe('core-ui.md §1 and §4 drawing', () => {
     await expect.poll(async () => (await data.read(gone.id))?.deleted, { timeout: 3000 }).toBe(false)
   })
 
-  it('UI-4.4–4.6, DS-23.31, DS-29.7, DS-29.3: the app opens a widget from its home, goes back, and keeps what is open on this device', async () => {
+  it('UI-4.4–4.6, DS-23.31, DS-29.7, DS-29.3: the app opens a widget from Home, goes back, and keeps what is open on this device', async () => {
     const core = await fresh()
     const data = core.dataset
-    const home = (await data.read(core.ui.appId))?.stored['core:neuron'] as string
+    const home = await homeOf(core)
     const note = (await data.runStep(home, { '@extends': 'add_widget()' })).result as unknown as string
     await data.runStep(note, { '@extends': '@set()', '@values': { '@extends': 'core:widget-note', '@shaped': true } })
     await data.update(note, (await data.read(note))!.rev, { '@name': 'Shopping', text: 'Milk' })
+    await opened(core, home)
     let host = mount(AppView, { core })
     const area = (): string => host.querySelector<HTMLTextAreaElement>('.markdown textarea')?.value ?? ''
     const row = (): HTMLElement | null => host.querySelector('.row.clickable')
@@ -191,9 +193,9 @@ describe('core-ui.md §1 and §4 drawing', () => {
     })
     host = mount(AppView, { core })
     await until(() => area() === 'Milk', 8000)
-    // navigating with no neuron goes back to the home (DS-29.7)
+    // navigating back to Home (DS-29.7)
     const workspace = (await core.ui.panes()).workspace!
-    await data.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': null })
+    await data.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': home })
     await until(() => row() !== null && area() === '', 8000)
     // a write to a neuron a part read asks for it again
     await data.update(note, (await data.read(note))!.rev, { '@name': 'Groceries' })
@@ -279,9 +281,9 @@ describe('trees (dataset.md DS-23.23)', () => {
     await settle()
   })
 
-  it('UI-4.12: switching fast between two tabs, one on the home and one on a widget, never shows that a part was not found', { timeout: 60_000 }, async () => {
+  it('UI-4.12: switching fast between two tabs, one on the start page and one on a widget, never shows that a part was not found', { timeout: 60_000 }, async () => {
     const core = await fresh()
-    const home = (await core.dataset.read(core.ui.appId))?.stored['core:neuron'] as string
+    const home = await homeOf(core)
     const trip = (await core.dataset.runStep(home, { '@extends': 'add_widget()' })).result as unknown as string
     await core.dataset.runStep(trip, { '@extends': '@set()', '@values': { '@name': 'Trip', '@shaped': true } })
     await core.ui.app({ width: 80, height: 40 })
@@ -308,7 +310,7 @@ describe('trees (dataset.md DS-23.23)', () => {
 
   it('DS-23.58, DS-23.66: an icon button is its text and a UI icon, no border, in the icon colors: at rest, under the pointer, on', async () => {
     const core = await fresh()
-    await core.ui.app({ width: 80, height: 40 })
+    await opened(core, await homeOf(core))
     const host = mount(AppView, { core })
     const plus = (): HTMLButtonElement | null => host.querySelector('.icon-button[aria-label="New widget"]')
     await until(() => plus() !== null)
@@ -488,9 +490,10 @@ describe('trees (dataset.md DS-23.23)', () => {
     await settle()
   })
 
-  it('DS-28.9: + on the home opens a new widget, its name in focus, What is?, Skip and the ready-made kinds; a name and Enter keep it empty; Note makes a note', { timeout: 60_000 }, async () => {
+  it('DS-28.9: + on Home opens a new widget, its name in focus, What is?, Skip and the ready-made kinds; a name and Enter keep it empty; Note makes a note', { timeout: 60_000 }, async () => {
     const core = await fresh()
-    await core.ui.app({ width: 80, height: 40 })
+    const home = await homeOf(core)
+    await opened(core, home)
     const host = mount(AppView, { core })
     const shows = async () => (await core.dataset.read((await core.ui.panes()).workspace!))?.values['core:data-neuron-id']?.value as string
     const add = async (): Promise<string> => {
@@ -516,7 +519,7 @@ describe('trees (dataset.md DS-23.23)', () => {
     expect(await shows()).toBe(widget)
     // another, made a note: what the person writes next goes in its text
     ;(host.querySelector('.icon-click, .crumb') as HTMLElement | null)?.blur()
-    await core.dataset.runStep((await core.ui.panes()).workspace!, { '@extends': '@navigate()', '@router': (await core.ui.panes()).workspace!, '@neuron': null })
+    await core.dataset.runStep((await core.ui.panes()).workspace!, { '@extends': '@navigate()', '@router': (await core.ui.panes()).workspace!, '@neuron': home })
     const note = await add()
     await until(() => kinds().includes('Note'))
     await clickUntil(() => [...host.querySelectorAll<HTMLButtonElement>('.flex .ui-button')].find((one) => one.textContent?.trim() === 'Note'), () => host.querySelector('.markdown') !== null)

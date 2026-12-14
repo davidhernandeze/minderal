@@ -5,6 +5,7 @@ import cases from '../../docs/grid-cases.json' with { type: 'json' }
 import AppView from '../src/renderer/AppView.vue'
 import { rendererKey } from '../src/renderer/context'
 import ElementView from '../src/renderer/ElementView.vue'
+import { opened } from './opened'
 
 /**
  * Grids drawn with CSS grid from the output of the calculator (core-ui.md §5, §6), in Chromium. Boxes are
@@ -266,8 +267,7 @@ async function showcase(shows: 'launch' | 'groceries' = 'launch'): Promise<{ cor
   const tasks = await data.create('core:list', {})
   await data.add(tasks.id, launch.id)
   const groceries = await data.create(taskList.id, { name: 'Groceries', tasks: tasks.id })
-  const app = (await data.read(core.ui.appId)) as NeuronInstance
-  await data.update(app.id, app.rev, { 'core:neuron': shows === 'launch' ? launch.id : groceries.id })
+  await opened(core, shows === 'launch' ? launch.id : groceries.id)
   return { core, launch, groceries }
 }
 

@@ -219,7 +219,7 @@ The Cluster screen of a dataset, which a reload opens again.
 - **APP-12.5** Until a dataset is in a cluster, the browser's storage is its only copy. Storage the browser may clear
   to make room could take a person's work without a word.
 - **APP-12.6** What a person meets in another app is caught where they will look for it, in one step, and a note is
-  the kind that holds anything. The home is where they look first.
+  the kind that holds anything. The Note table lists every note, wherever a person filed it, or none.
 - **APP-12.7** A browser hides installing in a menu few people open; the app that warns its storage may be cleared
   (UI-9.1) offers the way to keep it.
 

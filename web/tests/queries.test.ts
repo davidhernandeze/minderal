@@ -2,6 +2,7 @@ import { createDataset, type Core } from '@minderal/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, type App } from 'vue'
 import AppView from '../src/renderer/AppView.vue'
+import { opened } from './opened'
 
 /** A table of a query's result in the browser (dataset.md DS-23.21, DS-25.14, DS-25.19). */
 
@@ -52,8 +53,7 @@ describe('courses by student', () => {
     const list = await data.create('core:list', { '@items_extend': course.id })
     for (const [title, by] of [['Chemistry', vidal], ['Algebra', soto]] as const) await data.add(list.id, (await data.create(course.id, { title, teacher: by.id })).id)
     const lucia = await data.create(draft.id, { name: 'Lucía', courses: list.id })
-    const app = await data.readSingleton('core:app')
-    await data.update(app.id, app.rev, { 'core:neuron': lucia.id })
+    await opened(core, lucia.id)
     const host = document.createElement('div')
     host.style.width = '900px'
     host.style.height = '700px'

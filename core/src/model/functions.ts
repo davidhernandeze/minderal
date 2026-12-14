@@ -1050,19 +1050,17 @@ export class Runner {
   private async crumbs(reading: Reading, router: string, shown: NeuronThing | undefined, trace: boolean, root = false): Promise<Json[] | undefined> {
     const thing = await reading.neuron(router)
     if (thing === undefined || !thing.judged.fields.has('core:breadcrumb')) return undefined
-    // the home every router starts from is the app's (DS-23.31)
-    const home = (await reading.neuron(singletonId('core:app')))?.judged.values.get('core:neuron')?.value
-    if (shown === undefined || shown.id === home) return []
+    if (shown === undefined) return []
     const crumb = async (one: NeuronThing): Promise<Json> => ({ id: one.id, name: (await reading.label(one)).slice(0, 299) })
-    // opened as a root, it starts the breadcrumb, with no home before it (DS-29.10)
+    // opened as a root, it starts the breadcrumb (DS-29.10)
     if (root) return [{ ...((await crumb(shown)) as JsonObject), root: 'true' }]
     const crumbs = this.keptCrumbs(thing)
     const at = crumbs.findIndex((one) => one.id === shown.id)
     if (at >= 0) return crumbs.slice(0, at + 1)
-    if (!trace || typeof home !== 'string') return [...crumbs, await crumb(shown)].slice(-64)
-    // DS-29.11: opened with no way there, its way down from the default, as far as what holds what tells it
+    if (!trace) return [...crumbs, await crumb(shown)].slice(-64)
+    // DS-29.11: opened with no way there, its way down from what holds it, as far as what holds what tells it
     const way: Json[] = []
-    for (const id of await this.trace(reading, home, shown.id)) {
+    for (const id of await this.trace(reading, shown.id)) {
       const one = await reading.neuron(id)
       if (one !== undefined) way.push(await crumb(one))
     }
@@ -1091,29 +1089,34 @@ export class Runner {
     const from = typeof query['@from'] === 'string' ? await reading.neuron(query['@from']) : undefined
     // the definition it reads, and Table: "Note Table"
     const name = from === undefined ? 'Table' : `${await reading.label(from)} Table`.slice(0, 299)
-    // opened as a root, it starts the breadcrumb, with no home before it (DS-29.10)
+    // opened as a root, it starts the breadcrumb (DS-29.10)
     return [...crumbs, { query: text, name, ...(root ? { root: 'true' } : {}) }].slice(-64)
   }
 
   /**
-   * DS-29.11: the neurons from a router's default down to one, the default left out and the neuron last: up from the
-   * neuron, breadth first, through what holds each, a relation to it or to a list it is an item of, so the way is
-   * one of the shortest. With none within 64 steps and 1,000 neurons, the neuron alone.
+   * DS-29.11: the neurons from the outermost that holds one down to it, the neuron last: up from the neuron, breadth
+   * first, through what holds each, a relation to it or to a list it is an item of, to the first that nothing holds, so
+   * the way is one of the shortest. The app and its favorites hold what they hold for the sidebar, never as a place,
+   * so they are no way up. With none within 64 steps and 1,000 neurons, the neuron alone.
    */
-  private async trace(reading: Reading, home: string, target: string): Promise<string[]> {
+  private async trace(reading: Reading, target: string): Promise<string[]> {
+    const app = await reading.neuron(singletonId('core:app'))
+    const favorites = app?.judged.values.get('core:widget-favorites')?.value
+    const passed = new Set<string>([singletonId('core:app'), ...(typeof favorites === 'string' ? [favorites] : [])])
     const below = new Map<string, string | null>([[target, null]])
     let level = [target]
     for (let depth = 0; level.length > 0 && depth < 64 && below.size < 1000; depth += 1) {
       const next: string[] = []
       for (const id of level) {
-        for (const up of await this.holdersOf(reading, id)) {
+        const ups = (await this.holdersOf(reading, id)).filter((up) => !passed.has(up))
+        if (ups.length === 0 && id !== target) {
+          const way: string[] = []
+          for (let at: string | null = id; at !== null; at = below.get(at) ?? null) way.push(at)
+          return way
+        }
+        for (const up of ups) {
           if (below.has(up)) continue
           below.set(up, id)
-          if (up === home) {
-            const way: string[] = []
-            for (let at = below.get(home) ?? null; at !== null; at = below.get(at) ?? null) way.push(at)
-            return way
-          }
           next.push(up)
         }
       }

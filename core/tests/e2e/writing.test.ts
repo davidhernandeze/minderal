@@ -2,6 +2,7 @@ import { createDataset, NeuronRefusedError, singletonId, type Core, type NeuronI
 import { rawDocuments } from '@minderal/core/testing'
 import { describe, expect, it } from 'vitest'
 import { freshHome, joinTracked, track } from '../support/datasets.js'
+import { homeOf } from '../support/frame.js'
 import { HarnessCluster } from '../support/harness.js'
 
 const APP = 'data:497ea57d-5866-5e37-934a-bd1f48a830c4'
@@ -34,17 +35,15 @@ describe('§1 the app neuron', () => {
     const core = await fresh()
     const app = await core.dataset.read(APP)
     expect(app).toMatchObject({ state: 'valid', role: 'data', extends: 'core:app', broken: [] })
-    // its home is the template's widget list, named mind. (DS-23.31, DS-28.6)
-    const home = app?.values['core:neuron']?.value as string
-    expect((await core.dataset.read(home))?.stored).toMatchObject({ '@extends': 'core:widget-folder', '@name': 'mind.', '@icon': 'brain' })
+    // a folder named Home, a place to start, the first of its favorites; the app names no neuron of its own (DS-28.6)
+    expect(app?.stored).not.toHaveProperty('core:neuron')
+    expect((await core.dataset.read(await homeOf(core)))?.stored).toMatchObject({ '@extends': 'core:widget-folder', '@name': 'Home' })
   })
 
   it('DS-1.11, DS-2.5: the app neuron is updated like any other, and only through the rules', async () => {
     const core = await fresh()
     const app = (await core.dataset.read(APP)) as NeuronInstance
-    const { person } = await people(core)
-    const home = await core.dataset.create(person.id, { first_name: 'Home' })
-    expect(await core.dataset.update(APP, app.rev, { 'core:neuron': home.id })).toMatchObject({ values: { 'core:neuron': { value: home.id } } })
+    expect(await core.dataset.update(APP, app.rev, { '@title': 'Family' })).toMatchObject({ values: { '@title': { value: 'Family' } } })
   })
 
   it('DS-1.12: joining never creates it; a creator without a copy writes it through the first node holding the data', async () => {

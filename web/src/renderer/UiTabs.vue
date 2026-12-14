@@ -6,7 +6,7 @@ import Emoji from './Emoji.vue'
 
 /**
  * The tabs of a pane (dataset.md DS-29.15, DS-29.16): each the name of what its workspace shows, cut to the width of a
- * tab, the one shown marked. A click shows its workspace, × closes it, and + opens a new one on the home; each puts the
+ * tab, the one shown marked. A click shows its workspace, × closes it, and + opens a new one on its start page; each puts the
  * pane in focus. The bar shows with one tab only while the app has more than one pane: closing that tab closes the pane. One line, never squeezed: on a narrow window it scrolls across, with no scrollbar, the
  * one shown kept in view.
  */
@@ -75,7 +75,7 @@ watch(tabs, () => nextTick(showSelected), { immediate: true, flush: 'post' })
         <button type="button" class="close" :aria-label="`Close ${tab.name || tab.icon}`" title="Close" @click.stop="close(tab)">×</button>
       </div>
     </div>
-    <button type="button" class="add" aria-label="New tab" title="New tab, on the home" @click="open">+</button>
+    <button type="button" class="add" aria-label="New tab" title="New tab" @click="open">+</button>
   </div>
 </template>
 

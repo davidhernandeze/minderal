@@ -411,7 +411,7 @@ export const uiDefinitions: readonly StoredNeuron[] = [
   },
   {
     // DS-23.76: whether a neuron is among the app's favorites, a button that adds it or takes it out, which the core
-    // sets; the home is always one
+    // sets
     _id: 'core:ui-favorite',
     '@extends': 'core:ui',
     '@description': 'Whether a neuron is a favorite, and a button that adds it or takes it out.',
@@ -525,6 +525,8 @@ export const uiDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:ui-checkbox', '@extends': 'core:ui-input', '@description': 'A box to check.' },
   { _id: 'core:ui-form', '@extends': 'core:ui', '@description': 'The fields of a neuron, to edit.' },
   { _id: 'core:ui-table-row', '@extends': 'core:ui-grid-row', '@description': 'A row of a table.' },
+  // DS-23.32: what a router shows with nothing open, the app's
+  { _id: 'core:ui-start', '@extends': 'core:ui-grid', '@description': 'Where a workspace starts, with nothing open yet.' },
   {
     _id: 'core:ui-grid-list',
     '@extends': 'core:ui',
@@ -780,6 +782,51 @@ export const definerDefinitions: readonly StoredNeuron[] = [
 /** The UI definitions whose elements hold children (DS-23.26); a list and a table take only their items' child (DS-23.20). */
 export const TAKES_CHILDREN: ReadonlySet<string> = new Set(['core:ui-grid-row', 'core:ui-row-options', 'core:ui-expanded', 'core:ui-form', 'core:ui-modal', 'core:ui-flex'])
 
+/** DS-23.32: the name of a section of the start page, small, bold, muted and in capitals, above its items. */
+const startLabel = (text: string, order: number): JsonObject => ({ '@order': order, '@height': 1.5, '@align_y': 'end', 'core:ui-text': { '@text': text, '@font_size': 0.75, '@font_weight': 'bold', '@color': '@neutral' } })
+
+/**
+ * DS-23.32: the start page, what a router shows with nothing open: the app's title; its favorites, a click opening one
+ * where it stands; and New of each ready-made kind, which makes a widget of it, of no folder, and opens it.
+ */
+const START_PAGE: JsonObject = {
+  '@padding': 'x',
+  '@x_slots': 1,
+  '@y_slots': 0,
+  '@gap': 0.5,
+  '@scroll_y': true,
+  '@children': {
+    // as tall as a widget's top bar, so its title stands where a widget's does (DS-26.19)
+    title: { '@height': 3.5, '@align_y': 'center', 'core:ui-text': { '@text': '${@title}', '@font_size': 1.75, '@font_weight': 'bold' } },
+    favorites_label: startLabel('FAVORITES', 1),
+    favorites: {
+      '@order': 2,
+      'core:ui-grid-list': {
+        '@of': '${core:widget-favorites.core:list}',
+        '@each': 'favorite',
+        'core:ui-grid-row': {
+          '@click': { '@extends': 'open()', neuron: '${favorite}' },
+          'core:ui-icon': { '@icon': '${favorite.core:icon()}', '@text': '' },
+          'core:ui-title-input': { '@order': 1, '@grow': true, '@neuron': '${favorite.core:neuron-id()}', '@font_size': 1, '@font_weight': 'normal', '@disabled': true },
+        },
+      },
+    },
+    new_label: startLabel('NEW', 3),
+    new: {
+      '@order': 4,
+      'core:ui-grid-list': {
+        '@of': { '@extends': 'core:query-table', '@from': 'core:def', '@where': { 'core:chain()': { '@contains': 'core:widget-preset' } }, '@order_by': ['@name'] },
+        '@each': 'preset',
+        'core:ui-grid-row': {
+          '@click': { '@extends': 'new_of_preset()', preset: '${preset.core:neuron-id()}' },
+          'core:ui-icon': { '@icon': '${preset.core:icon()}', '@text': '' },
+          'core:ui-text': { '@order': 1, '@grow': true, '@text': 'New ${preset.@name}', '@font_size': 1 },
+        },
+      },
+    },
+  },
+}
+
 /** The entries of `@to` that core definitions hold as data (DS-23.27). The boolean's icon is code. */
 export const uiEntries: ReadonlyMap<string, JsonObject> = new Map<string, JsonObject>([
   // the core gives no UI to neurons and values by context: widgets and the elements that show them decide (DS-23.27).
@@ -791,6 +838,7 @@ export const uiEntries: ReadonlyMap<string, JsonObject> = new Map<string, JsonOb
       'core:string': '@title',
       // DS-23.31: the app fills the window with its panes, in a layout that suits how many there are
       'core:ui': { '@extends': 'core:define-ui-panes', 'core:pane-id[]': '${core:pane-id[]}' },
+      'core:ui-start': START_PAGE,
     },
   ],
 ])

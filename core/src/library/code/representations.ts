@@ -169,6 +169,16 @@ export const representationCode: ReadonlyMap<string, readonly RepresentationCode
   ],
   ['core:inline-list', [entry('core:count', (input) => (input.value as readonly Json[]).length), entry('core:empty', (input) => (input.value as readonly Json[]).length === 0)]],
   ['core:list', [entry('core:count', () => null)]],
+  // DS-29.10: one crumb alone says what the title says, unless it is a root
+  [
+    'core:breadcrumb',
+    [
+      entry('core:breadcrumb-quiet', (input) => {
+        const crumbs = input.value as readonly Readonly<Record<string, Json>>[]
+        return crumbs.length === 0 || (crumbs.length === 1 && crumbs[0]?.['root'] !== 'true')
+      }),
+    ],
+  ],
   ['core:boolean', [booleanIcon, entry('core:not', (input) => input.value !== true)]],
   // DS-28.16: whether a neuron, a definition above all, is the library's, which is never written
   ['core:neuron-id', [entry('core:library', (input) => (input.value as string).startsWith('core:'))]],

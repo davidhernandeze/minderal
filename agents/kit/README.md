@@ -23,13 +23,13 @@ A bundle is a JSON array of operations with `$references` between the neurons it
   { "ref": "$member", "create": "core:widget", "as": "definition", "values": {
       "@name": "Member", "@fields": { "name": "core:string" }, "@to": { "core:string": "name" }, "@indexed_by": ["name"] } },
   { "ref": "$people", "create": "core:list", "values": { "@items_extend": "core:widget" } },
-  { "create": "core:widget-list", "values": { "@name": "Members", "@icon": "list", "core:list": "$people" }, "in": "$home" },
+  { "create": "core:widget-folder", "values": { "@name": "Members", "core:list": "$people" } },
   { "create": "$member", "values": { "name": "Ana" }, "in": "$people" }
 ]
 ```
 
 - Operations: `create` (`ref`, `as`, `values`, `place`, `in`), `update` (`rev` optional), `add`, `remove`, `move`,
-  `delete`, `restore`. `$home` and `$app` are predefined; `$$` escapes a literal `$`. JSON Schema: `BUNDLE_SCHEMA`.
+  `delete`, `restore`. `$app` is predefined; a create with no `in` makes a neuron of no list, which its kind's table lists; `$$` escapes a literal `$`. JSON Schema: `BUNDLE_SCHEMA`.
 - `compileBundle` resolves references, orders the operations (earliest first when free to), and splits cycles
   (Tarjan): a create leaves out the values that name a neuron of its cycle, and an update after the cycle writes them.
 - `checkBundle(core, bundle)` copies the dataset's stored neurons into a scratch dataset (same id, the same author),

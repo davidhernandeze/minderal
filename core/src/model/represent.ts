@@ -205,7 +205,7 @@ export class Reading {
 
   /**
    * A local neuron (DS-29.12): its document as this device keeps it, read through its definitions as any neuron. A
-   * router whose page is no longer there, or that shows nothing, shows the app's home, with no breadcrumb unless it
+   * router whose page is no longer there, or that shows nothing, shows its start page, with no breadcrumb unless it
    * shows a query (DS-29.10, DS-23.32).
    */
   private async local(id: string): Promise<NeuronThing | undefined> {
@@ -217,9 +217,8 @@ export class Reading {
     if (!thing.judged.fields.has('core:breadcrumb') || !thing.judged.fields.has('core:data-neuron-id')) return thing
     const page = thing.judged.values.get('core:data-neuron-id')?.value
     if (typeof page === 'string' && (await this.neuron(page)) !== undefined) return thing
-    const home = (await this.neuron(singletonId('core:app')))?.judged.values.get('core:neuron')?.value ?? null
     const values = new Map(thing.judged.values)
-    values.set('core:data-neuron-id', { value: home, from: 'default' })
+    values.set('core:data-neuron-id', { value: null, from: 'default' })
     // one that shows a query keeps the way it went there (DS-23.32)
     const query = thing.judged.values.get('@query')?.value
     if (query === null || query === undefined) values.set('core:breadcrumb', { value: [], from: 'default' })

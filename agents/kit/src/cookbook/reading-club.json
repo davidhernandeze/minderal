@@ -1,7 +1,7 @@
 {
   "name": "reading-club",
   "title": "Reading club",
-  "description": "Books and members on one widget list of the home; a book is lent to a member and can be finished. The example of agents.md §2.",
+  "description": "Books and members on one widget list; a book is lent to a member and can be finished. The example of agents.md §2.",
   "ops": [
     { "ref": "$book", "create": "core:widget", "as": "definition", "values": {
         "@name": "Book",
@@ -16,7 +16,7 @@
     { "ref": "$member", "create": "core:widget", "as": "definition", "values": {
         "@name": "Member", "@fields": { "name": "core:string" }, "@to": { "core:string": "name" }, "@indexed_by": ["name"] } },
     { "ref": "$club", "create": "core:list", "values": { "@items_extend": "core:widget" } },
-    { "ref": "$shelf", "create": "core:widget-list", "values": { "@name": "Reading club", "@icon": "list", "core:list": "$club" }, "in": "$home" },
+    { "ref": "$shelf", "create": "core:widget-list", "values": { "@name": "Reading club", "@icon": "list", "core:list": "$club" } },
     { "ref": "$ana", "create": "$member", "values": { "name": "Ana" }, "in": "$club" },
     { "ref": "$dune", "create": "$book", "values": { "title": "Dune", "author": "Frank Herbert", "lent_to": "$ana" }, "in": "$club" }
   ]

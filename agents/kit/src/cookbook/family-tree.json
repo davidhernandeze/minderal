@@ -14,7 +14,7 @@
         "@to": { "core:string": { "@extends": "core:to-string-template", "@expression": "${first_name} ${last_name}" } },
         "@indexed_by": ["last_name", "mother", "father"] } },
     { "ref": "$people", "create": "core:list", "values": { "@items_extend": "$person" } },
-    { "ref": "$family", "create": "core:widget-list", "values": { "@name": "Family", "@icon": "list", "core:list": "$people" }, "in": "$home" },
+    { "ref": "$family", "create": "core:widget-list", "values": { "@name": "Family", "@icon": "list", "core:list": "$people" } },
     { "ref": "$ana", "create": "$person", "values": { "first_name": "Ana", "last_name": "Pardo", "born": "1961-04-02" }, "in": "$people" },
     { "ref": "$luis", "create": "$person", "values": { "first_name": "Luis", "last_name": "Pardo", "mother": "$ana" }, "in": "$people" }
   ]

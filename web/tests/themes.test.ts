@@ -6,6 +6,7 @@ import AppView from '../src/renderer/AppView.vue'
 import { rendererKey } from '../src/renderer/context'
 import ElementView from '../src/renderer/ElementView.vue'
 import { elementLook, themeKey, themeStyle } from '../src/renderer/theme'
+import { opened } from './opened'
 
 /** Themes in the browser (core-ui.md §2, dataset.md §7): the active theme as custom properties, picked per device. */
 
@@ -59,7 +60,8 @@ describe('core-ui.md §2 themes', () => {
     const one = await core.dataset.create(kind.id, { name: 'One' })
     const app = await core.dataset.readSingleton('core:app')
     // the app's dark theme is its own (DS-7.5, DS-23.31)
-    await core.dataset.update(app.id, app.rev, { 'core:neuron': one.id, '@dark_theme': orange.id })
+    await core.dataset.update(app.id, app.rev, { '@dark_theme': orange.id })
+    await opened(core, one.id)
     // the sidebar open, where the app places the theme switch (DS-23.31)
     await core.dataset.runStep(core.ui.appId, { '@extends': '@set_local()', '@neuron': core.ui.appId, '@values': { '@sidebar_hidden': false } })
     const host = mount(AppView, { core })

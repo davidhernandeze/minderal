@@ -884,7 +884,7 @@ export class Elements {
     if (uiChain.includes('core:ui-breadcrumb')) {
       // DS-29.10: a breadcrumb shows from its second crumb on
       const { crumbs, rooted } = await this.breadcrumb(attributes['@router'] ?? null, context)
-      // the home alone says nothing; a root alone says where it is
+      // one neuron alone says what its title says; a root alone says where it is
       if (crumbs.length < (rooted ? 1 : 2)) return leftOut(null)
       attributes['@crumbs'] = crumbs
     }
@@ -956,26 +956,22 @@ export class Elements {
   }
 
   /**
-   * The crumbs of a router (DS-29.10): the app's home first, then each neuron of its breadcrumb that is still there,
+   * The crumbs of a router (DS-29.10): each neuron of its breadcrumb that is still there,
    * each with what it is called now (DS-29.10), or the name it was kept with.
    */
   private async breadcrumb(id: Json, context: Context): Promise<{ crumbs: Json[]; rooted: boolean }> {
     const router = typeof id === 'string' ? await this.ui.neuron(id) : undefined
     if (router === undefined) return { crumbs: [], rooted: false }
     const crumbs: Json[] = []
-    // the home every router starts from is the app's (DS-23.31)
-    const home = (await this.ui.neuron(singletonId('core:app')))?.judged.values.get('core:neuron')?.value
-    const first = typeof home === 'string' ? await this.ui.neuron(home) : undefined
     // each with its icon, when it has one (DS-23.58)
     const crumbOf = async (thing: Thing & { kind: 'neuron' }): Promise<Json> => {
       const icon = thing.judged.values.get('@icon')?.value
       return { id: thing.id, name: await this.ui.label(thing, context.budget), ...(typeof icon === 'string' ? { icon } : {}) }
     }
     const kept = router.judged.values.get('core:breadcrumb')?.value
-    // a breadcrumb whose first crumb is a root starts there, with no home before it (DS-29.10)
+    // a breadcrumb whose first crumb is a root shows even with that crumb alone (DS-29.10)
     const head = Array.isArray(kept) ? kept[0] : undefined
     const rooted = head !== null && typeof head === 'object' && !Array.isArray(head) && head.root === 'true'
-    if (first !== undefined && !rooted) crumbs.push(await crumbOf(first))
     for (const crumb of Array.isArray(kept) ? kept : []) {
       if (crumb === null || typeof crumb !== 'object' || Array.isArray(crumb)) continue
       // a query's crumb: the query, which opening it navigates to again, and the name it was given (DS-29.10)
@@ -998,7 +994,7 @@ export class Elements {
 
   /**
    * The tabs of a pane (DS-29.15, DS-29.16): for each tab still there, in order, its id, its workspace, the name of what
-   * that workspace shows (DS-29.10), and whether it is the one the pane shows.
+   * that workspace shows (DS-29.10), the app's title for its start page, and whether it is the one the pane shows.
    */
   private async tabs(id: Json, context: Context): Promise<Json[]> {
     const pane = typeof id === 'string' ? await this.ui.neuron(id) : undefined
@@ -1013,7 +1009,10 @@ export class Elements {
       if (tab === undefined || space === undefined) continue
       const page = space.judged.values.get('core:data-neuron-id')?.value
       const neuron = typeof page === 'string' ? await this.ui.neuron(page) : undefined
-      const name = neuron === undefined ? '' : await this.ui.label(neuron, context.budget)
+      // with nothing open, its start page, called by the app's title (DS-23.32)
+      const start = page === null && (space.judged.values.get('@query')?.value ?? null) === null ? await this.ui.neuron(singletonId('core:app')) : undefined
+      const named = neuron ?? start
+      const name = named === undefined ? '' : await this.ui.label(named, context.budget)
       // with the icon of what it shows, when it has one (DS-23.58)
       const icon = neuron?.judged.values.get('@icon')?.value
       tabs.push({ id: tab.id, workspace: space.id, name, ...(typeof icon === 'string' ? { icon } : {}), selected: space.id === shown })
@@ -1280,7 +1279,7 @@ export class Elements {
 
   /**
    * DS-23.76: whether a neuron is among the app's favorites (DS-28.8), and the event of the list that adds it, or takes
-   * it out; the home, always one, cannot be taken out.
+   * it out.
    */
   private async favoriteOf(id: Json, context: Context): Promise<Record<string, Json>> {
     const none = { '@on': false, '@label': 'Add to favorites', '@click': null, '@disabled': true }
@@ -1290,7 +1289,6 @@ export class Elements {
     const listId = widget?.judged.values.get('core:list')?.value
     const list = typeof listId === 'string' ? await this.ui.neuron(listId) : undefined
     if (typeof id !== 'string' || list === undefined) return none
-    const home = app?.judged.values.get('core:neuron')?.value
     // its items, as the sidebar reads them: a short list, read through to the end
     let on = false
     let after: string | undefined
@@ -1300,7 +1298,6 @@ export class Elements {
       if (page.next === null) break
       after = page.next
     }
-    if (id === home) return { '@on': true, '@label': 'The home, always a favorite', '@click': null, '@disabled': true }
     const made = await this.attribute({ '@extends': on ? '@remove()' : '@add()', '@item': id }, { '@extends': 'core:event' }, this.startingAt(list), context.budget)
     return { '@on': on, '@label': on ? 'Remove from favorites' : 'Add to favorites', '@click': 'value' in made ? made.value : null, '@disabled': false }
   }

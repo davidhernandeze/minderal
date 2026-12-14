@@ -43,6 +43,7 @@ describe('dataset.md DS-23.20, DS-28.5: the home', () => {
     const note = await core.dataset.create('core:widget-note', { text: 'Milk' })
     const run = await core.dataset.runStep(items, { '@extends': '@add()', '@item': note.id })
     expect(run.ok, JSON.stringify(run.failed)).toBe(true)
+    await go(core, home)
     const list = all(await shown(core)).find((one) => one.items !== undefined)!
     const page = await core.ui.items(list.items!.address, {}, { width: 80, height: 46 })
     expect(page.error ?? null).toBeNull()
@@ -65,11 +66,12 @@ describe('dataset.md DS-28.5: adding widgets to the home', () => {
     const home = await homeOf(core)
     const grid = async () => shown(core, { width: 40, height: 50 })
     const add = async () => {
-      await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': null })
+      await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': home })
       const run = await core.ui.run(iconButtonOf(await grid(), 'widget').attributes['@click'] as never)
       expect(run.ok, JSON.stringify(run.failed)).toBe(true)
       return run.result as unknown as string
     }
+    await go(core, home)
     // + and the widget icon is an action of the widget, at the end of its title (DS-26.19)
     expect(listKeys(await grid())).toEqual(['items', 'new'])
     expect(iconButtonOf(await grid(), 'widget').attributes).toMatchObject({ '@text': '+', '@label': 'New widget' })
@@ -167,6 +169,7 @@ describe('dataset.md DS-26.19, DS-26.20: core:define-ui-widget', () => {
   const at = async (core: Core, width: number) => shown(core, { width, height: 50 })
   it("a widget's UI: its title and actions on top, beside each other while they fit and one under the other else (DS-23.70); its content below, scrolling", async () => {
     const core = await createTracked()
+    await go(core, await homeOf(core))
     const wide = await at(core, 80)
     const top = (shown: Element) => shown.children.find((one) => one.key === 'top')!
     // the folder sets its actions and content; core:widget gives the rest (DS-26.20): the top, its kinds as chips under
@@ -180,7 +183,7 @@ describe('dataset.md DS-26.19, DS-26.20: core:define-ui-widget', () => {
     // whether it is a favorite (DS-23.76), and its own action; no Consolidate, a folder never is (DS-28.15); no Add
     // field: a list offers none (DS-28.7)
     expect(all(top(wide)).filter((one) => ['core:ui-favorite', 'core:ui-button', 'core:ui-icon-button', 'core:ui-text-button'].includes(one.ui ?? '')).map((one) => [one.attributes['@text'], one.attributes['@icon'], one.attributes['@label'] ?? null])).toEqual([
-      ['', 'favorite', 'The home, always a favorite'],
+      ['', 'favorite', 'Remove from favorites'],
       ['+', 'widget', 'New widget'],
     ])
     // 9 rem: the title, 10 at least, and its actions do not fit on one line: the actions under it
@@ -467,7 +470,7 @@ describe('dataset.md DS-24.30, DS-28.7: adding fields to a widget', () => {
     // a widget that shows itself its own way shows the fields added to it below that (DS-26.19): the home, a folder
     const home = await homeOf(core)
     expect((await core.dataset.runStep(home, { '@extends': '@add_field()', '@name': 'Budget', '@kind': 'number' })).ok).toBe(true)
-    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': null })
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': home })
     expect(fieldOf(await view(), 'Budget')?.ui).toBe('core:ui-number-input')
     // a list offers no Add field, though it may still be given fields (DS-28.7): the folder and the checklist
     const homeView = await view()
@@ -481,7 +484,7 @@ describe('dataset.md DS-24.30, DS-28.7: adding fields to a widget', () => {
 })
 
 describe('dataset.md DS-23.76, DS-23.31: favorites', () => {
-  it('a widget says whether it is a favorite and is added or taken out by a click; the sidebar lists each, its name filling what its buttons leave; the home is always one', async () => {
+  it('a widget says whether it is a favorite and is added or taken out by a click; the sidebar lists each, its name filling what its buttons leave; Home is one like any other', async () => {
     const core = await createTracked()
     const router = await workspaceOf(core)
     const note = await core.dataset.create('core:widget-note', { '@name': 'Trip' })
@@ -502,10 +505,15 @@ describe('dataset.md DS-23.76, DS-23.31: favorites', () => {
       ['core:ui-title-input', true, []],
       ['core:ui-row-options', false, ['core:ui-icon-button', 'core:ui-icon-button', 'core:ui-favorite']],
     ])
-    // the home's cannot be taken out; Trip's can, from there too
-    expect(all(rows[0]!).find((one) => one.ui === 'core:ui-favorite')?.attributes).toMatchObject({ '@on': true, '@disabled': true, '@click': null })
+    // Trip's is taken out from there too
     expect((await core.ui.run(all(rows[1]!).find((one) => one.ui === 'core:ui-favorite')!.attributes['@click'] as never)).ok).toBe(true)
     expect((await toggle()).attributes['@on']).toBe(false)
+    // and Home's, as any (DS-28.6)
+    const homeToggle = all(rows[0]!).find((one) => one.ui === 'core:ui-favorite')!
+    expect(homeToggle.attributes).toMatchObject({ '@on': true, '@label': 'Remove from favorites', '@disabled': false })
+    expect((await core.ui.run(homeToggle.attributes['@click'] as never)).ok).toBe(true)
+    const kept = (await core.dataset.read((await core.dataset.read(core.ui.appId))!.stored['core:widget-favorites'] as string))!.stored['core:list'] as string
+    expect((await core.dataset.items(kept, { limit: 10 })).items).toEqual([])
   })
 })
 
@@ -1091,18 +1099,16 @@ describe('dataset.md DS-28.18: presets made from scratch', () => {
 })
 
 describe('dataset.md DS-28.17: what another app shares', () => {
-  it('a note under the home, its name the title and its text the text, opened in the workspace in focus; with neither, an empty one', async () => {
+  it('a note of no folder, its name the title and its text the text, opened in the workspace in focus; with neither, an empty one', async () => {
     const core = await createTracked()
     const router = await workspaceOf(core)
-    const home = async (): Promise<string[]> => {
-      const list = (await core.dataset.read(await homeOf(core)))!.stored['core:list'] as string
-      return (await core.dataset.items(list, { limit: 1000 })).items.map((one) => one.id)
-    }
     const shared = await core.dataset.runStep(core.ui.appId, { '@extends': 'share()', title: 'Trip ideas', text: 'Lima in May\nhttps://example.com/lima' })
     expect(shared.ok, JSON.stringify(shared)).toBe(true)
     const opened = (await core.dataset.read(router))?.values['core:data-neuron-id']?.value as string
     expect((await core.dataset.read(opened))?.stored).toMatchObject({ '@extends': 'core:widget-note', '@name': 'Trip ideas', text: 'Lima in May\nhttps://example.com/lima', '@shaped': true })
-    expect(await home()).toContain(opened)
+    // in no folder: the Note table lists it (DS-26.23)
+    expect(await core.dataset.listsOf(opened)).toEqual([])
+    expect((await core.dataset.query({ '@extends': 'core:query-of-kind', '@from': 'core:widget-note' })).ids).toContain(opened)
     expect((await core.dataset.runStep(core.ui.appId, { '@extends': 'share()', title: null, text: null })).ok).toBe(true)
     const empty = (await core.dataset.read(router))?.values['core:data-neuron-id']?.value as string
     expect(empty).not.toBe(opened)

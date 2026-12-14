@@ -5,8 +5,7 @@ import type { JsonObject } from '@minderal/core'
  * yet (DS-11.6), and a list of operations (agents.md §2). The compiler removes both before anything is written.
  *
  * A reference is a string `$name` (`name`: lowercase letters, digits and `_`, starting with a letter) that some
- * `create` declares as its `ref`, or one of the predefined references: `$app`, the app neuron, and `$home`, the list
- * holding the widgets of the app's home. It may stand anywhere an id may, keys of `values` included. A string that
+ * `create` declares as its `ref`, or the predefined reference `$app`, the app neuron. It may stand anywhere an id may, keys of `values` included. A string that
  * starts with `$$` is the same string with one `$` less, for text that starts with `$`.
  */
 export type Bundle = readonly BundleOp[]

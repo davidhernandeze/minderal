@@ -83,14 +83,13 @@ operations. Everything the spec can express can be written as a bundle.
   { "ref": "$member", "create": "core:widget", "as": "definition", "values": {
       "@name": "Member", "@fields": { "name": "core:string" }, "@to": { "core:string": "name" } } },
   { "ref": "$club", "create": "core:list", "values": { "@items_extend": "core:widget" } },
-  { "ref": "$shelf", "create": "core:widget-folder", "values": { "@name": "Reading club", "core:list": "$club" } },
-  { "add": "$home", "item": "$shelf" }
+  { "ref": "$shelf", "create": "core:widget-folder", "values": { "@name": "Reading club", "core:list": "$club" } }
 ]
 ```
 
 This is a complete app: Book and Member are widgets, so each shows the form of its fields (DS-26.19, DS-26.21), and
-the Reading club on the home holds them, its `+ New` adding either (DS-28.5). `$app` is the app neuron and `$home` the
-list of its home's widgets, both predefined. For edits, a bundle names existing neurons by their real ids and the
+the Reading club holds them, its `+ New` adding either (DS-28.5). Created in no list, it is a folder of no folder,
+which the Folder table lists (DS-28.16). `$app` is the app neuron, predefined. For edits, a bundle names existing neurons by their real ids and the
 compiler fetches their revisions.
 
 ### The sketch: what the planner writes

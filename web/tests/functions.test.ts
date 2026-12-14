@@ -2,6 +2,7 @@ import { createDataset, type Core } from '@minderal/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, type App } from 'vue'
 import AppView from '../src/renderer/AppView.vue'
+import { opened } from './opened'
 
 /** Events that run functions in the browser (dataset.md DS-23.24, §24; core-ui.md UI-4.7). */
 
@@ -71,8 +72,7 @@ async function setup(input = false) {
   const bo = await data.create(employee.id, { name: 'Bo', marked: true })
   await data.add(employees.id, ana.id)
   await data.add(employees.id, bo.id)
-  const app = await data.readSingleton('core:app')
-  await data.update(app.id, app.rev, { 'core:neuron': front.id })
+  await opened(core, front.id)
   const host = document.createElement('div')
   host.style.width = '900px'
   host.style.height = '700px'

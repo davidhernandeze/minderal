@@ -68,7 +68,8 @@ describe('DS-17.1–17.9 parsers in the library', () => {
 
 describe('DS-14.3–14.7 primitives and their parameters', () => {
   it('DS-14.3: every primitive bounds the size of its values, by itself or through a parameter', () => {
-    const bounded = new Set(['core:string', 'core:boolean', 'core:number', 'core:decimal', 'core:timestamp', 'core:date', 'core:null'])
+    // a place is bounded by itself: two numbers, nothing more (DS-21.28)
+    const bounded = new Set(['core:string', 'core:boolean', 'core:number', 'core:decimal', 'core:timestamp', 'core:date', 'core:null', 'core:location'])
     for (const id of primitives) {
       // the nearest primitive in the chain that defines the JSON form defines the bound
       const owner = library.chain(id).find((member) => library.code(member)?.form !== undefined)

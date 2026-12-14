@@ -2,6 +2,7 @@ import type { Json, JsonObject } from '../neurons/format.js'
 import { refusal, type PathStep, type Refusal } from '../neurons/refusals.js'
 import type { Primitives } from '../parsing/primitives.js'
 import { canonicalJson } from '../util/canonicalJson.js'
+import { singletonId } from '../neurons/ids.js'
 import { compareCodePoints } from '../util/unicode.js'
 import { EMOJI_ICONS, fieldEditor, smallLabel } from '../library/definitions/ui.js'
 import { chainOf, type Field, type Resolved } from './resolve.js'
@@ -695,11 +696,10 @@ const widgetFormCode: Code = (_set, all, context) => {
  * DS-26.17: the router element, given the neuron it shows and the UI it asks it for; both read where it stands. Given a
  * query, what it gives in its place (DS-26.23).
  */
-const routerCode: Code = (set, all, context) => isObject(all.get('@query') ?? null) ? queryCode(set, all, context) : ({
-  '@extends': 'core:ui-router',
-  '@ui': text(all.get('core:ui-id') ?? null) ?? 'core:ui',
-  ...(text(all.get('core:data-neuron-id') ?? null) === null ? {} : { '@of': text(all.get('core:data-neuron-id') ?? null) as string }),
-})
+// with nothing open, the app's start page (DS-23.32)
+const routerCode: Code = (set, all, context) => isObject(all.get('@query') ?? null) ? queryCode(set, all, context) : text(all.get('core:data-neuron-id') ?? null) === null
+  ? { '@extends': 'core:ui-router', '@ui': 'core:ui-start', '@of': singletonId('core:app') }
+  : { '@extends': 'core:ui-router', '@ui': text(all.get('core:ui-id') ?? null) ?? 'core:ui', '@of': text(all.get('core:data-neuron-id') ?? null) as string }
 
 /**
  * DS-23.31: the frame of the app. On top, a line with the button that opens the sidebar, at its start; below it, the
@@ -756,7 +756,7 @@ const panesCode: Code = (_set, all) => {
           '@children': {
             favorites_label: sectionLabel('FAVORITES', 0),
             // the favorites: a click opens one in the workspace in focus; its name takes what its buttons leave, which open
-            // it on a new tab or on a new pane, and take it out of the favorites (DS-23.76), the home never
+            // it on a new tab or on a new pane, and take it out of the favorites (DS-23.76)
             favorites: {
               '@order': 1,
               'core:ui-grid-list': {

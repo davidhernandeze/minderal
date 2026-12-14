@@ -20,7 +20,7 @@ const ROUTER_PANEL: JsonObject = {
   '@children': {
     crumbs: {
       '@height': 1.5,
-      '@hidden': '${core:breadcrumb.core:empty()}',
+      '@hidden': '${core:breadcrumb.core:breadcrumb-quiet()}',
       '@x_slots': 0,
       '@y_slots': 1,
       '@gap': 0,
@@ -110,8 +110,6 @@ export const appDefinitions: readonly StoredNeuron[] = [
     '@fields': {
       // DS-23.31: its name, which the top bar shows, and what its content shows when nothing is open
       '@title': { '@extends': 'core:string', '@max': 100, '@default': 'Minderal' },
-      // DS-23.31: its home, where every router starts, keyed by its type (DS-14.8)
-      'core:neuron': { '@nullable': true },
       // DS-23.31, DS-29.16: the panes this device shows, local neurons, 1 to 4, in order, and the one in focus; the app's
       // own local values are the device's, as a singleton has them, never a workspace's (DS-29.14)
       'core:pane-id[]': { '@local': true, '@max_items': 4 },
@@ -127,8 +125,8 @@ export const appDefinitions: readonly StoredNeuron[] = [
       '@dark_theme': { '@extends': 'core:theme', '@nullable': true },
     },
     '@functions': {
-      // DS-23.31: a neuron opened in the workspace in focus, its breadcrumb made anew from the home, traced to it (DS-29.11)
-      // whatever way the workspace went before
+      // DS-23.31: a neuron opened in the workspace in focus, its breadcrumb made anew, traced down to it from what holds it
+      // (DS-29.11), whatever way the workspace went before
       open: {
         '@fields': { neuron: 'core:data-neuron-id' },
         '@steps': [
@@ -157,7 +155,7 @@ export const appDefinitions: readonly StoredNeuron[] = [
       // DS-26.23: every neuron of a kind, as a table the workspace in focus shows, no neuron holding it
       open_kind: {
         '@fields': { kind: 'core:def-id' },
-        // the root of the breadcrumb: no home before it
+        // the root of the breadcrumb
         '@steps': [{ '@extends': '@navigate()', '@router': '${core:workspace-id}', '@query': { '@extends': 'core:query-of-kind', '@from': '${kind}' }, '@root': true }],
       },
       // DS-28.18: a new preset from scratch: a draft of the empty widget, opened in the workspace in focus with its
@@ -179,22 +177,25 @@ export const appDefinitions: readonly StoredNeuron[] = [
           { '@extends': 'open()', neuron: '${added}' },
         ],
       },
-      // DS-28.17: what another app shares, a note under the home, its name the title and its text the text, opened
+      // DS-28.17: what another app shares, a note of no folder, its name the title and its text the text, opened; its kind's
+      // table lists it
       share: {
         '@fields': { title: { '@extends': 'core:string', '@nullable': true }, text: { '@extends': 'core:markdown', '@nullable': true } },
         '@steps': [
-          { '@extends': 'core:neuron.add_note()', title: '${title}', text: '${text}', '@result': 'added' },
-          { '@extends': 'open()', neuron: '${added}' },
+          { '@extends': '@create()', '@definition': 'core:widget-note', '@values': { '@shaped': true }, '@result': 'added' },
+          // what is not given, or given empty, is left unset
+          { '@if': { '@none': [{ title: null }, { title: '' }] }, '@extends': 'added.@set()', '@values': { '@name': '${title}' } },
+          { '@if': { '@none': [{ text: null }, { text: '' }] }, '@extends': 'added.@set()', '@values': { text: '${text}' } },
+          { '@extends': 'open()', neuron: '${added.core:neuron-id()}' },
         ],
       },
-      // DS-29.16: one more pane, with one tab on the home, in focus; up to 4
+      // DS-29.16: one more pane, with one tab on its start page (DS-23.32), in focus; up to 4
       add_pane: [
         {
           '@if': { 'core:pane-id[].core:count()': { '@under': 4 } },
           '@extends': '@create()',
           '@definition': 'core:workspace',
           '@local': true,
-          '@values': { 'core:data-neuron-id': '${core:neuron.core:neuron-id()}' },
           '@result': 'space',
         },
         { '@if': { space: { '@not': null } }, '@extends': '@create()', '@definition': 'core:tab', '@local': true, '@values': { 'core:workspace-id': '${space.core:neuron-id()}' }, '@result': 'tab' },
@@ -227,12 +228,12 @@ export const appDefinitions: readonly StoredNeuron[] = [
     _id: 'core:router',
     '@description': 'Shows one neuron at a time, as this device chose.',
     '@fields': {
-      // what it shows; with none, or one no longer there, the app's home (DS-23.32)
+      // what it shows; with none, or one no longer there, its start page (DS-23.32)
       'core:data-neuron-id': { '@nullable': true },
       // DS-23.32: or a query it shows the result of, in place of a neuron, kept as its values were bound (DS-29.7)
       '@query': { '@extends': 'core:source', '@nullable': true },
       'core:ui-id': { '@default': 'core:ui' },
-      // DS-29.10: the neurons it went through after the home, in order, the one shown last
+      // DS-29.10: the neurons it went through, in order, the one shown last
       'core:breadcrumb': {},
       // DS-29.7: the local flags each @navigate sets to true, as the overlays over what it shows that it hides; a kind of
       // router names its own
@@ -252,7 +253,7 @@ export const appDefinitions: readonly StoredNeuron[] = [
       '@tab_bar': { '@extends': 'core:boolean', '@default': false },
     },
     '@functions': {
-      // DS-29.15: a new tab, on a new workspace, which shows the app's home (DS-23.32), shown at once; up to 32
+      // DS-29.15: a new tab, on a new workspace, which shows its start page (DS-23.32), shown at once; up to 32
       add_tab: [
         { '@if': { 'core:tab-id[].core:count()': { '@under': 32 } }, '@extends': '@create()', '@definition': 'core:workspace', '@local': true, '@result': 'space' },
         { '@if': { space: { '@not': null } }, '@extends': '@create()', '@definition': 'core:tab', '@local': true, '@values': { 'core:workspace-id': '${space.core:neuron-id()}' }, '@result': 'tab' },

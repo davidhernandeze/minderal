@@ -16,7 +16,7 @@ export { applyBundle, compensate, type ApplyOptions, type ApplyReport } from './
 export { checkBundle, type CheckOptions, type CheckReport } from './bundle/check.js'
 export { compileBundle, PREDEFINED, REF, refsOf, splitValues, type Compiled, type Step } from './bundle/compile.js'
 export { lintWritten, queriesIn, reachableFrom, type Lint } from './bundle/lints.js'
-export { APP_ID, homeListOf, runSteps, type RunOptions, type RunResult, type StepFailure, type Undo, type Written } from './bundle/run.js'
+export { APP_ID, runSteps, type RunOptions, type RunResult, type StepFailure, type Undo, type Written } from './bundle/run.js'
 export { BUNDLE_SCHEMA, validateBundle } from './bundle/schema.js'
 export { scratchOf, snapshotOf, type Scratch, type Snapshot } from './bundle/scratch.js'
 export { smoke, type SmokeReport } from './bundle/smoke.js'
