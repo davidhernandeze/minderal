@@ -1012,12 +1012,32 @@ export class Elements {
       // with nothing open, its start page, called by the app's title (DS-23.32)
       const start = page === null && (space.judged.values.get('@query')?.value ?? null) === null ? await this.ui.neuron(singletonId('core:app')) : undefined
       const named = neuron ?? start
-      const name = named === undefined ? '' : await this.ui.label(named, context.budget)
+      // a query, as a kind's table, called as its crumb is (DS-29.10), with the icon of the definition it reads
+      const table = page === null && start === undefined ? await this.tableOf(space, context.budget) : undefined
+      const name = named === undefined ? (table?.name ?? '') : await this.ui.label(named, context.budget)
       // with the icon of what it shows, when it has one (DS-23.58)
-      const icon = neuron?.judged.values.get('@icon')?.value
+      const icon = neuron === undefined ? table?.icon : neuron.judged.values.get('@icon')?.value
       tabs.push({ id: tab.id, workspace: space.id, name, ...(typeof icon === 'string' ? { icon } : {}), selected: space.id === shown })
     }
     return tabs
+  }
+
+  /**
+   * What a workspace showing a query is called (DS-29.15): the name of the query's crumb, the last of its breadcrumb
+   * (DS-29.10), and the icon of the definition it reads, when it has one.
+   */
+  private async tableOf(space: Thing & { kind: 'neuron' }, budget: Budget): Promise<{ name: string; icon?: Json } | undefined> {
+    const kept = space.judged.values.get('core:breadcrumb')?.value
+    const last = Array.isArray(kept) ? kept[kept.length - 1] : undefined
+    if (last === null || typeof last !== 'object' || Array.isArray(last) || typeof last.query !== 'string') return undefined
+    const query = space.judged.values.get('@query')?.value
+    const from = query !== null && typeof query === 'object' && !Array.isArray(query) ? (query as JsonObject)['@from'] : undefined
+    // a definition of the library's is read as a neuron like the dataset's own (DS-25.26)
+    if (typeof from === 'string' && from.startsWith('core:')) this.ui.includeCoreDefinitions()
+    const read = typeof from === 'string' ? await this.ui.neuron(from) : undefined
+    const icon = read === undefined ? undefined : await this.ui.represent(read, 'core:icon', budget)
+    const value = icon?.ok === true && icon.value?.kind === 'value' ? icon.value.value : undefined
+    return { name: typeof last.name === 'string' ? last.name : '', ...(typeof value === 'string' ? { icon: value } : {}) }
   }
 
   /**

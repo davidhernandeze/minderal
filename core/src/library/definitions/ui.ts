@@ -16,6 +16,7 @@ export const FIELD_KINDS: readonly (readonly [string, string])[] = [
   ['number', 'Number'],
   ['yes_no', 'Yes / no'],
   ['date', 'Date'],
+  ['year_date', 'Day and month'],
   ['location', 'Location'],
   ['relation', 'Relation to'],
   ['list', 'List'],
@@ -160,6 +161,11 @@ export const EMOJI_ICONS: readonly (readonly [string, string])[] = [
   ['pencil', 'office'],
   ['paperclip', 'office'],
   ['chart', 'office'],
+  ['tree', 'nature'],
+  ['flower', 'nature'],
+  ['leaf', 'nature'],
+  ['mountain', 'nature'],
+  ['wave', 'nature'],
 ]
 
 export const ICONS = ['check', 'times', 'plus', 'minus', 'menu', ...EMOJI_ICONS.map(([name]) => name), 'zoom-in', 'zoom-out', 'sun', 'moon', 'tab', 'pane', 'cloud', 'favorite', 'edit', 'trash'] as const
@@ -393,6 +399,8 @@ export const uiDefinitions: readonly StoredNeuron[] = [
   // DS-23.61: a number to write in, and a date to choose
   { _id: 'core:ui-number-input', '@extends': 'core:ui-input', '@description': 'A number to write in.' },
   { _id: 'core:ui-date-input', '@extends': 'core:ui-input', '@description': 'A date to choose.' },
+  // DS-23.61: a month and a day of it, with no year (DS-21.29)
+  { _id: 'core:ui-year-date-input', '@extends': 'core:ui-input', '@description': 'A day of the year to choose: a month and a day.' },
   // DS-21.28: a place to write or paste, and a link that opens it
   { _id: 'core:ui-location', '@extends': 'core:ui-input', '@description': 'A place on Earth to write or paste, which opens in a map.', '@fields': { '@href': nullable('core:url') } },
   {

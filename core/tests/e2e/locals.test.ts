@@ -445,6 +445,16 @@ describe('dataset.md DS-23.31, DS-29.15, DS-29.16: the app, its panes and their 
     expect(await sidebar(80)).toBeUndefined()
   })
 
+  it("a tab showing a kind's table is called as its crumb is, with the kind's icon", async () => {
+    const core = await createTracked()
+    await core.dataset.create('core:widget-note', { '@name': 'Milk' })
+    // two tabs, so the pane shows its tab bar; the one in focus shows the table
+    const { pane } = await core.ui.panes()
+    await core.dataset.runStep(pane!, { '@extends': 'add_tab()' } as never)
+    expect((await core.dataset.runStep(core.ui.appId, { '@extends': 'open_kind()', kind: 'core:widget-note' })).ok).toBe(true)
+    expect((await bars(core))[0]!.map((one) => [one.name, (one as Tab & { icon?: string }).icon])).toEqual([['Note Table', 'note'], ['Minderal', undefined]])
+  })
+
   it('with no pane or tab it can use, the app gets one on the home', async () => {
     const core = await createTracked()
     await core.ui.app(size)

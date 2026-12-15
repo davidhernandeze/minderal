@@ -165,6 +165,15 @@ export const representationCode: ReadonlyMap<string, readonly RepresentationCode
       entry('core:year', (input) => Number((input.value as string).slice(0, 4))),
       entry('core:month', (input) => Number((input.value as string).slice(5, 7))),
       entry('core:day', (input) => Number((input.value as string).slice(8, 10))),
+      entry('core:year-date', (input) => (input.value as string).slice(5, 10)),
+    ],
+  ],
+  // DS-21.29: a day of every year, its month and its day
+  [
+    'core:year-date',
+    [
+      entry('core:month', (input) => Number((input.value as string).slice(0, 2))),
+      entry('core:day', (input) => Number((input.value as string).slice(3, 5))),
     ],
   ],
   ['core:inline-list', [entry('core:count', (input) => (input.value as readonly Json[]).length), entry('core:empty', (input) => (input.value as readonly Json[]).length === 0)]],

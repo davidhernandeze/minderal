@@ -147,6 +147,8 @@ describe('§21 representations of primitives (DS-21.26)', () => {
     const at = async (path: string) => value(await core.dataset.evaluate(david.id, path))
     expect(await at('born_at.core:year()')).toBe(1990)
     expect(await at('born_at.core:date()')).toBe('1990-07-02')
+    // DS-21.29: a date's day of every year
+    expect(await at('born_at.core:date().core:year-date()')).toBe('07-02')
     expect(await at('born_at.core:time()')).toBe('10:00:00')
     expect(await at('born_at')).toBe('1990-07-02T10:00:00.000Z')
     expect(await at('tags.core:string()')).toBe('a, b')

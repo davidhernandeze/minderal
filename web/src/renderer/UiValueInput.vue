@@ -9,7 +9,7 @@ import UiNeuronPicker from './UiNeuronPicker.vue'
  * for any other kind the input of that kind.
  */
 const props = defineProps<{ element: Element }>()
-const AS: Record<string, string> = { text: 'core:ui-text-input', long_text: 'core:ui-text-input', number: 'core:ui-number-input', yes_no: 'core:ui-checkbox', date: 'core:ui-date-input' }
+const AS: Record<string, string> = { text: 'core:ui-text-input', long_text: 'core:ui-text-input', number: 'core:ui-number-input', yes_no: 'core:ui-checkbox', date: 'core:ui-date-input', year_date: 'core:ui-year-date-input' }
 const kind = computed(() => String(props.element.attributes['@kind'] ?? 'text'))
 </script>
 

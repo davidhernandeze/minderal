@@ -739,7 +739,8 @@ export class Writer {
       } else {
         const extended = (stored['@extends'] as string | undefined) ?? 'core:neuron'
         await collect([], async () => {
-          ownerDocument = await this.updated(`save ${stored._id}`, stored, values, extended, false, true)
+          // a definition is checked as one, its overrides its own (DS-14.13), as an update checks it
+          ownerDocument = await this.updated(`save ${stored._id}`, stored, values, extended, idForm(stored._id) === 'def', true)
         })
       }
       if (refusals.length > 0 || ownerDocument === undefined) refuse(action, ...refusals)

@@ -77,6 +77,30 @@ function here(): void {
     { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
   )
 }
+/**
+ * A day of every year (dataset.md DS-21.29): a month and a day of it, chosen apart, saved as `MM-DD` once both are; the
+ * days those of the month chosen, February's 29 too. Either chosen as none empties it.
+ */
+const MONTHS = Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2000, index, 1)))
+const two = (number: number): string => String(number).padStart(2, '0')
+const stored = computed(() => (typeof value.value === 'string' && /^[0-9]{2}-[0-9]{2}$/.test(value.value) ? value.value.split('-') : ['', '']))
+const month = ref(stored.value[0]!)
+const day = ref(stored.value[1]!)
+watch(stored, ([nextMonth, nextDay]) => {
+  month.value = nextMonth!
+  day.value = nextDay!
+})
+const days = computed(() => (month.value === '' ? 31 : new Date(Date.UTC(2000, Number(month.value), 0)).getUTCDate()))
+function pick(part: 'month' | 'day', chosen: string): void {
+  if (part === 'month') month.value = chosen
+  else day.value = chosen
+  if (month.value !== '' && Number(day.value) > days.value) day.value = ''
+  if (month.value === '' || day.value === '') {
+    if (value.value !== null && value.value !== undefined && chosen === '') void save(null)
+    return
+  }
+  void save(`${month.value}-${day.value}`)
+}
 function leave(): void {
   focused.value = false
   void flush()
@@ -119,6 +143,30 @@ function leave(): void {
       <option value="">{{ placeholder ?? '' }}</option>
       <option v-for="option in options" :key="option" :value="option">{{ option }}</option>
     </select>
+    <span v-else-if="as === 'core:ui-year-date-input'" class="line year-date" role="group" :aria-label="element.label ?? placeholder">
+      <select
+        class="box"
+        :class="{ empty: month === '', bare, invalid: missing }"
+        :value="month"
+        :disabled="!editable"
+        aria-label="Month"
+        @change="pick('month', ($event.target as HTMLSelectElement).value)"
+      >
+        <option value="">{{ month === '' && day === '' ? (placeholder ?? 'Month') : 'Month' }}</option>
+        <option v-for="(name, index) in MONTHS" :key="name" :value="two(index + 1)">{{ name }}</option>
+      </select>
+      <select
+        class="box day"
+        :class="{ empty: day === '', bare, invalid: missing }"
+        :value="day"
+        :disabled="!editable"
+        aria-label="Day"
+        @change="pick('day', ($event.target as HTMLSelectElement).value)"
+      >
+        <option value="">Day</option>
+        <option v-for="number in days" :key="number" :value="two(number)">{{ number }}</option>
+      </select>
+    </span>
     <span v-else class="line">
       <input
         v-model="typed"
@@ -283,5 +331,14 @@ select.box.empty {
 .refused {
   color: var(--danger);
   font-size: 0.6875rem;
+}
+/* a day of every year: its month, then its day, each as wide as its longest option, never filling a wide workspace */
+.year-date {
+  gap: 0.375rem;
+}
+.year-date .box {
+  width: auto;
+  max-width: 10rem;
+  flex: 0 1 auto;
 }
 </style>

@@ -320,6 +320,30 @@ describe('dataset.md DS-26.21, DS-26.18, DS-23.61, DS-23.62: the form of a widge
 })
 
 describe('dataset.md DS-24.30, DS-28.7: adding fields to a widget', () => {
+  it('DS-21.29, DS-24.30, DS-23.61: a Day and month field: a month and a day with no year, chosen in its own input, read by its parts', async () => {
+    const core = await createTracked()
+    const router = await workspaceOf(core)
+    const ana = await core.dataset.create('core:widget-preset', { '@name': 'Ana', '@shaped': true })
+    expect((await core.dataset.runStep(ana.id, { '@extends': '@add_field()', '@kind': 'year_date' })).ok).toBe(true)
+    expect((await core.dataset.read(ana.id))?.stored['@fields']).toEqual({ 'core:year-date': { '@nullable': true } })
+    // empty, its form shows its own input, bare, labelled by its type
+    await core.dataset.runStep(router, { '@extends': '@navigate()', '@router': router, '@neuron': ana.id })
+    expect(all(await shown(core)).find((element) => element.ui === 'core:ui-year-date-input')?.attributes).toMatchObject({ '@value': null, '@bare': true, '@placeholder': 'No value yet' })
+    expect(fieldOf(await shown(core), 'Day and month')).toBeDefined()
+    // February 29 is a day some years have; a date, a year in it, is refused
+    const one = await core.dataset.edit(ana.id)
+    const refused = await one!.set('core:year-date', '1990-07-02')
+    expect(refused.ok ? undefined : refused.refusals[0]?.code).toBe('not_valid')
+    expect((await one!.set('core:year-date', '02-29')).ok).toBe(true)
+    await one!.save()
+    expect((await core.dataset.read(ana.id))?.stored['core:year-date']).toBe('02-29')
+    const part = async (path: string) => {
+      const read = await core.dataset.evaluate(ana.id, path)
+      return read.ok && read.value?.kind === 'value' ? read.value.value : undefined
+    }
+    expect([await part('core:year-date.core:month()'), await part('core:year-date.core:day()')]).toEqual([2, 29])
+  })
+
   it('DS-21.28, DS-24.30: a Location field: set from a pasted link, shown as its numbers with a link that opens it, converted, and found by equality', async () => {
     const core = await createTracked()
     const router = await workspaceOf(core)
@@ -406,7 +430,7 @@ describe('dataset.md DS-24.30, DS-28.7: adding fields to a widget', () => {
     expect(name.edits).toEqual({ neuron: task.id, field: '@new_field_name', local: true, workspace: router })
     // its kinds, as buttons, Text chosen; nothing to name for a value of a kind, nor a value while it is not required
     const kind = all(modal).find((one) => one.ui === 'core:ui-choice' && one.attributes['@labels'] !== null && Array.isArray(one.attributes['@options']) && (one.attributes['@options'] as string[]).includes('list'))!
-    expect(kind.attributes).toMatchObject({ '@value': 'text', '@buttons': true, '@labels': ['Text', 'Long text', 'Number', 'Yes / no', 'Date', 'Location', 'Relation to', 'List'] })
+    expect(kind.attributes).toMatchObject({ '@value': 'text', '@buttons': true, '@labels': ['Text', 'Long text', 'Number', 'Yes / no', 'Date', 'Day and month', 'Location', 'Relation to', 'List'] })
     expect(all(modal).some((one) => one.attributes['@kinds_of'] === 'core:widget-preset')).toBe(false)
     expect(all(modal).some((one) => one.ui === 'core:ui-value-input')).toBe(false)
     // a name and a kind: a field of its own, keyed by its name in words, labelled as written; the editor closes, forgotten
@@ -519,6 +543,21 @@ describe('dataset.md DS-23.76, DS-23.31: favorites', () => {
 })
 
 describe('dataset.md DS-28.14, DS-28.15, DS-24.34, DS-23.74, DS-23.75: kinds as chips, and consolidating a widget', () => {
+  it('DS-24.34, DS-14.13, DS-28.16: a kind consolidated with an icon, its default an override, is renamed as an edit saves it', async () => {
+    const core = await createTracked()
+    const pet = await core.dataset.create('core:widget-preset', { '@name': 'Rex', '@shaped': true })
+    const made = await core.dataset.runStep(pet.id, { '@extends': '@consolidate()', '@name': 'Pet', '@icon': 'dog' } as never)
+    expect(made.ok, JSON.stringify(made.failed)).toBe(true)
+    const kind = (await core.dataset.read(pet.id))!.stored['@extends'] as string
+    expect((await core.dataset.read(kind))?.stored['@fields']).toMatchObject({ '@icon': { '@default': 'dog' } })
+    // as the preset editor's name saves it
+    const edit = (await core.dataset.edit(kind))!
+    expect((await edit.set('@name', 'Pets')).ok).toBe(true)
+    await edit.save()
+    expect((await core.dataset.read(kind))?.stored).toMatchObject({ '@name': 'Pets', '@fields': { '@icon': { '@default': 'dog' } } })
+    expect((await core.dataset.read(kind))?.state).toBe('valid')
+  })
+
   it('DS-26.19: a widget of a content of its own, consolidated, still shows the fields it had; a new one of the new definition shows them, empty', async () => {
     const core = await createTracked()
     const router = await workspaceOf(core)
@@ -817,6 +856,7 @@ describe('dataset.md DS-23.67, DS-28.10: the icon of a widget', () => {
       ['people', ['person', 'people', 'child', 'elder', 'student', 'worker', 'family']],
       ['reactions', ['heart', 'thumbs-up', 'smile', 'sad', 'fire']],
       ['office', ['briefcase', 'calendar', 'pencil', 'paperclip', 'chart']],
+      ['nature', ['tree', 'flower', 'leaf', 'mountain', 'wave']],
     ] as const) {
       expect(icons.filter((one) => one.category === category).map((one) => one.name)).toEqual(names)
     }

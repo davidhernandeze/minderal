@@ -407,6 +407,40 @@ describe('trees (dataset.md DS-23.23)', () => {
     }
   })
 
+  it('DS-21.29, DS-23.61: a day of every year is a month and a day chosen apart, saved once both are; the days are those of the month', async () => {
+    const core = await fresh()
+    const kind = (await core.dataset.create('core:widget', { '@name': 'Friend', '@fields': { birthday: { '@extends': 'core:year-date', '@nullable': true } } }, definition)).id
+    const friend = await core.dataset.create(kind, { '@name': 'Ana' })
+    await core.ui.app({ width: 80, height: 40 })
+    const workspace = (await core.ui.panes()).workspace!
+    await core.dataset.runStep(workspace, { '@extends': '@navigate()', '@router': workspace, '@neuron': friend.id })
+    const host = mount(AppView, { core })
+    const month = (): HTMLSelectElement | null => host.querySelector('.year-date select[aria-label="Month"]')
+    const day = (): HTMLSelectElement | null => host.querySelector('.year-date select[aria-label="Day"]')
+    await until(() => month() !== null && day() !== null)
+    // a month alone saves nothing; February has its 29 days
+    await userEvent.selectOptions(month()!, '02')
+    expect(day()!.options.length).toBe(30)
+    expect((await core.dataset.read(friend.id))?.stored['birthday'] ?? null).toBeNull()
+    await userEvent.selectOptions(day()!, '29')
+    await expect.poll(async () => (await core.dataset.read(friend.id))?.stored['birthday'], { timeout: 5000 }).toBe('02-29')
+    // another month keeps the day it has
+    await userEvent.selectOptions(month()!, '07')
+    await expect.poll(async () => (await core.dataset.read(friend.id))?.stored['birthday'], { timeout: 5000 }).toBe('07-29')
+    await userEvent.selectOptions(day()!, '31')
+    await expect.poll(async () => (await core.dataset.read(friend.id))?.stored['birthday'], { timeout: 5000 }).toBe('07-31')
+    // a month of fewer days leaves the day to choose again, saving nothing until it is
+    await userEvent.selectOptions(month()!, '04')
+    await until(() => day()!.value === '' && day()!.options.length === 31)
+    expect((await core.dataset.read(friend.id))?.stored['birthday']).toBe('07-31')
+    await userEvent.selectOptions(day()!, '02')
+    await expect.poll(async () => (await core.dataset.read(friend.id))?.stored['birthday'], { timeout: 5000 }).toBe('04-02')
+    // none chosen empties it
+    await userEvent.selectOptions(month()!, '')
+    await expect.poll(async () => (await core.dataset.read(friend.id))?.stored['birthday'] ?? null, { timeout: 5000 }).toBeNull()
+    await settle()
+  })
+
   it('DS-23.62: the picker is a searchable dropdown of what it may name, narrowed as one writes; Create makes one of that name and chooses it', async () => {
     const core = await fresh()
     const kind = (await core.dataset.create('core:widget', { '@name': 'Card', '@fields': { link: { '@extends': 'core:widget-note', '@nullable': true } } }, definition)).id

@@ -60,6 +60,7 @@ describe('DS-17.1–17.9 parsers in the library', () => {
       ['core:decimal', '-12.5'],
       ['core:timestamp', '2026-11-13T20:00:00.000Z'],
       ['core:date', '2026-11-13'],
+      ['core:year-date', '11-13'],
       [{ '@extends': 'core:inline-list', '@max_items': 3 }, ['x', 1, true]],
     ]
     for (const [declaration, value] of cases) expect(library.parse(value, declaration)).toEqual({ ok: true, value })
@@ -69,7 +70,7 @@ describe('DS-17.1–17.9 parsers in the library', () => {
 describe('DS-14.3–14.7 primitives and their parameters', () => {
   it('DS-14.3: every primitive bounds the size of its values, by itself or through a parameter', () => {
     // a place is bounded by itself: two numbers, nothing more (DS-21.28)
-    const bounded = new Set(['core:string', 'core:boolean', 'core:number', 'core:decimal', 'core:timestamp', 'core:date', 'core:null', 'core:location'])
+    const bounded = new Set(['core:string', 'core:boolean', 'core:number', 'core:decimal', 'core:timestamp', 'core:date', 'core:year-date', 'core:null', 'core:location'])
     for (const id of primitives) {
       // the nearest primitive in the chain that defines the JSON form defines the bound
       const owner = library.chain(id).find((member) => library.code(member)?.form !== undefined)

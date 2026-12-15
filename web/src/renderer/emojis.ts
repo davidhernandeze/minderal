@@ -118,6 +118,39 @@ export const EMOJIS: Readonly<Record<string, readonly Shape[]>> = {
     { tag: 'path', attrs: { d: 'M15.5 17C10 17 6 20 8 24s6 1 7.5-5zM16.5 17c5.5 0 9.5 3 7.5 7s-6 1-7.5-5z', fill: '#F48FB1' } },
     { tag: 'rect', attrs: { x: '15', y: '9', width: '2', height: '16', rx: '1', fill: '#3B2F4A' } },
   ],
+  // nature: a tree, its round crown two greens, its trunk brown
+  tree: [
+    { tag: 'rect', attrs: { x: '14.25', y: '17', width: '3.5', height: '11', rx: '1', fill: '#9A6A3F' } },
+    { tag: 'circle', attrs: { cx: '16', cy: '12.5', r: '9', fill: '#4E9A3E' } },
+    { tag: 'circle', attrs: { cx: '13', cy: '10', r: '4.5', fill: '#6DBA54' } },
+  ],
+  // nature: a flower, five pink petals around a yellow center, on a green stem with a leaf
+  flower: [
+    { tag: 'path', attrs: { d: 'M16 17v11M16 24c-1.5-3-4.5-4-7-3.5 1 3 4 4.5 7 3.5', stroke: '#4E9A3E', 'stroke-width': '2', fill: '#6DBA54', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' } },
+    { tag: 'circle', attrs: { cx: '16', cy: '6.5', r: '3.8', fill: '#F48FB1' } },
+    { tag: 'circle', attrs: { cx: '21.4', cy: '10.4', r: '3.8', fill: '#F48FB1' } },
+    { tag: 'circle', attrs: { cx: '19.3', cy: '16.8', r: '3.8', fill: '#F48FB1' } },
+    { tag: 'circle', attrs: { cx: '12.7', cy: '16.8', r: '3.8', fill: '#F48FB1' } },
+    { tag: 'circle', attrs: { cx: '10.6', cy: '10.4', r: '3.8', fill: '#F48FB1' } },
+    { tag: 'circle', attrs: { cx: '16', cy: '12', r: '3.2', fill: '#FFC83D' } },
+  ],
+  // nature: a leaf, green, its midrib and veins lighter
+  leaf: [
+    { tag: 'path', attrs: { d: 'M6 26C4 14 12 5 27 5c0 15-9 23-21 21z', fill: '#5CB85C' } },
+    { tag: 'path', attrs: { d: 'M5 27L22 10M12 20h6M15 17l.5-5.5M18.5 13.5H23', stroke: '#A8E08A', 'stroke-width': '1.6', fill: 'none', 'stroke-linecap': 'round' } },
+  ],
+  // nature: a mountain, grey-blue, a smaller one behind, its peak snowy
+  mountain: [
+    { tag: 'path', attrs: { d: 'M15 27L22.5 12 31 27z', fill: '#8E9BB0' } },
+    { tag: 'path', attrs: { d: 'M2 27L13 7l11 20z', fill: '#6B7A93' } },
+    { tag: 'path', attrs: { d: 'M13 7l3.6 6.5-2.1-1.2-1.5 1.7-1.5-1.7-2.1 1.2z', fill: '#fff' } },
+  ],
+  // nature: a wave, blue, curling over, its foam white
+  wave: [
+    { tag: 'path', attrs: { d: 'M3 27V19C5 11 11 5 19 5c5 0 9 3 9 7.5 0 3.5-3 5.5-6 5-2.5-.4-3.5-2.5-2.5-4.5-4 0-7 4-6 8.5C14.5 24 18 26 22 26c3 0 5-1 7-2.5V27z', fill: '#3B8ED8' } },
+    { tag: 'path', attrs: { d: 'M19.5 13c1-2 3.5-2.8 5.5-1.6', stroke: '#fff', 'stroke-width': '1.8', fill: 'none', 'stroke-linecap': 'round' } },
+    { tag: 'path', attrs: { d: 'M3 27c4 0 6-1.5 8-3s4-1.5 6 0 4 3 8 3 4-1 4-1V29H3z', fill: '#7CC0F0' } },
+  ],
   // people: a child, small, a yellow shirt, a tuft of hair
   child: [
     { tag: 'circle', attrs: { cx: '16', cy: '12', r: '5', fill: '#F2C29B' } },

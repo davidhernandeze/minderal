@@ -3139,6 +3139,7 @@ Conversions and `@self` run as §17 and §19 say.
   | `core:decimal` | `core:primitive` | string | none |
   | `core:timestamp` | `core:primitive` | string | none |
   | `core:date` | `core:primitive` | string | none |
+  | `core:year-date` | `core:primitive` | string | none |
   | `core:inline-list` | `core:primitive` | array | `[]` |
   | `core:inline-dictionary` | `core:primitive` | object | `{}` |
   | `core:uppercase`, `core:lowercase`, `core:json`, `core:base64` | `core:string` | string | none |
@@ -3268,7 +3269,14 @@ Conversions and `@self` run as §17 and §19 say.
   time zone, or a day that does not exist.
 - **DS-21.20** A `core:date` is a day of the Gregorian calendar with no time and no zone: `YYYY-MM-DD`, years
   0001 to 9999. Any other text is refused, a timestamp included.
-- **DS-21.21** Both have `@min` and `@max` (their own type, nullable, `null`), inclusive.
+- **DS-21.29** A `core:year-date` is a day of every year, a month and a day with no year, no time and no zone:
+  `MM-DD`, a day that some year has, so `02-29` too. Any other text is refused, a date included; a date converts
+  to it (DS-21.26). Text order is the order of the year.
+
+  ```json
+  "07-02"  →  "07-02"       "02-29"  →  "02-29"       "02-30", "7-2", "1990-07-02"  →  refused
+  ```
+- **DS-21.21** The three have `@min` and `@max` (their own type, nullable, `null`), inclusive.
 - **DS-21.22** `core:year` goes from 1 to 9999, `core:month` from 1 to 12, `core:day` from 1 to 31 and
   `core:count` from 0.
 
@@ -3323,7 +3331,8 @@ Conversions and `@self` run as §17 and §19 say.
   | `core:string` | `core:base64` | RFC 4648 §4 of its UTF-8, with padding |
   | `core:email` | `core:url` | `mailto:` and the address |
   | `core:timestamp` | `core:year`, `core:month`, `core:day`, `core:date`, `core:time` | that part of it, in UTC |
-  | `core:date` | `core:year`, `core:month`, `core:day` | that part of it |
+  | `core:date` | `core:year`, `core:month`, `core:day`, `core:year-date` | that part of it |
+  | `core:year-date` | `core:month`, `core:day` | that part of it |
   | `core:inline-list` | `core:count` | how many items it has |
   | `core:inline-list` | `core:empty` | whether it has none |
   | `core:boolean` | `core:not` | its opposite |
@@ -3377,6 +3386,8 @@ Conversions and `@self` run as §17 and §19 say.
 | `core:timestamp` | `"2026-11-13 14:00-06:00"` | `"2026-11-13T20:00:00.000Z"` |
 | `core:timestamp` | `"2026-11-13 20:00:00"` | refused: no offset |
 | `core:date` | `"2026-02-30"` | refused |
+| `core:year-date` | `"02-29"` | `"02-29"` |
+| `core:year-date` | `"02-30"`, `"1990-07-02"` | refused |
 | `core:color` | `"#ABC"`, `"#aabbccff"` | `"#aabbcc"` |
 | `core:color` | `"red"`, `"#12345"` | refused |
 | `core:theme-color` | `"@accent"`, `"brand"` | the same |
@@ -3400,6 +3411,8 @@ Also to cover: every result above parsed again gives itself (DS-14.11, DS-19.29)
   shown to a person is up to the core UI (DS-16.8).
 - **DS-21.26** Text in UTC, with no language, is the same on every device, so it can be indexed and compared.
 - **DS-21.20** A birthday is the same day everywhere. As a moment, it would fall on another day elsewhere.
+- **DS-21.29** What comes back each year, an anniversary or a birthday whose year is not known, has no year to give;
+  a date would make one up. February 29 is kept: it is a day some years have.
 - **DS-21.28** People find a place on a map and share its link; a field that takes the link takes it as they have it.
   A name is the thing's, not its place's.
 - **DS-21.17** Separators mean different things in different countries: `1,200` is one thousand or one point
@@ -3774,8 +3787,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
     `widget`, `note`, `task`, `checklist`, `list`, `folder`, `brain` and `star`, of `widgets`; `cat`, `bird`, `dog`,
     `fish`, `rabbit`, `turtle` and `butterfly`, of `animals`; `laptop`, `phone` and `cluster`, of `technology`; `house`
     and `office`, of `buildings`; `person`, `people`, `child`, `elder`, `student`, `worker` and `family`, of `people`;
-    `heart`, `thumbs-up`, `smile`, `sad` and `fire`, of `reactions`; and `briefcase`, `calendar`, `pencil`, `paperclip`
-    and `chart`, of `office`. A core UI draws them as emojis: minimalist colored pictures of an object or a concept, in their own
+    `heart`, `thumbs-up`, `smile`, `sad` and `fire`, of `reactions`; `briefcase`, `calendar`, `pencil`, `paperclip`
+    and `chart`, of `office`; and `tree`, `flower`, `leaf`, `mountain` and `wave`, of `nature`. A core UI draws them as emojis: minimalist colored pictures of an object or a concept, in their own
     colors, the same in every theme.
   - **UI icons:** `zoom-in`, `zoom-out`, `sun`, `moon`, `tab`, `pane`, `cloud`, `edit`, `trash` and `favorite`, a solid star, pictures of what a person does to
     the UI. A core UI draws them solid, in tones of one color, so they merge with the UI: the theme's `@icon` (DS-7.9),
@@ -3799,7 +3812,8 @@ it out, and a core UI draws it (`core-ui.md` §4).
     sets it to `null` when emptied.
 
 - **DS-23.61** Every `core:ui-input` declares `@placeholder`, a nullable `core:string`: what it shows while it is
-  empty, never written. `core:ui-number-input` is a number to write in, `core:ui-date-input` a date to choose, and
+  empty, never written. `core:ui-number-input` is a number to write in, `core:ui-date-input` a date to choose, `core:ui-year-date-input` a day of every year (DS-21.29), its month and
+  its day chosen apart and saved once both are, and
   `core:ui-choice` one of its `@options`, a list of strings. A core UI draws a box to write in so it shows where it
   is: a border and a background, the border stronger in focus, and red while it is `@invalid` and empty (DS-23.73).
   A checkbox shows its placeholder beside it. Every one also declares `@bare`, a `core:boolean`, `false` by default:
@@ -4124,6 +4138,7 @@ it out, and a core UI draws it (`core-ui.md` §4).
   | `core:ui-text-area` | `core:ui-input` | | no | text of many lines, in a box, filling where it stands (DS-23.60) |
   | `core:ui-number-input` | `core:ui-input` | | no | a number to write in (DS-23.61) |
   | `core:ui-date-input` | `core:ui-input` | | no | a date to choose (DS-23.61) |
+  | `core:ui-year-date-input` | `core:ui-input` | | no | a month and a day of it, with no year (DS-21.29, DS-23.61) |
   | `core:ui-location` | `core:ui-input` | `@href`: `core:url`? | no | a place to write or paste, and a link that opens it in a map (DS-21.28) |
   | `core:ui-choice` | `core:ui-input` | `@options`, `@labels`, `@icons`: lists, nullable; `@kinds_of`: `core:def-id`, nullable; `@buttons`: `core:boolean`, `false` | no | one of its options, to choose (DS-23.61) |
   | `core:ui-favorite` | `core:ui` | `@neuron`: `core:neuron-id`, nullable; `@icon`: `core:icon`, `favorite`; `@text`; `@on`, `@label`, `@click` and `@disabled`, which the core sets | no | whether a neuron is a favorite, a button that adds it or takes it out (DS-23.76) |
@@ -4886,7 +4901,7 @@ written, and what running one does.
 
 - **DS-24.30** `core:function-add-field`, named `@add_field` and declared by `core:neuron`, adds a field of its own to
   the data neuron it runs on (DS-8). It takes `@name`, a `core:string` of at most 100, as a person writes it; `@kind`,
-  a `core:field-kind`, one of `text`, `long_text`, `number`, `yes_no`, `date`, `location`, `relation` and `list`, `text` by
+  a `core:field-kind`, one of `text`, `long_text`, `number`, `yes_no`, `date`, `year_date`, `location`, `relation` and `list`, `text` by
   default; `@target`, a nullable `core:def-id`, what a relation names or a list holds, any ready-made widget
   (`core:widget-preset`, DS-28.9) when null;
   `@required`, a `core:boolean`, `false` by default; `@value`, a nullable `core:primitive`; and `@definition`, a
@@ -4894,11 +4909,11 @@ written, and what running one does.
   required, having no value to give:
   - **Its key** is the name in lower case, its words joined by `_`: "Due date" is `due_date`. Its `@label` is the
     name as written, when that differs. With no name, `@name` null or empty, the field is **keyed by its type**
-    (DS-14.8): `core:string` for a text, long or not, `core:number`, `core:boolean`, `core:date`, `core:location`, `@target` for a
+    (DS-14.8): `core:string` for a text, long or not, `core:number`, `core:boolean`, `core:date`, `core:year-date`, `core:location`, `@target` for a
     relation, and `@target` and `[]` for a list; its declaration then holds no `@extends`, nor what a list holds, the
     key giving them.
   - **Its declaration**, by kind: `core:string` of at most 1,000; `core:string` of at most 10,000, `@multiline`;
-    `core:number`; `core:boolean`; `core:date`; `core:location`; a relation to `@target`; a relation to a `core:list` whose
+    `core:number`; `core:boolean`; `core:date`; `core:year-date`; `core:location`; a relation to `@target`; a relation to a `core:list` whose
     `@items_extend` is `@target`. It is nullable unless it is `@required`; a list never is, and starts empty.
   - **A required field** is given `@value` in the same write; a yes or no with none is `false`.
   - **Refused:** a name that gives no key, a key the neuron has a field of already, of its own or of a definition of
@@ -5457,6 +5472,7 @@ here is about UI alone.
     | `core:boolean` | `core:ui-checkbox` |
     | `core:number` | `core:ui-number-input` |
     | `core:date` | `core:ui-date-input` |
+    | `core:year-date` | `core:ui-year-date-input` |
     | `core:location` | `core:ui-location`, its `@href` its `core:url` (DS-21.28) |
     | a string with `@options` | `core:ui-choice` |
     | `core:neuron-string` | `core:ui-neuron-text` (DS-23.65) |
@@ -5729,7 +5745,7 @@ extend them.
     a fixed child of the widget over its workspace, titled "New field": its title is a `core:ui-title-input` of
     `@new_field_name`, "Field name" while empty, open to write in, and `@invalid` while `@new_field_invalid`; Enter in
     it adds the field. Below, one under another: its kind, a `core:ui-choice` of buttons (DS-23.61) of each kind of
-    DS-24.30, read as Text, Long text, Number, Yes / no, Date, Relation to and List; for a kind that
+    DS-24.30, read as Text, Long text, Number, Yes / no, Date, Day and month, Location, Relation to and List; for a kind that
     `core:field-takes-target`, "Of" and a choice of buttons of the ready-made kinds of `core:widget-preset` (DS-28.9),
     and "Anything" last, which chooses none: any ready-made widget; for a kind that `core:field-takes-value`, a box to check, "Required";
     while it is required, "Value" and a `core:ui-value-input` (DS-23.73) of `@new_field_value`, of that kind and of
@@ -6104,7 +6120,8 @@ neurons that only one device keeps, such as the app's workspaces, each with loca
     (DS-29.12, DS-29.13), so a core UI only runs them.
   - **The tab bar.** `core:ui-tabs` shows the tabs of `@pane`, a `core:neuron-id`. The core sets its `@tabs`: for each
     tab, in order, its id, its workspace, the name and the `icon` of what that workspace shows (DS-29.10, DS-23.58),
-    the app's `@title` for the start page, and whether it is the one shown. It declares `@tab_max_width`, a `core:size` from 1 to 32, `10` by default. A core UI shows the tabs on one
+    the app's `@title` for the start page, for a query, as a kind's table (DS-26.23), the name of its crumb, "Note
+    Table", and the icon of the definition it reads, and whether it is the one shown. It declares `@tab_max_width`, a `core:size` from 1 to 32, `10` by default. A core UI shows the tabs on one
     line, each name cut to `@tab_max_width` rem, the one shown marked. A click on one shows it; each has a close button
     that runs `close_tab`, and on a pane's only tab, which shows only while the app has more than one pane, runs the
     app's `close_pane` for the pane instead; a `+` at the end runs `add_tab`. Each puts the pane in focus. The line is never

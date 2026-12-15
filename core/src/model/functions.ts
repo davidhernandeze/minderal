@@ -579,6 +579,7 @@ export class Runner {
             number: { '@extends': 'core:number' },
             yes_no: { '@extends': 'core:boolean' },
             date: { '@extends': 'core:date' },
+            year_date: { '@extends': 'core:year-date' },
             location: { '@extends': 'core:location' },
             relation: { '@extends': holds },
             list: { '@extends': 'core:list', '@items_extend': holds },

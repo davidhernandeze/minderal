@@ -71,6 +71,14 @@ export function isDate(text: string): boolean {
   return match !== null && validDay(Number(match[1]), Number(match[2]), Number(match[3]))
 }
 
+const YEAR_DATE = /^([0-9]{2})-([0-9]{2})$/
+
+/** DS-21.29: `MM-DD`, a day that some year has, February 29 too. */
+export function isYearDate(text: string): boolean {
+  const match = YEAR_DATE.exec(text)
+  return match !== null && validDay(2000, Number(match[1]), Number(match[2]))
+}
+
 const compareText = (a: unknown, b: unknown): number => compareCodePoints(a as string, b as string)
 
 const timestampCode: PrimitiveCode = {
@@ -96,7 +104,17 @@ const dateCode: PrimitiveCode = {
   checkArgs: checkBounds('DS-21.3', compareText),
 }
 
+const yearDateCode: PrimitiveCode = {
+  form: isString,
+  parsers: [
+    parser('@year_date', [], 'DS-21.29', ({ input, next, reject }) => (isYearDate(input as string) ? next() : reject('not_valid', { type: 'core:year-date' }))),
+    ...rangeParsers('DS-21.21', compareText),
+  ],
+  checkArgs: checkBounds('DS-21.3', compareText),
+}
+
 export const timeCode: ReadonlyMap<string, PrimitiveCode> = new Map([
   ['core:timestamp', timestampCode],
   ['core:date', dateCode],
+  ['core:year-date', yearDateCode],
 ])

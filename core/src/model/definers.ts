@@ -590,6 +590,7 @@ export function fieldTypeText(field: Field, snapshot: Snapshot, named: string): 
   if (has('core:boolean')) return 'Yes / no'
   if (has('core:number')) return 'Number'
   if (has('core:date')) return 'Date'
+  if (has('core:year-date')) return 'Day and month'
   if (has('core:location')) return 'Location'
   if (has('core:data-neuron-id')) return 'Relation'
   if (has('core:string')) return field.declaration['@multiline'] === true ? 'Long text' : 'Text'
@@ -674,6 +675,7 @@ export function fieldElement(field: Field, snapshot: Snapshot): JsonObject | und
   const bare = { '@bare': true, '@placeholder': EMPTY_VALUE }
   if (chain.includes('core:number')) return { 'core:ui-number-input': { '@value': path, ...bare } }
   if (chain.includes('core:date')) return { 'core:ui-date-input': { '@value': path, ...bare } }
+  if (chain.includes('core:year-date')) return { 'core:ui-year-date-input': { '@value': path, ...bare } }
   // DS-21.28: a place, written or pasted, which opens in a map
   if (chain.includes('core:location')) return { 'core:ui-location': { '@value': path, '@href': `\${${field.name}.core:url()}`, ...bare } }
   const options = field.declaration['@options']

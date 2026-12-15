@@ -160,6 +160,7 @@ describe('§21 core primitives', () => {
       ['core:decimal', 'core:primitive', undefined],
       ['core:timestamp', 'core:primitive', undefined],
       ['core:date', 'core:primitive', undefined],
+      ['core:year-date', 'core:primitive', undefined],
       ['core:inline-list', 'core:primitive', []],
       ['core:inline-dictionary', 'core:primitive', {}],
       ['core:uppercase', 'core:string', undefined],

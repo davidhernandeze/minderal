@@ -71,7 +71,7 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
   { _id: 'core:empty', '@extends': 'core:boolean' },
   { _id: 'core:not', '@extends': 'core:boolean' },
   // DS-24.30: what a field a person adds is: a value of a kind, a relation to a neuron, or a list of them
-  { _id: 'core:field-kind', '@extends': 'core:string', '@max': 20, '@options': ['text', 'long_text', 'number', 'yes_no', 'date', 'location', 'relation', 'list'] },
+  { _id: 'core:field-kind', '@extends': 'core:string', '@max': 20, '@options': ['text', 'long_text', 'number', 'yes_no', 'date', 'year_date', 'location', 'relation', 'list'] },
   { _id: 'core:field-takes-target', '@extends': 'core:boolean' },
   { _id: 'core:library', '@extends': 'core:boolean' },
   { _id: 'core:field-takes-value', '@extends': 'core:boolean' },
@@ -85,7 +85,7 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
     },
   },
 
-  // Time (DS-21.19–21.21)
+  // Time (DS-21.19–21.21, DS-21.29)
   {
     _id: 'core:timestamp',
     '@extends': 'core:primitive',
@@ -95,6 +95,12 @@ export const primitiveDefinitions: readonly StoredNeuron[] = [
     _id: 'core:date',
     '@extends': 'core:primitive',
     '@fields': { '@min': nullable('core:date'), '@max': nullable('core:date') },
+  },
+  // DS-21.29: a day of every year, a month and a day with no year, as a birthday
+  {
+    _id: 'core:year-date',
+    '@extends': 'core:primitive',
+    '@fields': { '@min': nullable('core:year-date'), '@max': nullable('core:year-date') },
   },
 
   // Lists and dictionaries (DS-14.4, DS-21.23–21.24): `@max_items` has no default, so every use sets it

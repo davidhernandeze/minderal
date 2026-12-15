@@ -49,6 +49,9 @@ describe('§21 examples', () => {
     ['timestamp with an offset', 'core:timestamp', '2026-11-13 14:00-06:00', '2026-11-13T20:00:00.000Z'],
     ['timestamp without an offset', 'core:timestamp', '2026-11-13 20:00:00', 'refused not_valid'],
     ['a day that does not exist', 'core:date', '2026-02-30', 'refused not_valid'],
+    ['a day of every year', 'core:year-date', '02-29', '02-29'],
+    ['a day of no year', 'core:year-date', '02-30', 'refused not_valid'],
+    ['a date as a day of every year', 'core:year-date', '1990-07-02', 'refused not_valid'],
     ['short color', 'core:color', '#ABC', '#aabbcc'],
     ['opaque color', 'core:color', '#aabbccff', '#aabbcc'],
     ['color by name', 'core:color', 'red', 'refused not_valid'],
@@ -267,6 +270,14 @@ describe('DS-21.19–21.21 time', () => {
   it('core:date is a day with no time and no zone', () => {
     expect(value('2024-02-29', 'core:date')).toBe('2024-02-29')
     for (const input of ['2026-11-13T00:00:00Z', '2026-13-01', '0000-01-01', '2026-1-1']) expect(code(input, 'core:date'), input).toBe('not_valid')
+  })
+
+  it('DS-21.29: core:year-date is a month and a day with no year, February 29 too', () => {
+    for (const input of ['01-01', '02-29', '07-02', '12-31']) expect(value(input, 'core:year-date'), input).toBe(input)
+    for (const input of ['02-30', '04-31', '13-01', '00-10', '01-00', '7-2', '--07-02', '1990-07-02', '07-02T00:00']) expect(code(input, 'core:year-date'), input).toBe('not_valid')
+    const declaration = declare('core:year-date', { '@min': '03-01', '@max': '05-31' })
+    expect(value('04-15', declaration)).toBe('04-15')
+    expect(code('02-28', declaration)).toBe('out_of_range')
   })
 
   it('@min and @max compare as text, which is time order', () => {
